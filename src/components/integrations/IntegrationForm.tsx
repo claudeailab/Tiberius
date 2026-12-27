@@ -254,7 +254,7 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
                     <Field label="Server">
                       <Input {...off} value={form.host} placeholder="shelly-12-eu.shelly.cloud" onChange={e => set("host", e.target.value)} />
                     </Field>
-                    <Field label="Cloud key" hint="Shelly app → User settings → Authorization cloud key.">
+                    <Field label="Cloud key" hint="In Shelly: Settings → Home Settings → Access and permissions → Authorization cloud key → Get key.">
                       <SecretInput value={form.authKey} onChange={v => set("authKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
                     </Field>
                   </>

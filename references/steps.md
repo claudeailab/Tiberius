@@ -1544,3 +1544,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - Apple's mail ITMS-90725 after an upload: from April 2027 only the iOS 27 SDK. The user asked for GitHub's Macs with Xcode 27: label `xcode-27`. The test stays on `macos-26`, because the simulators of iOS 27 can't watch zones and hang on image 20261216.0451 (actions/runner-images 15374 and 15553); the app itself is built, signed and sent by the new job `ios-app`.
 - altool can fail and still exit with 0: the job looks for "UPLOAD SUCCEEDED".
+
+## Shelly's cloud key moved (v0.1.260)
+
+- Said by the user: Settings → Home Settings → Access and permissions → Authorization cloud key → Get key. It was under User settings, where Shelly's own help page still puts it: don't take it from there.

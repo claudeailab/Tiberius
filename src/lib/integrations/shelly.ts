@@ -13,7 +13,7 @@ import { fetchAgain } from "./again";
 // - OAuth: the owner signs in at my.shelly.cloud/oauth_login.html (client "shelly-diy"); the code is exchanged with a form
 //   POST to <host>/oauth/auth and gives a 12 h JWT access token (its `user_api_url` claim names the account's server)
 //   plus a refresh token that doesn't rotate. HTTP calls then carry `Authorization: Bearer`.
-// - Cloud key: `auth_key` + server URI from the Shelly app (User settings → Authorization cloud key).
+// - Cloud key: `auth_key` + server URI from the Shelly app (Settings → Home Settings → Access and permissions → Authorization cloud key).
 // Listing: POST /device/all_status (+ /interface/device/list for the names set in the app), kept as the inventory
 // (links.ts). Each device is then read and controlled on the local network (its own HTTP API: Gen1 REST, Gen2+ RPC)
 // and through the cloud only when it doesn't answer there. Cloud commands: v2 /v2/devices/api/set/{switch,light,cover};
