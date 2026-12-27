@@ -11,21 +11,18 @@ struct ConnectView: View {
         GeometryReader { screen in
             ScrollView {
                 VStack(spacing: 16) {
+                    TopTitle()
                     Spacer(minLength: 24)
-                    Image("Logo").resizable().scaledToFit().frame(width: screen.size.width * 0.23).accessibilityHidden(true)
-                    Text("Connect to Tiberius").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                    Text("Enter the address you open Tiberius at in your browser.").foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 8)
+                    Text("Where is your Tiberius?").font(.title2.bold()).multilineTextAlignment(.center)
+                    Text("Enter the address you open it at in your browser.").foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 8)
                     AddressField(typed: $typed, submit: connect).focused($typing)
                         .padding(.horizontal, 20).padding(.vertical, 15)
                         .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                    Button(action: connect) {
-                        Group { if check.busy { ProgressView() } else { Text("Connect").fontWeight(.semibold) } }.frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+                    MainButton(title: "Connect", busy: check.busy, action: connect)
                     .disabled(check.busy || typed.trimmingCharacters(in: .whitespaces).isEmpty)
                     CheckResult(check: check, use: done)
                     if check.problem == nil, check.hint == nil {
-                        Text("On your own network, for example\n10.0.0.5:8028").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text("Use one that also works away from home, and you never have to change it.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     Spacer(minLength: 24)
                     Link("I don't have Tiberius yet", destination: URL(string: "https://claudeailab.github.io/Tiberius/")!)

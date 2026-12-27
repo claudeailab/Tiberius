@@ -11,7 +11,8 @@ import { openDashboards } from "@/lib/dashboards/access";
 import { OpenDashboards } from "./OpenDashboards";
 import { afterLogin } from "@/lib/after-login";
 import { LoginForm } from "./LoginForm";
-import { AppAddress } from "@/components/iphone/AppAddress";
+import { AppSignIn } from "@/components/iphone/AppSignIn";
+import { fromApp } from "@/lib/from-app";
 import { Spinner } from "@/components/ui/spinner";
 
 // Rendered on the server so the name and Microsoft button are right on first paint. Anyone already signed in
@@ -22,7 +23,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (await currentUser()) redirect(afterLogin(query.dashboard));
   const dashboards = Object.keys(query).length ? null : await openDashboards(await headers());
   const [microsoftLogin, localAccounts] = await Promise.all([isMicrosoftLoginAvailable(), isLocalLoginAvailable()]);
-  const localLogin = localAccounts || !microsoftLogin;
+  const localLogin = localAccounts || !microsoftLogin, app = await fromApp();
+  const content = dashboards ? <OpenDashboards dashboards={dashboards} /> : (
+    <Suspense fallback={<div className="flex justify-center py-4"><Spinner className="h-5 w-5 text-muted-foreground" /></div>}>
+      <LoginForm localLogin={localLogin} microsoftLogin={microsoftLogin} app={app} />
+    </Suspense>
+  );
+  if (app) return <AppSignIn title={dashboards ? "Dashboards" : "Sign in"} text={dashboards ? undefined : `With your ${localLogin ? APP_NAME : "Microsoft"} account.`}>{content}</AppSignIn>;
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
       <Card className="w-full max-w-sm animate-fade-in">
@@ -31,12 +38,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <CardTitle className="text-xl">{APP_NAME}</CardTitle>
           <CardDescription>{dashboards ? "Dashboards" : "Sign in to your account"}</CardDescription>
         </CardHeader>
-        <CardContent className="pt-0 sm:pt-0">
-          {dashboards ? <OpenDashboards dashboards={dashboards} /> : <Suspense fallback={<div className="flex justify-center py-4"><Spinner className="h-5 w-5 text-muted-foreground" /></div>}>
-            <LoginForm localLogin={localLogin} microsoftLogin={microsoftLogin} />
-          </Suspense>}
-          <AppAddress />
-        </CardContent>
+        <CardContent className="pt-0 sm:pt-0">{content}</CardContent>
       </Card>
     </div>
   );

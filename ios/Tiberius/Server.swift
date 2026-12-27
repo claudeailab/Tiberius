@@ -6,9 +6,7 @@ final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private let store = UserDefaults.standard
 
-    /// The address at home, and a second one for when that one doesn't answer
-    @Published var home: URL? { didSet { store.set(home?.absoluteString, forKey: "home") } }
-    @Published var away: URL? { didSet { store.set(away?.absoluteString, forKey: "away") } }
+    @Published var address: URL? { didSet { store.set(address?.absoluteString, forKey: "address") } }
     @Published var faceID: Bool { didSet { store.set(faceID, forKey: "faceID") } }
     @Published var tellsPlaces: Bool { didSet { store.set(tellsPlaces, forKey: "tellsPlaces") } }
     /// Has seen the first pages (WelcomeView)
@@ -18,8 +16,10 @@ final class AppSettings: ObservableObject {
     var asked: Bool { didSet { store.set(asked, forKey: "asked") } }
 
     private init() {
-        home = store.string(forKey: "home").flatMap { URL(string: $0) }
-        away = store.string(forKey: "away").flatMap { URL(string: $0) }
+        // Up to v0.1.257 there were two: the one from outside works in both places
+        if let old = store.string(forKey: "away") ?? store.string(forKey: "home") { store.set(old, forKey: "address") }
+        for old in ["away", "home"] { store.removeObject(forKey: old) }
+        address = store.string(forKey: "address").flatMap { URL(string: $0) }
         faceID = store.bool(forKey: "faceID")
         tellsPlaces = store.bool(forKey: "tellsPlaces")
         welcomed = store.bool(forKey: "welcomed")
@@ -28,24 +28,8 @@ final class AppSettings: ObservableObject {
 
     /// Another Tiberius. Telling when its person arrives stays as it was: that is about the iPhone
     func forget() {
-        home = nil
-        away = nil
+        address = nil
         faceID = false
-    }
-
-    /// The address to open now: the one at home when Tiberius answers there, else the other one.
-    func choose() async -> URL? {
-        guard let home else { return nil }
-        guard let away else {
-            if case .nothing = await Server.ask(home, timeout: 10) { return nil }
-            return home
-        }
-        async let near = Server.ask(home, timeout: 3)
-        async let far = Server.ask(away, timeout: 10)
-        // On someone else's network another device can have the home address: only Tiberius itself counts there
-        if case .tiberius = await near { return home }
-        if case .nothing = await far { return nil }
-        return away
     }
 }
 

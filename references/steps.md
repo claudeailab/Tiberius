@@ -1534,3 +1534,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## iOS asked for the location before it was explained (v0.1.257)
 
 - Found by the app's test: the page's own `watchPosition` right after signing in made iOS ask, and the test's next tap answered it. See conventions, "The iPhone App". A failed test's attachments have names with quotes, which upload-artifact refuses: they are taken out.
+
+## The iPhone app's first pages, and one address (v0.1.258)
+
+- Asked for by the user, after mockups: the welcome alone, then a page per feature, "Tiberius" at the top of the rest, and one address instead of home and away. See conventions, "The iPhone App".
+- "Change the address" stays hidden until the page's script runs: the app's test waits for it before it types.

@@ -4,8 +4,8 @@ A native app around your own Tiberius. You give it the address once.
 
 - `project.yml`: the Xcode project, made with [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`cd ios && xcodegen`)
 - `Tiberius/RootController.swift`: Tiberius in a web view, and what the pages can ask of the app
-- `Tiberius/WelcomeView.swift`: the first pages, before the question for the address
-- `Tiberius/Server.swift`: the addresses, and finding out which one answers
+- `Tiberius/WelcomeView.swift`: the first pages, and the questions after the first sign-in
+- `Tiberius/Server.swift`: the address, and whether Tiberius answers there
 - `Tiberius/Places.swift`: the location, and telling Tiberius when you arrive and leave while the app is closed
 - `Tiberius/Notifications.swift`: whether iOS allows them, and where Apple delivers them; `Notifications/` opens each one, `Shared/Sealed.swift` how
 - `Tiberius/Lock.swift`: Face ID

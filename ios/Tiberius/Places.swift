@@ -136,20 +136,16 @@ final class Places: NSObject, ObservableObject {
         }
     }
 
-    /// The address from outside first: it works in both places
     private func said(_ one: Moved) async -> Bool {
-        guard let key = link?.key else { return true }
-        for origin in [AppSettings.shared.away, AppSettings.shared.home].compactMap({ $0 }) {
-            guard var parts = URLComponents(url: origin.appendingPathComponent("api/location/phone").appendingPathComponent(key), resolvingAgainstBaseURL: false) else { continue }
-            parts.queryItems = [URLQueryItem(name: "zone", value: one.zone), URLQueryItem(name: "event", value: one.event)]
-            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            guard let url = parts.url else { continue }
-            var request = URLRequest(url: url, timeoutInterval: 6)
-            request.httpMethod = "POST"
-            guard let (data, _) = try? await URLSession.shared.data(for: request), let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            if answer["ok"] != nil || answer["error"] != nil { return true }     // an old link or zone: asking again changes nothing
-        }
-        return false
+        guard let key = link?.key, let address = AppSettings.shared.address,
+              var parts = URLComponents(url: address.appendingPathComponent("api/location/phone").appendingPathComponent(key), resolvingAgainstBaseURL: false) else { return true }
+        parts.queryItems = [URLQueryItem(name: "zone", value: one.zone), URLQueryItem(name: "event", value: one.event)]
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = parts.url else { return true }
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.httpMethod = "POST"
+        guard let (data, _) = try? await URLSession.shared.data(for: request), let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return answer["ok"] != nil || answer["error"] != nil     // an error is an old link or zone: asking again changes nothing
     }
 }
 

@@ -36,7 +36,7 @@ final class RootController: UIViewController {
         }]
         Notifications.shared.changed = { [weak self] in self?.tellNotifications() }
         Places.shared.tellPage = { [weak self] place, problem in self?.tellPlace(place, problem) }
-        // Wi-Fi came or went: the other address may be the one now
+        // Connected again: Tiberius may answer now
         network.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
             Task { @MainActor in self?.open() }
@@ -98,11 +98,11 @@ final class RootController: UIViewController {
             self?.open()
         })
         case .connect: host = UIHostingController(rootView: ConnectView { [weak self] url in
-            AppSettings.shared.home = url
+            AppSettings.shared.address = url
             self?.show(.opening)
             self?.open()
         })
-        case .offline: host = UIHostingController(rootView: OfflineView(address: AppSettings.shared.home.map(Server.shown) ?? "", retry: { [weak self] in await self?.reopen() }, settings: { [weak self] in self?.openSettings() }))
+        case .offline: host = UIHostingController(rootView: OfflineView(address: AppSettings.shared.address.map(Server.shown) ?? "", retry: { [weak self] in await self?.reopen() }, settings: { [weak self] in self?.openSettings() }))
         }
         if let host {
             addChild(host)
@@ -137,16 +137,15 @@ final class RootController: UIViewController {
     /// Opens Tiberius where it answers. A page that is there already stays, unless its address changed
     private func reopen() async {
         guard AppSettings.shared.welcomed else { show(.welcome); return }
-        guard AppSettings.shared.home != nil else { show(.connect); return }
-        if screen == .page, AppSettings.shared.away == nil, origin == AppSettings.shared.home { return }   // the page itself waits for a server that is away
+        guard let next = AppSettings.shared.address else { show(.connect); return }
+        if screen == .page || loading, next == origin { return }   // the page itself waits for a server that is away
         if screen == .connect || screen == .welcome { show(.opening) }
-        guard let next = await AppSettings.shared.choose() else {
+        if case .nothing = await Server.ask(next, timeout: 10) {
             if screen != .page { show(.offline) }
             return
         }
-        if screen == .page || loading, next == origin { return }
         var target = next
-        // From one address to the other: the same page
+        // Its address was changed: the same page there
         if screen == .page, let at = web.url, isTiberius(at), var parts = URLComponents(url: at, resolvingAgainstBaseURL: false) {
             parts.scheme = next.scheme
             parts.host = next.host
@@ -164,7 +163,7 @@ final class RootController: UIViewController {
     }
 
     func openSettings() {
-        guard AppSettings.shared.welcomed, AppSettings.shared.home != nil, presentedViewController == nil else { return }
+        guard AppSettings.shared.welcomed, AppSettings.shared.address != nil, presentedViewController == nil else { return }
         present(UIHostingController(rootView: SettingsView(changed: { [weak self] in self?.open() }, forget: { [weak self] in self?.forget() })), animated: true)
     }
 

@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-/// What only the app has: the addresses, Face ID, arriving and leaving. Opened from Account in Tiberius
+/// What only the app has: the address, Face ID, arriving and leaving. Opened from Account in Tiberius
 struct SettingsView: View {
     let changed: () -> Void     // an address: open Tiberius there
     let forget: () -> Void
@@ -15,11 +15,8 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    address("At home", $settings.home, needed: true)
-                    address("Away", $settings.away, needed: false)
-                } header: { Text("Address") } footer: {
-                    Text(settings.away == nil ? "Add a second address if Tiberius has another one outside your home." : "The app takes the one that answers, at home first. Sign in once at each.")
-                }
+                    NavigationLink { AddressPage(changed: changed) } label: { LabeledContent("Address", value: settings.address.map(Server.shown) ?? "") }
+                } footer: { Text("Use one that also works away from home.") }
                 Section {
                     Toggle("Open with \(Lock.name)", isOn: Binding(get: { settings.faceID }, set: { on in
                         Task { if await Lock.confirmed("Change how Tiberius opens") { settings.faceID = on } }
@@ -53,20 +50,9 @@ struct SettingsView: View {
         default: return "Choose Location → Always, so that it works while the app is closed."
         }
     }
-
-    private func address(_ label: String, _ url: Binding<URL?>, needed: Bool) -> some View {
-        NavigationLink {
-            AddressPage(title: label, url: url, needed: needed, changed: changed)
-        } label: {
-            LabeledContent(label, value: url.wrappedValue.map(Server.shown) ?? "None")
-        }
-    }
 }
 
 private struct AddressPage: View {
-    let title: String
-    @Binding var url: URL?
-    let needed: Bool
     let changed: () -> Void
     @StateObject private var check = AddressCheck()
     @State private var typed = ""
@@ -79,23 +65,20 @@ private struct AddressPage: View {
             } footer: {
                 CheckResult(check: check, use: save).frame(maxWidth: .infinity)
             }
-            if !needed, url != nil {
-                Button("Remove", role: .destructive) { save(nil) }
-            }
         }
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Address").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if check.busy { ProgressView() } else { Button("Save", action: find).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
         }
-        .onAppear { typed = url.map(Server.shown) ?? "" }
+        .onAppear { typed = AppSettings.shared.address.map(Server.shown) ?? "" }
         .onChange(of: typed) { check.clear() }
     }
 
     private func find() { Task { if let found = await check.find(typed) { save(found) } } }
-    private func save(_ new: URL?) {
-        url = new
+    private func save(_ new: URL) {
+        AppSettings.shared.address = new
         dismiss()
         changed()
     }

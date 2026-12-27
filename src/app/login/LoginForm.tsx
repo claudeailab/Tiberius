@@ -32,7 +32,8 @@ function MicrosoftLogo() {
 }
 
 // localLogin: the username/password form; microsoftLogin: the Microsoft button. The page always passes at least one.
-export function LoginForm({ localLogin, microsoftLogin }: { localLogin: boolean; microsoftLogin: boolean }) {
+// app: in the iPhone app the names stand inside the fields, as on its first pages
+export function LoginForm({ localLogin, microsoftLogin, app }: { localLogin: boolean; microsoftLogin: boolean; app: boolean }) {
   const searchParams = useSearchParams();
   const dashboard = searchParams.get("dashboard") ?? undefined;
   const [username, setUsername] = useState("");
@@ -85,12 +86,12 @@ export function LoginForm({ localLogin, microsoftLogin }: { localLogin: boolean;
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {banner}
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="username">Username</Label>
-        <Input id="username" type="text" required value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" />
+        <Label htmlFor="username" className={app ? "sr-only" : undefined}>Username</Label>
+        <Input id="username" type="text" required value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" placeholder={app ? "Username" : undefined} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="password">Password</Label>
-        <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} />
+        <Label htmlFor="password" className={app ? "sr-only" : undefined}>Password</Label>
+        <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={app ? "Password" : undefined} />
       </div>
       <Button type="submit" className="w-full" loading={loading}>
         Sign in
