@@ -205,7 +205,7 @@ export function normalizeHost(host: string) {
   return host.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 }
 
-// Its devices are added one by one on its page, so its page is always the integration's, also with just one
+// Its devices are added one by one: on its page, and on its device's page when it has just one
 export const addsDevices = (p: ProviderKey) => p === "matter" || p === "rtsp" || p === "esphome";
 
 // A camera's stream address as it is typed or pasted, its login apart: "rtsp://alex:pa@ss@192.0.2.20/live". A password

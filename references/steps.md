@@ -1580,3 +1580,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - `src/lib/voice` is loaded by the tests, which can't read `.tsx`: `lib/dashboards/assistant.ts` brings the cards' icons along, so `abilities.ts` imports it only when a dashboard is built.
 - Tested with a simulated Echo and stand-in AIs, not with a signed-in AI or a real Echo.
 - Test pitfalls: what waits for a yes is in the prompt, so a stand-in AI that looks for "garage" finds it there; a page's address has the number of the row (`num()`), not its id; drawing needs a Chromium started with the `gl` flags of `whats-new-shots.mjs`.
+
+## One device opens at once, everywhere (v0.1.266)
+
+- The user has one Echo and still got ESPHome's page first: Matter, Camera and ESPHome were left out of `onlyDevice`, as Add Device was only there. Add Device is now on the page of an only device too. No integration is left out any more.

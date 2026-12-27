@@ -15,7 +15,7 @@ import { IntegrationForm } from "@/components/integrations/IntegrationForm";
 import { countOf, deviceHref } from "@/components/integrations/device-ui";
 import { LinkChips, StatusPill } from "@/components/integrations/StatusPill";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
-import { addsDevices, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
@@ -44,7 +44,7 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
     setChecking(s => new Set([...s, ...ids]));
     const results = await Promise.all(ids.map(async id => {
       const r = await checkOne(id);
-      if (r) setIntegrations(list => list.map(i => i.id === id ? { ...r.integration, ...(r.devices.length === 1 && !addsDevices(r.integration.provider) ? { onlyDevice: r.devices[0].id } : {}) } : i));
+      if (r) setIntegrations(list => list.map(i => i.id === id ? { ...r.integration, ...(r.devices.length === 1 ? { onlyDevice: r.devices[0].id } : {}) } : i));
       setChecking(s => { const n = new Set(s); n.delete(id); return n; });
       return { id, r };
     }));

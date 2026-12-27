@@ -15,13 +15,13 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { DevicesUnread, failed, powerSwitchesOf, putBack, runControl, switchesOf, toggle } from "@/components/integrations/device-ui";
 import { NumberControl } from "@/components/integrations/NumberControl";
 import { settingsOf, shownValue } from "@/lib/integrations/state";
-import { EditAddressDevice } from "@/components/integrations/AddressDevice";
+import { AddAddressDevice, EditAddressDevice } from "@/components/integrations/AddressDevice";
 import { DEVICE_KINDS, type Device, type DeviceControl, type DeviceReport, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { CameraView } from "@/components/integrations/CameraView";
 import { ScreenView } from "@/components/integrations/ScreenView";
 import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
-import { EditMatterDevice } from "@/components/integrations/MatterDevice";
+import { AddMatterDevice, EditMatterDevice } from "@/components/integrations/MatterDevice";
 import { RemoveLearned } from "@/components/integrations/RemoveLearned";
 import { VacuumMap } from "@/components/integrations/VacuumMap";
 import { MediaPanel } from "@/components/integrations/MediaPlayer";
@@ -438,6 +438,9 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
     ) },
   ];
 
+  // The Integrations list opens this page directly, so what is on the integration's page is here too. With another device
+  // added there is a choice again: on that page
+  const only = summary.link?.total === 1, added = async () => router.push(`/integrations/${integration.number}`);
   return (
     <>
       {/* One line: Back, name, state, what it is, Refresh (phones: the shell's back button is in the title bar; name and
@@ -445,7 +448,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Button>
         <h1 className={cn(pageTitle, "min-w-0 wrap-break-word max-sm:flex-1")}>{device.name}</h1>
-        <span className="min-w-0 text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
+        <span className="min-w-0 text-sm text-muted-foreground max-sm:order-last max-sm:w-full sm:flex-1 sm:basis-64">
           <span className={cn("mr-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 align-[0.0625rem] text-xs font-medium", device.online ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive")}>
             <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", device.online ? "bg-success" : "bg-destructive")} />
             {device.online ? "Online" : "Offline"}
@@ -455,9 +458,9 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
           </span>
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {summary.provider === "matter" ? <EditMatterDevice integration={summary} device={device} onSaved={() => reload()} />
-            : summary.provider === "rtsp" || summary.provider === "esphome" ? <EditAddressDevice provider={summary.provider} integration={summary} device={device} onSaved={() => reload()} />
-            : summary.link?.total === 1 && <IntegrationActions integration={summary} onSaved={saved} />}
+          {summary.provider === "matter" ? <>{only && <AddMatterDevice integration={summary} first={false} onAdded={added} />}<EditMatterDevice integration={summary} device={device} onSaved={() => reload()} /></>
+            : summary.provider === "rtsp" || summary.provider === "esphome" ? <>{only && <AddAddressDevice provider={summary.provider} first={false} onAdded={added} />}<EditAddressDevice provider={summary.provider} integration={summary} device={device} onSaved={() => reload()} /></>
+            : only && <IntegrationActions integration={summary} onSaved={saved} />}
           <Button variant="outline" onClick={refresh} loading={refreshing} aria-label="Refresh" title="Refresh" className={COMPACT.button}>
             <RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Refresh</span>
           </Button>
