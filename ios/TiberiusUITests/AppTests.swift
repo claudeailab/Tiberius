@@ -25,6 +25,15 @@ final class AppTests: XCTestCase {
         return true
     }
 
+    /// Taps a field of a page until it takes the letters: a slow Mac can know the page seconds before it draws it
+    private func type(_ text: String, into field: XCUIElement) {
+        for _ in 1...8 {
+            field.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 5) { break }
+        }
+        field.typeText(text)
+    }
+
     func testTiberius() {
         XCUIDevice.shared.location = XCUILocation(location: home)
         app.launch()
@@ -63,11 +72,9 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 60), "Tiberius's sign-in didn't open")
         // Only there once the page's script runs: from then on it can be used
         XCTAssertTrue(page.buttons["Change the address"].waitForExistence(timeout: 30), "Tiberius doesn't know that this is its app")
+        type("admin", into: name)
         picture("6-sign-in")
-        name.tap()
-        name.typeText("admin")
-        page.secureTextFields.firstMatch.tap()
-        page.secureTextFields.firstMatch.typeText("pass\n")
+        type("pass\n", into: page.secureTextFields.firstMatch)
 
         let account = page.links["Account"]
         XCTAssertTrue(account.waitForExistence(timeout: 60), "Signing in didn't open Tiberius")

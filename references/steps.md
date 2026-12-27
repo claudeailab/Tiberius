@@ -1520,3 +1520,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Asked for by the user. See conventions, "The iPhone App", and `relay/README.md`. The website's notifications stay until one arrived on a real iPhone.
 - A relay with a made-up key is refused by Apple; with the right key and a made-up phone Apple says `BadDeviceToken`. That proves the way to Apple and the key without an iPhone.
 - `CODE_SIGNING_ALLOWED=NO` leaves the entitlements out of an archive; `codesign --sign -` with them before the export puts them back.
+
+## The iPhone app's test typed too early (v0.1.255)
+
+- "Neither element nor any descendant has keyboard focus" at the sign-in: the recording showed the page undrawn for 7 seconds although XCUITest already found its fields. The test now taps until the keyboard is there (`type(_:into:)`).
