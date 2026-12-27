@@ -8,7 +8,7 @@ const NEAR = 15, SOON = 5000, LATEST = 60_000;   // metres moved and ms since th
 
 // Tiberius open on a phone: says which phone it is (Location → People), asks for the location (the phone shows its own
 // question) and says where it is while it is open, for the flows that depend on it. A web page gets no location once it
-// is closed or hidden: the iPhone app or the phone's own automations take over there (PhoneDialog)
+// is closed or hidden: the iPhone app takes over there
 export function LocationShare() {
   useEffect(() => {
     if (!isPhone()) return;

@@ -34,6 +34,7 @@ export function SwipeRow({ actions, className, children }: { actions: SwipeActio
         ))}
       </div>
       <div
+        data-swipe-row={offset ? "open" : "closed"}
         className={cn("relative touch-pan-y bg-card", !dragging && "transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]")}
         style={{ translate: `${offset}px 0` }}
         onPointerDown={e => { if (e.pointerType === "touch") g.current = { x: e.clientX, y: e.clientY, base: offset, axis: null }; }}

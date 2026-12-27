@@ -6,7 +6,6 @@ import { Mic, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HOME, sectionsFor, type NavItem } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
-import type { WebappInfo } from "@/lib/webapp";
 import { WebappBrandText } from "@/components/WebappBrandText";
 import { BrandMark } from "@/components/BrandMark";
 import { AccountMenu } from "@/components/AccountMenu";
@@ -17,13 +16,12 @@ import { useVoice } from "@/components/voice/use-voice";
 
 interface Props {
   user: { email: string; displayName?: string | null; isAdmin: boolean };
-  webapp: WebappInfo;
   voice: boolean;   // it can be talked to: the microphone button is there
 }
 
 // Desktop: sidebar with brand and search at the top, navigation, account menu at the bottom.
 // Phone: MobileShell (title bar and floating tab bar)
-export default function AppSidebar({ user, webapp, voice: canTalk }: Props) {
+export default function AppSidebar({ user, voice: canTalk }: Props) {
   const voice = useVoice();
   const { path, press } = useNavPath();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -76,7 +74,7 @@ export default function AppSidebar({ user, webapp, voice: canTalk }: Props) {
       <aside className="ui-sidebar ui-panel hidden w-56 shrink-0 flex-col overflow-hidden md:flex">
         <div className="flex h-14 shrink-0 items-center gap-2.5 px-4 border-b">
           <BrandMark />
-          <WebappBrandText title={webapp.title} />
+          <WebappBrandText />
         </div>
 
         <div className="flex gap-2 px-3 pt-3">

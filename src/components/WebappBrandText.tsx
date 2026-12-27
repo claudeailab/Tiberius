@@ -5,9 +5,9 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { APP_NAME } from "@/lib/webapp-shared";
 import version from "../../version.json";
 
-// Webapp name (full width) with the tagline below. The version is a hint: hover or focus the name on desktop, tap it on
+// Webapp name. The version is a hint: hover or focus the name on desktop, tap it on
 // a phone (it closes by itself after a few seconds). This is the only place the version appears.
-export function WebappBrandText({ title }: { title?: string }) {
+export function WebappBrandText() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -27,7 +27,6 @@ export function WebappBrandText({ title }: { title?: string }) {
             className="flex min-w-0 cursor-default flex-col justify-center rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
           >
             <span className="text-base font-bold leading-tight tracking-tight text-foreground">{APP_NAME}</span>
-            {title && <span className="truncate text-xs leading-tight text-muted-foreground">{title}</span>}
           </span>
         </TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>

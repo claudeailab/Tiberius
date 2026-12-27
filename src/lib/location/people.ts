@@ -9,8 +9,8 @@ import { metres, zoneOfLink, type Zone } from "./zone-types";
 import { listZones } from "./zones";
 
 // Who uses Tiberius from a phone, and where they are. A phone says it in two ways: Tiberius' own pages while they are open
-// (iOS and Android give a web page no location otherwise), and its Shortcuts automations on arriving and leaving, with
-// Tiberius closed. Only the last position is kept
+// (iOS and Android give a web page no location otherwise), and the iPhone app on arriving and leaving, also while it is
+// closed. Only the last position is kept
 
 export interface Moved { userId: number; name: string; zone: number; zoneName: string; event: Movement }
 const g = shared("people movements", () => ({ listeners: new Set<(m: Moved) => void>(), watchers: new Set<() => void>(), queue: Promise.resolve() as Promise<unknown> }));
@@ -102,11 +102,11 @@ export const removePerson = (userId: number) => queued(async () => {
   return nameOf(person.user);
 });
 
-// ---- The links a phone's own automations open ----
+// ---- The links the iPhone app opens ----
 
 // A link has the person's key and the zone's name. The key is worked out from TIBERIUS_ENCRYPTION_KEY and the sign-in
-// name, so a Tiberius set up again gives, and takes, the same links. New links raise its round, written behind it from
-// the first on: rounds below the last one known are over. The row keeps the key last given, for a sign-in name that has
+// name, so a Tiberius set up again gives, and takes, the same links. Removing the person raises its round, written behind it
+// from the first on: rounds below the last one known are over. The row keeps the key last given, for a sign-in name that has
 // changed since and for the random ones made before v0.1.225
 
 const hashOf = (key: string) => crypto.createHash("sha256").update(key).digest("hex");
@@ -122,8 +122,7 @@ const keepKey = async (userId: number, key: string) => {
 };
 const readKey = (row?: { secret: string } | null) => { try { return row ? decrypt(row.secret) : null; } catch { return null; } };   // null too: the encryption key changed
 
-// lasting: the links stay the same when Tiberius is set up again
-export async function phoneKey(userId: number, renew = false): Promise<{ key: string; lasting: boolean }> {
+export async function phoneKey(userId: number, renew = false): Promise<string> {
   const [{ user, link }] = await db.select({ user: users, link: phone_links }).from(users).leftJoin(phone_links, eq(phone_links.userId, users.id)).where(eq(users.id, userId)).limit(1);
   const kept = readKey(link);
   let round = (kept ? roundOf(kept) : 0) + (renew ? 1 : 0), lasting = keyOf(user, round), moved = false;
@@ -131,7 +130,7 @@ export async function phoneKey(userId: number, renew = false): Promise<{ key: st
   while (lasting && (await db.select({ userId: phone_links.userId }).from(phone_links).where(and(eq(phone_links.hash, hashOf(lasting)), ne(phone_links.userId, userId))).limit(1)).length) { lasting = keyOf(user, ++round); moved = true; }
   const key = lasting ?? (renew || !kept ? crypto.randomBytes(24).toString("base64url") : kept);
   if (renew || !kept || moved) await keepKey(userId, key);
-  return { key, lasting: !!lasting };
+  return key;
 }
 
 async function whoseKey(key: string): Promise<number | null> {
@@ -154,7 +153,7 @@ export const byPhone = (key: string, place: string, event: Movement) => queued(a
   await save(userId, { ...located(event === "arrives" ? { latitude: zone.latitude, longitude: zone.longitude, accuracy: zone.radius, altitude: null, speed: null } : null), problem: null });
   const now = [{ id: zone.id, name: zone.name, inside: event === "arrives" }];
   if (event === "arrives") {
-    // Whoever is here has left the zones that are elsewhere, also when the phone's link for leaving wasn't opened
+    // Whoever is here has left the zones that are elsewhere, also when the app didn't say so
     const at = new Set((await db.select({ id: people_zones.zoneId }).from(people_zones).where(and(eq(people_zones.userId, userId), eq(people_zones.inside, true)))).map(r => r.id));
     now.push(...placed(zones.filter(z => z.id !== zone.id && at.has(z.id)), { latitude: zone.latitude, longitude: zone.longitude, accuracy: zone.radius }).filter(z => !z.inside));
   }

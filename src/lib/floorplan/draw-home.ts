@@ -6,7 +6,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
-import { WALL, inside, onWall, view, wallOf, type Home, type Point } from "./home";
+import { WALL, inside, onWall, swing, view, wallOf, type Home, type Point, type Tiles } from "./home";
 
 const LONG = 1920;
 const HOME = { most: 64, least: 16, ms: 6000 }, LIGHT = { most: 40, least: 10, ms: 2500 };   // how many pictures make one: a slow computer takes fewer
@@ -19,12 +19,12 @@ const even = (i: number, base: number) => { let f = 1, r = 0; for (i++; i > 0; i
 
 // ---- What things are made of ----
 
-const canvas = (draw: (x: CanvasRenderingContext2D, rnd: (a: number, b: number) => number) => void, metres: number) => {
+const canvas = (draw: (x: CanvasRenderingContext2D, rnd: (a: number, b: number) => number) => void, across: number, down = across) => {
   const c = document.createElement("canvas"), next = seeded(7);
   c.width = c.height = 1024;
   draw(c.getContext("2d")!, (a, b) => a + next() * (b - a));
   const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / metres, 1 / metres); t.anisotropy = 8;
+  t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / across, 1 / down); t.anisotropy = 8;
   return t;
 };
 type Pen = Parameters<typeof canvas>[0];
@@ -79,6 +79,58 @@ const FLOOR: Record<Home["rooms"][number]["floor"], [Pen, number, number]> = {  
   decking: [planks(27, 34, 40, 48, 9, "rgba(15,8,4,.8)"), 1.3, .75], grass: [blades, 2.2, 1], gravel: [grains("#a39c90", 40000, 5, .14), 1.4, 1],
 };
 
+// A floor in a colour of its own: what is drawn on it stays, lighter and darker than that colour
+const tinted = (pen: Pen, color: string): Pen => (x, rnd) => {
+  pen(x, rnd);
+  const all = x.getImageData(0, 0, 1024, 1024), d = all.data, to = [1, 3, 5].map(n => parseInt(color.slice(n, n + 2), 16)), light = (n: number) => .3 * d[n] + .59 * d[n + 1] + .11 * d[n + 2];
+  let sum = 0;
+  for (let n = 0; n < d.length; n += 4) sum += light(n);
+  const usual = sum / (d.length / 4);
+  for (let n = 0; n < d.length; n += 4) { const by = light(n) / usual; for (let c = 0; c < 3; c++) d[n + c] = to[c] * by; }
+  x.putImageData(all, 0, 0);
+};
+
+// Tiles of a shape, in metres. The picture is as large as the pattern needs to go on without a seam
+function laid(t: Tiles, color: string) {
+  const w = t.size[0], d = t.pattern === "hexagon" ? w * Math.sqrt(3) / 2 : t.size[1];
+  let across: number, down: number;
+  const enough = (one: number) => Math.max(1, Math.round(1.6 / one)), narrow = Math.min(w, d), ratio = Math.min(6, Math.max(2, Math.round(Math.max(w, d) / narrow)));
+  if (t.pattern === "herringbone") across = down = 2 * ratio * narrow * enough(2 * ratio * narrow);
+  else if (t.pattern === "hexagon") { across = w * enough(w); down = 2 * d * enough(2 * d); }
+  else { across = 2 * w * enough(2 * w); down = 2 * d * enough(2 * d); }
+  const pen: Pen = (x, rnd) => {
+    const base = new T.Color(color), other = new T.Color(t.color2 ?? (t.pattern === "checker" ? base.clone().lerp(new T.Color("#17191d"), .75) : color)), hsl = { h: 0, s: 0, l: 0 };
+    const joint = t.joint ?? `#${base.clone().lerp(new T.Color(base.getHSL(hsl, T.SRGBColorSpace).l > .35 ? "#55534f" : "#000000"), .5).getHexString()}`, gap = Math.max(.005, narrow * .012);
+    x.fillStyle = joint; x.fillRect(0, 0, 1024, 1024);
+    x.scale(1024 / across, 1024 / down);
+    const fill = (second: boolean) => { const c = (second ? other : base).getHSL(hsl, T.SRGBColorSpace); x.fillStyle = `hsl(${c.h * 360} ${c.s * 100}% ${c.l * 100 + rnd(-1.6, 1.6)}%)`; };
+    // Over the edge it goes on at the other side, in the same shade
+    const put = (at: number, y: number, wide: number, deep: number, second: boolean) => { fill(second); for (const a of [-across, 0, across]) for (const b of [-down, 0, down]) x.fillRect(at + a + gap / 2, y + b + gap / 2, wide - gap, deep - gap); };
+    if (t.pattern === "herringbone") {
+      const n = Math.round(across / narrow), long = 2 * ratio;
+      for (let i = 0; i < n; i++) for (let k = 0; k < n; k += long) {
+        put((i + k) % n * narrow, i * narrow, ratio * narrow, narrow, false);
+        put((i + k) % n * narrow, ((i - long + 1) % n + n) % n * narrow, narrow, ratio * narrow, true);
+      }
+    } else if (t.pattern === "hexagon") {
+      const r = (w - gap) / Math.sqrt(3);
+      for (let j = 0; j < Math.round(down / d); j++) for (let i = 0; i < Math.round(across / w); i++) {
+        fill(j % 2 > 0);
+        for (const a of [-across, 0, across]) for (const b of [-down, 0, down]) { x.beginPath(); for (let c = 0; c < 6; c++) x.lineTo((i + j % 2 / 2 + .5) * w + a + r * Math.sin(c * Math.PI / 3), (j + .5) * d + b + r * Math.cos(c * Math.PI / 3)); x.fill(); }
+      }
+    } else for (let j = 0; j < Math.round(down / d); j++) for (let i = 0; i < Math.round(across / w); i++)
+      put((i + (t.pattern === "brick" ? j % 2 / 2 : 0)) * w, j * d, w, d, t.pattern === "brick" ? j % 2 > 0 : (i + j) % 2 > 0);
+  };
+  const map = canvas(pen, across, down);
+  if (t.diagonal) map.rotation = Math.PI / 4;
+  return map;
+}
+type Floor = Pick<Home["rooms"][number], "floor" | "color" | "tiles">;
+const floorOf = ({ floor, color, tiles: own }: Floor): [T.Texture, number] => {
+  const [pen, metres, dull] = FLOOR[floor];
+  return own ? [laid(own, color ?? (floor === "dark_tile" ? "#474b50" : "#cdd1d3")), Math.min(dull, .5)] : [canvas(color ? tinted(pen, color) : pen, metres), dull];
+};
+
 const PLAIN = {   // colour, dullness, metal
   wall: ["#f1eee8", .92, 0], cap: ["#4a5262", .8, 0], slab: ["#39414f", .9, 0], door: ["#9a7554", .55, 0], frame: ["#e9e7e2", .6, 0], garage: ["#c9ccd0", .6, .1],
   white: ["#f6f5f2", .38, 0], wood: ["#b28d68", .55, 0], dark: ["#23272e", .38, 0], screen: ["#0c0e12", .12, .2], linen: ["#ece7dd", .95, 0], steel: ["#bcc1c7", .28, .75], stone: ["#dcd8d0", .28, 0],
@@ -107,7 +159,7 @@ function build(h: Home) {
     const g = new T.ShapeGeometry(flat(r.polygon)), at = g.getAttribute("normal");
     for (let i = 0; i < at.count; i++) at.setZ(i, -1);   // seen from above once it lies down
     g.setIndex([...g.index!.array].reverse());
-    add(`floor:${r.floor}`, g, down.clone().setPosition(0, .004 + n * .0004, 0));
+    add(`floor:${JSON.stringify({ floor: r.floor, color: r.color, tiles: r.tiles } satisfies Floor)}`, g, down.clone().setPosition(0, .004 + n * .0004, 0));
   });
 
   // Walls, with a gap or a lower wall for each opening
@@ -134,12 +186,12 @@ function build(h: Home) {
         const half = (a + b) / 2;
         for (const [x, y, side] of [[a, half + .04, .03], [half - .04, b, -.03]]) { piece("glass", x, y, .05, WALL - .05, .02, side); piece("frame", x, y, .005, .05, .05, side); piece("frame", x, y, WALL - .05, WALL, .05, side); piece("frame", x, x + .05, 0, WALL, .05, side); piece("frame", y - .05, y, 0, WALL, .05, side); }
       } else if (o.type === "garage_door") {
-        for (let i = 0; i < 5; i++) piece("garage", a, b, i * WALL / 5 + .01, (i + 1) * WALL / 5 - .008, .06);
+        for (let i = 0; i < 5; i++) piece((o.color as Stuff | undefined) ?? "garage", a, b, i * WALL / 5 + .01, (i + 1) * WALL / 5 - .008, .06);
         block(a, b, 0, 2.05);
       } else if (o.type === "door") {
-        // Its leaf stands open where there is room for it: in a room, away from the furniture
-        const leaf = b - a - .06, open = 72 * Math.PI / 180;
-        const ways = [1, -1].flatMap(hinge => [1, -1].map(side => {
+        // Its leaf stands open as the home says, else where there is room for it: in a room, away from the furniture
+        const leaf = b - a - .06, open = o.closed ? 0 : 72 * Math.PI / 180, said = swing(w, o);
+        const ways = [1, -1].filter(x => !said.hinge || x === said.hinge).flatMap(hinge => [1, -1].filter(x => !said.side || x === said.side).map(side => {
           const x = hinge > 0 ? a + .03 : b - .03, spin = side * hinge * -open;
           const m = base.clone().multiply(new T.Matrix4().makeTranslation(x, 0, 0)).multiply(new T.Matrix4().makeRotationY(spin));
           let bad = 0;
@@ -151,7 +203,7 @@ function build(h: Home) {
           }
           return { m, hinge, bad };
         })).sort((p, q) => p.bad - q.bad)[0];
-        add("door", boxed(leaf, WALL - .03, .045, .008), ways.m.clone().multiply(new T.Matrix4().makeTranslation(ways.hinge * leaf / 2, WALL / 2, 0)));
+        add((o.color as Stuff | undefined) ?? "door", boxed(leaf, WALL - .03, .045, .008), ways.m.clone().multiply(new T.Matrix4().makeTranslation(ways.hinge * leaf / 2, WALL / 2, 0)));
         for (const s of [.04, -.04]) add("steel", boxed(.11, .02, .02, .008), ways.m.clone().multiply(new T.Matrix4().makeTranslation(ways.hinge * (leaf - .1), .98, s)));
       }
       at = b;
@@ -301,7 +353,7 @@ export function drawHome(h: Home): HomeDrawing {
   const material = (s: Stuff): T.Material => {
     if (s === "glass") return new T.MeshStandardMaterial({ color: "#cfe8f6", transparent: true, opacity: .28, roughness: .05, depthWrite: false });
     if (s === "pool") { const map = canvas(ripples, 3); textures.push(map); return new T.MeshStandardMaterial({ map, roughness: .12 }); }
-    if (s.startsWith("floor:")) { const [pen, metres, dull] = FLOOR[s.slice(6) as keyof typeof FLOOR], map = canvas(pen, metres); textures.push(map); return new T.MeshStandardMaterial({ map, roughness: dull }); }
+    if (s.startsWith("floor:")) { const [map, dull] = floorOf(JSON.parse(s.slice(6)) as Floor); textures.push(map); return new T.MeshStandardMaterial({ map, roughness: dull }); }
     if (s.startsWith("#")) return new T.MeshStandardMaterial({ color: s, roughness: .85 });
     const [color, roughness, metalness] = PLAIN[s as Plain].map(String) as [string, string, string];
     return new T.MeshStandardMaterial({ color: s === "wall" && h.wallColor ? h.wallColor : color, roughness: +roughness, metalness: +metalness * .6, ...(s === "fire" ? { emissive: "#ff6a1a", emissiveIntensity: evening ? 1.4 : .6 } : {}) });

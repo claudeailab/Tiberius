@@ -207,11 +207,6 @@
     "text": "Take what you made with you"
    },
    {
-    "name": "gallery/settings-branding",
-    "title": "Branding",
-    "text": "Your own tagline"
-   },
-   {
     "name": "gallery/settings-timezone",
     "title": "Timezone",
     "text": "Dates and times as you write them"

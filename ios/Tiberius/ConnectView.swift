@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The first start: where is Tiberius?
+/// Where is Tiberius?
 struct ConnectView: View {
     let done: (URL) -> Void
     @StateObject private var check = AddressCheck()

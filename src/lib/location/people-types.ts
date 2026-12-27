@@ -24,7 +24,7 @@ export type LocationProblem = typeof PROBLEMS[number];
 export const hereInput = z.object({ phone: phoneInput, position: positionInput.optional(), problem: z.enum(PROBLEMS).optional() });
 export type Here = z.infer<typeof hereInput>;
 
-// Times are ISO instants. phone null: only the phone's arrive and leave links were used
+// Times are ISO instants. phone null: only their app said that they arrived or left
 export interface Person {
   id: number; name: string; seen: string; phone: Phone | null;
   at: { zone: number; since: string }[];

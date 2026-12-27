@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { rowList, rowControl, formFooter } from "@/lib/ui-conventions";
+import { rowList, rowControl } from "@/lib/ui-conventions";
 import { SettingRow } from "@/components/ui/setting-row";
 import { Segmented } from "@/components/ui/segmented";
 import { TabBody } from "@/components/ui/tab-card";
@@ -16,8 +16,7 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 import { LoadFailed, useLoad } from "@/components/ui/load";
 import { save } from "@/lib/instant-save";
 
-// Configuration → Settings → Branding and Timezone from md: a form each, with its own Save (a phone saves each change at once:
-// PhoneSettings)
+// Configuration → Settings → Timezone from md: a form with its own Save (a phone saves each change at once: PhoneSettings)
 
 export function DesktopTimezone() {
   const { data, failed, retry } = useLoad<DateTimePrefs & { timezoneFromEnv: boolean }>("/api/configuration/timezone");
@@ -93,37 +92,5 @@ function TimezoneForm({ initial, tzFromEnv }: { initial: DateTimePrefs; tzFromEn
         </Button>
       </div>
     </div>
-  );
-}
-
-export function DesktopBranding({ initial }: { initial: string }) {
-  const router = useRouter();
-  const [title, setTitle] = useState(initial);
-  const [saving, setSaving] = useState(false);
-  const [original, setOriginal] = useState(initial);
-
-  async function handleSave() {
-    setSaving(true);
-    const ok = await save("/api/configuration/webapp", { title });
-    setSaving(false);
-    if (!ok) return;
-    toast.success("Branding saved");
-    setOriginal(title);
-    router.refresh();
-  }
-
-  return (
-    <TabBody>
-      <div className={rowList}>
-        <SettingRow label="Tagline" description="Optional. Under the name in the menu, and after it in the browser tab.">
-          <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Customer Portal" maxLength={160} className={rowControl} />
-        </SettingRow>
-      </div>
-      <div className={formFooter}>
-        <Button onClick={handleSave} disabled={title === original} loading={saving}>
-          Save
-        </Button>
-      </div>
-    </TabBody>
   );
 }

@@ -7,7 +7,6 @@ import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 
 const schema = z.object({
-  title: z.string().max(160).optional(),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
@@ -20,9 +19,7 @@ export async function POST(req: NextRequest) {
   await setWebappInfo(parsed.data);
   revalidatePath("/", "layout");
   const ip = getClientIp(req);
-  const changes = Object.entries(parsed.data)
-    .map(([k, v]) => k === "primaryColor" || k === "accentColor" ? `${k}=${v}` : `${k}="${v}"`)
-    .join("; ");
+  const changes = Object.entries(parsed.data).map(([k, v]) => `${k}=${v}`).join("; ");
   await logAudit({ userEmail: admin.email, action: "update", resource: "webapp", detail: changes || "no changes", ip });
   return NextResponse.json({ ok: true });
 }

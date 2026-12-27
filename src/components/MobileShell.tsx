@@ -30,6 +30,19 @@ export const PULL_REFRESH = "webapp-pull-refresh";
 
 const INTEGRATIONS = "/integrations";
 
+// Whether a finger moving to the right on this already does something there: a slider, a map, a drawing, or a row scrolled to the side
+function movesSideways(target: Element, page: Element) {
+  if (target === document.activeElement && target.matches("input, textarea")) return true;   // moves the cursor
+  for (let el: Element | null = target; el && el !== page; el = el.parentElement) {
+    if (el.matches("input[type=range], [role=slider], [draggable=true]")) return true;
+    if (el.matches("[data-swipe-row=closed]")) continue;   // moves to the left only
+    const style = getComputedStyle(el);
+    if (style.touchAction === "none" || style.touchAction.includes("pan-y") || style.touchAction === "pinch-zoom") return true;
+    if (el.scrollLeft > 0 && /auto|scroll/.test(style.overflowX)) return true;
+  }
+  return false;
+}
+
 // Phone shell after iOS 26: a title bar that turns to glass once content scrolls under it and shows the page title when
 // the large title has scrolled away (with a back button on pages below a tab or a page), and a floating glass tab bar that shrinks
 // to the current tab while scrolling down. Pages slide in when going deeper and back when going up; tab switches are
@@ -118,47 +131,62 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
     };
   }, [path]);
 
-  // Home-screen app only, as iOS gives a web app neither: swipe from the left edge to go back to the tab, pull down at the top to refresh
+  // Home-screen app and iPhone app only, as iOS gives a web page neither: swipe to the right to go back one level, from
+  // anywhere as in iOS 26, and pull down at the top to refresh
   const parentHref = parent?.href;
   useEffect(() => {
     if (!standalone()) return;
     const main = document.querySelector<HTMLElement>("main");
     if (!main) return;
-    let mode: "edge" | "pull" | null = null;
-    let startX = 0, startY = 0, dx = 0, dy = 0, pulled = 0;
+    // undecided: a finger is down, and hasn't moved enough to say what it does
+    let mode: "undecided" | "back" | "pull" | null = null, edge = false, canBack = false, canPull = false;
+    let startX = 0, startY = 0, startAt = 0, dx = 0, pulled = 0, rem = 16;
+    let speed = 0, lastX = 0, lastAt = 0;   // px per ms, to the right
     const start = (e: TouchEvent) => {
+      if (mode === "back") settle(false);   // a second finger
       mode = null;
-      if (document.querySelector("[role=dialog][data-state=open]")) return;   // a sheet is up: the page behind it stays
-      const t = e.touches[0];
-      startX = t.clientX; startY = t.clientY; dx = dy = pulled = 0;
-      const remInPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      mode = parentHref && startX < 1.25 * remInPx ? "edge" : window.scrollY <= 0 ? "pull" : null;
+      if (e.touches.length > 1 || document.querySelector("[role=dialog][data-state=open]")) return;   // a sheet is up: the page behind it stays
+      const t = e.touches[0], target = e.target instanceof Element ? e.target : main;
+      startX = lastX = t.clientX; startY = t.clientY; startAt = lastAt = e.timeStamp; dx = pulled = speed = 0;
+      rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      edge = startX < 1.5 * rem;
+      canBack = !!parentHref && (edge || (main.contains(target) && !movesSideways(target, main)));
+      canPull = window.scrollY <= 0;
+      mode = canBack || canPull ? "undecided" : null;
     };
     const move = (e: TouchEvent) => {
       if (!mode) return;
-      const t = e.touches[0];
-      dx = t.clientX - startX; dy = t.clientY - startY;
-      if (mode === "edge") {
-        if (dx < 0) dx = 0;
+      const t = e.touches[0], dy = t.clientY - startY;
+      dx = t.clientX - startX;
+      if (mode === "undecided") {
+        if (e.defaultPrevented || (!edge && e.timeStamp - startAt > 400)) canBack = false;   // something is being dragged, or was held first
+        if (Math.hypot(dx, dy) < 6) return;
+        mode = canBack && dx > Math.abs(dy) * (edge ? 0.6 : 1.2) ? "back" : canPull ? "pull" : null;
+      }
+      if (mode === "back") {
+        if (e.cancelable) e.preventDefault();   // the page doesn't scroll along
+        if (e.timeStamp > lastAt) speed = 0.6 * (t.clientX - lastX) / (e.timeStamp - lastAt) + 0.4 * speed;
+        lastX = t.clientX; lastAt = e.timeStamp;
         main.style.transition = "none";
-        main.style.translate = `${dx}px 0`;
-      } else {
-        pulled = dy > 0 && Math.abs(dy) > Math.abs(dx) ? Math.min(dy / (6 * parseFloat(getComputedStyle(document.documentElement).fontSize)), 1) : 0;
+        main.style.translate = `${Math.max(dx, 0)}px 0`;
+      } else if (mode === "pull") {
+        pulled = dy > 0 && dy > Math.abs(dx) ? Math.min(dy / (6 * rem), 1) : 0;
         setPull(pulled);
       }
     };
-    const end = () => {
-      if (mode === "edge") {
-        main.style.transition = "translate 0.3s cubic-bezier(0.32, 0.72, 0, 1)";
-        if (parentHref && dx > innerWidth * 0.35) {
-          main.style.translate = "100% 0";
-          router.push(parentHref);
-        } else {
-          main.style.translate = "0 0";
-        }
+    const settle = (back: boolean) => {
+      main.style.transition = `translate ${back ? 0.2 : 0.3}s cubic-bezier(0.32, 0.72, 0, 1)`;
+      main.style.translate = back ? "100% 0" : "0 0";
+      if (back && parentHref) router.push(parentHref);
+    };
+    const end = (e: TouchEvent) => {
+      if (mode === "back") {
+        // Far enough, or a quick flick. Held still or moved back before letting go: it stays
+        const flick = e.timeStamp - lastAt < 80 ? speed : 0;
+        settle(e.type === "touchend" && flick > -0.2 && (dx > innerWidth * 0.33 || (flick > 0.3 && dx > 1.25 * rem)));
       } else if (mode === "pull") {
         setPull(0);
-        if (pulled >= 1) {
+        if (e.type === "touchend" && pulled >= 1) {
           setRefreshing(true);
           router.refresh();
           dispatchEvent(new Event(PULL_REFRESH));
@@ -168,7 +196,7 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
       mode = null;
     };
     document.addEventListener("touchstart", start, { passive: true });
-    document.addEventListener("touchmove", move, { passive: true });
+    document.addEventListener("touchmove", move, { passive: false });
     document.addEventListener("touchend", end);
     document.addEventListener("touchcancel", end);
     return () => {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { byPhone } from "@/lib/location/people";
 
-// Opened by a phone's own automation, without a sign-in: the key says whose phone it is, and can do nothing else
+// Opened by the iPhone app when its person arrives or leaves, without a sign-in: the key says whose phone it is, and can do nothing else
 async function handle(req: NextRequest, ctx: { params: Promise<{ key: string }> }) {
   const event = req.nextUrl.searchParams.get("event"), zone = req.nextUrl.searchParams.get("zone");
   if ((event !== "arrives" && event !== "leaves") || !zone) return NextResponse.json({ error: "Not found" }, { status: 404 });

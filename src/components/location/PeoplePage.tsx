@@ -87,12 +87,12 @@ export function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: 
         </div>
       )}
 
-      {phone && <PhoneDialog zones={zones} onHeard={read} onClose={() => setPhone(false)} />}
+      {phone && <PhoneDialog onHeard={read} onClose={() => setPhone(false)} />}
       <Dialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Remove {removing?.name}?</DialogTitle>
-            <DialogDescription>Their arrive and leave links stop working. They appear again when they open Tiberius on a phone.</DialogDescription>
+            <DialogDescription>Their iPhone app stops telling when they arrive and leave. They appear again when they open Tiberius on a phone.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRemoving(null)}>Cancel</Button>
@@ -136,7 +136,7 @@ function PersonRow({ person: p, zones, open, onOpen, onRemove }: { person: Perso
         <span className="min-w-0 flex-1">
           <span className="block wrap-break-word font-medium">{p.name}</span>
           <span className="block wrap-break-word text-xs text-muted-foreground">{where}</span>
-          <span className="block wrap-break-word text-xs text-muted-foreground">{phone ? phone.model : "Arrive and leave links"} · {formatRecent(p.seen)}</span>
+          <span className="block wrap-break-word text-xs text-muted-foreground">{phone ? phone.model : "iPhone app"} · {formatRecent(p.seen)}</span>
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>

@@ -11,19 +11,22 @@ final class AppSettings: ObservableObject {
     @Published var away: URL? { didSet { store.set(away?.absoluteString, forKey: "away") } }
     @Published var faceID: Bool { didSet { store.set(faceID, forKey: "faceID") } }
     @Published var tellsPlaces: Bool { didSet { store.set(tellsPlaces, forKey: "tellsPlaces") } }
+    /// Has seen the first pages (WelcomeView)
+    var welcomed: Bool { didSet { store.set(welcomed, forKey: "welcomed") } }
 
     private init() {
         home = store.string(forKey: "home").flatMap { URL(string: $0) }
         away = store.string(forKey: "away").flatMap { URL(string: $0) }
         faceID = store.bool(forKey: "faceID")
         tellsPlaces = store.bool(forKey: "tellsPlaces")
+        welcomed = store.bool(forKey: "welcomed")
     }
 
+    /// Another Tiberius. Telling when its person arrives stays as it was: that is about the iPhone
     func forget() {
         home = nil
         away = nil
         faceID = false
-        tellsPlaces = false
     }
 
     /// The address to open now: the one at home when Tiberius answers there, else the other one.

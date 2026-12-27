@@ -1,12 +1,12 @@
 # Tiberius
 
-One place for your smart home. Tiberius brings Shelly, Tuya, Matter, Reolink, UniFi, HomePod and more together, so you can see, control and automate them from a computer, a phone or a screen on the wall. It runs on your own server.
+One place for your smart home. Tiberius brings Shelly, Tuya, Matter, Reolink, UniFi, HomePod and more together, so you can see, control and automate them from a computer, a phone or a screen on the wall. Runs on your own computer.
 
 <a href="docs/src/assets/showcase-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/showcase-dark.webp"><img alt="Home: weather, lights, blinds, music, heating, a camera and a vacuum on one page" src="docs/src/assets/showcase-light.webp"></picture></a>
 
 ## Features
 
-- **[17 integrations](https://claudeailab.github.io/Tiberius/integrations/):** Shelly, Tuya, Roborock, Matter, MQTT, Reolink, UniFi, HomePod and more
+- **[Integrations](https://claudeailab.github.io/Tiberius/integrations/):** Shelly, Tuya, Matter, Reolink, UniFi, HomePod and more
 - **Local first:** devices are controlled on your own network wherever they allow it
 - **Dashboards:** drag cards into place and open them on any wall screen
 - **Floorplans:** your devices on a picture of each floor
@@ -23,7 +23,7 @@ With AI connected:
 
 ✨ needs the [Anthropic](https://claudeailab.github.io/Tiberius/integrations/anthropic/) or [OpenAI](https://claudeailab.github.io/Tiberius/integrations/openai/) integration, with your own Claude or ChatGPT plan. Voice also needs a free [ElevenLabs](https://claudeailab.github.io/Tiberius/integrations/elevenlabs/) account. Everything else works without them.
 
-✨ Your home in 3D, drawn by AI from a simple sketch, with every device where it is:
+✨ Your home in 3D, drawn by AI from a simple sketch, then drag & drop your devices:
 
 <a href="docs/src/assets/floorplan-villa-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/floorplan-villa-dark.webp"><img alt="A villa in 3D seen from above, with its lights on and every device in its place" src="docs/src/assets/floorplan-villa-light.webp"></picture></a>
 

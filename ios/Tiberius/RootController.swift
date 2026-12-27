@@ -5,13 +5,14 @@ import WebKit
 
 /// The whole screen: Tiberius in a web view, and over it the app's own screens while there is no page to show.
 final class RootController: UIViewController {
-    private enum Screen { case page, opening, connect, offline }
+    private enum Screen { case page, opening, welcome, connect, offline }
 
     private lazy var web = makeWeb()
     private var cover: UIViewController?
     private var screen = Screen.opening
     private var origin: URL?                    // the address Tiberius is open at
     private var opening = false, openAgain = false
+    private var loading = false                 // on its way, and not on the screen yet
     private var watchers: [NSKeyValueObservation] = []
     private let network = NWPathMonitor()
     private var files: [ObjectIdentifier: URL] = [:]
@@ -46,7 +47,7 @@ final class RootController: UIViewController {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(Messages(self), name: "tiberius")
-        config.userContentController.addUserScript(WKUserScript(source: placeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: pageScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -76,6 +77,7 @@ final class RootController: UIViewController {
     // MARK: What is shown
 
     private func show(_ next: Screen) {
+        if next != .opening { loading = false }
         guard next != screen || (next != .page && cover == nil) else { return }
         screen = next
         cover?.willMove(toParent: nil)
@@ -86,6 +88,11 @@ final class RootController: UIViewController {
         switch next {
         case .page: host = nil
         case .opening: host = UIHostingController(rootView: ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("Launch").ignoresSafeArea()))
+        case .welcome: host = UIHostingController(rootView: WelcomeView { [weak self] in
+            AppSettings.shared.welcomed = true
+            Places.shared.setTelling(true)      // iOS asks now
+            self?.open()
+        })
         case .connect: host = UIHostingController(rootView: ConnectView { [weak self] url in
             AppSettings.shared.home = url
             self?.show(.opening)
@@ -124,14 +131,15 @@ final class RootController: UIViewController {
 
     /// Opens Tiberius where it answers. A page that is there already stays, unless its address changed
     private func reopen() async {
+        guard AppSettings.shared.welcomed else { show(.welcome); return }
         guard AppSettings.shared.home != nil else { show(.connect); return }
         if screen == .page, AppSettings.shared.away == nil, origin == AppSettings.shared.home { return }   // the page itself waits for a server that is away
-        if screen == .connect { show(.opening) }
+        if screen == .connect || screen == .welcome { show(.opening) }
         guard let next = await AppSettings.shared.choose() else {
             if screen != .page { show(.offline) }
             return
         }
-        if screen == .page, next == origin { return }
+        if screen == .page || loading, next == origin { return }
         var target = next
         // From one address to the other: the same page
         if screen == .page, let at = web.url, isTiberius(at), var parts = URLComponents(url: at, resolvingAgainstBaseURL: false) {
@@ -141,6 +149,7 @@ final class RootController: UIViewController {
             target = parts.url ?? next
         }
         origin = next
+        loading = true
         web.load(URLRequest(url: target))
     }
 
@@ -150,7 +159,7 @@ final class RootController: UIViewController {
     }
 
     func openSettings() {
-        guard AppSettings.shared.home != nil, presentedViewController == nil else { return }
+        guard AppSettings.shared.welcomed, AppSettings.shared.home != nil, presentedViewController == nil else { return }
         present(UIHostingController(rootView: SettingsView(changed: { [weak self] in self?.open() }, forget: { [weak self] in self?.forget() })), animated: true)
     }
 
@@ -178,12 +187,14 @@ final class RootController: UIViewController {
         (presentedViewController ?? self).present(alert, animated: true)
     }
 
-    // MARK: The location, for the pages
+    // MARK: What the pages get from the app
 
-    /// A web view asks again and again, and gives nothing without https. So the pages get the location from the app
-    private var placeScript: String { """
+    /// Says when the page is painted. And the location: a web view asks again and again for it, and gives nothing
+    /// without https, so the pages get it from the app
+    private var pageScript: String { """
     (() => {
       const asks = new Map(), post = type => webkit.messageHandlers.tiberius.postMessage({ type });
+      addEventListener("DOMContentLoaded", () => requestAnimationFrame(() => requestAnimationFrame(() => post("shown"))));
       let next = 1;
       const drop = id => { if (asks.delete(id) && !asks.size) post("placeEnough"); };
       const ask = (ok, no, options, watch) => {
@@ -223,6 +234,7 @@ final class RootController: UIViewController {
 
     fileprivate func received(_ body: [String: Any]) {
         switch body["type"] as? String {
+        case "shown": show(.page)
         case "settings": openSettings()
         case "touch": UISelectionFeedbackGenerator().selectionChanged()
         case "place": Places.shared.watch()
@@ -272,10 +284,18 @@ extension RootController: WKNavigationDelegate {
         guard webView === web, origin != nil else { return }
         Places.shared.stopWatching()            // the page that asked is gone
         web.allowsBackForwardNavigationGestures = webView.url?.path.hasPrefix("/kiosk") ?? false     // a dashboard has no way back of its own
-        show(.page)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { if webView === web { learnPlaces() } }
+    /// The page has said "shown" by now, unless it isn't Tiberius's own: a sign-in in front of it
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web, origin != nil else { return }
+        show(.page)
+        learnPlaces()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === web, origin != nil, (error as NSError).code != NSURLErrorCancelled { show(.page) }      // a part of it is there
+    }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let error = error as NSError

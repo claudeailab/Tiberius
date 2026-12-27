@@ -7,7 +7,7 @@ import { resolve } from "@/lib/dashboards/entities";
 import { planOf, plansShown, refsOf } from "@/lib/dashboards/types";
 import { defaultIcon } from "@/lib/dashboards/default-icon";
 import { floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
-import { bounds, check, home, moved, view, type Point } from "@/lib/floorplan/home";
+import { bounds, check, home, moved, swing, view, type Point } from "@/lib/floorplan/home";
 import type { Device, DeviceControl, IntegrationSummary } from "@/lib/integrations/types";
 
 const sw = (key: string, on = false): DeviceControl => ({ type: "switch", key, label: key, on });
@@ -134,4 +134,24 @@ test("a home in 3D is kept with its pictures; a wall screen gets only what it sh
   assert.deepEqual(planImages(shown).sort(), [1, 7, 9]);
   // An odd place on the drawing doesn't spoil the home
   assert.equal(flat({ picture: [50, 50, 40, 40] }).picture, undefined);
+});
+
+test("a door opens the way it is said to, and only a way its wall allows", () => {
+  const across = { from: [0, 3], to: [6, 3], outer: false } as const, up = { from: [3, 4], to: [3, 0], outer: false } as const, door = (more: object) => ({ type: "door" as const, at: [3, 2] as Point, width: 0.9, ...more });
+  const of = (w: { from: readonly number[]; to: readonly number[]; outer: boolean }, more: object) => swing(w as Parameters<typeof swing>[0], door(more));
+  // Hinges: 1 at the wall's start. Its leaf: 1 towards the right hand of someone walking along the wall
+  assert.deepEqual(of(across, { hinge: "left", opens: "down" }), { hinge: 1, side: 1 });
+  assert.deepEqual(of(across, { hinge: "right", opens: "up" }), { hinge: -1, side: -1 });
+  assert.deepEqual(of(up, { hinge: "down", opens: "right" }), { hinge: 1, side: 1 });
+  assert.deepEqual(of(up, {}), { hinge: undefined, side: undefined });
+  assert.deepEqual(check(flat({ openings: [door({ hinge: "up", opens: "left", closed: true, color: "#336699" })] })).wrong, []);
+  assert.match(check(flat({ openings: [door({ hinge: "left" })] })).wrong.join(), /hinges left/);
+  assert.match(check(flat({ openings: [door({ opens: "up" })] })).wrong.join(), /can't open up/);
+});
+
+test("a floor has its own colour and tiles", () => {
+  const [a, b] = flat().rooms, tiled = (tiles: object) => home.safeParse({ ...flat(), rooms: [a, { ...b, color: "#f0b27a", tiles }] });
+  assert.equal(tiled({ size: [0.6, 0.3] }).data?.rooms[1].tiles?.pattern, "grid");
+  assert.ok(tiled({ size: [0.6, 0.15], pattern: "herringbone", color2: "#c49a6c", joint: "#ffffff", diagonal: true }).success);
+  for (const bad of [{ size: [0, 0.3] }, { size: [0.3, 0.3], pattern: "stars" }, { size: [0.3, 0.3], joint: "white" }]) assert.ok(!tiled(bad).success);
 });

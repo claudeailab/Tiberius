@@ -78,7 +78,7 @@
 			},
 			{
 				"name": "Floorplans in 3D",
-				"text": "AI draws your home in 3D from a simple sketch, and changes what you ask for.",
+				"text": "AI draws your home in 3D from a simple sketch, down to the floor tiles and the way doors open.",
 				"needs": "ai"
 			},
 			{
@@ -173,7 +173,7 @@
 			},
 			{
 				"name": "Arrive and leave",
-				"text": "An iPhone tells Tiberius when you come and go, also while the app is closed."
+				"text": "The iPhone app tells Tiberius when you come and go, also while it is closed."
 			},
 			{
 				"name": "Weather",
@@ -206,8 +206,8 @@
 				"text": "Each person's choice follows them to every device."
 			},
 			{
-				"name": "Your brand",
-				"text": "Your own colours and tagline."
+				"name": "Your colours",
+				"text": "Two colours of your own, kept readable everywhere."
 			},
 			{
 				"name": "Command palette",

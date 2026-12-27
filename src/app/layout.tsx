@@ -20,18 +20,15 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: fal
 // Geist Mono: the Spatial theme's HUD lettering (also downloaded only when used)
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", preload: false });
 
-export async function generateMetadata(): Promise<Metadata> {
-  const webapp = await getWebappInfo();
-  return {
-    title: webapp.title ? `${APP_NAME} · ${webapp.title}` : APP_NAME,
-    description: webapp.title || `${APP_NAME} application`,
-    // Browsers take the SVG (older ones the .ico); iPhones only take a PNG for the home-screen icon
-    icons: {
-      icon: [{ url: "/favicon.ico", sizes: "48x48" }, { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" }],
-      apple: { url: "/icons/apple-180.png", sizes: "180x180", type: "image/png" },
-    },
-  };
-}
+export const metadata: Metadata = {
+  title: APP_NAME,
+  description: `${APP_NAME} application`,
+  // Browsers take the SVG (older ones the .ico); iPhones only take a PNG for the home-screen icon
+  icons: {
+    icon: [{ url: "/favicon.ico", sizes: "48x48" }, { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" }],
+    apple: { url: "/icons/apple-180.png", sizes: "180x180", type: "image/png" },
+  },
+};
 
 export const viewport: Viewport = {
   // Content runs under the iPhone's status bar and home indicator; the shell pads itself with env(safe-area-inset-*)

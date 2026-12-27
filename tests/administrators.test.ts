@@ -9,12 +9,12 @@ const configuration = (admin: boolean) => [...sectionsFor(admin).find(s => s.tit
 
 test("the menu shows the administrators' pages only to them", () => {
   assert.deepEqual(configuration(false).map(h => h.split("/").at(-1)), ["settings", "visual", "notifications", "backup"]);
-  assert.deepEqual(configuration(true).map(h => h.split("/").at(-1)), ["audit", "connectivity", "security", "settings", "visual", "notifications", "backup", "branding", "timezone"]);
+  assert.deepEqual(configuration(true).map(h => h.split("/").at(-1)), ["audit", "connectivity", "security", "settings", "visual", "notifications", "backup", "timezone"]);
 });
 
 test("each of the administrators' pages, and those under it, asks for one", () => {
   const theirs = configuration(true).filter(h => !configuration(false).includes(h)).flatMap(h => files(`src/app/(signed-in)${h}`, "page.tsx"));
-  assert.ok(theirs.length >= 12, `${theirs.length} pages`);
+  assert.ok(theirs.length >= 11, `${theirs.length} pages`);
   for (const f of theirs) assert.match(readFileSync(f, "utf8"), /\brequireAdmin\(\)/, f);
 });
 

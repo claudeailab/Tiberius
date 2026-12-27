@@ -16,7 +16,7 @@ export const zoneInput = z.object({
   home: z.boolean(),
 });
 
-// The zone in a phone's arrive and leave links: by its name, which stays the same when Tiberius is set up again; by its
+// The zone in the links the iPhone app opens on arriving and leaving: by its name, which stays the same when Tiberius is set up again; by its
 // number when another one has that name too, and in the links made before v0.1.225
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export const linkOfZone = (zones: Zone[], zone: Zone) => zones.filter(z => sameName(z.name, zone.name)).length > 1 ? String(zone.id) : zone.name;

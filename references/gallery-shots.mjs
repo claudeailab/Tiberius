@@ -76,7 +76,7 @@ const pages = [
   ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
   ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)],
   ["audit", "/audit"], ["microsoft-365", "/connectivity"], ["email", "/connectivity?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
-  ...["visual", "notifications", "backup", "branding", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
+  ...["visual", "notifications", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
 ];
 async function save(p, name, mode) {
   const png = (await p.screenshot()).toString("base64");

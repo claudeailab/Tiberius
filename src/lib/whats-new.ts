@@ -267,7 +267,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-24",
     title: "People: who is where",
-    description: "People shows everyone signed in from a phone on the map, with what their phone tells. My phone there gives the iPhone's Shortcuts app the links for arriving and leaving. Flows have the cards Someone arrives or leaves, and Someone is there. Only the last place is kept.",
+    description: "People shows everyone signed in from a phone on the map, with what their phone tells. My phone there checks that your phone's location works. Flows have the cards Someone arrives or leaves, and Someone is there. Only the last place is kept.",
     image: "people",
   },
   {
@@ -434,12 +434,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-25",
-    title: "Arrive and leave links that last",
-    description: "The links your iPhone's shortcuts open stay the same when Tiberius is set up again with the same address, encryption key, username and zone name. Copy them from People → My phone.",
-    image: "lasting-links",
-  },
-  {
-    date: "2026-12-25",
     title: "Light, dark or both",
     description: "Mode, in Settings → Visual, is Light, Dark or System, which follows your device. It is next to the style, colours and corners.",
     image: "theme-mode",
@@ -503,5 +497,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Talk to a speaker in the room",
     description: "Add ESPHome under Integrations and your ESPHome devices appear with everything they can do. A speaker with a microphone, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. Doors and locks stay in the app. Talking needs ElevenLabs, and Anthropic or OpenAI.",
     image: "speaker",
+  },
+  {
+    date: "2026-12-27",
+    title: "Floors and doors as yours are",
+    description: "Tell the AI what your floors look like: light orange rectangles, small green squares, a herringbone, a chequered hall, in any colour. Say which way a door opens, or that it is closed, and give it a colour. For floorplans in 3D, which need Anthropic or OpenAI in Integrations.",
+    image: "floors-doors",
   },
 ];

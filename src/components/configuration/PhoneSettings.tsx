@@ -5,33 +5,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { ListSection, ListRow, ListField, ListMenu } from "@/components/ui/inset-list";
+import { ListSection, ListRow, ListMenu } from "@/components/ui/inset-list";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { save, goUp } from "@/lib/instant-save";
 import { DATE_FORMATS, formatDate, formatDateTime, type DateFormat, type DateTimePrefs } from "@/lib/datetime";
-
-// ─── Branding ─────────────────────────────────────────────────────────────────────
-
-export function BrandingSettings({ initial }: { initial: string }) {
-  const router = useRouter();
-  const [title, setTitle] = useState(initial);
-  const [saved, setSaved] = useState(initial);
-
-  async function commit() {
-    if (title === saved) return;
-    if (await save("/api/configuration/webapp", { title })) {
-      setSaved(title);
-      router.refresh();
-    } else setTitle(saved);
-  }
-
-  return (
-    <ListSection footer="The tagline stands after the name in the browser tab, and under it in the menu on a computer.">
-      <ListField label="Tagline" maxLength={160} placeholder="Optional" value={title} onChange={setTitle} onCommit={commit} />
-    </ListSection>
-  );
-}
 
 // ─── Timezone ──────────────────────────────────────────────────────────────
 

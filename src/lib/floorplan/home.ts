@@ -4,6 +4,8 @@ import { z } from "zod";
 
 export const FLOORS = ["wood", "light_wood", "dark_wood", "tile", "dark_tile", "marble", "carpet", "concrete", "stone", "decking", "grass", "gravel"] as const;
 export const OPENINGS = ["door", "sliding_door", "garage_door", "window", "passage"] as const;
+export const PATTERNS = ["grid", "brick", "checker", "herringbone", "hexagon"] as const;
+export const SIDES = ["up", "down", "left", "right"] as const;
 export const FURNITURE = [
   "sofa", "armchair", "coffee_table", "tv", "bookshelf", "fireplace", "piano", "rug", "plant",
   "table", "round_table", "chair", "stool", "counter", "kitchen_sink", "hob", "fridge", "island",
@@ -13,20 +15,24 @@ export const FURNITURE = [
 ] as const;
 export type Furniture = (typeof FURNITURE)[number];
 
-const metre = z.number().min(-150).max(150), point = z.tuple([metre, metre]), size = z.number().min(0.05).max(60), color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const metre = z.number().min(-150).max(150), point = z.tuple([metre, metre]), size = z.number().min(0.05).max(60), tile = z.number().min(0.02).max(3), color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const home = z.object({
   light: z.enum(["evening", "day"]).default("evening"),
   wallColor: color.optional(),
   walls: z.array(z.object({ from: point, to: point, outer: z.boolean().default(false) })).max(300),
-  openings: z.array(z.object({ type: z.enum(OPENINGS), at: point, width: z.number().min(0.3).max(12) })).max(200),
-  rooms: z.array(z.object({ name: z.string().max(60), polygon: z.array(point).min(3).max(60), floor: z.enum(FLOORS) })).min(1).max(80),
-  furniture: z.array(z.object({ type: z.enum(FURNITURE), at: point, size: z.tuple([size, size]), face: z.enum(["up", "down", "left", "right"]).default("down"), color: color.optional() })).max(400),
+  openings: z.array(z.object({ type: z.enum(OPENINGS), at: point, width: z.number().min(0.3).max(12),
+    // A door: the end of the opening its hinges are on, and the side its leaf swings to. Without them it opens where there is room
+    hinge: z.enum(SIDES).optional(), opens: z.enum(SIDES).optional(), closed: z.boolean().optional(), color: color.optional() })).max(200),
+  rooms: z.array(z.object({ name: z.string().max(60), polygon: z.array(point).min(3).max(60), floor: z.enum(FLOORS), color: color.optional(),
+    tiles: z.object({ size: z.tuple([tile, tile]), pattern: z.enum(PATTERNS).default("grid"), diagonal: z.boolean().optional(), color2: color.optional(), joint: color.optional() }).optional() })).min(1).max(80),
+  furniture: z.array(z.object({ type: z.enum(FURNITURE), at: point, size: z.tuple([size, size]), face: z.enum(SIDES).default("down"), color: color.optional() })).max(400),
   // Where its walls are on the picture it was made from (percent: left, top, right, bottom), so that devices placed on
   // that picture keep their places
   picture: z.tuple([z.number(), z.number(), z.number(), z.number()]).refine(([l, t, r, b]) => r - l > 5 && b - t > 5).optional().catch(undefined),
 });
 export type Home = z.infer<typeof home>;
 export type Point = [number, number];
+export type Tiles = NonNullable<Home["rooms"][number]["tiles"]>;
 
 export const WALL = 1.25;   // as high as walls are drawn: cut, so that the rooms can be looked into
 
@@ -60,6 +66,15 @@ export function wallOf(h: Home, o: Home["openings"][number]) {
   return best;
 }
 
+// Which way of a line a side of the plan is: 1 along it, -1 against it, 0 across it
+const WAY = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
+const along = (side: (typeof SIDES)[number], x: number, y: number) => { const d = WAY[side][0] * x + WAY[side][1] * y; return Math.abs(d) < 0.35 ? 0 : Math.sign(d); };
+// A door's hinges: 1 at the wall's start, -1 at its end; its leaf: 1 to the right of the wall's direction on the plan, -1 to the left. undefined: not said
+export function swing(w: Wall, o: Home["openings"][number]) {
+  const l = long(w) || 1, x = (w.to[0] - w.from[0]) / l, y = (w.to[1] - w.from[1]) / l;
+  return { hinge: o.hinge && -along(o.hinge, x, y), side: o.opens && along(o.opens, -y, x) };
+}
+
 type Box = [number, number, number, number];
 const boxOf = (f: Home["furniture"][number]): Box => [f.at[0] - f.size[0] / 2, f.at[1] - f.size[1] / 2, f.at[0] + f.size[0] / 2, f.at[1] + f.size[1] / 2];
 const shared = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
@@ -79,6 +94,9 @@ export function check(h: Home): { wrong: string[]; poor: string[] } {
     if (n < 0) { wrong.push(`${name} isn't on a wall`); continue; }
     const { along } = onWall(h.walls[n], o.at), from = along - o.width / 2, to = along + o.width / 2, others = taken.get(n) ?? [];
     if (from < -0.05 || to > long(h.walls[n]) + 0.05) wrong.push(`${name} is wider than what is left of its wall there`);
+    const { hinge, side } = swing(h.walls[n], o);
+    if (hinge === 0) wrong.push(`${name} can't have its hinges ${o.hinge}: its wall runs the other way`);
+    if (side === 0) wrong.push(`${name} can't open ${o.opens}: its wall runs that way`);
     const other = others.find(t => from < t.to - 0.02 && to > t.from + 0.02);
     if (other) wrong.push(`${name} overlaps the opening at ${other.at}`);
     taken.set(n, [...others, { from, to, at: spot(o.at) }]);

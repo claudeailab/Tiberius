@@ -29,9 +29,23 @@ final class AppTests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: home)
         app.launch()
 
+        XCTAssertTrue(app.staticTexts["Your whole home"].waitForExistence(timeout: 30), "No first pages")
+        picture("1-welcome")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["On a plan of your home"].waitForExistence(timeout: 10), "The second page didn't come")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        picture("2-welcome-plan")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["It knows when you're home"].waitForExistence(timeout: 10), "The third page didn't come")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        picture("3-welcome-location")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(answer("Allow While Using App", wait: 20), "iOS didn't ask for the location")
+        XCTAssertTrue(answer("Change to Always Allow", wait: 20), "iOS didn't ask for the location while closed")
+
         let address = app.textFields["Address"]
         XCTAssertTrue(address.waitForExistence(timeout: 30), "No question for the address")
-        picture("1-connect")
+        picture("4-connect")
         address.tap()
         address.typeText("localhost:1")
         app.buttons["Connect"].tap()
@@ -44,33 +58,38 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 60), "Tiberius's sign-in didn't open")
         // Only there once the page's script runs: from then on it can be used
         XCTAssertTrue(page.buttons["Change the address"].waitForExistence(timeout: 30), "Tiberius doesn't know that this is its app")
-        picture("2-sign-in")
+        picture("5-sign-in")
         name.tap()
         name.typeText("admin")
         page.secureTextFields.firstMatch.tap()
         page.secureTextFields.firstMatch.typeText("pass\n")
 
-        XCTAssertTrue(answer("Allow While Using App", wait: 60), "The page didn't ask for the location")
         let account = page.links["Account"]
-        XCTAssertTrue(account.waitForExistence(timeout: 30), "Signing in didn't open Tiberius")
-        picture("3-home")
+        XCTAssertTrue(account.waitForExistence(timeout: 60), "Signing in didn't open Tiberius")
+        picture("6-home")
         page.links["Management"].tap()
         XCTAssertTrue(page.links["Devices"].firstMatch.waitForExistence(timeout: 30), "Management didn't open")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
-        picture("4-management")
+        picture("7-management")
+        // Into a page, and back with a finger from the middle of the screen
+        page.links["Devices"].firstMatch.tap()
+        XCTAssertTrue(page.links["Management"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(page.links["Scenes"].firstMatch.waitForNonExistence(timeout: 30), "Devices didn't open")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.62)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(page.links["Scenes"].firstMatch.waitForExistence(timeout: 15), "Swiping to the right didn't go back")
         account.tap()
         let settings = page.buttons["App settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30), "No App settings below Account")
-        picture("5-account")
+        picture("8-account")
         settings.tap()
 
         let telling = app.switches["Tell Tiberius when I arrive and leave"]
         XCTAssertTrue(telling.waitForExistence(timeout: 20), "The app's settings didn't open")
-        telling.switches.firstMatch.tap()
-        XCTAssertTrue(answer("Change to Always Allow"), "iOS didn't ask for the location while closed")
+        XCTAssertEqual(telling.value as? String, "1", "Telling isn't on after the first pages")
         let watching = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Watching Home'")).firstMatch
         XCTAssertTrue(watching.waitForExistence(timeout: 20), "The zones of Tiberius didn't reach the app")
-        picture("6-app-settings")
+        picture("9-app-settings")
         app.buttons["Done"].tap()
 
         // Away with the app closed: what Tiberius then knows is read from its database by the workflow

@@ -6,7 +6,6 @@ export async function GET() {
   const info = await getWebappInfo();
   return NextResponse.json({
     name: APP_NAME,
-    title: info.title,
     colours: info.colours,
     ownColours: info.ownColours,
   });

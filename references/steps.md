@@ -1499,3 +1499,13 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## The iPhone app is tested on iOS 26 (v0.1.251)
 
 - The app's log said "iOS can't watch a zone: 5". The simulators of iOS 27 can't watch zones at all, neither with `CLLocationManager` nor with `CLMonitor` (others found the same: customerio-ios pull request 1380); those of iOS 26 and real iPhones can. Job `ios` therefore runs on `macos-26`. Before going back to a newer one, check that `isMonitoringAvailable(for: CLCircularRegion.self)` is true there.
+
+## A welcome in the iPhone app, a better swipe; Branding and Shortcuts gone; floors and doors in 3D (v0.1.252)
+
+- Asked for by the user after installing the app. See conventions, "The iPhone App", "Floorplans" and the phone's title bar.
+- "Swiping to go back isn't really working": it began only within 1.25rem of the edge, needed 35 % of the width however quick, and lost to the page's scrolling.
+- "I don't see App settings": the row comes from Tiberius, not from the app (v0.1.247 or newer).
+- Settings → Branding (the tagline) is removed: page, API field, menu, browser tab; startup deletes the saved one.
+- The Shortcuts part of People → My phone is removed: links to copy, "New links", `lasting`. The endpoint stays: the app uses it.
+- The sign-in page was blank for a moment in the app's pictures: the page was shown when it began, not when it was painted.
+- Notifications in the app still need a relay with the publisher's Apple key; those of the website stay for computers and Android.

@@ -425,7 +425,7 @@ async function draw3d(items, { home = HOME_3D, on = ON_PLAN, name = "Ground Floo
     for (let n = 0; n < 1800 && (!JSON.parse(sql(`SELECT plan FROM webapp_floorplans WHERE id=${id}`)).imageId || (await saved(id)).filter(i => i.drawn).length < lamps); n++) await p.waitForTimeout(2000);
   } finally { await gl.close(); }
   if (!talk) return id;
-  const said = [{ role: "user", text: "Make my home in 3D from this drawing\n\n*sketch.png*" }, { role: "assistant", text: "Your home is ready, with the walls, doors and windows where you drew them. I took it as 11 m wide, as written." }, { role: "user", text: "Add a terrace, and make the sofa green" }, { role: "assistant", text: "Done: a wooden terrace behind the living room, with a sliding door to it, and a green sofa. The rest is as it was." }];
+  const said = Array.isArray(talk) ? talk : [{ role: "user", text: "Make my home in 3D from this drawing\n\n*sketch.png*" }, { role: "assistant", text: "Your home is ready, with the walls, doors and windows where you drew them. I took it as 11 m wide, as written." }, { role: "user", text: "Add a terrace, and make the sofa green" }, { role: "assistant", text: "Done: a wooden terrace behind the living room, with a sliding door to it, and a green sofa. The rest is as it was." }];
   sql(`INSERT INTO webapp_ai_talks (kind, target_id, messages) VALUES ('floorplan', ${id}, '${JSON.stringify(said).replace(/\\/g, "\\\\\\\\").replace(/"/g, '\\"')}')`);
   return id;
 }
@@ -1551,21 +1551,6 @@ const scenes = [
       await p.goto(`${base}/integrations`, { waitUntil: "load" });
       await p.getByRole("button", { name: "Add Integration" }).click();
     } },
-  { image: "lasting-links", path: "/api/health", admin: true,
-    before: async () => {
-      sql("DELETE FROM webapp_people; DELETE FROM webapp_people_zones; DELETE FROM webapp_zones");
-      await auth.request.post(base + "/api/location/zones", { data: { name: "Home", latitude: 40.0000, longitude: -30.0000, radius: 120, home: true } });
-      await auth.request.post(base + "/api/location/zones", { data: { name: "Office", latitude: 40.0026, longitude: -29.9950, radius: 200, home: false } });
-    },
-    after: () => sql("DELETE FROM webapp_zones; DELETE FROM webapp_phone_links"),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      // What every real installation answers; a test key can be too simple for it
-      await p.route("**/api/location/phone/link", async r => { const a = await r.fetch(); await r.fulfill({ json: { ...await a.json(), lasting: true } }); });
-      await p.goto(`${base}/people`, { waitUntil: "load" });
-      await p.getByRole("button", { name: "My phone" }).click();
-      await p.getByText("they stay the same").waitFor();
-    } },
   { image: "theme-mode", path: "/settings/visual", admin: true,
     after: () => sql("DELETE FROM webapp_user_themes"),
     async run(p) {
@@ -1644,6 +1629,22 @@ const scenes = [
       await p.goto(`${base}/floorplans/${num("floorplans", this.plan)}`, { waitUntil: "networkidle" });
       await p.getByRole("button", { name: "AI", exact: true }).click();
       await p.getByText("The rest is as it was").waitFor();
+    },
+    after: () => { sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_ai_talks; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0"); removeAis(); } },
+  { image: "floors-doors", path: "/api/health", admin: true,
+    async before() {
+      addAis();
+      const own = [{ color: "#f0b27a", tiles: { size: [.6, .3], pattern: "brick" } }, { floor: "tile", color: "#d8b48a", tiles: { size: [.6, .15], pattern: "herringbone", color2: "#c49a6c" } }, { color: "#8aa6b8" }, { floor: "tile", color: "#f4f1ea", tiles: { size: [.4, .4], pattern: "checker" } }, { floor: "tile", color: "#a9dba3", tiles: { size: [.2, .2], pattern: "grid" } }];
+      this.plan = await draw3d([], { lights: false, home: { ...HOME_3D, light: "day", rooms: HOME_3D.rooms.map((r, n) => ({ ...r, ...own[n] })), openings: HOME_3D.openings.map(o => o.type === "door" ? { ...o, color: "#3f6f8f", hinge: o.at[0] < 4 ? "right" : "left", opens: "down" } : o) },
+        talk: [{ role: "user", text: "The kitchen has light orange rectangular tiles, the bathroom small light green ones, and the hall is chequered. The living room is a herringbone" }, { role: "assistant", text: "Done: all four floors are as you describe them. Walls, doors and furniture are as they were." }, { role: "user", text: "Blue doors, opening into the bedroom and the hall" }, { role: "assistant", text: "Both doors are blue now and open that way." }] });
+    },
+    async run(p) {
+      removeAis(); addAis();
+      await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: [planGroup()] } }));
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.goto(`${base}/floorplans/${num("floorplans", this.plan)}`, { waitUntil: "networkidle" });
+      await p.getByRole("button", { name: "AI", exact: true }).click();
+      await p.getByText("Both doors are blue now").waitFor();
     },
     after: () => { sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_ai_talks; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0"); removeAis(); } },
   // The villa: in the evening with its lamps on (dark), and by day (light). For the README and the documentation; goes to docs/src/assets
