@@ -7,6 +7,7 @@ A native app around your own Tiberius. You give it the address once.
 - `Tiberius/WelcomeView.swift`: the first pages, before the question for the address
 - `Tiberius/Server.swift`: the addresses, and finding out which one answers
 - `Tiberius/Places.swift`: the location, and telling Tiberius when you arrive and leave while the app is closed
+- `Tiberius/Notifications.swift`: whether iOS allows them, and where Apple delivers them; `Notifications/` opens each one, `Shared/Sealed.swift` how
 - `Tiberius/Lock.swift`: Face ID
 - `TiberiusUITests/`: the test, with a real Tiberius
 

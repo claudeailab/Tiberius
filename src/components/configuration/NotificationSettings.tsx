@@ -10,7 +10,7 @@ import { SettingRow } from "@/components/ui/setting-row";
 import { Switch } from "@/components/ui/switch";
 import { save } from "@/lib/instant-save";
 import { KINDS, type NotifyPrefs } from "@/lib/notifications/kinds";
-import { useInApp } from "@/lib/iphone-app";
+import { tellApp, useAppNotifications, useAppNotifies, useInApp, type AppNotifications } from "@/lib/iphone-app";
 import { sendTestNotification, subscribeThisDevice, thisEndpointId, unsubscribeThisDevice, useNeedsHomeScreen, usePushSupported } from "@/lib/push-client";
 import type { PushDevice } from "@/lib/push-devices";
 import { groupColumns, groupTitle, rowCard, rowList } from "@/lib/ui-conventions";
@@ -59,17 +59,27 @@ export function NotificationSettings({ devices, initial }: { devices: PushDevice
   );
 }
 
+// What the iPhone app says under "This device"
+const IN_APP: Record<AppNotifications["state"], string> = {
+  on: "Get notifications here", off: "Get notifications here",
+  denied: "Not allowed yet: switch it on to open the iPhone's settings",
+  unavailable: "This copy of the app can't get notifications. The one from TestFlight or the App Store can.",
+};
+
 // This device's switch, then the user's other devices
 function Devices({ devices, refresh, formatDate }: { devices: PushDevice[]; refresh: () => void; formatDate: (d: string) => string }) {
-  const supported = usePushSupported(), needsHomeScreen = useNeedsHomeScreen(), inApp = useInApp();
+  const supported = usePushSupported(), needsHomeScreen = useNeedsHomeScreen(), inApp = useInApp(), app = useAppNotifications(), notifies = useAppNotifies();
   const [thisId, setThisId] = useState<string | null>(null);
   const [working, setWorking] = useState(false), [testing, setTesting] = useState(false);
   const [reading, read] = useTransition();
   const [wanted, setWanted] = useState(false);
   useEffect(() => { thisEndpointId().then(setThisId); }, []);
+  // The app has just been allowed notifications, and has added this iPhone
+  useEffect(() => { if (app?.id && !devices.some(d => d.endpointId === app.id)) read(refresh); }, [app]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Which device this is, only the browser knows; whether it gets notifications, only the server
-  const mine = devices.find(d => d.endpointId === thisId), busy = working || reading;
+  // Which device this is, only the browser or the app knows; whether it gets notifications, only the server
+  const mine = devices.find(d => d.endpointId === (inApp ? app?.id : thisId)), busy = working || reading;
+  const can = inApp ? notifies && app?.state !== "unavailable" : supported && !needsHomeScreen;
 
   async function run(work: () => Promise<unknown>) {
     setWorking(true);
@@ -79,6 +89,10 @@ function Devices({ devices, refresh, formatDate }: { devices: PushDevice[]; refr
   }
   const allow = (on: boolean) => {
     setWanted(on);
+    if (inApp) {
+      if (mine) return run(() => save(`${API}/devices`, { id: mine.id, enabled: on }, "PATCH"));
+      return tellApp("notifications");   // the app asks, or opens the iPhone's settings
+    }
     return run(async () => { if (on) setThisId(await subscribeThisDevice() ?? await thisEndpointId()); else await unsubscribeThisDevice(); });
   };
   async function test(id: string) {
@@ -89,8 +103,8 @@ function Devices({ devices, refresh, formatDate }: { devices: PushDevice[]; refr
 
   return (
     <Card title="Your devices" icon={Bell}>
-      <SettingRow inline label="This device" description={needsHomeScreen ? "An iPhone gives notifications only to apps on its Home Screen" : inApp ? "The iPhone app has no notifications yet. Tiberius on the Home Screen, added from Safari, does" : !supported ? "This browser can't get notifications. Open Tiberius at its https address." : "Get notifications here"}>
-        <Switch aria-label="Notifications on this device" checked={busy ? wanted : !!mine?.enabled} disabled={busy || !supported || needsHomeScreen} onCheckedChange={allow} />
+      <SettingRow inline label="This device" description={needsHomeScreen ? "An iPhone gives notifications only to apps on its Home Screen" : inApp ? notifies ? IN_APP[app?.state ?? "off"] : "Update the app to get notifications here" : !supported ? "This browser can't get notifications. Open Tiberius at its https address." : "Get notifications here"}>
+        <Switch aria-label="Notifications on this device" checked={busy ? wanted : !!mine?.enabled} disabled={busy || !can} onCheckedChange={allow} />
       </SettingRow>
       {mine?.enabled && !busy && (
         <SettingRow inline label="Test" description="See if a notification reaches this device">

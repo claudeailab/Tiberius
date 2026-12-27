@@ -6,6 +6,7 @@ import { getRawSetting, setRawSetting } from "@/lib/encryption";
 import { getUserPermissions } from "@/lib/user-groups";
 import { vapidKeys } from "@/lib/push-devices";
 import { APP_NAME } from "@/lib/webapp-shared";
+import { isIphone, sendToIphone } from "./iphone";
 import { readPrefs, type NotifyPrefs } from "./kinds";
 
 // Push needs the site's own https address (Apple refuses other subjects); a flow or an alert comes without a request, so
@@ -33,21 +34,25 @@ export async function listeners(): Promise<Listener[]> {
   return all;
 }
 
+// To one browser, through its push service
+async function sendToBrowser(device: Subscription, message: Message, urgent: boolean) {
+  const [keys, origin] = await Promise.all([vapidKeys(), getRawSetting(ORIGIN)]);
+  if (!keys) return { status: 500, error: "no keys" };
+  const vapidDetails = { subject: (origin ?? "https://localhost").replace(/^http:/, "https:"), publicKey: keys.publicKey, privateKey: keys.privateKey };
+  return webpush.sendNotification({ endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } }, JSON.stringify(message), { vapidDetails, timeout: 15_000, ...(urgent ? { urgency: "high" as const } : {}) })
+    .then(() => ({ status: 200, error: undefined }), err => ({ status: (err as { statusCode?: number })?.statusCode ?? 0, error: undefined }));
+}
+
 // Sends to these devices. unreachable: a push service didn't answer at all (no internet), so it may work later
 export async function deliver(devices: Subscription[], message: Message, urgent = false): Promise<{ sent: number; unreachable: boolean }> {
-  const [keys, origin] = await Promise.all([vapidKeys(), getRawSetting(ORIGIN)]);
-  if (!keys || !devices.length) return { sent: 0, unreachable: false };
-  const host = (origin ?? "https://localhost").replace(/^http:/, "https:");
-  const vapidDetails = { subject: host, publicKey: keys.publicKey, privateKey: keys.privateKey };
-  const payload = JSON.stringify({ title: message.title || APP_NAME, body: message.body });
-  const results = await Promise.allSettled(devices.map(s => webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { vapidDetails, timeout: 15_000, ...(urgent ? { urgency: "high" as const } : {}) })));
-  const codes = results.map(r => r.status === "rejected" ? (r.reason as { statusCode?: number })?.statusCode ?? 0 : null);
-  // Subscriptions the browser dropped are removed
-  const gone = devices.filter((_, i) => codes[i] === 410 || codes[i] === 404).map(s => s.id);
+  const told = { title: message.title || APP_NAME, body: message.body };
+  const results = await Promise.all(devices.map(d => isIphone(d.endpoint) ? sendToIphone(d, told) : sendToBrowser(d, told, urgent)));
+  // Devices that no longer take them are removed
+  const gone = devices.filter((_, i) => [404, 410].includes(results[i].status)).map(d => d.id);
   if (gone.length) await db.delete(push_subscriptions).where(inArray(push_subscriptions.id, gone));
-  results.forEach((r, i) => { if (r.status === "rejected" && codes[i] !== 410 && codes[i] !== 404) console.error(`[notifications] not delivered: ${codes[i] || "no answer from the push service"}`); });
-  const sent = codes.filter(c => c === null).length;
-  return { sent, unreachable: !sent && codes.includes(0) };
+  for (const { status, error } of results) if (![200, 404, 410].includes(status)) console.error(`[notifications] not delivered: ${error ?? (status || "no answer from the push service")}`);
+  const sent = results.filter(r => r.status === 200).length;
+  return { sent, unreachable: !sent && results.some(r => r.status === 0) };
 }
 
 // A flow's notification to every device that is on; answers how many devices got it

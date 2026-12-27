@@ -42,5 +42,6 @@ next-env.d.ts
 
 # the iPhone app
 ios/*.xcodeproj
-ios/Tiberius/Info.plist
+ios/*/Info.plist
+ios/*/*.entitlements
 ios/build

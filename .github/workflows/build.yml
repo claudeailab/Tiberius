@@ -170,16 +170,19 @@ jobs:
           brew install xcodegen mariadb
           cd ios && xcodegen
 
-      # Unsigned: installed with Sideloadly or AltStore, which sign it
+      - name: A sealed notification opens in the app
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning ios/check-sealed.mjs
+
+      # Unsigned: for Sideloadly or AltStore, which sign it, and signed for TestFlight below
       - name: Build the app
         run: |
           set -o pipefail
           cd ios
-          xcodebuild build -project Tiberius.xcodeproj -scheme Tiberius -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | grep -E "error|warning: |BUILD" || true
-          test -d build/Build/Products/Release-iphoneos/Tiberius.app
-          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Tiberius.app Payload/
+          xcodebuild archive -project Tiberius.xcodeproj -scheme Tiberius -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/Tiberius.xcarchive CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | grep -E "error|warning: |ARCHIVE" || true
+          test -d build/Tiberius.xcarchive/Products/Applications/Tiberius.app
+          mkdir Payload && cp -R build/Tiberius.xcarchive/Products/Applications/Tiberius.app Payload/
           zip -qry Tiberius.ipa Payload
 
       - name: Start a Tiberius to test with
@@ -242,3 +245,38 @@ jobs:
         run: |
           gh release view iphone-app > /dev/null 2>&1 || gh release create iphone-app --prerelease --target "$GITHUB_SHA" --title "Tiberius for iPhone" --notes "The unsigned app, to install with Sideloadly or AltStore. Replaced after every change."
           gh release upload iphone-app ios/Tiberius.ipa --clobber
+
+      # Signed with Apple's own certificate for this account. The archive isn't signed, so it is given what the app may do
+      # first (notifications, the shared key): the export keeps only what it finds there
+      - name: Send the app to TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: |
+          test -n "$ASC_KEY" || { echo "No App Store Connect key: not sent"; exit 0; }
+          set -o pipefail
+          KEYS=~/.appstoreconnect/private_keys KEY=$KEYS/AuthKey_$ASC_KEY_ID.p8
+          mkdir -p "$KEYS" && printf '%s\n' "$ASC_KEY" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          cd ios
+          APP=build/Tiberius.xcarchive/Products/Applications/Tiberius.app
+          sign() { sed "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./; s/development/production/" "$1" > build/may.entitlements && codesign --force --sign - --entitlements build/may.entitlements "$2"; }
+          sign Notifications/Notifications.entitlements "$APP/PlugIns/TiberiusNotifications.appex"
+          sign Tiberius/Tiberius.entitlements "$APP"
+          plutil -create xml1 build/export.plist
+          plutil -insert method -string app-store-connect build/export.plist
+          plutil -insert destination -string export build/export.plist
+          plutil -insert signingStyle -string automatic build/export.plist
+          plutil -insert teamID -string "$APPLE_TEAM_ID" build/export.plist
+          xcodebuild -exportArchive -archivePath build/Tiberius.xcarchive -exportPath build/export -exportOptionsPlist build/export.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -20
+          unzip -q build/export/*.ipa -d build/check
+          APP=build/check/Payload/Tiberius.app
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -extract aps-environment raw - | grep -qx production || { echo "::error::The signed app can't have notifications"; exit 1; }
+          for PART in "$APP" "$APP/PlugIns/TiberiusNotifications.appex"; do
+            codesign -d --entitlements - --xml "$PART" 2>/dev/null | grep -q "$APPLE_TEAM_ID.io.github.claudeailab.tiberius</string>" || { echo "::error::$(basename "$PART") lost the shared key"; exit 1; }
+          done
+          xcrun altool --upload-app -f build/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee build/upload.log
+          ! grep -qiE "ERROR ITMS|UPLOAD FAILED" build/upload.log

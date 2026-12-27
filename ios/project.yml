@@ -13,7 +13,14 @@ targets:
   Tiberius:
     type: application
     platform: iOS
-    sources: [Tiberius]
+    sources: [Tiberius, Shared]
+    dependencies:
+      - target: TiberiusNotifications
+    entitlements:
+      path: Tiberius/Tiberius.entitlements
+      properties:
+        aps-environment: development      # Xcode makes it production for TestFlight and the App Store
+        keychain-access-groups: [$(AppIdentifierPrefix)io.github.claudeailab.tiberius]
     scheme:
       testTargets: [TiberiusUITests]
     settings:
@@ -53,6 +60,28 @@ targets:
         NSMicrophoneUsageDescription: So that you can talk to Tiberius.
         NSCameraUsageDescription: To take a picture for Tiberius, such as a floorplan.
         NSFaceIDUsageDescription: To open Tiberius with Face ID.
+  # Opens a sealed notification before iOS shows it
+  TiberiusNotifications:
+    type: app-extension
+    platform: iOS
+    sources: [Notifications, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.claudeailab.tiberius.notifications
+        TARGETED_DEVICE_FAMILY: "1"
+    entitlements:
+      path: Notifications/Notifications.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)io.github.claudeailab.tiberius]     # the key, shared with the app
+    info:
+      path: Notifications/Info.plist
+      properties:
+        CFBundleDisplayName: Tiberius
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
   TiberiusUITests:
     type: bundle.ui-testing
     platform: iOS

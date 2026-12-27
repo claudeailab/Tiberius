@@ -5,8 +5,12 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         _ = Places.shared          // iOS also starts the app, without a window, when the phone enters or leaves a zone
+        Notifications.shared.start()
         return true
     }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) { Notifications.shared.got(token) }
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) { Notifications.shared.failed(error) }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {

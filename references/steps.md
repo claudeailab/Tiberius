@@ -1514,3 +1514,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - v0.1.252 answered "I can't set the colour of tiles" with fields for tiles. The user: it is an AI, it should do anything without every detail being defined. See conventions, "The floorplan AI can make anything".
 - A script outside `npm test` that imports server code never ends (the database pool): finish it with `process.exit()`.
+
+## Notifications in the iPhone app, through a relay (v0.1.254)
+
+- Asked for by the user. See conventions, "The iPhone App", and `relay/README.md`. The website's notifications stay until one arrived on a real iPhone.
+- A relay with a made-up key is refused by Apple; with the right key and a made-up phone Apple says `BadDeviceToken`. That proves the way to Apple and the key without an iPhone.
+- `CODE_SIGNING_ALLOWED=NO` leaves the entitlements out of an archive; `codesign --sign -` with them before the export puts them back.

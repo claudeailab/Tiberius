@@ -12,6 +12,8 @@ final class RootController: UIViewController {
     private var screen = Screen.opening
     private var origin: URL?                    // the address Tiberius is open at
     private var opening = false, openAgain = false
+    private var askedForNotifications = false
+    private var farewell: Task<Void, Never>?      // the last word to a Tiberius that is forgotten
     private var loading = false                 // on its way, and not on the screen yet
     private var watchers: [NSKeyValueObservation] = []
     private let network = NWPathMonitor()
@@ -30,6 +32,7 @@ final class RootController: UIViewController {
         watchers = [web.observe(\.themeColor, options: [.initial, .new]) { [weak self] web, _ in
             MainActor.assumeIsolated { self?.follow(web.themeColor) }
         }]
+        Notifications.shared.changed = { [weak self] in self?.tellNotifications() }
         Places.shared.tellPage = { [weak self] place, problem in self?.tellPlace(place, problem) }
         // Wi-Fi came or went: the other address may be the one now
         network.pathUpdateHandler = { [weak self] path in
@@ -43,7 +46,7 @@ final class RootController: UIViewController {
     private func makeWeb() -> WKWebView {
         let config = WKWebViewConfiguration()
         // As Safari says it, so that Tiberius knows the iPhone and its iOS; then what tells it that this is the app
-        config.applicationNameForUserAgent = "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1 TiberiusApp/1"
+        config.applicationNameForUserAgent = "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1 TiberiusApp/2"
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(Messages(self), name: "tiberius")
@@ -114,6 +117,7 @@ final class RootController: UIViewController {
     func appeared() {
         open()
         learnPlaces()
+        Task { await Notifications.shared.look() }
         Places.shared.send()
     }
 
@@ -164,11 +168,13 @@ final class RootController: UIViewController {
     }
 
     private func forget() {
+        forgetNotifications()
         AppSettings.shared.forget()
         Places.shared.forget()
         origin = nil
         web.stopLoading()
         Task {
+            await farewell?.value
             await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
             web.loadHTMLString("", baseURL: nil)
             show(.connect)
@@ -232,11 +238,43 @@ final class RootController: UIViewController {
         }
     }
 
+    /// Where Apple delivers this iPhone's notifications, given to Tiberius by the signed-in page; then the page hears how it is
+    private func tellNotifications() {
+        guard screen == .page, isTiberius(web.url), let origin else { return }
+        let push = Notifications.shared
+        guard push.state == .on, let token = push.token, let key = Sealed.publicKey() else { say(push.state, id: nil); return }
+        // Told before, and not asked for now: Tiberius then doesn't add it again if it was removed there
+        let told = "\(origin.absoluteString) \(token) \(key)", known = !askedForNotifications && UserDefaults.standard.string(forKey: "notificationsTold") == told
+        askedForNotifications = false
+        let phone: [String: Any] = ["token": token, "sandbox": Notifications.sandbox, "key": key, "name": UIDevice.current.name, "known": known]
+        web.callAsyncJavaScript("const r = await fetch('/api/push/iphone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(phone) }); return r.ok ? (await r.json()).id : ''", arguments: ["phone": phone], in: nil, in: .defaultClient) { [weak self] result in
+            guard case .success(let value) = result, let id = value as? String, !id.isEmpty else { return }     // not signed in, or an older Tiberius
+            UserDefaults.standard.set(told, forKey: "notificationsTold")
+            self?.say(.on, id: id)
+        }
+    }
+
+    private func say(_ state: Notifications.State, id: String?) {
+        web.callAsyncJavaScript("window.__tiberiusNotifications = id ? { state, id } : { state }; dispatchEvent(new Event('tiberius-notifications'))", arguments: ["state": state.rawValue, "id": id ?? ""], in: nil, in: .page) { _ in }
+    }
+
+    /// This Tiberius shall send nothing here any more
+    private func forgetNotifications() {
+        UserDefaults.standard.removeObject(forKey: "notificationsTold")
+        let token = Notifications.shared.token
+        Notifications.shared.forget()
+        guard let token, isTiberius(web.url) else { return }
+        farewell = Task { [web] in
+            _ = try? await web.callAsyncJavaScript("await fetch('/api/push/iphone', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(phone), signal: AbortSignal.timeout(4000) })", arguments: ["phone": ["token": token, "sandbox": Notifications.sandbox]], in: nil, contentWorld: .defaultClient)
+        }
+    }
+
     fileprivate func received(_ body: [String: Any]) {
         switch body["type"] as? String {
         case "shown": show(.page)
         case "settings": openSettings()
         case "touch": UISelectionFeedbackGenerator().selectionChanged()
+        case "notifications": askedForNotifications = true; Task { await Notifications.shared.askOrOpenSettings() }
         case "place": Places.shared.watch()
         case "placeEnough": Places.shared.stopWatching()
         default: break
@@ -291,6 +329,7 @@ extension RootController: WKNavigationDelegate {
         guard webView === web, origin != nil else { return }
         show(.page)
         learnPlaces()
+        tellNotifications()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

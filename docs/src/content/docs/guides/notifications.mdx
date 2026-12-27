@@ -17,6 +17,12 @@ import Shot from '../../../components/Shot.astro';
 
 <Shot name="configuration-settings" alt="The Notifications settings" />
 
+## In the iPhone app
+
+This is being tested. The app asks once whether it may notify you; the same switch, **This device**, turns it on or off.
+
+Apple takes notifications for the app only from its publisher, so your Tiberius sends them through a small service of the publisher. Each message is encrypted for your iPhone alone: neither the service nor Apple can read it. The service keeps only how many an iPhone got that day, at most 200. Your Tiberius needs an internet connection, but no HTTPS address.
+
 ## What you are told
 
 - **From your flows:** add **Send a notification** to a flow under **Automations → Flows**. For a door left open: when the door becomes open, wait 10 minutes, and if it is still open, send a notification. For quiet hours, add **The time is between**.

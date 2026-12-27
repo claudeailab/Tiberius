@@ -1,9 +1,10 @@
 import crypto from "crypto";
-import { eq } from "drizzle-orm";
+import { eq, not } from "drizzle-orm";
 import webpush from "web-push";
 import { db } from "./db";
 import { push_subscriptions } from "./db/schema";
 import { getRawSetting, getSetting, setRawSetting, setSetting } from "./encryption";
+import { iphones } from "./notifications/iphone";
 
 // A device that gets one user's push notifications. Its endpoint stays on the server: endpointId, a hash of it,
 // is enough for the browser to recognise "this device".
@@ -30,7 +31,7 @@ export async function vapidKeys(): Promise<{ publicKey: string; privateKey: stri
   return privateKey ? { publicKey, privateKey } : null;   // null: encrypted with another TIBERIUS_ENCRYPTION_KEY
 }
 
-// Made on first use, once however many pages ask. New keys invalidate every existing subscription, so those are deleted.
+// Made on first use, once however many pages ask. New keys invalidate every browser's subscription, so those are deleted.
 let making: Promise<void> | null = null;
 export function ensureVapidKeys(): Promise<void> {
   return making ??= (async () => {
@@ -38,6 +39,6 @@ export function ensureVapidKeys(): Promise<void> {
     const keys = webpush.generateVAPIDKeys();
     await setSetting("vapid_privateKey", keys.privateKey);
     await setRawSetting("vapid_publicKey", keys.publicKey);
-    await db.delete(push_subscriptions);
+    await db.delete(push_subscriptions).where(not(iphones));
   })().finally(() => { making = null; });
 }
