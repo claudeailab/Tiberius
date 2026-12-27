@@ -483,6 +483,21 @@ function showcase() {
   } };
 }
 
+// A device's page with what it says made up, and a speaker in the room for it
+const devicePages = ids => {
+  const at = new Date().toISOString(), group = (provider, name) => ({ id: Number(ids.reolink), provider, name, method: "local", status: "connected", statusMessage: "1 device", checkedAt: at });
+  const page = (integration, device, events) => ({ path: "/api/health", run: async q => {
+    await q.route("**/api/live", r => r.abort());
+    await q.route("**/devices/0?*", r => r.fulfill({ json: { integration, device: { id: "0", online: true, via: "local", readings: [], ...device }, events: events.map(([text, userEmail], n) => ({ id: n + 1, at, text, userEmail })), total: events.length } }));
+    await q.goto(`${base}/devices/${num("integrations", ids.reolink)}-0`, { waitUntil: "load" });
+    await q.getByText("Device info").waitFor();
+  } });
+  return { group, page };
+};
+const speakerIn = group => [group("esphome", "ESPHome"), { name: "Kitchen speaker", kind: "media", model: "Echo Dot", media: { state: "idle", volume: 40, supports: ["volume"] },
+  controls: [{ type: "number", key: "media:volume", label: "Volume", value: 40, min: 0, max: 100, step: 1, unit: "%" }, { type: "switch", key: "light:1", label: "Light ring", on: true }, { type: "select", key: "wake", label: "Wake word", value: "a", options: [{ value: "a", label: "Hey Jarvis" }] }, { type: "switch", key: "talks", label: "Conversation", on: true }],
+  details: [{ label: "Address", value: "192.0.2.70" }, { label: "Voice", value: "Ready: say “Hey Jarvis”, then keep talking" }, { label: "Who thinks", value: "Anthropic · Haiku 5.5" }, { label: "Last answer", value: "Anthropic · Haiku 5.5, in 3.4 s" }, { label: "Connection", value: "ESPHome, encrypted" }] }, []];
+
 const scenes = [
   // Configuration → Security: groups, two of them from Entra ID
   { image: "security", path: "/security?tab=groups", admin: true, ...people, run: async () => {} },
@@ -1686,13 +1701,7 @@ const scenes = [
     before() { this.ids = sampleRows(); },
     after: () => sql("DELETE FROM webapp_integrations"),
     run(p) {
-      const at = new Date().toISOString(), group = (provider, name) => ({ id: Number(this.ids.reolink), provider, name, method: "local", status: "connected", statusMessage: "1 device", checkedAt: at });
-      const page = (integration, device, events) => ({ path: "/api/health", run: async q => {
-        await q.route("**/api/live", r => r.abort());
-        await q.route("**/devices/0?*", r => r.fulfill({ json: { integration, device: { id: "0", online: true, via: "local", readings: [], ...device }, events: events.map(([text, userEmail], n) => ({ id: n + 1, at, text, userEmail })), total: events.length } }));
-        await q.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
-        await q.getByText("Device info").waitFor();
-      } });
+      const { group, page } = devicePages(this.ids);
       const add = async q => {
         await q.getByRole("button", { name: "Add Integration" }).click();
         await q.getByRole("dialog").getByRole("button", { name: "ESPHome", exact: true }).click();
@@ -1703,10 +1712,28 @@ const scenes = [
         await q.waitForTimeout(600);
       };
       return phones(p, [{ path: "/integrations", run: add },
-        page(group("esphome", "ESPHome"), { name: "Kitchen speaker", kind: "media", model: "Echo Dot", media: { state: "idle", volume: 40, supports: ["volume"] },
-          controls: [{ type: "number", key: "media:volume", label: "Volume", value: 40, min: 0, max: 100, step: 1, unit: "%" }, { type: "switch", key: "light:1", label: "Light ring", on: true }, { type: "select", key: "wake", label: "Wake word", value: "a", options: [{ value: "a", label: "Hey Jarvis" }] }],
-          details: [{ label: "Address", value: "192.0.2.70" }, { label: "Voice", value: "Ready: say “Hey Jarvis”" }, { label: "Connection", value: "ESPHome, encrypted" }] }, []),
+        page(...speakerIn(group)),
         page(group("shelly", "Shelly"), { name: "Kitchen light", kind: "light", controls: [{ type: "switch", key: "switch:0", label: "Power", on: true }], details: [{ label: "Address", value: "192.0.2.31" }] }, [["Turned on", "Voice by Kitchen speaker"]])]);
+    } },
+  // A conversation with a speaker: its switch, the AI that answers, and where that is chosen
+  { image: "conversation", path: "/api/health", admin: true,
+    before() {
+      this.ids = sampleRows();
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "", language: "en", voices: [] })}', 'connected')`);
+      this.ears = Number(sql("SELECT MAX(id) FROM webapp_integrations"));
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run(p) {
+      const { group, page } = devicePages(this.ids), id = this.ears;
+      const ears = { path: "/api/health", run: async q => {
+        await q.route("**/api/live", r => r.abort());
+        await q.route(`**/integrations/${id}/devices`, r => r.fulfill({ json: { integration: { ...group("elevenlabs", "ElevenLabs"), method: "key", voice: "v1", language: "en", answers: "4:haiku" }, devices: [],
+          speech: { voices: [{ value: "v1", label: "Alice - Clear", sample: true }], usage: { used: 4602, of: 10000 }, ais: [{ value: "4:haiku", label: "Anthropic · Haiku 5.5" }], thinks: "Anthropic · Haiku 5.5" } } }));
+        await q.goto(`${base}/integrations/${num("integrations", this.ears)}`, { waitUntil: "load" });
+        await q.getByText("Who thinks").waitFor();
+      } };
+      const speaker = page(...speakerIn(group)), answered = async q => { await speaker.run(q); await q.getByText("Last answer").evaluate(e => e.scrollIntoView({ block: "center" })); };
+      return phones(p, [speaker, { ...speaker, run: answered }, ears]);
     } },
   // The front picture of the README and the documentation: a dashboard as Home, on a full-size screen. Goes to docs/src/assets
   { image: "showcase", path: "/api/health", admin: true,

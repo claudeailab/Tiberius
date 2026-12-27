@@ -20,7 +20,7 @@ import { appendSamples, useLive } from "@/lib/live-client";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
 import type { Said } from "@/lib/ai-chat/types";
 import type { AiChoice } from "@/lib/integrations/types";
-import { pageWrapper } from "@/lib/ui-conventions";
+import { dashboardPage } from "@/lib/ui-conventions";
 import { DashContext, type Dash } from "./context";
 import { DashCard } from "./cards";
 import { AddCards } from "./AddCards";
@@ -193,7 +193,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
     <DashContext.Provider value={dash}>
     <div className={CHAT_AND_PAGE}>
       {chatOpen && <AiChat chat={chat} className={CHAT_SIDE} />}
-      <div className={cn(pageWrapper, "flex flex-col pb-0! max-md:min-h-[calc(100dvh-8.5rem-env(safe-area-inset-top))]")}>
+      <div className={dashboardPage}>
       {/* One line: back, the name (edit in place), saved, totals; Local, Public, Open, Delete and Add cards on the right */}
       <div className="@container mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

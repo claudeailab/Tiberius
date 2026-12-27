@@ -23,6 +23,11 @@ const ALOUD = `
 
 The user talks to a speaker in the room, without a screen: what isn't said isn't known. When do worked, the speaker plays a short sound, which is enough. Doors, gates, locks and alarms can't be done from a speaker: do refuses them, and you say that this is done in the Tiberius app.`;
 
+// To one that listens on after each answer
+const ON = `
+
+This is a conversation: after each answer the speaker listens again without its wake word, until nobody speaks. Go on from what was said before, and ask back when it helps. An explanation or a story may take a few more sentences. What is heard may not be meant for you: a television, or people talking to each other. When that is clear, or when the user is finished ("thanks", "that's all", "stop", "goodbye"), call end and say nothing.`;
+
 const text = { type: "string" }, whole = { type: "integer" };
 const TOOLS = [
   {
@@ -39,19 +44,21 @@ const TOOLS = [
   },
   { name: "look", description: "Everything some devices say, also about themselves.", schema: { type: "object" as const, properties: { devices: { type: "array", items: text, description: "Up to 20 refs" } }, required: ["devices"] } },
 ];
+const END = { name: "end", description: "Ends the conversation: the speaker stops listening until its wake word.", schema: { type: "object" as const, properties: {} } };
 const wanted = z.object({ settings: z.array(z.unknown()).nullish(), scenes: z.array(z.number()).nullish(), flows: z.array(z.number()).nullish(), say: z.string().nullish() });
 const looked = z.object({ devices: z.array(z.string()).min(1).max(20) });
 
-interface Asked { said: string; before: Said[]; home: HomeNow; who: NonNullable<Awaited<ReturnType<typeof thinker>>>; email: string; ip?: string; aloud?: boolean; send: (e: VoiceEvent) => void; signal: AbortSignal }   // aloud: to a speaker
+interface Asked { said: string; before: Said[]; home: HomeNow; who: NonNullable<Awaited<ReturnType<typeof thinker>>>; email: string; ip?: string; aloud?: boolean; goodbye?: () => void; send: (e: VoiceEvent) => void; signal: AbortSignal }   // aloud: to a speaker; goodbye: to one that listens on, told when the AI ends it
 
 // Answers with the words to read aloud, "" for none. Once something was done (or is asked about) the AI isn't waited for any
 // longer: what it would say then is what the page shows already
-export async function answerVoice({ said, before, home, who, email, ip, aloud, send, signal }: Asked): Promise<string> {
+export async function answerVoice({ said, before, home, who, email, ip, aloud, goodbye, send, signal }: Asked): Promise<string> {
   const enough = new AbortController();
   let words = "", over = false, failed = false, acted = false, refused = "";
   const finish = (say?: string | null) => { over = true; words = say?.trim() ?? ""; enough.abort(); return { text: "Done" }; };
   const run = async (name: string, input: unknown) => {
     if (over) return { text: "Already done" };
+    if (name === "end" && goodbye) { goodbye(); return finish(); }
     if (name === "look") {
       const refs = looked.safeParse(input);
       return refs.success ? { text: everything(home, refs.data.devices) } : { text: "devices must be 1 to 20 refs", failed: true };
@@ -94,7 +101,7 @@ export async function answerVoice({ said, before, home, who, email, ip, aloud, s
         else if (e.type === "status") send({ type: "status", text: e.text === "Getting ready…" ? "Thinking…" : e.text });
       },
     }, async () => ({
-      system: aloud ? RULES + ALOUD : RULES, tools: TOOLS, run, rounds: 6, current: described(home),
+      system: `${RULES}${aloud ? ALOUD : ""}${goodbye ? ON : ""}`, tools: goodbye ? [...TOOLS, END] : TOOLS, run, rounds: 6, current: described(home),
       endings: { unfinished: "The AI couldn't work it out. Say it in a simpler way", long: "The answer was too long. Ask for less at once" },
     }));
   } catch (err) { if (!enough.signal.aborted) throw err; }

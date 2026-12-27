@@ -2,7 +2,8 @@ import net from "net";
 import { describeError } from "@/lib/errors";
 import { shared } from "@/lib/shared";
 import { satellite } from "@/lib/voice/satellite";
-import { voiceReady } from "./elevenlabs";
+import { changeEsphome } from "./cameras";
+import { findElevenLabs, thinker } from "./elevenlabs";
 import { LISTED, MOMENT, STATE_PART, UNUSED, entityId, entityOf, esphomeDevice, type Entity, type State } from "./esphome-entities";
 import { Message, Wire, WrongKey, encode, keyOf, type Fields } from "./esphome-wire";
 import type { PushEmit } from "./hub";
@@ -24,13 +25,13 @@ interface Link {
   ready: boolean; lost: number; problem: string | null; tries: number; heardAt: number;
   info: Message | null; entities: Entity[]; coming: Entity[]; unused: Map<string, number>; states: Map<string, State>;
   wake: { words: { id: string; name: string }[]; active: string[] };
-  voice: ReturnType<typeof satellite> | null; voiceProblem: string | null;
+  voice: ReturnType<typeof satellite> | null; voiceProblem: string | null; answered: string | null;
   settled: Promise<void>; settle: () => void;            // connected and read, or known not to be there
   timers: Set<NodeJS.Timeout>; retry?: NodeJS.Timeout; soon?: NodeJS.Timeout;
 }
 const links = shared("esphome links", () => new Map<string, Link>());                  // "integration:device"
 const listeners = shared("esphome listeners", () => new Map<number, PushEmit>());
-const hearing = shared("esphome hearing", () => ({ ready: false }));                   // ElevenLabs and an AI are there, as of the last read
+const hearing = shared("esphome hearing", (): { who: string | null } => ({ who: null }));   // the AI that answers, with its model, as of the last read; null: ElevenLabs or an AI is missing
 
 const flagsOf = (l: Link) => l.info?.num(17) ?? 0;
 export function hostOf(text: string): { host: string; port: number } {
@@ -166,7 +167,8 @@ function voiceOf(l: Link) {
     stream: flagsOf(l) & PLAYS ? pcm => send(l, 106, { 1: pcm }) : null,
     // The address this device reached: Tiberius's own on its network
     address: () => { const a = (l.socket?.localAddress ?? "").replace(/^::ffff:/, ""); return `http://${a.includes(":") ? `[${a}]` : a}:${process.env.PORT || 3000}`; },
-    told: problem => { l.voiceProblem = problem; tell(l); },
+    talks: () => !!l.device.talks,
+    told: (problem, by) => { l.voiceProblem = problem; if (by) { hearing.who = by.who; l.answered = `${by.who}, in\u00a0${by.seconds.toFixed(1)}\u00a0s`; } tell(l); },
   });
 }
 
@@ -193,9 +195,10 @@ function deviceOf(l: Link) {
   if (hears && l.wake.words.length > 1) {
     built.controls.push({ type: "select", key: "wake", label: "Wake word", value: active?.id ?? "", options: l.wake.words.map(w => ({ value: w.id, label: w.name })) });
   }
-  const voice = !hears ? "" : !over ? "Its software is too old to talk to Tiberius" : !hearing.ready ? "Needs ElevenLabs, and Anthropic or OpenAI, in Integrations" : l.voiceProblem ? `The last question failed: ${l.voiceProblem}` : active ? `Ready: say “${active.name}”` : "Ready";
+  if (hears && over) built.controls.push({ type: "switch", key: "talks", label: "Conversation", on: !!l.device.talks });
+  const voice = !hears ? "" : !over ? "Its software is too old to talk to Tiberius" : !hearing.who ? "Needs ElevenLabs, and Anthropic or OpenAI, in Integrations" : l.voiceProblem ? `The last question failed: ${l.voiceProblem}` : active ? `Ready: say “${active.name}”${l.device.talks ? ", then keep talking" : ""}` : "Ready";
   const details = [["Address", l.device.host], ["Maker", i?.text(12)], ["Model", i?.text(6)], ["Software", [i?.text(8), i?.text(9)].filter(Boolean).join(" ")], ["ESPHome", i?.text(4)], ["MAC address", i?.text(3)],
-    ["Voice", voice], ["Connection", l.problem && !l.ready ? l.problem : i ? `ESPHome, ${l.device.key ? "encrypted" : "not encrypted"}` : ""]] as const;
+    ["Voice", voice], ["Who thinks", hears && over ? hearing.who : ""], ["Last answer", l.answered], ["Connection", l.problem && !l.ready ? l.problem : i ? `ESPHome, ${l.device.key ? "encrypted" : "not encrypted"}` : ""]] as const;
   const device: Device = {
     id: l.device.id, name: l.device.name, ...(i?.text(6) ? { model: i.text(6) } : {}), kind: built.kind, online, ip: hostOf(l.device.host).host, via: "local",
     controls: built.controls, readings: built.readings, ...(built.media ? { media: built.media } : {}), ...(built.power !== undefined ? { power: built.power } : {}), ...(built.energy !== undefined ? { energy: built.energy } : {}),
@@ -220,7 +223,7 @@ function connect(i: Integration, c: EsphomeConfig) {
     const settled = new Promise<void>(done => { settle = done; });
     const l: Link = {
       key, device, socket: null, wire: new Wire(null), closed: false, ready: false, lost: 0, problem: null, tries: 0, heardAt: 0, info: null, entities: [], coming: [], unused: new Map(), states: new Map(),
-      wake: { words: [], active: [] }, voice: null, voiceProblem: null, settled, settle, timers: new Set(),
+      wake: { words: [], active: [] }, voice: null, voiceProblem: null, answered: null, settled, settle, timers: new Set(),
     };
     links.set(key, l);
     open(l);
@@ -230,7 +233,7 @@ function connect(i: Integration, c: EsphomeConfig) {
 
 export async function listEsphome(i: Integration, c: EsphomeConfig): Promise<Device[]> {
   const mine = connect(i, c);
-  hearing.ready = await voiceReady().catch(() => false);
+  hearing.who = await findElevenLabs().then(async ears => ears ? (await thinker(ears))?.label ?? null : null).catch(() => null);
   await Promise.all(mine.map(l => l.settled));
   return mine.map(l => {
     logProblem(`${l.key}:there`, `[integration:esphome] ${l.device.name}`, l.ready ? null : l.problem);
@@ -259,6 +262,12 @@ export async function esphomeAction(i: Integration, c: EsphomeConfig, deviceId: 
     if (!l.wake.words.some(w => w.id === value)) throw new Error("Unsupported action");
     l.wake.active = [String(value), ...l.wake.active.slice(1).filter(w => w !== value)];
     send(l, 123, { 1: l.wake.active });
+    return tell(l);
+  }
+  if (key === "talks") {
+    if (typeof value !== "boolean" || !l.voice) throw new Error("Unsupported action");
+    await changeEsphome(i.id, deviceId, was => ({ ...was, talks: value }));
+    l.device = { ...l.device, talks: value };
     return tell(l);
   }
   const make = deviceOf(l).sends.get(key);

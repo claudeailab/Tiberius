@@ -1563,3 +1563,12 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## Privacy policy and support (v0.1.263)
 
 - For the App Store. The relay keeps a count under an iPhone's address for notifications until the day ends (UTC), which is what Apple calls collecting a Device ID: declared, not linked to a person, no tracking.
+
+## Page buttons at the bottom of Home (v0.1.264)
+
+- Seen by the user: with few cards on a page of the dashboard shown on Home, the page buttons stood right under them. `sticky bottom-0` only holds a bar down on a page longer than the screen; the page must also be at least as tall as its panel (`dashboardPage`, shared by Home and the editor). Check a short, a long and an empty page.
+
+## A conversation with a speaker (v0.1.264)
+
+- "It doesn't remember, and I must say the wake word every time": what was said was kept in the `satellite()` of one connection, so every reconnect or edit lost it; and only a question asked back listened on. Now both are the speaker's own (conventions → ESPHome).
+- Testing with the simulated speaker: delete the integration through the API, or before the app starts. Deleted with SQL, the app keeps the old connection, which connects to the simulator again and answers with the old settings.

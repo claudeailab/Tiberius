@@ -271,8 +271,8 @@ export function Kiosk({ token, initial, embedded }: { token: string; initial: Ki
   return (
     <DateTimeProvider prefs={state.prefs}>
     <DashContext.Provider value={dash}>
-      <div className={embedded ? "flex flex-col" : "ui-kiosk fixed inset-0 flex flex-col gap-[clamp(0.5rem,1.5vh,1rem)] bg-background p-[clamp(0.5rem,1.5vw,1.25rem)] pb-[max(env(safe-area-inset-bottom),clamp(0.5rem,1.5vh,1rem))]"}>
-        <div ref={area} {...swipe} className={embedded ? undefined : cn(AREA, (phone || scrolls) && "overflow-y-auto")}>
+      <div className={embedded ? "flex flex-1 flex-col" : "ui-kiosk fixed inset-0 flex flex-col gap-[clamp(0.5rem,1.5vh,1rem)] bg-background p-[clamp(0.5rem,1.5vw,1.25rem)] pb-[max(env(safe-area-inset-bottom),clamp(0.5rem,1.5vh,1rem))]"}>
+        <div ref={area} {...swipe} className={embedded ? "flex-1" : cn(AREA, (phone || scrolls) && "overflow-y-auto")}>
           {box && (phone ? (
             <div className="grid grid-flow-dense grid-cols-4 items-start" style={{ gap }}>
               {readingOrder(page.cards).map(c => <div key={c.id} style={{ gridColumn: `span ${phoneSpan(c)}`, height: phoneHeight(c) && `${phoneHeight(c)}rem` }}><DashCard card={c} natural /></div>)}

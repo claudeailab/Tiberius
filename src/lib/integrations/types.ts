@@ -227,8 +227,8 @@ export function providerInfo(key: string): ProviderInfo | undefined {
 // ElevenLabs: the languages that can be chosen, all heard and spoken; "": found out from what is said
 export const SPOKEN = ["en", "ar", "bg", "zh", "hr", "cs", "da", "nl", "fil", "fi", "fr", "de", "el", "hi", "hu", "id", "it", "ja", "ko", "ms", "no", "pl", "pt", "ro", "ru", "sk", "es", "sv", "ta", "tr", "uk", "vi"] as const;
 export interface SpeechUsage { used: number; of: number; renews?: string }   // ElevenLabs: credits, and when they start again
-// What its page offers. ais: every model that can think, "4:opus"
-export interface Speech { voices: { value: string; label: string; sample: boolean }[]; usage: SpeechUsage | null; ais: { value: string; label: string }[] }
+// What its page offers. ais: every model that can think, "4:opus"; thinks: the one that does now
+export interface Speech { voices: { value: string; label: string; sample: boolean }[]; usage: SpeechUsage | null; ais: { value: string; label: string }[]; thinks: string | null }
 
 // Tuya data centres: the one the app account was created in
 export const TUYA_REGIONS = [

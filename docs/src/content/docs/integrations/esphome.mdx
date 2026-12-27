@@ -65,11 +65,35 @@ Say the wake word, then what you want:
 - "Turn off the lights in the kitchen"
 - "Is a window open?"
 
-What it does ends with a short sound; a question gets a spoken answer. When Tiberius asks something back, answer without the wake word.
+What it does ends with a short sound; a question gets a spoken answer. When Tiberius asks something back, answer without the wake word. It remembers what you both said for 10 minutes.
 
 **Doors, gates, locks and alarms can't be opened from a speaker:** it has no button for your yes. Use the app for those.
 
 The Dot listens for the wake word by itself. Only what you say after it leaves your home, as with the [microphone button](../elevenlabs/#what-it-uses).
+
+### Have a conversation
+
+Switch on **Conversation** on the speaker's page. Say the wake word once, then keep talking: the speaker listens again after every answer.
+
+It ends when nobody speaks for about 8 seconds, or when you say "thanks", "that's all" or "goodbye". Then it waits for its wake word again.
+
+While it listens, it also hears a television or other people. The AI is told to ignore that, but what is heard goes to ElevenLabs and uses credits.
+
+### Which AI answers
+
+On the speaker's page, under **Device info**:
+
+- **Who thinks:** the AI and model that answer now. Choose another on the [ElevenLabs](../elevenlabs/#choose) page.
+- **Last answer:** the AI and model behind the last answer, and how long it took. It changes with every answer from Tiberius, and is empty after a restart until you ask something.
+
+### Move it to another Tiberius
+
+1. In the old Tiberius, open the speaker's page, press **Edit**, then **Remove**. Voice goes to one program at a time.
+2. If it moves to another home, give it the Wi-Fi there: hold its mute button for 5 seconds, until the ring pulses teal, then open [improv-wifi.com](https://www.improv-wifi.com) in Chrome or Edge on a computer or Android phone with Bluetooth.
+3. In the new Tiberius, connect ElevenLabs, and Claude or ChatGPT.
+4. Add the speaker there with its address and the **same encryption key**: it is in `backups/<serial>/home-assistant.key`, on the computer you installed TECHO5 from.
+
+Its name in Tiberius, area, history and Conversation switch don't move along. If you added it with `TIBERIUS_ESPHOME_1_…` variables, move those lines to the new compose file.
 
 ## If something is wrong
 
@@ -78,6 +102,8 @@ The Dot listens for the wake word by itself. Only what you say after it leaves y
 | The encryption key isn't this device's | Copy it again. For TECHO5 it is in `backups/<serial>/home-assistant.key`, on the computer you installed from |
 | It hears the wake word, then nothing happens | Its page says why, under **Device info → Voice** |
 | It does what you say, but stays silent | The Dot fetches the sound from Tiberius: allow it to reach the server on port 8028 (or your `PORT`), and keep `network_mode: host` |
+| It answers, but **Last answer** doesn't change | The answer isn't from Tiberius. On TECHO5's setup page, under **Voice → Realtime voice**, untick your wake word, and disconnect the Dot from Home Assistant |
+| It forgets what you said before | The same: look whether **Last answer** changes |
 | It answers only sometimes | Connect it to Tiberius only, not to Home Assistant too: voice goes to one program at a time |
 
-<p class="checked">Checked December 2026: <a href="https://github.com/HuskerMinion/techo5-dot">TECHO5 Dot</a>, <a href="https://esphome.io/components/api/">ESPHome: native API</a>. Tested with a simulated Echo Dot, not yet with a real one.</p>
+<p class="checked">Checked December 2026: <a href="https://github.com/HuskerMinion/techo5-dot">TECHO5 Dot</a>, <a href="https://esphome.io/components/api/">ESPHome: native API</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#realtime-voice">TECHO5: Realtime voice</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#another-wi-fi-on-an-echo-dot">another Wi-Fi</a>. Tested with a simulated Echo Dot, not yet with a real one.</p>

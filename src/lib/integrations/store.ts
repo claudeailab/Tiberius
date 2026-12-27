@@ -24,7 +24,7 @@ export type FrigateConfig = { method: "local"; host: string; https: boolean; use
 export type RtspCamera = { id: string; name: string; url: string; username: string; password: string };
 export type RtspConfig = { method: "local"; cameras: RtspCamera[] };
 // ESPHome devices by their address, all in one integration (cameras.ts). key: "" for one that isn't encrypted
-export type EsphomeDevice = { id: string; name: string; host: string; key: string };
+export type EsphomeDevice = { id: string; name: string; host: string; key: string; talks?: boolean };   // talks: a speaker that listens on after an answer
 export type EsphomeConfig = { method: "local"; devices: EsphomeDevice[] };
 // Broadlink: one integration, many devices (one per address); each remote's learned buttons are kept by its address
 // Spotify: the owner's own Spotify app (its Client ID) and the account signed in through it (PKCE, no secret); player:

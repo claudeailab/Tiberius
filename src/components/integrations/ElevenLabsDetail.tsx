@@ -103,7 +103,7 @@ export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
       <div className="ui-card flex max-w-xl flex-col gap-4 rounded-xl border border-edge bg-card p-4 shadow-xs">
         <p className="text-sm text-muted-foreground">Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want.</p>
         {thinks.length > 0 && (
-          <Row label="Who thinks" hint="A smaller model answers sooner.">
+          <Row label="Who thinks" hint={`${speech?.thinks && !thinks.some(a => a.value === i.answers) ? `Now ${speech.thinks}. ` : ""}A smaller model answers sooner.`}>
             <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The AI of the chats" }, ...thinks]} />
           </Row>
         )}

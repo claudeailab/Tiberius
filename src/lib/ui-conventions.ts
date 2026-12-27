@@ -1,6 +1,9 @@
 // The sidebar, the AI chat and the page are the same floating panel (`ui-panel`, from md); the page scrolls inside its own (`ui-page`)
 export const pagePanel = "ui-panel ui-page animate-fade-in min-w-0 flex-1";
 export const pageWrapper = `${pagePanel} w-full px-4 pt-1 pb-6 md:px-8 md:py-6`;
+// A page of the app with a dashboard on it, at least as tall as its panel (on a phone: down to the tab bar, see .ui-main), so
+// that a short one has its page buttons at the bottom too
+export const dashboardPage = `${pageWrapper} flex flex-col pb-0! max-md:min-h-[calc(100dvh-env(safe-area-inset-top)-7.625rem-max(0.75rem,env(safe-area-inset-bottom)-0.5rem))]`;
 
 // Every page of Configuration: a centred column
 export const pageInner = "mx-auto w-full max-w-5xl";

@@ -3,6 +3,7 @@ import { SignInEnded, describeError } from "@/lib/errors";
 import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenlabs";
 import { setIntegrationStatus } from "@/lib/integrations/store";
 import { isRateLimited } from "@/lib/rate-limit";
+import { shared } from "@/lib/shared";
 import { answerVoice } from "./assistant";
 import { namesOf, readHome } from "./home";
 import { listener } from "./listener";
@@ -14,19 +15,21 @@ import { doneSound, keepSound, wav } from "./sounds";
 
 export const STEP = { error: 0, begin: 1, over: 2, listen: 3, heard: 4, think: 5, thought: 6, say: 7, sound: 8, quiet: 12, streamBegins: 98, streamEnds: 99 } as const;
 export interface Speaker {
-  id: string;                                                             // for the limit
+  id: string;                                                             // for the limit, and what was said
   name: string;                                                           // who it was, in the history
   step: (event: number, data?: Record<string, string>) => void;
   stream: ((pcm: Buffer) => void) | null;                                 // it takes the sound itself (16 kHz); null: it fetches it
   address: () => string;                                                  // Tiberius, as the speaker reaches it: "http://192.0.2.10:8028"
-  told: (problem: string | null) => void;                                 // how the last one went
+  talks: () => boolean;                                                   // it listens on after every answer, without its wake word
+  told: (problem: string | null, by?: { who: string; seconds: number }) => void;   // how the last one went, and the AI that answered it
 }
 
 const RATE = 16_000, WINDOW = RATE / 20 * 2;                              // 50 ms, in bytes
 const FAINT = 0.002;                                                      // quieter than any voice
 const LONGEST = 20_000;                                                   // ms of one question
 const SLOWEST = 80_000;                                                   // ms to an answer: a speaker stops waiting after 90 s
-const REMEMBERED = 5 * 60_000, FOLLOWS = 60_000;
+const REMEMBERED = 10 * 60_000, MOST = 20, FOLLOWS = 60_000;             // what was said: for how long, and how many messages
+const talks = shared("speaker talks", () => new Map<string, { said: Said[]; at: number }>());   // not with the connection: a speaker that was away goes on where it was
 const NOTHING = "stt-no-text-recognized";                                 // what a speaker knows as "nobody said anything"
 
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -49,7 +52,7 @@ export function level(pcm: Buffer): number {
 
 export function satellite(s: Speaker) {
   let turn: { stop: AbortController; parts: Buffer[]; rest: Buffer; ms: number; loudest: number; hears: ReturnType<typeof listener>; listening: boolean; wake: string; late: NodeJS.Timeout; home: Promise<Awaited<ReturnType<typeof readHome>>> } | null = null;
-  let talk: Said[] = [], at = 0, asked = 0;                               // asked: when a question was last asked back
+  let asked = 0;                                                          // when it was last told to listen on
 
   const quit = () => { if (!turn) return; clearTimeout(turn.late); turn.stop.abort(); turn = null; };
   const fail = (code: string, message: string) => { s.step(STEP.error, { code, message }); s.step(STEP.over); };
@@ -98,7 +101,7 @@ export function satellite(s: Speaker) {
 
   async function answer(t: NonNullable<typeof turn>) {
     const { signal } = t.stop, here = () => { if (turn !== t) throw new Error("stopped"); signal.throwIfAborted(); };
-    const pcm = Buffer.concat(t.parts);
+    const pcm = Buffer.concat(t.parts), since = Date.now();
     // Silence isn't sent to be written down: speech recognition may make something of it
     if (t.loudest < FAINT) return fail(NOTHING, "Nobody said anything");
     if (isRateLimited(`voice:${s.id}`, 20, 60_000)) throw new Error("Too much at once. Wait a minute");
@@ -117,27 +120,30 @@ export function satellite(s: Speaker) {
     s.step(STEP.heard, { text });
     s.step(STEP.think);
 
-    const before = Date.now() - at < REMEMBERED ? talk : [];
-    let done = "", wrong = "";
+    for (const [id, t] of talks) if (Date.now() - t.at > REMEMBERED) talks.delete(id);
+    const before = talks.get(s.id)?.said ?? [], goesOn = s.talks();
+    let done = "", wrong = "", ended = false;
     const words = await answerVoice({
-      said: text, before, home, who, email: s.name, aloud: true, signal,
+      said: text, before, home, who, email: s.name, aloud: true, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
       send: e => { if (e.type === "did") done = [...e.done, ...e.failed].join(", "); else if (e.type === "error") wrong = e.error; },
     });
     here();
-    const say = words || wrong, back = !wrong && isQuestion(words);
+    if (ended) { s.told(null); s.step(STEP.thought); return s.step(STEP.over); }
+    const say = words || wrong, back = !wrong && (goesOn || isQuestion(words));
     if (!say && !done) throw new Error("The AI didn't answer");
-    if (!wrong) { talk = [...before, { role: "user", text } as Said, { role: "assistant", text: [done && `Done: ${done}`, words].filter(Boolean).join(". ").slice(0, 2000) } as Said].slice(-6); at = Date.now(); }
+    if (!wrong) talks.set(s.id, { at: Date.now(), said: [...before, { role: "user", text } as Said, { role: "assistant", text: [done && `Done: ${done}`, words].filter(Boolean).join(". ").slice(0, 2000) } as Said].slice(-MOST) });
     s.step(STEP.thought, back ? { continue_conversation: "1" } : {});
     s.step(STEP.say, { text: say });
     // Fetched: as good as it gets; streamed: as the speaker takes it
     const pieces = !!s.stream, rate = pieces ? RATE : 24_000;
     const sound = !say ? doneSound(rate) : await speak(ears, say, signal, pieces ? "pcm_16000" : undefined);
     here();
+    const seconds = (Date.now() - since) / 1000;
     const [type, file] = say && !pieces ? ["audio/mpeg", sound] : ["audio/wav", wav(sound, rate)];
     s.step(STEP.sound, { url: `${s.address()}/api/voice/sound/${keepSound(type, file)}` });
     if (s.stream) await pour(s.stream, sound, here);
     if (back) asked = Date.now();
-    s.told(wrong || null);
+    s.told(wrong || null, wrong ? undefined : { who: who.label, seconds });
     s.step(STEP.over);
   }
 

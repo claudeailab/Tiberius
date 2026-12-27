@@ -35,7 +35,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   const parsed = esphomeInput.safeParse(await req.json().catch(() => null));
   const device = parsed.success ? buildEsphome(parsed.data, f.device) : parsed.error.issues[0]?.message ?? "Invalid input";
   if (typeof device === "string") return NextResponse.json({ error: device }, { status: 400 });
-  await changeEsphome(f.i.id, f.device.id, () => ({ id: f.device.id, ...device }));
+  await changeEsphome(f.i.id, f.device.id, was => ({ ...was, ...device }));
   await logAudit({ userEmail: user.email, action: "update", resource: "device", detail: `${f.i.name} · ${device.name}`, ip: getClientIp(req) });
   restart(f.i.id);
   await loadDevices((await getIntegration(f.i.id))!);

@@ -111,7 +111,7 @@ const readUsage = (key: string): Promise<SpeechUsage | null> => call(key, "usage
 
 // Its page as of the last check, without asking anything
 export async function savedElevenLabs(i: ElevenLabs): Promise<IntegrationDevices> {
-  return { integration: summarize(i), devices: [], speech: { voices: (i.config.voices ?? []).map(({ value, label, sample }) => ({ value, label, sample: !!sample })), usage: i.config.usage ?? null, ais: await thinkers() } };
+  return { integration: summarize(i), devices: [], speech: { voices: (i.config.voices ?? []).map(({ value, label, sample }) => ({ value, label, sample: !!sample })), usage: i.config.usage ?? null, ais: await thinkers(), thinks: (await thinker(i))?.label ?? null } };
 }
 
 // Reads the voices: this is the integration's connection check
@@ -159,12 +159,12 @@ async function thinkers(): Promise<{ value: string; label: string }[]> {
 
 // The AI that answers what is said: the one chosen for it, while it is there, else the one that answers the chats. It thinks as
 // little as its model can: someone is waiting
-export async function thinker(i: ElevenLabs): Promise<{ ai: AiChoice; model?: string; effort?: string } | null> {
+export async function thinker(i: ElevenLabs): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
   const ais = await connectedAis(), [id, ...rest] = (i.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
   if (!ai) return null;
   const c = (await getIntegration(ai.id))?.config, models = c && (c.provider === "anthropic" || c.provider === "openai") ? c.models ?? [] : [];
   const model = models.find(m => m.value === (chosen ? rest.join(":") : undefined)) ?? models.find(m => c && "model" in c && m.value === c.model);
-  return { ai, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
+  return { ai, label: `${ai.name} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
 }
 
 // The microphone button is there when something can hear and something can think

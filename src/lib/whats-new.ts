@@ -510,4 +510,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Do you have Tiberius in a second home? Add it in the app: Account, App settings, Add another Tiberius. Switch between them on the Account page or by holding the app's icon. Each one notifies you with its name, and each one knows when you arrive and leave.",
     image: "several-homes",
   },
+  {
+    date: "2026-12-27",
+    title: "Have a conversation with your speaker",
+    description: "Switch on Conversation on the page of a speaker such as an Echo Dot: say the wake word once, then keep talking. It listens again after every answer, remembers what was said, and stops when you are quiet or say thanks. Its page also names the AI behind the last answer. Talking needs ElevenLabs, and Anthropic or OpenAI.",
+    image: "conversation",
+  },
 ];
