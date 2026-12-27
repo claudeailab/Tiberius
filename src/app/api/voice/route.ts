@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
         if (!text) send({ type: "error", error: "I didn't hear anything" });
         else {
           send({ type: "heard", text });
-          const words = await answerVoice({ said: text, before: before.data, home, who, email: user.email, ip, send, signal });
+          const { words } = await answerVoice({ said: text, before: before.data, home, who, email: user.email, ip, user: user.id, asker: `user:${user.id}`, send, signal });
           if (words) {
             send({ type: "answer", text: words });
             // No sound is no reason to lose the answer

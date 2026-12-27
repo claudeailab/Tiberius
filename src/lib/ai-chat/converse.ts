@@ -9,7 +9,7 @@ import { getIntegration } from "@/lib/integrations/store";
 import { MAX_MESSAGE, type ChatEvent, type Said } from "./types";
 
 export interface Question<T> { ai: number; before: Said[]; text: string; send: (e: ChatEvent<T>) => void; signal: AbortSignal; model?: string; effort?: string }   // model, effort: instead of the integration's own
-export interface Subject extends Pick<AiQuestion, "tools" | "run" | "rounds" | "pictures"> {
+export interface Subject extends Pick<AiQuestion, "tools" | "run" | "rounds" | "pictures" | "web"> {
   system: string;
   current: string;   // what is talked about, as it is now: it goes with the question
   endings: { unfinished: string; long: string };

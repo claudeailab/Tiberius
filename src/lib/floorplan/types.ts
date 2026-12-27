@@ -26,7 +26,7 @@ export type Placed = z.infer<typeof placed>;
 
 // ratio: the picture's width by its height, so that its place is known before it has loaded. home: what the picture was drawn from,
 // when the AI made it (assistant.ts). sketch: the picture the household gave the AI
-export const floorplan = z.object({ imageId: id.nullable(), ratio: z.number().min(0.05).max(20), items: z.array(placed).max(MAX_PLACED), home: home.optional(), sketch: id.optional() });
+export const floorplan = z.object({ imageId: id.nullable(), ratio: z.number().min(0.05).max(20), items: z.array(placed).max(MAX_PLACED), home: home.optional(), sketch: id.optional(), undrawn: z.literal(true).optional() });   // undrawn: made by voice, and a server can't draw: the first page that opens it does
 export type Floorplan = z.infer<typeof floorplan>;
 export const planName = z.string().trim().min(1).max(100);
 // number: its place in the list, which is its page's address

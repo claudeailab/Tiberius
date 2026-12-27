@@ -33,6 +33,7 @@ export interface AiQuestion {
   pictures?: { type: string; data: Buffer }[];   // shown to it with the question
   tools: AiTool[]; run: (name: string, input: unknown) => AiDid | Promise<AiDid>;
   text: (text: string) => void; busy: () => void;
+  web?: boolean;   // it may search the web: then it has no other tools, as a page could tell it to use them
 }
 export type AiEnd = "done" | "unfinished" | "declined" | "long";
 

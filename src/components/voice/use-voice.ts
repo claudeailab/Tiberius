@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Said } from "@/lib/ai-chat/types";
-import type { VoiceEvent, VoicePlan } from "@/lib/voice/types";
+import type { Did, VoiceEvent } from "@/lib/voice/types";
 import { chime, micProblem, play, record, soundOver, type Recording } from "./record";
 
 export interface VoiceNow {
   phase: "off" | "starting" | "listening" | "working" | "over";
   heard?: string; status?: string; answer?: string; note?: string; error?: string;
-  did?: { done: string[]; failed: string[] };
-  confirm?: { what: string[]; plan: VoicePlan };
+  did?: Did;
+  confirm?: { id: string; what: string[] };
 }
 const REMEMBERED = 5 * 60_000;   // "and the other one too": what was said before counts for this long
 
@@ -51,12 +51,12 @@ export function useVoice() {
     set({ phase: "working", status: "Writing down what you said…" });
     const mineOnly = asking.current = new AbortController();
     if (Date.now() - said.current.at > REMEMBERED) said.current.talk = [];
-    let heard = "", reply = "";
+    let heard = "", reply = "", did: Did = { done: [], failed: [] };
     const take = async (e: VoiceEvent) => {
       if (e.type === "heard") { heard = e.text; set({ heard, status: "Thinking…" }); }
       else if (e.type === "status") set({ status: e.text });
       else if (e.type === "confirm") { reply = `Asked to confirm: ${e.what.join(", ")}`; set({ confirm: e }); chime(sound, "ask"); }
-      else if (e.type === "did") { reply = [...e.done, ...e.failed].join(". "); set({ did: e }); chime(sound, e.failed.length ? "failed" : "done"); }
+      else if (e.type === "did") { reply = [reply, ...e.done, ...e.failed].filter(Boolean).join(". "); did = { done: [...did.done, ...e.done], failed: [...did.failed, ...e.failed] }; set({ did }); chime(sound, e.failed.length ? "failed" : "done"); }
       else if (e.type === "answer") { reply = [reply, e.text].filter(Boolean).join(". "); set({ answer: e.text, status: undefined }); }
       else if (e.type === "sound") { const stop = await play(sound, e.mp3).catch(() => null); if (current()) silence.current = stop; else stop?.(); }
       else if (e.type === "note") set({ note: e.text });
@@ -85,16 +85,17 @@ export function useVoice() {
     set({ phase: "over", status: undefined });
   }, [quit]);
 
-  // Yes or no to what lets someone in
+  // Yes or no to what lets someone in, or can't be taken back
   const settle = useCallback(async (yes: boolean) => {
-    const plan = now.confirm?.plan, mine = round.current;
-    if (!plan) return;
-    if (!yes) { setNow(n => ({ ...n, confirm: undefined, note: "Nothing was done" })); return; }
+    const id = now.confirm?.id, mine = round.current;
+    if (!id) return;
+    const send = () => fetch("/api/voice/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, yes }) }).catch(() => null);
+    if (!yes) { void send(); setNow(n => ({ ...n, confirm: undefined, note: "Nothing was done" })); return; }
     setNow(n => ({ ...n, phase: "working", status: "Doing it…", confirm: undefined }));
-    const res = await fetch("/api/voice/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan) }).catch(() => null);
-    const did = await res?.json().catch(() => null) as { done: string[]; failed: string[]; error?: string } | null;
+    const res = await send();
+    const did = await res?.json().catch(() => null) as Did & { error?: string } | null;
     if (context.current) chime(context.current, res?.ok && !did?.failed.length ? "done" : "failed");
-    if (mine === round.current) setNow(n => ({ ...n, phase: "over", status: undefined, ...(res?.ok && did ? { did } : { error: did?.error ?? "It isn't known whether that was done. Look at the device" }) }));
+    if (mine === round.current) setNow(n => ({ ...n, phase: "over", status: undefined, ...(res?.ok && did ? { did } : { error: did?.error ?? "It isn't known whether that was done. Look at its page" }) }));
   }, [now.confirm]);
 
   const close = useCallback(() => { quit(); setNow(n => ({ ...n, phase: "off" })); context.current?.suspend().catch(() => {}); soundOver(); }, [quit]);

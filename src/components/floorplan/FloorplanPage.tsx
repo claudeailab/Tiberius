@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ImageUp, Map as MapIcon, Pencil, Plus, Sparkles, Undo2 } from "lucide-react";
@@ -19,7 +19,7 @@ import type { Said } from "@/lib/ai-chat/types";
 import type { AiChoice } from "@/lib/integrations/types";
 import { resolve, type Resolved } from "@/lib/dashboards/entities";
 import type { HomeNow } from "@/lib/floorplan/assistant";
-import { moved } from "@/lib/floorplan/home";
+import { moved, type Home } from "@/lib/floorplan/home";
 import { PICTURES, asPicture, forAi, sendPicture } from "@/lib/floorplan/pictures";
 import { MAX_PLACED, isLamp, isLit, type Floorplan, type Placed, type SavedPlan } from "@/lib/floorplan/types";
 import { useLive } from "@/lib/live-client";
@@ -155,6 +155,15 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   // The home in 3D: the AI says what it is, this page draws it, and then the light of each lamp on it
   const sent = useRef<number>(undefined);   // the picture that went with the last question
   const drawing = useHomeDrawing({ url, plan, active: editing || chatOpen || chatSheet, setPlan, isLamp: i => isLamp(resolve(i.entity, devices), i.icon) });
+  const drawIt = (home: Home, made?: boolean) => void drawing.draw(home).then(drawn => {
+    if (drawn) change(p => ({
+      ...drawn, home, sketch: made ? sent.current ?? p.sketch : p.sketch ?? sent.current,
+      // A picture with a light on was of the picture before
+      items: moved(p.items, p.home, home).map(i => ({ ...i, drawn: undefined, ...(p.home ? {} : typeof i.light === "number" ? { light: undefined } : {}) })),
+    }));
+  }).catch((err: Error) => toast.error(err.message));
+  const onUndrawn = useEffectEvent(() => { if (initial.plan.undrawn && plan.home) drawIt(plan.home); });
+  useEffect(() => { onUndrawn(); }, []);
   const chat = useAiChat<HomeNow & { sketch?: number; was?: Floorplan }>({
     url, said, ais, now: () => ({ home: plan.home, sketch: plan.sketch, was: plan }),
     prepare: async picture => {
@@ -169,14 +178,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
     onResult: ({ was, home, made }) => {
       setOpen(null);
       if (was) { change(() => was); return; }
-      if (!home) return;
-      void drawing.draw(home).then(drawn => {
-        if (drawn) change(p => ({
-          ...drawn, home, sketch: made ? sent.current ?? p.sketch : p.sketch ?? sent.current,
-          // A picture with a light on was of the picture before
-          items: moved(p.items, p.home, home).map(i => ({ ...i, drawn: undefined, ...(p.home ? {} : typeof i.light === "number" ? { light: undefined } : {}) })),
-        }));
-      }).catch((err: Error) => toast.error(err.message));
+      if (home) drawIt(home, made);
     },
   });
   const openChat = () => { setOpen(null); if (matchMedia("(max-width: 63.999rem)").matches) setChatSheet(true); else setChatOpen(o => !o); };

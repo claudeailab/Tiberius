@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hints, problemOf, readAloud } from "@/lib/integrations/elevenlabs";
-import { described, everything, letsIn, namesOf, planOf, toConfirm, type HomeNow } from "@/lib/voice/home";
+import { answered, manage, managing, wait, type Asker } from "@/lib/voice/abilities";
+import { described, everything, flowAsks, letsIn, namesOf, planOf, toConfirm, type HomeNow } from "@/lib/voice/home";
 import { listener } from "@/lib/voice/listener";
+import type { FlowCard } from "@/lib/automations/flow-types";
 import type { Device } from "@/lib/integrations/types";
 
 // Loudness every 50 ms: [how loud, for how many ms]…
@@ -42,7 +44,7 @@ test("ElevenLabs's refusals say what to do", () => {
 });
 
 const device = (d: Partial<Device>): Device => ({ id: "x", name: "x", kind: "switch", online: true, controls: [], readings: [], details: [], ...d });
-const home = (...list: Device[]): HomeNow => ({ devices: new Map(list.map(d => [`1:${d.id}`, { integrationId: 1, device: d }])), areas: [{ name: "Kitchen", devices: ["1:lamp"] }], scenes: [{ id: 3, name: "Movie" }], flows: [], people: [], now: "Monday" });
+const home = (...list: Device[]): HomeNow => ({ devices: new Map(list.map(d => [`1:${d.id}`, { integrationId: 1, device: d }])), dashboards: [], floorplans: [], zones: [], areas: [{ id: 1, name: "Kitchen", devices: ["1:lamp"] }], scenes: [{ id: 3, name: "Movie" }], flows: [], people: [], now: "Monday" });
 const lamp = device({ id: "lamp", name: "Ceiling", kind: "light", controls: [{ type: "switch", key: "on", label: "Light", on: false }, { type: "number", key: "level", label: "Brightness", value: 300, min: 0, max: 1000, step: 10, scale: 1, unit: "%" }], readings: [{ key: "rssi", label: "Signal", value: "-60 dBm", group: "diagnostic" }] });
 const garage = device({ id: "garage", name: "Garage Door", kind: "cover", controls: [{ type: "button", key: "open", label: "Open" }] });
 const phone = device({ id: "client-1", name: "Phone", kind: "network", readings: [{ key: "network", label: "Network", value: "Connected" }] });
@@ -76,4 +78,34 @@ test("doors, gates, locks and alarms are asked about first, lights and blinds be
   const h = home(lamp, garage), plan = planOf(h, { settings: [{ device: "1:lamp", key: "on", value: true }, { device: "1:garage", key: "open" }] });
   assert.ok("plan" in plan);
   assert.deepEqual(await toConfirm(h, plan.plan), ["Garage Door: Open"]);
+});
+
+test("a yes is for the last thing asked, once, and only from who was asked", async () => {
+  const act = (n: string) => async () => ({ done: [n], failed: [] });
+  wait("speaker 1", ["Open the gate"], act("gate"));
+  assert.equal(answered("user:1"), null, "somebody else's yes");
+  const last = wait("speaker 1", ["Open the garage"], act("garage"));
+  assert.equal(answered("speaker 1", crypto.randomUUID()), null, "a page that shows an older question");
+  assert.deepEqual(await answered("speaker 1", last.id)!.act(), { done: ["garage"], failed: [] });
+  assert.equal(answered("speaker 1"), null, "twice");
+});
+
+test("a yes that comes after more than 2 minutes is none", t => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  wait("speaker 2", ["Open the gate"], async () => ({ done: [], failed: [] }));
+  t.mock.timers.tick(121_000);
+  assert.equal(answered("speaker 2"), null);
+});
+
+test("a flow that would let somebody in is asked about, another isn't", async () => {
+  const h = home(lamp, garage), card = (device: string, key: string): FlowCard[] => [{ id: "a", type: "device_set", x: 0, y: 0, params: { device, key, value: true } }];
+  assert.equal(await flowAsks(h, card("1:lamp", "on")), false);
+  assert.equal(await flowAsks(h, card("1:garage", "open")), true);
+});
+
+test("removing asks first, renaming doesn't, and what isn't there is said", async () => {
+  const a: Asker = { ai: 1, home: home(lamp), by: "x", signal: new AbortController().signal, status: () => {} }, on = (action: string, id: number) => manage(a, managing.parse({ action, what: "scene", id, name: "Film" }));
+  assert.equal((await on("delete", 3)).sure, true);
+  assert.equal((await on("rename", 3)).sure, false);
+  await assert.rejects(on("delete", 9), /no scene with this number/);
 });

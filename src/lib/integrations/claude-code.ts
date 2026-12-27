@@ -172,7 +172,8 @@ export async function claudeAccount(k: Keeper): Promise<ClaudeAccount | null> {
   return { account: s.email ?? undefined, ...(Number.isFinite(ends) ? { signInEnds: ends } : {}) };
 }
 
-const COMMON = ["-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"];
+const SLOW = 10 * 60_000;   // ms a tool may take: by itself it gives up after one minute
+const COMMON = ["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"];
 
 // The models the plan has: names that follow the newest of each kind ("opus"), labelled with the present one
 export async function claudeModels(k: Keeper): Promise<AiModel[]> {
@@ -181,7 +182,7 @@ export async function claudeModels(k: Keeper): Promise<AiModel[]> {
 }
 
 async function readModels(claude: string, dir: string, env: NodeJS.ProcessEnv): Promise<AiModel[]> {
-  const child = spawn(claude, [...COMMON, "--input-format", "stream-json"], { cwd: dir, env, stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
+  const child = spawn(claude, [...COMMON, "--tools", "", "--input-format", "stream-json"], { cwd: dir, env, stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
   child.once("error", () => child.stdout.destroy());
   child.stdin.on("error", () => {});
   child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: "models", request: { subtype: "initialize" } })}\n`);
@@ -202,7 +203,7 @@ interface ClaudeEvent {
   event?: { type: string; delta?: { type: string; text?: string } };
 }
 
-// One question, with Tiberius's own tools and none of Claude Code's: it can't run commands or read files here.
+// One question, with Tiberius's own tools and none of Claude Code's (or only its web search): it can't run commands or read files here.
 // Answers how it ended
 export async function askClaude(k: Keeper, q: AiQuestion): Promise<AiEnd> {
   const claude = await claudeCode();
@@ -217,10 +218,10 @@ async function ask(claude: string, env: NodeJS.ProcessEnv, q: AiQuestion): Promi
   q.signal.addEventListener("abort", stop);
   try {
     await fs.writeFile(path.join(work, "system.txt"), q.system, { mode: 0o600 });
-    await fs.writeFile(path.join(work, "tools.json"), JSON.stringify({ mcpServers: { flow: { type: "http", url: server.url, headers: { Authorization: `Bearer ${server.key}` }, alwaysLoad: true } } }), { mode: 0o600 });
+    await fs.writeFile(path.join(work, "tools.json"), JSON.stringify({ mcpServers: { flow: { type: "http", url: server.url, headers: { Authorization: `Bearer ${server.key}` }, alwaysLoad: true, timeout: SLOW } } }), { mode: 0o600 });
     q.signal.throwIfAborted();
-    const running = child = spawn(claude, [...COMMON, "--include-partial-messages", "--disable-slash-commands", "--permission-mode", "dontAsk",
-      "--mcp-config", path.join(work, "tools.json"), "--allowedTools", q.tools.map(t => `mcp__flow__${t.name}`).join(","),
+    const running = child = spawn(claude, [...COMMON, "--tools", q.web ? "WebSearch" : "", "--include-partial-messages", "--disable-slash-commands", "--permission-mode", "dontAsk",
+      "--mcp-config", path.join(work, "tools.json"), "--allowedTools", q.web ? "WebSearch" : q.tools.map(t => `mcp__flow__${t.name}`).join(","),
       "--system-prompt-file", path.join(work, "system.txt"), "--model", q.model, ...(q.effort ? ["--effort", q.effort] : []), "--max-turns", String(q.rounds), ...(pictures.length ? ["--input-format", "stream-json"] : [])], { cwd: work, env, stdio: ["pipe", "pipe", "ignore"] });
     running.once("error", () => running.stdout.destroy());
     running.stdin.on("error", () => {});

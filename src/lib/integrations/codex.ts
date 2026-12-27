@@ -38,6 +38,9 @@ const FILES: SignInFiles = {
 
 const SETTINGS = ['cli_auth_credentials_store="file"', "analytics.enabled=false", "features.apps=false", "features.plugins=false", "check_for_update_on_startup=false"].flatMap(s => ["-c", s]);
 
+// Only its web search is left: no commands, no other agents, no pictures. A patch it can still write has nowhere to go ("read-only")
+const WEB = ['web_search="live"', ...["shell_tool", "unified_exec", "view_image", "multi_agent", "image_generation", "tool_suggest", "sleep_tool"].map(f => `features.${f}=false`)].flatMap(s => ["-c", s]);
+
 interface TurnError { message: string; codexErrorInfo?: string | Record<string, unknown> | null }
 interface Message {
   id?: number | string; method?: string; result?: unknown; error?: { message?: string };
@@ -46,8 +49,8 @@ interface Message {
 interface Session { ask: <T>(method: string, params?: object) => Promise<T>; close: () => void }
 
 // hear: what it says by itself; a value it answers with goes back (its requests, such as a tool). over: it stopped
-async function session(dir: string, hear: (m: Message) => unknown = () => {}, over: () => void = () => {}): Promise<Session> {
-  const child = spawn(await codex(), ["app-server", "--listen", "stdio://", ...SETTINGS], { cwd: dir, env: programEnv(dir, { CODEX_HOME: dir }), stdio: ["pipe", "pipe", "ignore"] });
+async function session(dir: string, hear: (m: Message) => unknown = () => {}, over: () => void = () => {}, more: string[] = []): Promise<Session> {
+  const child = spawn(await codex(), ["app-server", "--listen", "stdio://", ...SETTINGS, ...more], { cwd: dir, env: programEnv(dir, { CODEX_HOME: dir }), stdio: ["pipe", "pipe", "ignore"] });
   const waiting = new Map<number, { done: (v: never) => void; fail: (e: Error) => void }>();
   let last = 0;
   const send = (m: object) => { child.stdin.write(`${JSON.stringify(m)}\n`); };
@@ -190,11 +193,11 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
           else if (/Policy(Violation)?$/.test(why)) finish("declined");
           else fail(new Error(`ChatGPT: ${e?.message ?? "the answer was cut off. Send it again"}`));
         }
-      }, () => fail(new Error("ChatGPT's answer was cut off. Send it again")));
+      }, () => fail(new Error("ChatGPT's answer was cut off. Send it again")), q.web ? WEB : []);
       // A thread of its own with nothing but these instructions and tools
       const { thread } = await s.ask<{ thread: { id: string } }>("thread/start", {
-        model: q.model, cwd: dir, ephemeral: true, approvalPolicy: "never", sandbox: "read-only", environments: [], isolatedDynamicTools: true,
-        baseInstructions: q.system, developerInstructions: "Use only the tools you are given.",
+        model: q.model, cwd: dir, ephemeral: true, approvalPolicy: "never", sandbox: "read-only", environments: [], ...(q.web ? {} : { isolatedDynamicTools: true }),
+        baseInstructions: q.system, developerInstructions: q.web ? "Use only web search." : "Use only the tools you are given.",
         dynamicTools: q.tools.map(t => ({ type: "function", name: t.name, description: t.description, inputSchema: t.schema })),
       });
       await s.ask("turn/start", { threadId: thread.id, input: [...(q.pictures ?? []).map(p => ({ type: "image", url: `data:${p.type};base64,${p.data.toString("base64")}` })), { type: "text", text: q.prompt }], ...(q.effort ? { effort: q.effort } : {}) });

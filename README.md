@@ -19,7 +19,7 @@ With AI connected:
 
 - ✨ **Build by asking:** describe a flow, scene or dashboard, and it is made for you
 - ✨ **Your home in 3D:** a floorplan drawn from a simple sketch
-- ✨ **Voice:** ask Tiberius or an Echo Dot and hear the answer
+- ✨ **Voice:** ask Tiberius or an Echo Dot for anything, from a light to a new flow, and hear the answer
 
 ✨ needs the [Anthropic](https://claudeailab.github.io/Tiberius/integrations/anthropic/) or [OpenAI](https://claudeailab.github.io/Tiberius/integrations/openai/) integration, with your own Claude or ChatGPT plan. Voice also needs a free [ElevenLabs](https://claudeailab.github.io/Tiberius/integrations/elevenlabs/) account. Everything else works without them.
 

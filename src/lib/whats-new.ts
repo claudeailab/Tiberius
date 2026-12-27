@@ -489,7 +489,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-26",
     title: "Talk to a speaker in the room",
-    description: "Add ESPHome under Integrations and your ESPHome devices appear with everything they can do. A speaker with a microphone, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. Doors and locks stay in the app. Talking needs ElevenLabs, and Anthropic or OpenAI.",
+    description: "Add ESPHome under Integrations and your ESPHome devices appear with everything they can do. A speaker with a microphone, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. Talking needs ElevenLabs, and Anthropic or OpenAI.",
     image: "speaker",
   },
   {
@@ -515,5 +515,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Have a conversation with your speaker",
     description: "Switch on Conversation on the page of a speaker such as an Echo Dot: say the wake word once, then keep talking. It listens again after every answer, remembers what was said, and stops when you are quiet or say thanks. Its page also names the AI behind the last answer. Talking needs ElevenLabs, and Anthropic or OpenAI.",
     image: "conversation",
+  },
+  {
+    date: "2026-12-27",
+    title: "Ask for anything by voice",
+    description: "The microphone button and your speaker now do far more than switch devices: they build and change flows, scenes, dashboards and floorplans, sort areas and zones, play music, tell what happened, and search the internet. Before a door opens or something is deleted, they ask and wait for your yes. Voice needs ElevenLabs, and Anthropic or OpenAI.",
+    image: "voice-anything",
   },
 ];

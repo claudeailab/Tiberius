@@ -1572,3 +1572,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - "It doesn't remember, and I must say the wake word every time": what was said was kept in the `satellite()` of one connection, so every reconnect or edit lost it; and only a question asked back listened on. Now both are the speaker's own (conventions → ESPHome).
 - Testing with the simulated speaker: delete the integration through the API, or before the app starts. Deleted with SQL, the app keeps the old connection, which connects to the simulator again and answers with the old settings.
+
+## Everything by voice (v0.1.265)
+
+- The user: "it can't create flows. We need to give it full access … I want to be able to ask anything". Doors and removals are done after a spoken yes, which the speaker could only refuse before. See conventions, ESPHome.
+- Codex with web search on also offers a command line and files: they are switched off (`WEB` in `codex.ts`). Checked with the real program and a stand-in server: a patch and a command it is told to run are both refused.
+- `src/lib/voice` is loaded by the tests, which can't read `.tsx`: `lib/dashboards/assistant.ts` brings the cards' icons along, so `abilities.ts` imports it only when a dashboard is built.
+- Tested with a simulated Echo and stand-in AIs, not with a signed-in AI or a real Echo.
+- Test pitfalls: what waits for a yes is in the prompt, so a stand-in AI that looks for "garage" finds it there; a page's address has the number of the row (`num()`), not its id; drawing needs a Chromium started with the `gl` flags of `whats-new-shots.mjs`.

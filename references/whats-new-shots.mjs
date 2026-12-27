@@ -498,6 +498,20 @@ const speakerIn = group => [group("esphome", "ESPHome"), { name: "Kitchen speake
   controls: [{ type: "number", key: "media:volume", label: "Volume", value: 40, min: 0, max: 100, step: 1, unit: "%" }, { type: "switch", key: "light:1", label: "Light ring", on: true }, { type: "select", key: "wake", label: "Wake word", value: "a", options: [{ value: "a", label: "Hey Jarvis" }] }, { type: "switch", key: "talks", label: "Conversation", on: true }],
   details: [{ label: "Address", value: "192.0.2.70" }, { label: "Voice", value: "Ready: say “Hey Jarvis”, then keep talking" }, { label: "Who thinks", value: "Anthropic · Haiku 5.5" }, { label: "Last answer", value: "Anthropic · Haiku 5.5, in 3.4 s" }, { label: "Connection", value: "ESPHome, encrypted" }] }, []];
 
+const withVoice = () => {
+  addAis();
+  sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "", language: "en", voices: [] })}', 'connected')`);
+};
+// The voice window with what comes of what was said
+const talk = events => ({ path: "/management", run: async q => {
+  await q.route("**/api/voice", r => r.fulfill({ contentType: "application/x-ndjson", body: events.map(e => JSON.stringify(e) + "\n").join("") }));
+  await q.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), to = c.createMediaStreamDestination(), tone = c.createOscillator(); tone.connect(to); tone.start(); return to.stream; }; });
+  await q.getByRole("button", { name: "Talk to Tiberius" }).filter({ visible: true }).click();
+  await q.getByText("Listening…").waitFor();
+  await q.waitForTimeout(400);
+  await q.getByRole("button", { name: "Send" }).click();
+  await q.getByRole("button", { name: "Speak again" }).waitFor();
+} });
 const scenes = [
   // Configuration → Security: groups, two of them from Entra ID
   { image: "security", path: "/security?tab=groups", admin: true, ...people, run: async () => {} },
@@ -1675,27 +1689,24 @@ const scenes = [
     after: () => sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0") },
   // The microphone button: something done, a question answered, a door that asks first. What is said and what comes of it are given here
   { image: "voice", path: "/api/health", admin: true,
-    before() {
-      addAis();
-      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "", language: "en", voices: [] })}', 'connected')`);
-    },
+    before: withVoice,
     after: () => sql("DELETE FROM webapp_integrations"),
     run(p) {
-      const talk = events => ({ path: "/management", run: async q => {
-        await q.route("**/api/voice", r => r.fulfill({ contentType: "application/x-ndjson", body: events.map(e => JSON.stringify(e) + "\n").join("") }));
-        await q.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), to = c.createMediaStreamDestination(), tone = c.createOscillator(); tone.connect(to); tone.start(); return to.stream; }; });
-        await q.getByRole("button", { name: "Talk to Tiberius" }).filter({ visible: true }).click();
-        await q.getByText("Listening…").waitFor();
-        await q.waitForTimeout(400);
-        await q.getByRole("button", { name: "Send" }).click();
-        await q.getByRole("button", { name: "Speak again" }).waitFor();
-      } });
       return phones(p, [
         talk([{ type: "heard", text: "Turn on the kitchen light." }, { type: "did", done: ["Kitchen light: On"], failed: [] }]),
         talk([{ type: "heard", text: "Is a window open?" }, { type: "answer", text: "Yes, the one in the bedroom. All the others are closed." }]),
-        talk([{ type: "heard", text: "Open the garage." }, { type: "confirm", what: ["Garage door: Open"], plan: { actions: [{}], scenes: [], flows: [] } }]),
+        talk([{ type: "heard", text: "Open the garage." }, { type: "confirm", id: "shot", what: ["Garage door: Open"] }]),
       ]);
     } },
+  // Voice builds: a flow made, something from the internet, and a scene that is deleted only after a yes
+  { image: "voice-anything", path: "/api/health", admin: true,
+    before: withVoice,
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run: p => phones(p, [
+      talk([{ type: "heard", text: "When it gets dark, turn on the garden lights." }, { type: "did", done: ["Flow Garden lights at dusk made"], failed: [] }, { type: "answer", text: "Done. They turn on at sunset, every day." }]),
+      talk([{ type: "heard", text: "Will it rain in Rome tomorrow?" }, { type: "answer", text: "Yes, light rain in the afternoon, and about 14 degrees." }]),
+      talk([{ type: "heard", text: "Delete the party scene." }, { type: "confirm", id: "shot", what: ["Delete the scene Party"] }]),
+    ]) },
   // A speaker in the room: its form, its page, and what was said to it on the light's page
   { image: "speaker", path: "/api/health", admin: true,
     before() { this.ids = sampleRows(); },

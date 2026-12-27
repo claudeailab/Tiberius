@@ -1,5 +1,6 @@
 // What the voice assistant is told about the home, and what it may do in it
 import { buildScene, sceneDevices, type SceneDevices } from "@/lib/automations/scene-build";
+import type { FlowGraph } from "@/lib/automations/flow-types";
 import { getFlow, listFlows } from "@/lib/automations/flows";
 import { testFlow } from "@/lib/automations/engine";
 import { getScene, listScenes, runScene } from "@/lib/automations/scenes";
@@ -16,21 +17,24 @@ import { devices as lastRead } from "@/lib/integrations/hub";
 import { clientConnected, isNetworkClient, settingsOf, shownValue } from "@/lib/integrations/state";
 import { listIntegrations } from "@/lib/integrations/store";
 import { isDeviceless, type Device, type DeviceControl, type IntegrationDevices } from "@/lib/integrations/types";
+import { listDashboards } from "@/lib/dashboards/store";
+import { listFloorplans } from "@/lib/floorplan/store";
 import { listAreas } from "@/lib/location/areas";
+import { listZones } from "@/lib/location/zones";
 import type { VoicePlan } from "./types";
 
 type Named = { id: number; name: string };
-export interface HomeNow { devices: SceneDevices; areas: { name: string; devices: string[] }[]; scenes: Named[]; flows: Named[]; people: { name: string; state: string }[]; now: string }
+export interface HomeNow { devices: SceneDevices; areas: (Named & { devices: string[] })[]; scenes: Named[]; flows: (Named & { enabled: boolean })[]; dashboards: Named[]; floorplans: Named[]; zones: Named[]; people: { name: string; state: string }[]; now: string }
 
 // The devices as the hub has them: someone is waiting, and it is told of every change. Only what it doesn't have is read
 export async function readHome(): Promise<HomeNow> {
   const known = (await listIntegrations()).filter(i => !isDeviceless(i.config.provider)).map(i => lastRead(i.id));
-  const [groups, areas, scenes, flows, people, prefs] = await Promise.all([
-    known.every(g => g !== null) ? known as IntegrationDevices[] : loadAllDevices(), listAreas(), listScenes(), listFlows(), readPeople(), getDateTimePrefs(),
+  const [groups, areas, scenes, flows, people, prefs, dashboards, floorplans, zones] = await Promise.all([
+    known.every(g => g !== null) ? known as IntegrationDevices[] : loadAllDevices(), listAreas(), listScenes(), listFlows(), readPeople(), getDateTimePrefs(), listDashboards(), listFloorplans(), listZones(),
   ]);
   const now = new Date();
   return {
-    devices: sceneDevices(groups), areas: areas.map(a => ({ name: a.name, devices: a.devices })), scenes, flows,
+    devices: sceneDevices(groups), areas: areas.map(a => ({ id: a.id, name: a.name, devices: a.devices })), scenes, flows, dashboards, floorplans, zones,
     people: Object.values(people.devices).map(({ device: d }) => ({ name: d.name, state: d.person!.state })), now: `${formatWeekday(now, prefs)} ${formatDateTime(now, prefs)}`,
   };
 }
@@ -70,7 +74,11 @@ Now: ${h.now}
 Devices (ref | name | kind | area | what can be set and what it shows):
 ${all.filter(([, { device }]) => !isNetworkClient(device)).map(([ref, { device }]) => line(ref, device, areaOf(h, ref))).join("\n") || "none"}
 Scenes: ${names(h.scenes)}
-Flows: ${names(h.flows)}
+Flows: ${names(h.flows.map(f => f.enabled ? f : { ...f, name: `${f.name} (turned off)` }))}
+Areas: ${names(h.areas)}
+Dashboards: ${names(h.dashboards)}
+Floorplans: ${names(h.floorplans)}
+Zones: ${names(h.zones)}
 People: ${h.people.map(p => `${p.name}: ${p.state}`).join("; ") || "none"}
 On the network now: ${clients.filter(([, { device }]) => clientConnected(device)).map(([, { device }]) => device.name).join("; ") || "nothing known"}
 </home>`;
@@ -112,26 +120,28 @@ export function letsIn(d: Pick<Device, "name" | "kind">, label: string): boolean
 const asks = (h: HomeNow, a: Pick<SceneAction, "integrationId" | "deviceId" | "deviceName" | "label">) =>
   letsIn({ name: a.deviceName, kind: h.devices.get(`${a.integrationId}:${a.deviceId}`)?.device.kind ?? "other" }, a.label);
 
+const sceneAsks = async (h: HomeNow, id: number) => (await getScene(id))?.actions.some(a => asks(h, a)) ?? false;
+// Whether a flow would do such a thing by itself
+export async function flowAsks(h: HomeNow, cards: FlowGraph["cards"], depth = 0): Promise<boolean> {
+  for (const { type, params } of cards) {
+    const p = params as { device?: string; key?: string; scene?: number; flow?: number };
+    if (type === "device_set") {
+      const d = h.devices.get(p.device ?? "")?.device;
+      if (d && letsIn(d, d.controls.find(c => c.key === p.key)?.label ?? "")) return true;
+    }
+    if (type === "scene" && p.scene && await sceneAsks(h, p.scene)) return true;
+    if (type === "flow_run" && p.flow && depth < 5 && await flowAsks(h, (await getFlow(p.flow))?.graph.cards ?? [], depth + 1)) return true;
+  }
+  return false;
+}
+
 // What of it a person has to agree to, in words; none: it can be done. A scene or a flow asks when something in it does
 export async function toConfirm(h: HomeNow, plan: VoicePlan): Promise<string[]> {
-  const scene = async (id: number) => (await getScene(id))?.actions.some(a => asks(h, a)) ?? false;
-  const flow = async (id: number, depth = 0): Promise<boolean> => {
-    for (const { type, params } of (await getFlow(id))?.graph.cards ?? []) {
-      const p = params as { device?: string; key?: string; scene?: number; flow?: number };
-      if (type === "device_set") {
-        const d = h.devices.get(p.device ?? "")?.device;
-        if (d && letsIn(d, d.controls.find(c => c.key === p.key)?.label ?? "")) return true;
-      }
-      if (type === "scene" && p.scene && await scene(p.scene)) return true;
-      if (type === "flow_run" && p.flow && depth < 5 && await flow(p.flow, depth + 1)) return true;
-    }
-    return false;
-  };
   const named = (list: Named[], id: number, what: string) => `${what} ${list.find(x => x.id === id)?.name}`;
   return [
     ...plan.actions.filter(a => asks(h, a)).map(said),
-    ...(await Promise.all(plan.scenes.map(async id => await scene(id) ? [named(h.scenes, id, "Scene")] : []))).flat(),
-    ...(await Promise.all(plan.flows.map(async id => await flow(id) ? [named(h.flows, id, "Flow")] : []))).flat(),
+    ...(await Promise.all(plan.scenes.map(async id => await sceneAsks(h, id) ? [named(h.scenes, id, "Scene")] : []))).flat(),
+    ...(await Promise.all(plan.flows.map(async id => await flowAsks(h, (await getFlow(id))?.graph.cards ?? []) ? [named(h.flows, id, "Flow")] : []))).flat(),
   ];
 }
 

@@ -4,10 +4,13 @@ import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenl
 import { setIntegrationStatus } from "@/lib/integrations/store";
 import { isRateLimited } from "@/lib/rate-limit";
 import { shared } from "@/lib/shared";
-import { answerVoice } from "./assistant";
+import type { sayLater } from "./assistant";
 import { namesOf, readHome } from "./home";
 import { listener } from "./listener";
 import { doneSound, keepSound, wav } from "./sounds";
+
+// Only once somebody speaks: it sets devices, and those of ESPHome bring this file along
+const assistant = () => import("./assistant");
 
 // A speaker that listens for its own wake word (an Echo with ESPHome software) and then sends what it hears: Tiberius finds
 // out when the person is done, has it written down, does or answers it, and says where the answer's sound is. The steps are
@@ -19,6 +22,7 @@ export interface Speaker {
   name: string;                                                           // who it was, in the history
   step: (event: number, data?: Record<string, string>) => void;
   stream: ((pcm: Buffer) => void) | null;                                 // it takes the sound itself (16 kHz); null: it fetches it
+  announce: ((url: string, text: string, listen: boolean) => void) | null;   // says something nobody asked for just now; listen: and waits for an answer
   address: () => string;                                                  // Tiberius, as the speaker reaches it: "http://192.0.2.10:8028"
   talks: () => boolean;                                                   // it listens on after every answer, without its wake word
   told: (problem: string | null, by?: { who: string; seconds: number }) => void;   // how the last one went, and the AI that answered it
@@ -53,6 +57,25 @@ export function level(pcm: Buffer): number {
 export function satellite(s: Speaker) {
   let turn: { stop: AbortController; parts: Buffer[]; rest: Buffer; ms: number; loudest: number; hears: ReturnType<typeof listener>; listening: boolean; wake: string; late: NodeJS.Timeout; home: Promise<Awaited<ReturnType<typeof readHome>>> } | null = null;
   let asked = 0;                                                          // when it was last told to listen on
+
+  // The answer's sound, and where it is
+  async function sounded(ears: NonNullable<Awaited<ReturnType<typeof findElevenLabs>>>, say: string, pieces: boolean, signal: AbortSignal) {
+    const rate = pieces ? RATE : 24_000, sound = !say ? doneSound(rate) : await speak(ears, say, signal, pieces ? "pcm_16000" : undefined);
+    const [type, file] = say && !pieces ? ["audio/mpeg", sound] : ["audio/wav", wav(sound, rate)];
+    return { sound, url: () => `${s.address()}/api/voice/sound/${keepSound(type, file)}` };
+  }
+  const remember = (more: Said[]) => talks.set(s.id, { at: Date.now(), said: [...(talks.get(s.id)?.said ?? []), ...more].slice(-MOST) });
+
+  // Something is ready that nobody waited for: said once nobody is speaking
+  async function later(ears: Parameters<typeof sounded>[0], who: Parameters<typeof sayLater>[0], said: string, text: string) {
+    const words = await (await assistant()).sayLater(who, said, text), listen = isQuestion(words);
+    remember([{ role: "assistant", text: words }]);
+    if (!s.announce) { console.log(`[voice] ${s.name} can't speak by itself: ${words}`); return; }
+    const { url } = await sounded(ears, words, false, AbortSignal.timeout(60_000));
+    for (let n = 0; turn && n < 120; n++) await new Promise(r => setTimeout(r, 500));
+    s.announce(url(), words, listen);
+    if (listen) asked = Date.now();
+  }
 
   const quit = () => { if (!turn) return; clearTimeout(turn.late); turn.stop.abort(); turn = null; };
   const fail = (code: string, message: string) => { s.step(STEP.error, { code, message }); s.step(STEP.over); };
@@ -123,24 +146,22 @@ export function satellite(s: Speaker) {
     for (const [id, t] of talks) if (Date.now() - t.at > REMEMBERED) talks.delete(id);
     const before = talks.get(s.id)?.said ?? [], goesOn = s.talks();
     let done = "", wrong = "", ended = false;
-    const words = await answerVoice({
-      said: text, before, home, who, email: s.name, aloud: true, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
-      send: e => { if (e.type === "did") done = [...e.done, ...e.failed].join(", "); else if (e.type === "error") wrong = e.error; },
+    const { words, asks } = await (await assistant()).answerVoice({
+      said: text, before, home, who, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
+      send: e => { if (e.type === "did") done = [done, ...e.done, ...e.failed].filter(Boolean).join(", "); else if (e.type === "error") wrong = e.error; },
     });
     here();
     if (ended) { s.told(null); s.step(STEP.thought); return s.step(STEP.over); }
-    const say = words || wrong, back = !wrong && (goesOn || isQuestion(words));
+    const say = words || wrong, back = !wrong && (goesOn || asks || isQuestion(words));
     if (!say && !done) throw new Error("The AI didn't answer");
-    if (!wrong) talks.set(s.id, { at: Date.now(), said: [...before, { role: "user", text } as Said, { role: "assistant", text: [done && `Done: ${done}`, words].filter(Boolean).join(". ").slice(0, 2000) } as Said].slice(-MOST) });
+    if (!wrong) remember([{ role: "user", text }, { role: "assistant", text: [done && `Done: ${done}`, words].filter(Boolean).join(". ").slice(0, 2000) }]);
     s.step(STEP.thought, back ? { continue_conversation: "1" } : {});
     s.step(STEP.say, { text: say });
     // Fetched: as good as it gets; streamed: as the speaker takes it
-    const pieces = !!s.stream, rate = pieces ? RATE : 24_000;
-    const sound = !say ? doneSound(rate) : await speak(ears, say, signal, pieces ? "pcm_16000" : undefined);
+    const { sound, url } = await sounded(ears, say, !!s.stream, signal);
     here();
     const seconds = (Date.now() - since) / 1000;
-    const [type, file] = say && !pieces ? ["audio/mpeg", sound] : ["audio/wav", wav(sound, rate)];
-    s.step(STEP.sound, { url: `${s.address()}/api/voice/sound/${keepSound(type, file)}` });
+    s.step(STEP.sound, { url: url() });
     if (s.stream) await pour(s.stream, sound, here);
     if (back) asked = Date.now();
     s.told(wrong || null, wrong ? undefined : { who: who.label, seconds });

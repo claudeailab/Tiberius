@@ -18,7 +18,7 @@ export const PORT = 6053;
 const PING = 15_000, SILENT = 50_000;                    // a device cut from power never says goodbye
 const CONNECT = 6_000, SETTLE = 12_000;                  // to be there, and to have said all it has
 const AWAY = 10_000;                                     // back within this: it was never offline
-const MIC = 1, PLAYS = 2, OVER_API = 4;                  // what its voice part can do, as bits
+const MIC = 1, PLAYS = 2, OVER_API = 4, ANNOUNCES = 16;                  // what its voice part can do, as bits
 
 interface Link {
   key: string; device: EsphomeDevice; socket: net.Socket | null; wire: Wire; closed: boolean;
@@ -167,6 +167,7 @@ function voiceOf(l: Link) {
     stream: flagsOf(l) & PLAYS ? pcm => send(l, 106, { 1: pcm }) : null,
     // The address this device reached: Tiberius's own on its network
     address: () => { const a = (l.socket?.localAddress ?? "").replace(/^::ffff:/, ""); return `http://${a.includes(":") ? `[${a}]` : a}:${process.env.PORT || 3000}`; },
+    announce: flagsOf(l) & ANNOUNCES ? (url, text, listen) => send(l, 119, { 1: url, 2: text, 4: listen }) : null,
     talks: () => !!l.device.talks,
     told: (problem, by) => { l.voiceProblem = problem; if (by) { hearing.who = by.who; l.answered = `${by.who}, in\u00a0${by.seconds.toFixed(1)}\u00a0s`; } tell(l); },
   });

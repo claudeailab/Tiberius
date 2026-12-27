@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import type { Voice } from "./use-voice";
 
-const EXAMPLES = "“Turn off the lights in the kitchen” · “Is a window open?” · “What will the weather be tomorrow?”";
+const EXAMPLES = "“Turn off the lights in the kitchen” · “When it gets dark, turn on the garden lights” · “Who won last night?”";
 
 // What the microphone button opens: it listens at once. The round button sends what was said (quiet does too), then asks again
 export function VoiceSheet({ voice }: { voice: Voice }) {
@@ -29,8 +29,6 @@ export function VoiceSheet({ voice }: { voice: Voice }) {
           {now.confirm && (
             <>
               {now.confirm.what.map((w, n) => <p key={n} className="text-lg leading-snug wrap-anywhere">{w}</p>)}
-              {/* The rest of what was said waits with it */}
-              {now.confirm.plan.actions.length + now.confirm.plan.scenes.length + now.confirm.plan.flows.length > now.confirm.what.length && <p className="text-sm text-muted-foreground">And everything else you asked for.</p>}
               <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => settle(false)}>No</Button><Button className="flex-1" disabled={working} onClick={() => settle(true)}>Yes, do it</Button></div>
             </>
           )}

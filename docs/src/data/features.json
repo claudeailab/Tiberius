@@ -134,7 +134,7 @@
 			},
 			{
 				"name": "Talk to it",
-				"text": "Press the microphone and say what you want, or ask about your home and hear the answer. Doors, locks and alarms ask you first. An Echo Dot with other software listens in the room.",
+				"text": "Press the microphone and ask for anything: a light, a new flow or scene, a dashboard, music, or something from the internet. Doors, locks and alarms ask you first. An Echo Dot with other software listens in the room.",
 				"needs": "voice"
 			}
 		]

@@ -7,11 +7,13 @@ import { sceneActions } from "@/lib/automations/scene-types";
 export const voicePlan = z.object({ actions: sceneActions.max(100), scenes: z.array(z.number().int().positive()).max(10), flows: z.array(z.number().int().positive()).max(10) });
 export type VoicePlan = z.infer<typeof voicePlan>;
 
+export interface Did { done: string[]; failed: string[]; number?: number }   // number: of what was made, for the AI
+
 export type VoiceEvent =
   | { type: "heard"; text: string }
   | { type: "status"; text: string }
-  | { type: "confirm"; what: string[]; plan: VoicePlan }     // a door, a gate, an alarm: done once a person presses Yes
-  | { type: "did"; done: string[]; failed: string[] }
+  | { type: "confirm"; id: string; what: string[] }          // a door, an alarm, a removal: done once a person says or presses Yes
+  | ({ type: "did" } & Did)
   | { type: "answer"; text: string }
   | { type: "sound"; mp3: string }                           // the answer, base64
   | { type: "note"; text: string }                           // why there is no sound
