@@ -1554,3 +1554,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Asked for by the user, after hearing what it can cause. See conventions, "The iPhone App".
 - The app's test uses two servers at the same computer with a zone "Home" at the same place: the hardest case for sign-ins and zones. The drive ends as soon as both databases know (`/tmp/tiberius-both-know`), instead of always lasting 3 minutes.
 - "Taking too long" said the user of Xcode 27: `xcode-27` Macs were there in 5 seconds; the wait was for `macos-26` (10 minutes twice) and the test itself.
+
+## The iPhone app's test tapped too early again (v0.1.262)
+
+- "Change the address" was tapped in the second in which the sign-in was drawn: the tap was where the button had been before. Any first tap on a page that has just loaded is repeated until it does something.
+- "The job was not acquired by Runner of type hosted": GitHub had no Mac for 15 minutes (actions/runner 4833) and cancelled the job with 0 steps. `gh run rerun <id> --failed`, until one comes; the third time it did.

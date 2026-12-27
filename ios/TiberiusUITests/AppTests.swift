@@ -180,7 +180,11 @@ final class AppTests: XCTestCase {
         app.launch()
         let change = page.buttons["Change the address"]
         XCTAssertTrue(change.waitForExistence(timeout: 60), "The address of an older app is lost")
-        change.tap()
+        // As type(_:into:): the button can be known before the page is drawn, and then moves
+        for _ in 1...8 {
+            change.tap()
+            if app.navigationBars["App settings"].waitForExistence(timeout: 5) { break }
+        }
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'http://localhost:8028' OR value CONTAINS 'http://localhost:8028'")).firstMatch.waitForExistence(timeout: 20), "Not the address from outside")
     }
 }
