@@ -1530,3 +1530,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Asked for by the user after installing the app over an older one: no question for notifications came (the first pages were already seen), and the location is better asked once signed in. Web push is gone with its keys, table and `web-push`; iPhones moved from `webapp_push_subscriptions` to `webapp_iphones` (`leaner.ts`).
 - An older Tiberius greys out the switch in a newer app: it knew only the browser's own support.
 - Whether a notification went through the relay: Cloudflare's GraphQL (`workersInvocationsAdaptive`, `durableObjectsPeriodicGroups.rowsWritten`); a delivered one writes the count, a refused one doesn't.
+
+## iOS asked for the location before it was explained (v0.1.257)
+
+- Found by the app's test: the page's own `watchPosition` right after signing in made iOS ask, and the test's next tap answered it. See conventions, "The iPhone App". A failed test's attachments have names with quotes, which upload-artifact refuses: they are taken out.

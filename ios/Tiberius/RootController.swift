@@ -13,6 +13,7 @@ final class RootController: UIViewController {
     private var origin: URL?                    // the address Tiberius is open at
     private var opening = false, openAgain = false
     private var askedForNotifications = false
+    private var placeWaits = false              // the page wants the location, before it was explained
     private var asking = false                  // the first questions are on the screen
     private var farewell: Task<Void, Never>?      // the last word to a Tiberius that is forgotten
     private var loading = false                 // on its way, and not on the screen yet
@@ -237,6 +238,8 @@ final class RootController: UIViewController {
             if case .success(let value) = result, let text = value as? String, !text.isEmpty {
                 Places.shared.learn(text)
                 self?.askOnce()
+            } else {
+                self?.givePlace()                // an older Tiberius: nothing will be explained
             }
         }
     }
@@ -249,16 +252,31 @@ final class RootController: UIViewController {
             var questions: [AskView.Question] = []
             if await Notifications.shared.notAsked() { questions.append(.notifications) }
             if Places.shared.permission == .notDetermined { questions.append(.location) }
-            guard !questions.isEmpty else { AppSettings.shared.asked = true; asking = false; return }
+            guard !questions.isEmpty else { asked(); return }
             guard presentedViewController == nil else { asking = false; return }      // the next time
             let ask = UIHostingController(rootView: AskView(questions: questions) { [weak self] in
-                AppSettings.shared.asked = true
-                self?.asking = false
+                self?.asked()
                 self?.dismiss(animated: true)
             })
             ask.modalPresentationStyle = .fullScreen
             present(ask, animated: true)
         }
+    }
+
+    private func asked() {
+        AppSettings.shared.asked = true
+        asking = false
+        givePlace()
+    }
+
+    private func givePlace() {
+        if placeWaits { Places.shared.watch() }
+        placeWaits = false
+    }
+
+    private func stopPlace() {
+        placeWaits = false
+        Places.shared.stopWatching()
     }
 
     /// Where Apple delivers this iPhone's notifications, given to Tiberius by the signed-in page; then the page hears how it is
@@ -298,8 +316,9 @@ final class RootController: UIViewController {
         case "settings": openSettings()
         case "touch": UISelectionFeedbackGenerator().selectionChanged()
         case "notifications": askedForNotifications = true; Task { await Notifications.shared.askOrOpenSettings() }
-        case "place": Places.shared.watch()
-        case "placeEnough": Places.shared.stopWatching()
+        // The page wants the location as soon as someone is signed in: not before it was explained (AskView)
+        case "place": if AppSettings.shared.asked { Places.shared.watch() } else { placeWaits = true }
+        case "placeEnough": stopPlace()
         default: break
         }
     }
@@ -343,7 +362,7 @@ extension RootController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === web, origin != nil else { return }
-        Places.shared.stopWatching()            // the page that asked is gone
+        stopPlace()                             // the page that asked is gone
         web.allowsBackForwardNavigationGestures = webView.url?.path.hasPrefix("/kiosk") ?? false     // a dashboard has no way back of its own
     }
 
