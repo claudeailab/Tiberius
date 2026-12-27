@@ -1559,3 +1559,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - "Change the address" was tapped in the second in which the sign-in was drawn: the tap was where the button had been before. Any first tap on a page that has just loaded is repeated until it does something.
 - "The job was not acquired by Runner of type hosted": GitHub had no Mac for 15 minutes (actions/runner 4833) and cancelled the job with 0 steps. `gh run rerun <id> --failed`, until one comes; the third time it did.
+
+## Privacy policy and support (v0.1.263)
+
+- For the App Store. The relay keeps a count under an iPhone's address for notifications until the day ends (UTC), which is what Apple calls collecting a Device ID: declared, not linked to a person, no tracking.

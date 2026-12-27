@@ -34,10 +34,12 @@ struct SettingsView: View {
                         Button("Allow the location always") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
                     }
                 } header: { Text("This iPhone") } footer: { Text(telling) }
+                if !settings.several, let home = settings.home {
+                    Button("Forget this Tiberius", role: .destructive) { leaving = true }.forgetting(isPresented: $leaving) { dismiss(); forget(home) }
+                }
                 Section {
-                    if !settings.several, let home = settings.home {
-                        Button("Forget this Tiberius", role: .destructive) { leaving = true }.forgetting(isPresented: $leaving) { dismiss(); forget(home) }
-                    }
+                    Link("Support", destination: Server.about("support"))
+                    Link("Privacy policy", destination: Server.about("privacy"))
                 } footer: {
                     Text("Tiberius for iPhone \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").frame(maxWidth: .infinity).padding(.top, 8)
                 }

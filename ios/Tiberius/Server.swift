@@ -82,6 +82,9 @@ final class AppSettings: ObservableObject {
 }
 
 enum Server {
+    /// A page about the app, on the website of Tiberius
+    static func about(_ page: String) -> URL { URL(string: "https://claudeailab.github.io/Tiberius/reference/\(page)/")! }
+
     enum Answer {
         case tiberius
         case other              // something else, or a sign-in page in front of Tiberius

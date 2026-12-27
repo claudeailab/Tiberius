@@ -25,7 +25,7 @@ export default defineConfig({
 			] },
 			{ label: 'Variables', items: [{ slug: 'variables' }, ...['general', 'email-and-sign-in', 'devices', 'cameras-and-network', 'music-and-weather', 'ai'].map(p => `variables/${p}`)] },
 			group('Guides', 'guides', ['floorplans', 'wall-screens', 'iphone', 'notifications', 'arrive-and-leave', 'update']),
-			'reference/troubleshooting',
+			{ label: 'Help', items: ['reference/troubleshooting', 'reference/support', 'reference/privacy'] },
 		],
 	})],
 });

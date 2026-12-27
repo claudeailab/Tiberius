@@ -105,6 +105,8 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(telling.value as? String, "1", "Telling isn't on after the first pages")
         let watching = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Watching Home'")).firstMatch
         XCTAssertTrue(watching.waitForExistence(timeout: 20), "The zones of Tiberius didn't reach the app")
+        // Apple asks for it inside the app
+        XCTAssertTrue(app.descendants(matching: .any)["Privacy policy"].firstMatch.waitForExistence(timeout: 5), "No privacy policy in the app's settings")
         picture("11-app-settings")
 
         // Another Tiberius, at the same computer: the hardest for keeping the sign-ins apart
