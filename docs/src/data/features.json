@@ -190,7 +190,7 @@
 			},
 			{
 				"name": "Notifications",
-				"text": "Your flows notify your phone. Tiberius also tells you when a device goes offline or an integration disconnects."
+				"text": "Your flows notify you in the iPhone app. Tiberius also tells you when a device goes offline or an integration disconnects."
 			}
 		]
 	},

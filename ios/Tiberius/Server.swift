@@ -14,12 +14,16 @@ final class AppSettings: ObservableObject {
     /// Has seen the first pages (WelcomeView)
     var welcomed: Bool { didSet { store.set(welcomed, forKey: "welcomed") } }
 
+    /// iOS has asked for notifications and the location (AskView)
+    var asked: Bool { didSet { store.set(asked, forKey: "asked") } }
+
     private init() {
         home = store.string(forKey: "home").flatMap { URL(string: $0) }
         away = store.string(forKey: "away").flatMap { URL(string: $0) }
         faceID = store.bool(forKey: "faceID")
         tellsPlaces = store.bool(forKey: "tellsPlaces")
         welcomed = store.bool(forKey: "welcomed")
+        asked = store.bool(forKey: "asked")
     }
 
     /// Another Tiberius. Telling when its person arrives stays as it was: that is about the iPhone

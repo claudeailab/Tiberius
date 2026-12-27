@@ -13,6 +13,7 @@ final class RootController: UIViewController {
     private var origin: URL?                    // the address Tiberius is open at
     private var opening = false, openAgain = false
     private var askedForNotifications = false
+    private var asking = false                  // the first questions are on the screen
     private var farewell: Task<Void, Never>?      // the last word to a Tiberius that is forgotten
     private var loading = false                 // on its way, and not on the screen yet
     private var watchers: [NSKeyValueObservation] = []
@@ -93,7 +94,6 @@ final class RootController: UIViewController {
         case .opening: host = UIHostingController(rootView: ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("Launch").ignoresSafeArea()))
         case .welcome: host = UIHostingController(rootView: WelcomeView { [weak self] in
             AppSettings.shared.welcomed = true
-            Places.shared.setTelling(true)      // iOS asks now
             self?.open()
         })
         case .connect: host = UIHostingController(rootView: ConnectView { [weak self] url in
@@ -233,8 +233,31 @@ final class RootController: UIViewController {
     /// The zones and the person's own link, asked by the signed-in page, for telling Tiberius while the app is closed
     private func learnPlaces() {
         guard screen == .page, isTiberius(web.url) else { return }
-        web.callAsyncJavaScript("const r = await fetch('/api/location/phone/link', { cache: 'no-store' }); return r.ok ? await r.text() : ''", arguments: [:], in: nil, in: .defaultClient) { result in
-            if case .success(let value) = result, let text = value as? String, !text.isEmpty { Places.shared.learn(text) }
+        web.callAsyncJavaScript("const r = await fetch('/api/location/phone/link', { cache: 'no-store' }); return r.ok ? await r.text() : ''", arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            if case .success(let value) = result, let text = value as? String, !text.isEmpty {
+                Places.shared.learn(text)
+                self?.askOnce()
+            }
+        }
+    }
+
+    /// Signed in for the first time: now it is clear what notifications and the location are for
+    private func askOnce() {
+        guard !AppSettings.shared.asked, !asking else { return }
+        asking = true
+        Task {
+            var questions: [AskView.Question] = []
+            if await Notifications.shared.notAsked() { questions.append(.notifications) }
+            if Places.shared.permission == .notDetermined { questions.append(.location) }
+            guard !questions.isEmpty else { AppSettings.shared.asked = true; asking = false; return }
+            guard presentedViewController == nil else { asking = false; return }      // the next time
+            let ask = UIHostingController(rootView: AskView(questions: questions) { [weak self] in
+                AppSettings.shared.asked = true
+                self?.asking = false
+                self?.dismiss(animated: true)
+            })
+            ask.modalPresentationStyle = .fullScreen
+            present(ask, animated: true)
         }
     }
 

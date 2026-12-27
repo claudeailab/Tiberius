@@ -19,7 +19,6 @@ const scaled = (k, glyph) => `<g transform="translate(${32 - 32 * k} ${32 - 32 *
 const logo = tile(14.5, column(GOLD)), tab = tile(14, small);
 const square = tile(0, column(GOLD));                    // iOS rounds the corners itself and turns transparency black
 const maskable = tile(0, scaled(0.88, column(GOLD)));    // inside the circle Android may crop to
-const badge = svg(scaled(1.3, column("#fff")));          // Android's status bar uses only the shape
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const page = await browser.newPage();
@@ -65,5 +64,4 @@ for (const size of [192, 512]) {
 // The iPhone app
 save("ios/Tiberius/Assets.xcassets/AppIcon.appiconset/icon.png", await png(square, 1024));
 save("ios/Tiberius/Assets.xcassets/Logo.imageset/logo.png", await png(logo, 512));
-save("public/icons/badge-96.png", await png(badge, 96));
 await browser.close();

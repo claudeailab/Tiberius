@@ -60,7 +60,7 @@ final class Places: NSObject, ObservableObject {
 
     // MARK: Tiberius closed
 
-    /// Turned on by the first pages (WelcomeView), or on or off in the app's settings
+    /// Turned on by the first questions (AskView), or on or off in the app's settings
     func setTelling(_ on: Bool) {
         AppSettings.shared.tellsPlaces = on
         if on { askForAlways() } else { waiting = [] }

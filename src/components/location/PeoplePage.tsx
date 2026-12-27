@@ -123,7 +123,7 @@ function PersonRow({ person: p, zones, open, onOpen, onRemove }: { person: Perso
     ["Opened in", phone?.app],
     ["Battery", phone?.battery !== undefined ? `${phone.battery}%${phone.charging ? " · charging" : ""}` : null],
     ["Network", phone?.network],
-    ["Notifications", phone && (phone.notifications ? "Allowed" : "Not allowed")],
+    ["Notifications", phone?.notifications === undefined ? null : phone.notifications ? "Allowed" : "Not allowed"],
     ["Language", phone?.language],
     ["Timezone", phone?.timezone.replace(/_/g, " ")],
     ["Screen", phone?.screen],

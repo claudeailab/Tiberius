@@ -45,21 +45,10 @@ final class AppTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         picture("2-welcome-plan")
         app.buttons["Continue"].tap()
-        XCTAssertTrue(app.staticTexts["It tells you what matters"].waitForExistence(timeout: 10), "The third page didn't come")
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-        picture("3-welcome-notifications")
-        app.buttons["Continue"].tap()
-        XCTAssertTrue(answer("Allow", wait: 20), "iOS didn't ask for notifications")
-        XCTAssertTrue(app.staticTexts["It knows when you're home"].waitForExistence(timeout: 10), "The fourth page didn't come")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        picture("4-welcome-location")
-        app.buttons["Continue"].tap()
-        XCTAssertTrue(answer("Allow While Using App", wait: 20), "iOS didn't ask for the location")
-        XCTAssertTrue(answer("Change to Always Allow", wait: 20), "iOS didn't ask for the location while closed")
 
         let address = app.textFields["Address"]
         XCTAssertTrue(address.waitForExistence(timeout: 30), "No question for the address")
-        picture("5-connect")
+        picture("3-connect")
         address.tap()
         address.typeText("localhost:1")
         app.buttons["Connect"].tap()
@@ -73,8 +62,21 @@ final class AppTests: XCTestCase {
         // Only there once the page's script runs: from then on it can be used
         XCTAssertTrue(page.buttons["Change the address"].waitForExistence(timeout: 30), "Tiberius doesn't know that this is its app")
         type("admin", into: name)
-        picture("6-sign-in")
+        picture("4-sign-in")
         type("pass\n", into: page.secureTextFields.firstMatch)
+
+        // Signed in: now it asks
+        XCTAssertTrue(app.staticTexts["It tells you what matters"].waitForExistence(timeout: 60), "Nothing about notifications after signing in")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        picture("5-ask-notifications")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(answer("Allow", wait: 20), "iOS didn't ask for notifications")
+        XCTAssertTrue(app.staticTexts["It knows when you're home"].waitForExistence(timeout: 10), "Nothing about the location after notifications")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        picture("6-ask-location")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(answer("Allow While Using App", wait: 20), "iOS didn't ask for the location")
+        XCTAssertTrue(answer("Change to Always Allow", wait: 20), "iOS didn't ask for the location while closed")
 
         let account = page.links["Account"]
         XCTAssertTrue(account.waitForExistence(timeout: 60), "Signing in didn't open Tiberius")

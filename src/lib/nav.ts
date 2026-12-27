@@ -1,6 +1,6 @@
 import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
 
-export interface NavItem { href: string; label: string; icon: React.ElementType; exact?: boolean; admin?: boolean }   // admin: only administrators see it, and its page lets in nobody else
+export interface NavItem { href: string; label: string; icon: React.ElementType; exact?: boolean; admin?: boolean; app?: boolean }   // admin: only administrators see it, and its page lets in nobody else. app: only in the iPhone app
 
 // The first page: the house as it is now
 export const HOME: NavItem = { href: "/", label: "Home", icon: LayoutDashboard, exact: true };
@@ -42,10 +42,10 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
 ];
 
 // Configuration → Settings: a tab each, a page each on a phone. First one's own, then what is the same for everyone
-export const settingsFor = (admin: boolean) => SETTINGS.filter(shownTo(admin));
+export const settingsFor = (admin: boolean, app: boolean) => SETTINGS.filter(shownTo(admin)).filter(t => app || !t.app);
 const SETTINGS: NavItem[] = [
   { href: "/settings/visual", label: "Visual", icon: SunMoon },
-  { href: "/settings/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings/notifications", label: "Notifications", icon: Bell, app: true },
   { href: "/settings/backup", label: "Backup", icon: DatabaseBackup },
   { href: "/settings/timezone", label: "Timezone", icon: Clock, admin: true },
 ];

@@ -3,11 +3,9 @@ import { z } from "zod";
 import { requireUser } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
-import { getBaseUrl } from "@/lib/base-url";
 import { deleteFlow, flowRuns, getFlow, saveFlow, setFlowEnabled } from "@/lib/automations/flows";
 import { flowInput, type FlowGraph } from "@/lib/automations/flow-types";
 import { reloadFlows } from "@/lib/automations/engine";
-import { rememberOrigin } from "@/lib/notifications/push";
 
 type Ctx = { params: Promise<{ id: string }> };
 const find = async (ctx: Ctx) => getFlow(Number((await ctx.params).id) || 0);
@@ -27,7 +25,6 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   const parsed = flowInput.partial({ enabled: true }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   await saveFlow(f.id, { ...parsed.data, graph: parsed.data.graph as FlowGraph });
-  await rememberOrigin(getBaseUrl(req));
   await reloadFlows();
   await logAudit({ userEmail: user.email, action: "update", resource: "flow", detail: parsed.data.name, ip: getClientIp(req) });
   return NextResponse.json({ enabled: parsed.data.enabled ?? f.enabled });

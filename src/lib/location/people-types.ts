@@ -6,7 +6,7 @@ const short = z.string().max(100);
 // What a phone's browser tells about it. iPhones give no battery or network
 export const phoneInput = z.object({
   model: short, system: short, app: short, screen: short, language: short, timezone: short,
-  notifications: z.boolean(),
+  notifications: z.boolean().optional(),   // in the iPhone app
   battery: z.number().min(0).max(100).optional(), charging: z.boolean().optional(), network: short.optional(),
 });
 export type Phone = z.infer<typeof phoneInput>;

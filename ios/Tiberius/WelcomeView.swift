@@ -1,36 +1,71 @@
 import SwiftUI
 
-/// The first start: what Tiberius does, before the question where it is. Its third page asks for notifications, the last one for the location
+/// The first start: what Tiberius does, before the question where it is
 struct WelcomeView: View {
     let done: () -> Void
+
+    var body: some View {
+        Pages(count: 2, next: { page in if page == 2 { done() } }) {
+            WelcomePage(title: "Your whole home", text: "Lights, blinds, music and cameras together, whoever made them.") { Shot(name: "WelcomeHome") }.tag(0)
+            WelcomePage(title: "On a plan of your home", text: "See what is on, and tap it to switch it. Use your own picture, or let Tiberius draw it in 3D with Anthropic or OpenAI connected.") { Shot(name: "WelcomePlan") }.tag(1)
+        }
+    }
+}
+
+/// Once its person has signed in: what iOS will ask, and why. Only what it hasn't asked before
+struct AskView: View {
+    enum Question { case notifications, location }
+    let questions: [Question]
+    let done: () -> Void
+
+    var body: some View {
+        Pages(count: questions.count, next: { page in
+            switch questions[page - 1] {
+            case .notifications: await Notifications.shared.ask()
+            case .location: Places.shared.setTelling(true)
+            }
+            if page == questions.count { done() }
+        }) {
+            ForEach(questions.indices, id: \.self) { i in
+                switch questions[i] {
+                case .notifications: WelcomePage(title: "It tells you what matters", text: "A door left open, the washing machine done, a device that stopped. You choose what, in your own Tiberius.") { MessagesPicture() }.tag(i)
+                case .location: WelcomePage(title: "It knows when you're home", text: "Lights on when you arrive, everything off when you leave, also while the app is closed. Your location goes only to your own Tiberius.") { ZonePicture() }.tag(i)
+                }
+            }
+        }
+    }
+}
+
+/// Pages with dots and one button. `next` gets how many are done, and what it does comes before the next page
+private struct Pages<Content: View>: View {
+    let count: Int
+    let next: (Int) async -> Void
+    @ViewBuilder let content: Content
     @State private var page = 0
+    @State private var busy = false
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView(selection: $page) {
-                WelcomePage(title: "Your whole home", text: "Lights, blinds, music and cameras together, whoever made them.") { Shot(name: "WelcomeHome") }.tag(0)
-                WelcomePage(title: "On a plan of your home", text: "See what is on, and tap it to switch it. Use your own picture, or let Tiberius draw it in 3D with Anthropic or OpenAI connected.") { Shot(name: "WelcomePlan") }.tag(1)
-                WelcomePage(title: "It tells you what matters", text: "A door left open, the washing machine done, a device that stopped. You choose what, in your own Tiberius.") { MessagesPicture() }.tag(2)
-                WelcomePage(title: "It knows when you're home", text: "Lights on when you arrive, everything off when you leave, also while the app is closed. Your location goes only to your own Tiberius.") { ZonePicture() }.tag(3)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            TabView(selection: $page) { content }.tabViewStyle(.page(indexDisplayMode: .never))
             HStack(spacing: 8) {
-                ForEach(0..<4) { Circle().fill($0 == page ? Color.accentColor : Color(.tertiaryLabel)).frame(width: 8, height: 8) }
+                ForEach(0..<count, id: \.self) { Circle().fill($0 == page ? Color.accentColor : Color(.tertiaryLabel)).frame(width: 8, height: 8) }
             }
-            .padding(.vertical, 20).accessibilityHidden(true)
-            Button(action: next) { Text("Continue").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }
+            .opacity(count > 1 ? 1 : 0).padding(.vertical, 20).accessibilityHidden(true)
+            Button(action: go) { Text("Continue").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
                 .frame(maxWidth: 560).padding(.horizontal, 28).padding(.bottom, 16)
         }
         .background(Color("Launch").ignoresSafeArea())
     }
 
-    private func next() {
-        let next = page + 1
-        guard next < 4 else { done(); return }
+    private func go() {
+        guard !busy else { return }
+        busy = true
+        let reached = page + 1
         Task {
-            if next == 3 { await Notifications.shared.ask() }      // iOS asks now
-            withAnimation { page = next }
+            await next(reached)
+            if reached < count { withAnimation { page = reached } }
+            busy = false
         }
     }
 }

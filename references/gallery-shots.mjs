@@ -3,7 +3,7 @@
 // Usage: node gallery-shots.mjs <folder> [page name regex]. What is in it: docs/src/data/gallery.json (a new page of the app goes in both).
 // One invented home for all of them: no real people, places or addresses.
 import { writeFileSync } from "fs";
-import { b, adminState, auth, sql, base, addAis, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, showcase, addDashboard } from "./lib.mjs";
+import { b, adminState, auth, sql, base, addAis, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard } from "./lib.mjs";
 
 const [folder, pick] = process.argv.slice(2), wanted = new RegExp(pick ?? "");
 const place = (table, id) => sql(`SELECT COUNT(*) FROM webapp_${table} WHERE id<=${id}`), ago = m => new Date(Date.now() - m * 6e4).toISOString();
@@ -11,7 +11,7 @@ const post = async (path, data) => { const r = await auth.request.post(base + pa
 const put = async (path, data) => { const r = await auth.request.put(base + path, { data }); if (!r.ok()) console.error(path, await r.text()); };
 
 // ---- The home ----
-const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "push_subscriptions", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
+const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
 empty();
 for (const [p, n, of] of [["shelly", "Home", "4 devices"], ["tuya", "Smart Life", "3 devices"], ["reolink", "Front Door Camera", "1 device"], ["broadlink", "Living Room Remote", "2 devices"], ["roborock", "Roborock", "1 device"], ["unifi", "UniFi", "13 devices"], ["spotify", "Spotify", "1 device"], ["homepod", "Apple HomePod", "1 device"], ["matter", "Matter", "2 devices"], ["weather", "Weather", "Forecast up to date"]])
   sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${p}', '${n}', 'x', 'connected', '${of}', NOW())`);
@@ -39,10 +39,10 @@ const flow = (await post("/api/automations/flows", { name: "Evening lights", ena
 for (const [name, enabled, type, params] of [["Good morning", true, "time", { at: 420, days: [0, 1, 2, 3, 4] }], ["Check the pump", true, "interval", { minutes: 30 }], ["Water the garden", false, "sun", { event: "sunrise", offset: 30 }]])
   await post("/api/automations/flows", { name, enabled, graph: { ...graph, cards: graph.cards.map(x => x.id === "w" ? { ...x, type, params } : x) } });
 addPeople(); sql("DELETE FROM webapp_people");
-for (const [email, phone, latitude, longitude] of [["alex.morgan@example.com", { model: "iPhone", system: "iOS 26.1", screen: "393 × 852" }, 40.0002, -29.9997], ["avery.clark@example.com", { model: "Pixel 10", system: "Android 16", screen: "412 × 915", battery: 82, network: "Mobile data" }, 40.0026, -29.995]])
-  sql(`INSERT INTO webapp_people (user_id, phone, latitude, longitude, accuracy, altitude, located_at, seen_at) SELECT id, '${JSON.stringify({ language: "en-GB", timezone: "UTC", notifications: true, app: "Home Screen app", ...phone }).replaceAll('"', '\\"')}', ${latitude}, ${longitude}, 12, 14, NOW(), NOW() FROM webapp_users WHERE email = '${email}'`);
+for (const [email, phone, latitude, longitude] of [["alex.morgan@example.com", { model: "iPhone", system: "iOS 26.1", screen: "393 × 852", app: "iPhone app", notifications: true }, 40.0002, -29.9997], ["avery.clark@example.com", { model: "Pixel 10", system: "Android 16", screen: "412 × 915", battery: 82, network: "Mobile data" }, 40.0026, -29.995]])
+  sql(`INSERT INTO webapp_people (user_id, phone, latitude, longitude, accuracy, altitude, located_at, seen_at) SELECT id, '${JSON.stringify({ language: "en-GB", timezone: "UTC", app: "Home Screen app", ...phone }).replaceAll('"', '\\"')}', ${latitude}, ${longitude}, 12, 14, NOW(), NOW() FROM webapp_users WHERE email = '${email}'`);
 sql("INSERT INTO webapp_people_zones (user_id, zone_id, inside, since) SELECT u.id, z.id, 1, NOW() - INTERVAL 95 MINUTE FROM webapp_users u JOIN webapp_zones z WHERE (u.email = 'alex.morgan@example.com' AND z.name = 'Home') OR (u.email = 'avery.clark@example.com' AND z.name = 'Office')");
-sql("INSERT INTO webapp_push_subscriptions (user_id,endpoint,p256dh,auth,label,enabled,created_at) VALUES (1,'https://web.push.apple.com/shot1','k','a','iPhone',1,NOW()); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')");
+sql("INSERT INTO webapp_iphones (user_id,token,public_key,label) VALUES (1,'shot','k','iPhone'); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')");
 const plan = async (name, flip, n) => { const { plan, image } = await drawPlan(name, flip); await put(`/api/management/floorplans/${plan}`, { name, plan: { imageId: image, ratio: 1.75, items: ON_PLAN.slice(0, n).map(([d, , , x, y]) => ({ id: d, entity: { integrationId: 900, deviceId: d }, x, y })) } }); };
 await plan("Ground Floor", false, 16); await plan("Upstairs", true, 9);
 sql("DELETE FROM webapp_audit_logs"); sql(`INSERT INTO webapp_audit_logs (user_email, action, resource, detail, ip, created_at) VALUES ${[["alex.morgan", "login", "auth", "Signed in", 4], ["alex.morgan", "update", "scene", "Movie night", 22], ["avery.clark", "login", "auth", "Signed in", 95], ["avery.clark", "create", "flow", "Water the garden", 130], ["alex.morgan", "create", "area", "Hall", 260], ["alex.morgan", "update", "device", "Living Room Blinds: Position 40 %", 310], ["casey.bell@example.com", "login", "auth", "Signed in with Microsoft", 420], ["alex.morgan", "create", "integration", "Matter", 1500], ["alex.morgan", "update", "dashboard", "Hallway Panel", 1640], ["jordan.lee", "login", "auth", "Signed in", 1900]].map(([who, action, what, text, m]) => `('${who}', '${action}', '${what}', '${text}', '192.0.2.${20 + m % 60}', NOW() - INTERVAL ${m} MINUTE)`).join(",")}`);
@@ -76,7 +76,7 @@ const pages = [
   ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
   ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)],
   ["audit", "/audit"], ["microsoft-365", "/connectivity"], ["email", "/connectivity?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
-  ...["visual", "notifications", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
+  ...["visual", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
 ];
 async function save(p, name, mode) {
   const png = (await p.screenshot()).toString("base64");
@@ -97,6 +97,9 @@ const jobs = pages.filter(x => wanted.test(x[0])).flatMap(([name, path, run]) =>
   await p.waitForTimeout(700); await run?.(p); if (name === "zones" || name === "people") await p.waitForTimeout(1500);
 }, name !== "sign-in")));
 await Promise.all([0, 1].map(async () => { while (jobs.length) await jobs.shift()(); }));
+
+if (wanted.test("settings-notifications")) for (const mode of ["light", "dark"])
+  await take("settings-notifications", mode, async p => { await p.setViewportSize({ width: 960, height: 600 }); await p.goto(base + "/api/health"); await phones(p, [{ path: "/settings/notifications", run: onIphone }], { userAgent: APP }); });
 
 // Those that need a dashboard come last: it becomes Home
 if (/dashboard|phone/.test(pick ?? "dashboard")) {

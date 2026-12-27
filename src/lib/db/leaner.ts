@@ -3,13 +3,20 @@ import { db } from "@/lib/db";
 import { decrypt, encryptBytes } from "@/lib/encryption";
 
 // Until v0.1.242 every value of a graph repeated its device and name, twice, and a HomePod's Spotify sign-in was written as
-// text of text. Brought over at startup; what is interrupted goes on at the next one, and nothing is removed before it is over there.
+// text of text. Until v0.1.256 iPhones were kept among browsers. Brought over at startup; what is interrupted goes on at the next one, and nothing is removed before it is over there.
 
 const rows = async <T>(q: SQL) => (await db.execute(q))[0] as unknown as T[];
 const typeOf = async (table: string, column: string) =>
   (await rows<{ type: string }>(sql`SELECT DATA_TYPE AS type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ${table} AND COLUMN_NAME = ${column}`))[0]?.type;
 
 export async function makeLeaner() {
+  if (await typeOf("webapp_push_subscriptions", "endpoint")) {
+    await db.execute(sql`INSERT IGNORE INTO webapp_iphones (user_id, token, sandbox, public_key, label, enabled, created_at)
+      SELECT user_id, SUBSTRING_INDEX(endpoint, '/', -1), endpoint LIKE 'https://api.sandbox.%', p256dh, LEFT(COALESCE(label, 'iPhone'), 100), enabled, created_at
+      FROM webapp_push_subscriptions WHERE endpoint LIKE 'https://api.%push.apple.com/3/device/%'`);
+    await db.execute(sql`DROP TABLE webapp_push_subscriptions`);
+  }
+
   if (await typeOf("webapp_device_samples", "value")) {
     await db.execute(sql`INSERT IGNORE INTO webapp_sample_series (integration_id, device_id, entity)
       SELECT DISTINCT integration_id, device_id COLLATE utf8mb4_bin, entity COLLATE utf8mb4_bin FROM webapp_device_samples`);

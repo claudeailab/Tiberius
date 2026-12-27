@@ -36,12 +36,19 @@ const newContext = async options => {
   return c;
 };
 
+// The iPhone app, as Tiberius sees it, on an iPhone whose token is "shot"
+const APP = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1 TiberiusApp/2";
+const onIphone = async page => {
+  await page.evaluate(id => { window.__tiberiusNotifications = { state: "on", id }; dispatchEvent(new Event("tiberius-notifications")); }, crypto.createHash("sha256").update("shot").digest("hex"));
+  await page.getByRole("button", { name: "Send Test" }).waitFor();
+};
+
 // Phone scenes: each screen (a path, or { path, run } to act on the page first) is captured on an iPhone-sized screen
 // (393×852 CSS px, touch), then the page shows them side by side.
 // (The app can't be framed: its headers forbid iframes.)
-const phones = async (p, paths) => {
+const phones = async (p, paths, options = {}) => {
   const dark = await p.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
-  const c = await newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, colorScheme: dark ? "dark" : "light", storageState: adminState });
+  const c = await newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, colorScheme: dark ? "dark" : "light", storageState: adminState, ...options });
   const shots = [];
   for (const screen of paths) {
     const { path, run } = typeof screen === "string" ? { path: screen } : screen;
@@ -1557,34 +1564,16 @@ const scenes = [
       await p.setViewportSize({ width: 1280, height: 800 });
       await p.getByRole("heading", { name: "Mode" }).waitFor();
     } },
-  { image: "configuration-settings", path: "/api/health", admin: true,
-    before: () => sql("INSERT INTO webapp_push_subscriptions (user_id,endpoint,p256dh,auth,label,enabled,created_at) VALUES (1,'https://web.push.apple.com/shot1','k','a','iPhone',1,NOW()); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')"),
-    after: () => sql("DELETE FROM webapp_push_subscriptions WHERE endpoint LIKE '%/shot_'; DELETE FROM webapp_notification_prefs"),
+  ...["configuration-settings", "settings-card"].map(image => ({ image, path: "/settings/backup", admin: true,
     async run(p) {
       await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/settings/notifications`, { waitUntil: "load" });
-      await p.getByText("iPhone", { exact: true }).waitFor();
-    } },
-  { image: "settings-card", path: "/api/health", admin: true,
-    before: () => sql("INSERT INTO webapp_push_subscriptions (user_id,endpoint,p256dh,auth,label,enabled,created_at) VALUES (1,'https://web.push.apple.com/shot1','k','a','iPhone',1,NOW()); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')"),
-    after: () => sql("DELETE FROM webapp_push_subscriptions WHERE endpoint LIKE '%/shot_'; DELETE FROM webapp_notification_prefs"),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/settings/notifications`, { waitUntil: "load" });
-      await p.getByText("iPhone", { exact: true }).waitFor();
-    } },
-  // Notifications on for this phone, with its test (the browser here has no push service: its subscription is made up)
-  { image: "notifications-test", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "settings-card").before.call(this); },
-    after() { return scenes.find(s => s.image === "settings-card").after.call(this); },
-    async run(p) {
-      const subscribed = async page => {
-        await page.addInitScript(() => Object.defineProperty(navigator, "serviceWorker", { value: { register: async () => ({}), addEventListener() {}, ready: Promise.resolve({ pushManager: { getSubscription: async () => ({ endpoint: "https://web.push.apple.com/shot1" }) } }) } }));
-        await page.reload({ waitUntil: "load" });
-        await page.getByRole("button", { name: "Send Test" }).waitFor();
-      };
-      return phones(p, [{ path: "/settings/notifications", run: subscribed }]);
-    } },
+      await p.getByRole("navigation", { name: "Settings" }).waitFor();
+    } })),
+  // In the iPhone app, which says that this is the iPhone in the list
+  { image: "notifications-app", path: "/api/health", admin: true,
+    before: () => sql("INSERT INTO webapp_iphones (user_id,token,public_key,label) VALUES (1,'shot','k','iPhone'); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')"),
+    after: () => sql("DELETE FROM webapp_iphones WHERE token='shot'; DELETE FROM webapp_notification_prefs"),
+    run: p => phones(p, [{ path: "/settings/notifications", run: onIphone }], { userAgent: APP }) },
   { image: "dashboard-links", path: "/api/health", admin: true,
     before: async () => { sql("DELETE FROM webapp_dashboard_numbers"); for (const name of ["Hallway Panel", "Kitchen Tablet"]) await auth.request.post(base + "/api/management/dashboards", { data: { name } }); },
     after: () => { sql("DELETE FROM webapp_dashboards"); },

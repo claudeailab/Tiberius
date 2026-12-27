@@ -447,7 +447,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-25",
     title: "Your own settings in one place",
-    description: "Settings has a tab for each: Visual for how Tiberius looks, Notifications for the device in your hand, and Backup to export and import.",
+    description: "Settings has a tab for each: Visual for how Tiberius looks, and Backup to export and import.",
     image: "configuration-settings",
   },
   {
@@ -476,12 +476,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-26",
-    title: "Notifications with a test",
-    description: "Turn on notifications for the phone in your hand and press Send Test to see one arrive. Tiberius can tell you when a device goes offline or an integration disconnects. Everything else, such as a door left open, is a flow with Send a notification.",
-    image: "notifications-test",
-  },
-  {
-    date: "2026-12-26",
     title: "Your home in 3D, from a simple drawing",
     description: "Give a floorplan a sketch of your home, or describe it, and Claude or ChatGPT turns it into a furnished home in 3D. Ask for what you want different, then put your devices on it: a light that is on lights up its room. Your own picture can be an SVG too. The 3D needs Anthropic or OpenAI in Integrations.",
     image: "floorplan-3d",
@@ -503,5 +497,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Ask for anything in your floorplan",
     description: "The AI now builds what you describe, not only what it had ready: a spiral staircase, a bunk bed, a rug with your own pattern, light orange rectangular tiles, a door that opens the other way. For floorplans in 3D, which need Anthropic or OpenAI in Integrations.",
     image: "floorplan-anything",
+  },
+  {
+    date: "2026-12-27",
+    title: "Notifications in the iPhone app",
+    description: "The Tiberius app now notifies you, at home or away, and needs no HTTPS address for it. Every message is encrypted for your iPhone alone. Choose what you are told under Settings, Notifications in the app, and press Send Test to see one arrive. They replace the website's own notifications.",
+    image: "notifications-app",
   },
 ];

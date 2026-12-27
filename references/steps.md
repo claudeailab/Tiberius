@@ -1524,3 +1524,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## The iPhone app's test typed too early (v0.1.255)
 
 - "Neither element nor any descendant has keyboard focus" at the sign-in: the recording showed the page undrawn for 7 seconds although XCUITest already found its fields. The test now taps until the keyboard is there (`type(_:into:)`).
+
+## Notifications only in the iPhone app, asked for after signing in (v0.1.256)
+
+- Asked for by the user after installing the app over an older one: no question for notifications came (the first pages were already seen), and the location is better asked once signed in. Web push is gone with its keys, table and `web-push`; iPhones moved from `webapp_push_subscriptions` to `webapp_iphones` (`leaner.ts`).
+- An older Tiberius greys out the switch in a newer app: it knew only the browser's own support.
+- Whether a notification went through the relay: Cloudflare's GraphQL (`workersInvocationsAdaptive`, `durableObjectsPeriodicGroups.rowsWritten`); a delivered one writes the count, a refused one doesn't.

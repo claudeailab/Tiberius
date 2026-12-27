@@ -30,7 +30,7 @@ export const CARD_TYPES = {
   flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one" },
   flow_run: { kind: "then", label: "Start a flow", hint: "Its 'This flow is started' cards" },
   mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker" },
-  notify: { kind: "then", label: "Send a notification", hint: "To every device with notifications on" },
+  notify: { kind: "then", label: "Send a notification", hint: "To every iPhone with notifications on, in the iPhone app" },
 } as const satisfies Record<string, { kind: CardKind; label: string; hint: string }>;
 export type CardType = keyof typeof CARD_TYPES;
 

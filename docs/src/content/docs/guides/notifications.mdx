@@ -1,29 +1,36 @@
 ---
 title: Notifications
-description: Get notifications on your phone, and test them.
+description: Get notifications on your iPhone, and test them.
 tableOfContents: false
 ---
 import { Steps } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 
+Notifications come to the [iPhone app](../iphone/), at home or away. A browser doesn't get them, nor does Tiberius on the Home Screen.
+
 <Steps>
 
-1. On an iPhone, [add Tiberius to the Home Screen](../iphone/) first and open it from there. Other devices only need the [HTTPS address](../https/).
-2. Open **Configuration → Settings → Notifications**.
-3. Turn on **This device** and allow it when asked.
-4. Press **Send Test**. The notification should arrive on this device.
+1. Open the app and sign in. It asks once whether it may notify you: tap **Allow**.
+2. Open **Configuration → Settings → Notifications** in the app. **This iPhone** is on.
+3. Press **Send Test**. The notification should arrive on your iPhone.
 
 </Steps>
 
-<Shot name="configuration-settings" alt="The Notifications settings" />
-
-## In the iPhone app
-
-This is being tested. The app asks once whether it may notify you; the same switch, **This device**, turns it on or off.
-
-Apple takes notifications for the app only from its publisher, so your Tiberius sends them through a small service of the publisher. Each message is encrypted for your iPhone alone: neither the service nor Apple can read it. The service keeps only how many an iPhone got that day, at most 200. Your Tiberius needs an internet connection, but no HTTPS address.
+<Shot name="notifications-app" alt="The Notifications settings in the iPhone app" />
 
 ## What you are told
 
 - **From your flows:** add **Send a notification** to a flow under **Automations → Flows**. For a door left open: when the door becomes open, wait 10 minutes, and if it is still open, send a notification. For quiet hours, add **The time is between**.
 - **Without a flow:** turn on **A device goes offline** or **An integration disconnects** on the same page.
+
+## How they travel
+
+Apple takes notifications for the app only from its publisher, so your Tiberius sends them through a small service of the publisher. Each message is encrypted for your iPhone alone: neither the service nor Apple can read it. The service keeps only how many an iPhone got that day, at most 200.
+
+Your Tiberius needs an internet connection for them, but no HTTPS address.
+
+## If none arrives
+
+- **This iPhone** is off: turn it on. If iOS doesn't allow it, the switch opens the iPhone's settings.
+- The app says that this copy can't get notifications: it was installed with Sideloadly. Apple allows them only in the app signed by its publisher, from TestFlight or the App Store.
+- **Send Test** says what went wrong.

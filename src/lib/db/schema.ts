@@ -77,13 +77,14 @@ export const audit_logs = mysqlTable("webapp_audit_logs", {
   createdAt: timestamp("created_at").defaultNow(),
 }, t => [index("webapp_audit_logs_created").on(t.createdAt), index("webapp_audit_logs_user").on(t.userEmail)]);
 
-export const push_subscriptions = mysqlTable("webapp_push_subscriptions", {
+// The iPhones that get notifications: token is where Apple delivers them, publicKey what messages to it are sealed with
+export const iphones = mysqlTable("webapp_iphones", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  endpoint: text("endpoint").notNull(),
-  p256dh: text("p256dh").notNull(),
-  auth: varchar("auth", { length: 255 }).notNull(),
-  label: varchar("label", { length: 255 }),
+  token: varchar("token", { length: 200 }).notNull().unique("webapp_iphones_token"),
+  sandbox: boolean("sandbox").notNull().default(false),
+  publicKey: varchar("public_key", { length: 100 }).notNull(),
+  label: varchar("label", { length: 100 }).notNull(),
   enabled: boolean("enabled").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });

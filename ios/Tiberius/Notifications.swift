@@ -40,6 +40,9 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// iOS hasn't asked yet
+    func notAsked() async -> Bool { await center.notificationSettings().authorizationStatus == .notDetermined }
+
     func got(_ data: Data) {
         token = data.map { String(format: "%02x", $0) }.joined()
         set(.on)

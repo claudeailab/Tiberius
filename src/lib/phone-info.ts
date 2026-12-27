@@ -45,7 +45,7 @@ async function phoneInfo(): Promise<Phone> {
     system: iphone ? iosVersion(ua) : `Android ${android ?? ""}`.trim(),
     app: inApp() ? "iPhone app" : standalone() ? "Home Screen app" : browser(ua),
     screen: `${screen.width} × ${screen.height}`, language: navigator.language, timezone: browserTimezone(),
-    notifications: inApp() ? appNotifications()?.state === "on" : "Notification" in window && Notification.permission === "granted",
+    ...(inApp() ? { notifications: appNotifications()?.state === "on" } : {}),
     ...(battery ? { battery: Math.round(battery.level * 100), charging: battery.charging } : {}),
     ...(network ? { network } : {}),
   };

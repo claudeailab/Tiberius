@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useInApp } from "@/lib/iphone-app";
 import { settingsFor } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
 import { pageInner, pageTitle, rowCard, tabActions, tabBar, tabItem, tabList } from "@/lib/ui-conventions";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
 // list: its title is the tab's name, and what is in it are cards of their own (data-plain="md")
 export function SettingsPage({ tab, admin, actions, children }: { tab: string; admin: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
   const { path, press } = useNavPath();
-  const tabs = settingsFor(admin), open = tabs.find(t => path.startsWith(t.href)) ?? tabs[0];
+  const tabs = settingsFor(admin, useInApp()), open = tabs.find(t => path.startsWith(t.href)) ?? tabs[0];
   return (
     <div className={pageInner}>
       <h1 className={cn(pageTitle, "mb-4 md:hidden")}>{tab}</h1>

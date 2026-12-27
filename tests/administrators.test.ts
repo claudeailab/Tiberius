@@ -5,7 +5,7 @@ import { APP_NAME } from "@/lib/webapp-shared";
 import { sectionsFor, settingsFor } from "@/lib/nav";
 
 const files = (dir: string, name: string) => (readdirSync(dir, { recursive: true }) as string[]).filter(f => f === name || f.endsWith(`/${name}`)).map(f => `${dir}/${f}`);
-const configuration = (admin: boolean) => [...sectionsFor(admin).find(s => s.title === "Configuration")!.items, ...settingsFor(admin)].map(i => i.href);
+const configuration = (admin: boolean) => [...sectionsFor(admin).find(s => s.title === "Configuration")!.items, ...settingsFor(admin, true)].map(i => i.href);
 
 test("the menu shows the administrators' pages only to them", () => {
   assert.deepEqual(configuration(false).map(h => h.split("/").at(-1)), ["settings", "visual", "notifications", "backup"]);
@@ -29,7 +29,7 @@ test("everything Configuration reads or saves asks for an administrator, but one
 });
 
 test("a page's address doesn't have the menu's heading in it, and each entry has its page", () => {
-  const all = [...sectionsFor(true).flatMap(s => s.items), ...settingsFor(true)].map(i => i.href);
+  const all = [...sectionsFor(true).flatMap(s => s.items), ...settingsFor(true, true)].map(i => i.href);
   for (const h of all) {
     assert.doesNotMatch(h, /^\/(management|automations|location|configuration)\b/);
     assert.ok(existsSync(`src/app/(signed-in)${h}/page.tsx`), h);
@@ -39,4 +39,11 @@ test("a page's address doesn't have the menu's heading in it, and each entry has
 test("the name and the logo are fixed, and saving others does nothing", () => {
   assert.equal(APP_NAME, "Tiberius");
   assert.doesNotMatch(readFileSync("src/app/api/configuration/webapp/route.ts", "utf8"), /\bname:|tabTitle|\bicon:/);
+});
+
+test("notifications are only in the iPhone app", () => {
+  for (const admin of [true, false]) {
+    assert.ok(settingsFor(admin, true).some(t => t.href === "/settings/notifications"));
+    assert.ok(!settingsFor(admin, false).some(t => t.href === "/settings/notifications"));
+  }
 });

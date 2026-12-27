@@ -120,17 +120,18 @@ export async function register() {
         PRIMARY KEY (\`id\`),
         CONSTRAINT \`webapp_sessions_user_id_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-      `CREATE TABLE IF NOT EXISTS \`webapp_push_subscriptions\` (
+      `CREATE TABLE IF NOT EXISTS \`webapp_iphones\` (
         \`id\` int NOT NULL AUTO_INCREMENT,
         \`user_id\` int NOT NULL,
-        \`endpoint\` text NOT NULL,
-        \`p256dh\` text NOT NULL,
-        \`auth\` varchar(255) NOT NULL,
-        \`label\` varchar(255),
+        \`token\` varchar(200) NOT NULL,
+        \`sandbox\` boolean NOT NULL DEFAULT false,
+        \`public_key\` varchar(100) NOT NULL,
+        \`label\` varchar(100) NOT NULL,
         \`enabled\` boolean NOT NULL DEFAULT true,
         \`created_at\` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (\`id\`),
-        CONSTRAINT \`webapp_push_sub_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
+        UNIQUE KEY \`webapp_iphones_token\` (\`token\`),
+        CONSTRAINT \`webapp_iphones_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_audit_logs\` (
         \`id\` int NOT NULL AUTO_INCREMENT,
@@ -356,6 +357,8 @@ export async function register() {
       "DELETE FROM `webapp_settings` WHERE `key` IN ('openai_enabled', 'openai_apiKey', 'openai_model', 'anthropic_enabled', 'anthropic_apiKey', 'anthropic_model', 'feature_ai')",
       // The name is fixed (its settings were removed in v0.1.236)
       "DELETE FROM `webapp_settings` WHERE `key` IN ('webapp_name', 'webapp_title', 'webapp_tab_title', 'webapp_icon')",
+      // The website's own notifications (removed in v0.1.256: they come to the iPhone app)
+      "DELETE FROM `webapp_settings` WHERE `key` IN ('vapid_publicKey', 'vapid_privateKey', 'automation_origin')",
     ];
     for (const sql of stmts) {
       await db.execute(sql as unknown as Parameters<typeof db.execute>[0]);
