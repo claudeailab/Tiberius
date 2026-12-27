@@ -7,7 +7,7 @@ struct WelcomeView: View {
     var body: some View {
         Pages(count: 3, next: { page in if page == 3 { done() } }) {
             Hello().tag(0)
-            WelcomePage(title: "All your devices together", text: "Lights, blinds, music and cameras, whoever made them.") { Shot(name: "WelcomeHome") }.tag(1)
+            WelcomePage(title: "All your devices together", text: "Lights, blinds, music and cameras.") { Shot(name: "WelcomeHome") }.tag(1)
             WelcomePage(title: "Your home on a plan", text: "See what is on, and tap it to switch it.") { Shot(name: "WelcomePlan") }.tag(2)
         }
     }

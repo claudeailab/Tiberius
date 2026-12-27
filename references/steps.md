@@ -1584,3 +1584,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## One device opens at once, everywhere (v0.1.266)
 
 - The user has one Echo and still got ESPHome's page first: Matter, Camera and ESPHome were left out of `onlyDevice`, as Add Device was only there. Add Device is now on the page of an only device too. No integration is left out any more.
+
+## Nothing goes to Apple by itself (v0.1.267)
+
+- The user had "whoever made them" removed from the app's welcome, and nothing sent to Apple yet. Every change in `ios/` used to go to TestFlight: now only a build started by hand with `apple` on does that. The version Apple reviews isn't touched by a push.

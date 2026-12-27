@@ -7,6 +7,11 @@ on:
     paths-ignore:
       - "README.md"
   workflow_dispatch:
+    inputs:
+      apple:
+        description: "Send the iPhone app to Apple (TestFlight)"
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -270,7 +275,9 @@ jobs:
 
       # Signed with Apple's own certificate for this account. The archive isn't signed, so it is given what the app may do
       # first (notifications, the shared key): the export keeps only what it finds there
+      # Never by a push: only when the build is started by hand with "apple" on
       - name: Send the app to TestFlight
+        if: ${{ inputs.apple }}
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
