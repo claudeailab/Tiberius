@@ -1509,3 +1509,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - The Shortcuts part of People → My phone is removed: links to copy, "New links", `lasting`. The endpoint stays: the app uses it.
 - The sign-in page was blank for a moment in the app's pictures: the page was shown when it began, not when it was painted.
 - Notifications in the app still need a relay with the publisher's Apple key; those of the website stay for computers and Android.
+
+## The floorplan AI builds anything (v0.1.253)
+
+- v0.1.252 answered "I can't set the colour of tiles" with fields for tiles. The user: it is an AI, it should do anything without every detail being defined. See conventions, "The floorplan AI can make anything".
+- A script outside `npm test` that imports server code never ends (the database pool): finish it with `process.exit()`.

@@ -500,8 +500,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-27",
-    title: "Floors and doors as yours are",
-    description: "Tell the AI what your floors look like: light orange rectangles, small green squares, a herringbone, a chequered hall, in any colour. Say which way a door opens, or that it is closed, and give it a colour. For floorplans in 3D, which need Anthropic or OpenAI in Integrations.",
-    image: "floors-doors",
+    title: "Ask for anything in your floorplan",
+    description: "The AI now builds what you describe, not only what it had ready: a spiral staircase, a bunk bed, a rug with your own pattern, light orange rectangular tiles, a door that opens the other way. For floorplans in 3D, which need Anthropic or OpenAI in Integrations.",
+    image: "floorplan-anything",
   },
 ];

@@ -78,7 +78,7 @@
 			},
 			{
 				"name": "Floorplans in 3D",
-				"text": "AI draws your home in 3D from a simple sketch, down to the floor tiles and the way doors open.",
+				"text": "AI draws your home in 3D from a simple sketch, and builds whatever you describe.",
 				"needs": "ai"
 			},
 			{

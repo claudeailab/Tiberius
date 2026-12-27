@@ -5,6 +5,8 @@ import { z } from "zod";
 export const FLOORS = ["wood", "light_wood", "dark_wood", "tile", "dark_tile", "marble", "carpet", "concrete", "stone", "decking", "grass", "gravel"] as const;
 export const OPENINGS = ["door", "sliding_door", "garage_door", "window", "passage"] as const;
 export const PATTERNS = ["grid", "brick", "checker", "herringbone", "hexagon"] as const;
+export const SHAPES = ["box", "cylinder", "cone", "sphere", "ring", "prism", "lathe", "tube"] as const;
+export const MATERIALS = ["matte", "satin", "gloss", "metal", "glass", "glow"] as const;
 export const SIDES = ["up", "down", "left", "right"] as const;
 export const FURNITURE = [
   "sofa", "armchair", "coffee_table", "tv", "bookshelf", "fireplace", "piano", "rug", "plant",
@@ -15,17 +17,48 @@ export const FURNITURE = [
 ] as const;
 export type Furniture = (typeof FURNITURE)[number];
 
-const metre = z.number().min(-150).max(150), point = z.tuple([metre, metre]), size = z.number().min(0.05).max(60), tile = z.number().min(0.02).max(3), color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const metre = z.number().min(-150).max(150), point = z.tuple([metre, metre]), size = z.number().min(0.05).max(60), tile = z.number().min(0.02).max(3), upTo = (most: number) => z.number().min(0.002).max(most), color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+// A picture the AI draws itself, for a surface. It is only ever shown as an image, where a browser runs no scripts and fetches
+// nothing; what would need either is refused all the same, and so is one that no browser could read
+export function wrongSvg(s: string): string | null {
+  if (!/^\s*<svg[\s>][\s\S]*<\/svg>\s*$/.test(s)) return "one whole <svg>…</svg>";
+  if (/<\s*(script|foreignObject|image|iframe|style)\b|<[!?]|\son\w+\s*=|href\s*=\s*["'](?!#)|url\(\s*["']?(?!#)/i.test(s)) return "no scripts, styles, comments, images or links: only shapes, gradients, patterns and text";
+  if (/&(?!(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos);)/i.test(s)) return "& written as &amp;";
+  if (!/^\s*<svg[^>]*\sviewBox\s*=/.test(s)) return "a viewBox";
+  const open: string[] = [];
+  for (const [, end, name, , alone] of s.matchAll(/<(\/?)([\w:-]+)((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>/g)) {
+    if (end) { if (open.pop() !== name) return `</${name}> closed in the right order`; } else if (!alone) open.push(name);
+  }
+  return open.length ? `<${open.at(-1)}> closed` : null;
+}
+const svg = z.string().max(40_000).superRefine((s, c) => { const wrong = wrongSvg(s); if (wrong) c.addIssue({ code: "custom", message: `The SVG needs ${wrong}` }); });
+const degrees = z.number().min(-360).max(360), up = z.number().min(-3).max(6), offset = z.number().min(-60).max(60);
+
+// Anything there is no ready-made piece for: solids put together. at and size of a part: along x, along y, upwards, from the
+// middle of the object on the floor (at: the middle of the part's underside). points: a prism's outline [x, y], a lathe's
+// profile [distance from its axis, height], a tube's way [x, y, height]
+const part = z.object({
+  shape: z.enum(SHAPES), at: z.tuple([offset, offset, up]).default([0, 0, 0]), size: z.tuple([upTo(60), upTo(60), upTo(6)]),
+  turn: z.tuple([degrees, degrees, degrees]).optional(), round: z.number().min(0).max(5).optional(),
+  points: z.array(z.array(offset).min(2).max(3)).min(2).max(200).optional(),
+  color: color.optional(), material: z.enum(MATERIALS).optional(), svg: svg.optional(),
+}).refine(p => !["prism", "lathe", "tube"].includes(p.shape) || (p.points?.length ?? 0) >= (p.shape === "prism" ? 3 : 2), "This shape needs points").refine(p => p.shape !== "tube" || p.points!.every(x => x.length === 3), "A tube's points are [x, y, height]");
+export type Part = z.infer<typeof part>;
+
 export const home = z.object({
   light: z.enum(["evening", "day"]).default("evening"),
   wallColor: color.optional(),
-  walls: z.array(z.object({ from: point, to: point, outer: z.boolean().default(false) })).max(300),
+  walls: z.array(z.object({ from: point, to: point, outer: z.boolean().default(false), height: z.number().min(0.05).max(3).optional(), thick: z.number().min(0.02).max(1.5).optional(), color: color.optional() })).max(600),
   openings: z.array(z.object({ type: z.enum(OPENINGS), at: point, width: z.number().min(0.3).max(12),
     // A door: the end of the opening its hinges are on, and the side its leaf swings to. Without them it opens where there is room
-    hinge: z.enum(SIDES).optional(), opens: z.enum(SIDES).optional(), closed: z.boolean().optional(), color: color.optional() })).max(200),
-  rooms: z.array(z.object({ name: z.string().max(60), polygon: z.array(point).min(3).max(60), floor: z.enum(FLOORS), color: color.optional(),
+    hinge: z.enum(SIDES).optional(), opens: z.enum(SIDES).optional(), closed: z.boolean().optional(), color: color.optional(),
+    sill: z.number().min(0).max(1.1).optional() })).max(300),   // sill: how high a window begins
+  rooms: z.array(z.object({ name: z.string().max(60), polygon: z.array(point).min(3).max(60), floor: z.enum(FLOORS), color: color.optional(), level: z.number().min(-1.5).max(1).optional(),
+    svg: svg.optional(), svgSize: z.tuple([upTo(60), upTo(60)]).optional(),   // drawn on the floor: once over all of it, or again and again in this size
     tiles: z.object({ size: z.tuple([tile, tile]), pattern: z.enum(PATTERNS).default("grid"), diagonal: z.boolean().optional(), color2: color.optional(), joint: color.optional() }).optional() })).min(1).max(80),
-  furniture: z.array(z.object({ type: z.enum(FURNITURE), at: point, size: z.tuple([size, size]), face: z.enum(SIDES).default("down"), color: color.optional() })).max(400),
+  furniture: z.array(z.object({ type: z.enum(FURNITURE), at: point, size: z.tuple([size, size]), face: z.enum(SIDES).default("down"), turn: degrees.optional(), color: color.optional() })).max(400),
+  objects: z.array(z.object({ name: z.string().max(60), at: point, turn: degrees.optional(), parts: z.array(part).min(1).max(150) })).max(200).default([]),
   // Where its walls are on the picture it was made from (percent: left, top, right, bottom), so that devices placed on
   // that picture keep their places
   picture: z.tuple([z.number(), z.number(), z.number(), z.number()]).refine(([l, t, r, b]) => r - l > 5 && b - t > 5).optional().catch(undefined),
@@ -34,6 +67,8 @@ export type Home = z.infer<typeof home>;
 export type Point = [number, number];
 export type Tiles = NonNullable<Home["rooms"][number]["tiles"]>;
 
+// How high the floor is at a place
+export const levelAt = (h: Home, at: Point) => h.rooms.find(r => inside(at, r.polygon))?.level ?? 0;
 export const WALL = 1.25;   // as high as walls are drawn: cut, so that the rooms can be looked into
 
 export function bounds(h: Home) {
@@ -76,7 +111,10 @@ export function swing(w: Wall, o: Home["openings"][number]) {
 }
 
 type Box = [number, number, number, number];
-const boxOf = (f: Home["furniture"][number]): Box => [f.at[0] - f.size[0] / 2, f.at[1] - f.size[1] / 2, f.at[0] + f.size[0] / 2, f.at[1] + f.size[1] / 2];
+const boxOf = (f: Home["furniture"][number]): Box => {
+  const a = (f.turn ?? 0) * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), w = (f.size[0] * c + f.size[1] * s) / 2, d = (f.size[0] * s + f.size[1] * c) / 2;
+  return [f.at[0] - w, f.at[1] - d, f.at[0] + w, f.at[1] + d];
+};
 const shared = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1]);
 const LOOSE = new Set<Furniture>(["rug", "chair", "stool", "office_chair", "plant", "parasol", "tree"]);   // under, on or beside other things
@@ -118,6 +156,7 @@ export function check(h: Home): { wrong: string[]; poor: string[] } {
     });
     if (door) poor.push(`${name} is in the way of the ${door.type} at ${spot(door.at)}`);
   }
+  for (const o of h.objects) if (o.at[0] < b.left - 0.5 || o.at[0] > b.right + 0.5 || o.at[1] < b.top - 0.5 || o.at[1] > b.bottom + 0.5) wrong.push(`${o.name} at ${spot(o.at)} is outside the home. Give it a room, such as a garden`);
   const solid = h.furniture.filter(f => !LOOSE.has(f.type));
   solid.forEach((f, i) => solid.slice(i + 1).forEach(g => {
     if (shared(boxOf(f), boxOf(g)) > 0.15 * Math.min(area(boxOf(f)), area(boxOf(g)))) poor.push(`The ${f.type} at ${spot(f.at)} and the ${g.type} at ${spot(g.at)} stand in each other`);
@@ -144,7 +183,8 @@ export function view(h: Home) {
     const dy = y - eye[1], dz = z - eye[2], deep = -dy * COS - dz * SIN;
     return { x: (x - eye[0]) / deep, y: (dy * SIN - dz * COS) / deep };
   };
-  const o = 0.25, all = [b.left - o, b.right + o].flatMap(x => [b.top - o, b.bottom + o].flatMap(z => [0, WALL].map(y => seen(x, y, z))));
+  const tallest = Math.max(WALL, ...h.walls.map(w => w.height ?? 0), ...h.objects.flatMap(o => o.parts.map(p => Math.min(4, p.at[2] + p.size[2]))));
+  const o = 0.25, all = [b.left - o, b.right + o].flatMap(x => [b.top - o, b.bottom + o].flatMap(z => [0, tallest].map(y => seen(x, y, z))));
   let left = Math.min(...all.map(p => p.x)), right = Math.max(...all.map(p => p.x)), low = Math.min(...all.map(p => p.y)), high = Math.max(...all.map(p => p.y));
   const edge = Math.max(right - left, high - low) * EDGE;
   left -= edge; right += edge; low -= edge; high += edge;

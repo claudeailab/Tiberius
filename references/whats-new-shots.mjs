@@ -1,11 +1,11 @@
 // Captures the What's New screenshots (light + dark WebP) into public/whats-new/.
-// Usage: copy (with villa.mjs) into a scratch dir with playwright installed, start the app on :8028 (admin / pass) and load the generic sample data (references/sample-data.sql),
+// Usage: copy (with villa.mjs and anything.json) into a scratch dir with playwright installed, start the app on :8028 (admin / pass) and load the generic sample data (references/sample-data.sql),
 // then: node whats-new-shots.mjs /home/user/webapp/public/whats-new [image ...]   (no image names = all scenes)
 // For a new feature: add a scene here and an entry in src/lib/whats-new.ts with the same image name.
 // All data in shots is generic: no real people, places, companies, domains or IPs, and no names from anyone's home.
 // A scene that needs other data can change the test database (MariaDB container `testdb`) in `before` and undo it in `after`.
 import { chromium } from "playwright";
-import { writeFileSync } from "fs";
+import { readFileSync, writeFileSync } from "fs";
 import { execSync } from "child_process";
 import crypto from "crypto";
 import { ON_VILLA, VILLA } from "./villa.mjs";
@@ -422,14 +422,14 @@ async function draw3d(items, { home = HOME_3D, on = ON_PLAN, name = "Ground Floo
     await p.getByLabel("Message to the AI").fill("My home"); await p.keyboard.press("Enter");
     // One light for each lamp; without a graphics card this takes minutes
     const lamps = lights ? items.filter(i => i.entity.deviceId.startsWith("l")).length : 0;
-    for (let n = 0; n < 1800 && (!JSON.parse(sql(`SELECT plan FROM webapp_floorplans WHERE id=${id}`)).imageId || (await saved(id)).filter(i => i.drawn).length < lamps); n++) await p.waitForTimeout(2000);
+    for (let n = 0; n < 1800 && (sql(`SELECT JSON_VALUE(plan, '$.imageId') FROM webapp_floorplans WHERE id=${id}`) === 'NULL' || (await saved(id)).filter(i => i.drawn).length < lamps); n++) await p.waitForTimeout(2000);
   } finally { await gl.close(); }
   if (!talk) return id;
   const said = Array.isArray(talk) ? talk : [{ role: "user", text: "Make my home in 3D from this drawing\n\n*sketch.png*" }, { role: "assistant", text: "Your home is ready, with the walls, doors and windows where you drew them. I took it as 11 m wide, as written." }, { role: "user", text: "Add a terrace, and make the sofa green" }, { role: "assistant", text: "Done: a wooden terrace behind the living room, with a sliding door to it, and a green sofa. The rest is as it was." }];
   sql(`INSERT INTO webapp_ai_talks (kind, target_id, messages) VALUES ('floorplan', ${id}, '${JSON.stringify(said).replace(/\\/g, "\\\\\\\\").replace(/"/g, '\\"')}')`);
   return id;
 }
-const saved = async id => JSON.parse(sql(`SELECT plan FROM webapp_floorplans WHERE id=${id}`)).items;
+const saved = async id => JSON.parse(sql(`SELECT JSON_EXTRACT(plan, '$.items') FROM webapp_floorplans WHERE id=${id}`));
 
 // A home worth showing: two full pages with a camera, music, a vacuum's map, graphs and weather. For the README and the documentation
 function showcase() {
@@ -1631,12 +1631,12 @@ const scenes = [
       await p.getByText("The rest is as it was").waitFor();
     },
     after: () => { sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_ai_talks; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0"); removeAis(); } },
-  { image: "floors-doors", path: "/api/health", admin: true,
+  { image: "floorplan-anything", path: "/api/health", admin: true,
     async before() {
       addAis();
-      const own = [{ color: "#f0b27a", tiles: { size: [.6, .3], pattern: "brick" } }, { floor: "tile", color: "#d8b48a", tiles: { size: [.6, .15], pattern: "herringbone", color2: "#c49a6c" } }, { color: "#8aa6b8" }, { floor: "tile", color: "#f4f1ea", tiles: { size: [.4, .4], pattern: "checker" } }, { floor: "tile", color: "#a9dba3", tiles: { size: [.2, .2], pattern: "grid" } }];
-      this.plan = await draw3d([], { lights: false, home: { ...HOME_3D, light: "day", rooms: HOME_3D.rooms.map((r, n) => ({ ...r, ...own[n] })), openings: HOME_3D.openings.map(o => o.type === "door" ? { ...o, color: "#3f6f8f", hinge: o.at[0] < 4 ? "right" : "left", opens: "down" } : o) },
-        talk: [{ role: "user", text: "The kitchen has light orange rectangular tiles, the bathroom small light green ones, and the hall is chequered. The living room is a herringbone" }, { role: "assistant", text: "Done: all four floors are as you describe them. Walls, doors and furniture are as they were." }, { role: "user", text: "Blue doors, opening into the bedroom and the hall" }, { role: "assistant", text: "Both doors are blue now and open that way." }] });
+      this.plan = await draw3d([], { lights: false, home: JSON.parse(readFileSync(new URL("./anything.json", import.meta.url), "utf8")), talk: [
+        { role: "user", text: "Light orange rectangular tiles in the kitchen, green hexagons in the bathroom, and the kitchen door should open into the kitchen" }, { role: "assistant", text: "Both floors are done, and the door opens into the kitchen now." },
+        { role: "user", text: "A bunk bed with a ladder, a pinball machine in the hall, a mandala on the living room floor and a hot tub on the terrace" }, { role: "assistant", text: "All four are there. The hot tub has steps, and the table stands on the mandala." }] });
     },
     async run(p) {
       removeAis(); addAis();
@@ -1644,7 +1644,7 @@ const scenes = [
       await p.setViewportSize({ width: 1440, height: 900 });
       await p.goto(`${base}/floorplans/${num("floorplans", this.plan)}`, { waitUntil: "networkidle" });
       await p.getByRole("button", { name: "AI", exact: true }).click();
-      await p.getByText("Both doors are blue now").waitFor();
+      await p.getByText("All four are there").waitFor();
     },
     after: () => { sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_ai_talks; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0"); removeAis(); } },
   // The villa: in the evening with its lamps on (dark), and by day (light). For the README and the documentation; goes to docs/src/assets

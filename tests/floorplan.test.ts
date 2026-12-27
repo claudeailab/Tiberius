@@ -7,6 +7,7 @@ import { resolve } from "@/lib/dashboards/entities";
 import { planOf, plansShown, refsOf } from "@/lib/dashboards/types";
 import { defaultIcon } from "@/lib/dashboards/default-icon";
 import { floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
+import { changed, type Changes } from "@/lib/floorplan/assistant";
 import { bounds, check, home, moved, swing, view, type Point } from "@/lib/floorplan/home";
 import type { Device, DeviceControl, IntegrationSummary } from "@/lib/integrations/types";
 
@@ -154,4 +155,25 @@ test("a floor has its own colour and tiles", () => {
   assert.equal(tiled({ size: [0.6, 0.3] }).data?.rooms[1].tiles?.pattern, "grid");
   assert.ok(tiled({ size: [0.6, 0.15], pattern: "herringbone", color2: "#c49a6c", joint: "#ffffff", diagonal: true }).success);
   for (const bad of [{ size: [0, 0.3] }, { size: [0.3, 0.3], pattern: "stars" }, { size: [0.3, 0.3], joint: "white" }]) assert.ok(!tiled(bad).success);
+});
+
+const thing = (part: object, more: object = {}) => ({ name: "Thing", at: [4.5, 1], parts: [{ shape: "box", size: [1, 1, 1], ...part }], ...more });
+test("anything can be built from parts, and a surface drawn; what no browser could show is refused", () => {
+  const ok = (part: object) => home.safeParse({ ...flat(), objects: [thing(part)] }).success, svg = (inner: string, open = '<svg viewBox="0 0 10 10">') => ({ svg: `${open}${inner}</svg>` });
+  for (const part of [{}, { shape: "prism", points: [[0, 0], [1, 0], [0, 1]] }, { shape: "lathe", points: [[0, 0], [0.2, 0.3]] }, { shape: "tube", points: [[0, 0, 0], [1, 0, 1]], material: "metal" }, svg('<rect width="10" height="10" fill="url(#a)"/><g><text x="1" y="5">Tea &amp; more</text></g>')]) assert.ok(ok(part), JSON.stringify(part));
+  for (const part of [{ shape: "prism", points: [[0, 0], [1, 0]] }, { shape: "tube", points: [[0, 0], [1, 0]] }, { shape: "blob" }, { size: [0, 1, 1] },
+    svg("<script>1</script>"), svg('<image href="https://example.com/a.png"/>'), svg('<rect onload="a()"/>'), svg('<rect fill="url(https://example.com/a)"/>'), svg("<g><rect/>"), svg("<text>a & b</text>"), svg("<rect/>", "<svg>"), { svg: "a red floor" }]) assert.ok(!ok(part), JSON.stringify(part));
+  assert.match(check(flat({ objects: [thing({}, { at: [20, 1] })] })).wrong.join(), /outside the home/);
+});
+
+test("a change touches only what is named", () => {
+  const was = flat({ objects: [thing({}), thing({}, { name: "Other" })] });
+  const now = (c: Changes) => { const r = changed(was, c); assert.ok("home" in r); return home.parse(r.home); };
+  const one = now({ changes: [{ in: "rooms", number: 1, value: { floor: "wood", color: "#aabbcc" } }, { in: "objects", number: 0, remove: true }, { in: "objects", value: thing({}, { name: "New" }) }, { in: "openings", number: 0, value: { opens: "left" } }] });
+  assert.deepEqual(one.rooms, [was.rooms[0], { ...was.rooms[1], floor: "wood", color: "#aabbcc" }]);
+  assert.deepEqual(one.objects.map(o => o.name), ["Other", "New"]);
+  assert.deepEqual([one.walls, one.furniture, one.openings[1]], [was.walls, was.furniture, was.openings[1]]);
+  assert.equal(home.parse((changed(one, { changes: [{ in: "rooms", number: 1, value: { color: null } }] }) as { home: unknown }).home).rooms[1].color, undefined);
+  assert.ok("wrong" in changed(was, { changes: [{ in: "walls", number: 99, remove: true }] }));
+  assert.ok("wrong" in changed(was, { changes: [{ in: "ceilings", value: {} }] }));
 });

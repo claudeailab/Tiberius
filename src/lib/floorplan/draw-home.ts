@@ -6,7 +6,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
-import { WALL, inside, onWall, swing, view, wallOf, type Home, type Point, type Tiles } from "./home";
+import { WALL, inside, levelAt, onWall, swing, view, wallOf, type Home, type Part, type Point, type Tiles } from "./home";
 
 const LONG = 1920;
 const HOME = { most: 64, least: 16, ms: 6000 }, LIGHT = { most: 40, least: 10, ms: 2500 };   // how many pictures make one: a slow computer takes fewer
@@ -125,7 +125,16 @@ function laid(t: Tiles, color: string) {
   if (t.diagonal) map.rotation = Math.PI / 4;
   return map;
 }
-type Floor = Pick<Home["rooms"][number], "floor" | "color" | "tiles">;
+
+// A picture drawn by the AI, on a colour. It is there once wait is over; one that can't be read leaves the colour
+function drawn(svg: string, color: string): { map: T.CanvasTexture; wait: Promise<void> } {
+  const map = canvas(x => { x.fillStyle = color; x.fillRect(0, 0, 1024, 1024); }, 1), image = new Image();
+  const [root] = svg.trim().match(/^<svg[^>]*>/)!, own = root.replace(/\s(width|height|preserveAspectRatio|xmlns)\s*=\s*("[^"]*"|'[^']*')/g, "").replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" preserveAspectRatio="none"');
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(own + svg.trim().slice(root.length))}`;
+  return { map, wait: image.decode().then(() => { (map.image as HTMLCanvasElement).getContext("2d")!.drawImage(image, 0, 0, 1024, 1024); map.needsUpdate = true; }, () => {}) };
+}
+
+type Floor = Pick<Home["rooms"][number], "floor" | "color" | "tiles" | "svg"> & { on?: [number, number, number, number] };
 const floorOf = ({ floor, color, tiles: own }: Floor): [T.Texture, number] => {
   const [pen, metres, dull] = FLOOR[floor];
   return own ? [laid(own, color ?? (floor === "dark_tile" ? "#474b50" : "#cdd1d3")), Math.min(dull, .5)] : [canvas(color ? tinted(pen, color) : pen, metres), dull];
@@ -140,7 +149,8 @@ type Plain = keyof typeof PLAIN;
 
 // ---- The home, as few shapes as there are materials ----
 
-type Stuff = Plain | "glass" | "pool" | `floor:${string}` | `#${string}`;
+type Look = Pick<Part, "color" | "material" | "svg">;
+type Stuff = Plain | "glass" | "pool" | `own:${string}` | `floor:${string}` | `#${string}`;
 function build(h: Home) {
   const parts = new Map<Stuff, T.BufferGeometry[]>(), tall: T.BufferGeometry[] = [];
   const add = (stuff: Stuff, g: T.BufferGeometry, m?: T.Matrix4) => {
@@ -155,38 +165,40 @@ function build(h: Home) {
   const flat = (polygon: Point[]) => new T.Shape(polygon.map(([x, y]) => new T.Vector2(x, y)));
   h.rooms.forEach((r, n) => {
     const down = new T.Matrix4().makeRotationX(Math.PI / 2);
-    add("slab", new T.ExtrudeGeometry(flat(r.polygon), { depth: .2, bevelEnabled: false }), down);
+    const level = r.level ?? 0;
+    add("slab", new T.ExtrudeGeometry(flat(r.polygon), { depth: .2 + Math.max(0, level), bevelEnabled: false }), down.clone().setPosition(0, level, 0));
     const g = new T.ShapeGeometry(flat(r.polygon)), at = g.getAttribute("normal");
     for (let i = 0; i < at.count; i++) at.setZ(i, -1);   // seen from above once it lies down
     g.setIndex([...g.index!.array].reverse());
-    add(`floor:${JSON.stringify({ floor: r.floor, color: r.color, tiles: r.tiles } satisfies Floor)}`, g, down.clone().setPosition(0, .004 + n * .0004, 0));
+    add(`floor:${JSON.stringify({ floor: r.floor, color: r.color, tiles: r.tiles, svg: r.svg, on: r.svg ? pictured(r) : undefined } satisfies Floor)}`, g, down.clone().setPosition(0, level + .004 + n * .0004, 0));
   });
 
   // Walls, with a gap or a lower wall for each opening
   const holes = new Map<number, Home["openings"]>();
   for (const o of h.openings) { const n = wallOf(h, o); if (n >= 0) holes.set(n, [...holes.get(n) ?? [], o]); }
   h.walls.forEach((w, n) => {
-    const long = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]), thick = w.outer ? .24 : .12, turn = -Math.atan2(w.to[1] - w.from[1], w.to[0] - w.from[0]);
+    const long = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]), thick = w.thick ?? (w.outer ? .24 : .12), top = w.height ?? WALL, paint: Stuff = (w.color as Stuff | undefined) ?? "wall", turn = -Math.atan2(w.to[1] - w.from[1], w.to[0] - w.from[0]);
     const base = new T.Matrix4().makeRotationY(turn).setPosition(w.from[0], 0, w.from[1]);
     const piece = (stuff: Stuff, a: number, b: number, low: number, high: number, d = thick, beside = 0) => { if (b - a > .005 && high > low) add(stuff, new T.BoxGeometry(b - a, high - low, d), base.clone().multiply(new T.Matrix4().makeTranslation((a + b) / 2, (low + high) / 2, beside))); };
     const block = (a: number, b: number, low: number, high: number) => { if (b - a > .005) { const g = new T.BoxGeometry(b - a, high - low, thick).toNonIndexed(); g.applyMatrix4(base.clone().multiply(new T.Matrix4().makeTranslation((a + b) / 2, (low + high) / 2, 0))); tall.push(g); } };
-    const solid = (a: number, b: number) => { piece("wall", a, b, 0, WALL); piece("cap", a, b, WALL, WALL + .025); block(a, b, 0, CEILING); };
+    const solid = (a: number, b: number) => { piece(paint, a, b, 0, top); piece("cap", a, b, top, top + .025); block(a, b, 0, top < 1 ? top : CEILING); };
     if (w.outer) piece("slab", -.25, long + .25, -.2, -.002, .5);
     let at = -thick / 2 + .001;
     for (const o of (holes.get(n) ?? []).map(o => ({ ...o, along: onWall(w, o.at).along })).sort((a, b) => a.along - b.along)) {
       const a = Math.max(at, o.along - o.width / 2), b = Math.min(long, o.along + o.width / 2);
       solid(at, a);
-      block(a, b, 2.05, CEILING);
+      if (top >= 1) block(a, b, 2.05, CEILING);
       if (o.type === "window") {
-        piece("wall", a, b, 0, .45); block(a, b, 0, .8);
-        piece("frame", a, b, .45, .49, thick * 1.12); piece("frame", a, b, WALL - .05, WALL + .025, .07);
-        for (const x of [a + .025, (a + b) / 2, b - .025]) piece("frame", x - .025, x + .025, .45, WALL, .07);
-        piece("glass", a, b, .49, WALL - .05, .02);
+        const sill = Math.min(o.sill ?? .45, top - .1);
+        piece(paint, a, b, 0, sill); block(a, b, 0, o.sill === undefined ? .8 : sill);
+        piece("frame", a, b, sill, sill + .04, thick * 1.12); piece("frame", a, b, top - .05, top + .025, .07);
+        for (const x of [a + .025, (a + b) / 2, b - .025]) piece("frame", x - .025, x + .025, sill, top, .07);
+        piece("glass", a, b, sill + .04, top - .05, .02);
       } else if (o.type === "sliding_door") {
         const half = (a + b) / 2;
-        for (const [x, y, side] of [[a, half + .04, .03], [half - .04, b, -.03]]) { piece("glass", x, y, .05, WALL - .05, .02, side); piece("frame", x, y, .005, .05, .05, side); piece("frame", x, y, WALL - .05, WALL, .05, side); piece("frame", x, x + .05, 0, WALL, .05, side); piece("frame", y - .05, y, 0, WALL, .05, side); }
+        for (const [x, y, side] of [[a, half + .04, .03], [half - .04, b, -.03]]) { piece("glass", x, y, .05, top - .05, .02, side); piece("frame", x, y, .005, .05, .05, side); piece("frame", x, y, top - .05, top, .05, side); piece("frame", x, x + .05, 0, top, .05, side); piece("frame", y - .05, y, 0, top, .05, side); }
       } else if (o.type === "garage_door") {
-        for (let i = 0; i < 5; i++) piece((o.color as Stuff | undefined) ?? "garage", a, b, i * WALL / 5 + .01, (i + 1) * WALL / 5 - .008, .06);
+        for (let i = 0; i < 5; i++) piece((o.color as Stuff | undefined) ?? "garage", a, b, i * top / 5 + .01, (i + 1) * top / 5 - .008, .06);
         block(a, b, 0, 2.05);
       } else if (o.type === "door") {
         // Its leaf stands open as the home says, else where there is room for it: in a room, away from the furniture
@@ -203,7 +215,7 @@ function build(h: Home) {
           }
           return { m, hinge, bad };
         })).sort((p, q) => p.bad - q.bad)[0];
-        add((o.color as Stuff | undefined) ?? "door", boxed(leaf, WALL - .03, .045, .008), ways.m.clone().multiply(new T.Matrix4().makeTranslation(ways.hinge * leaf / 2, WALL / 2, 0)));
+        add((o.color as Stuff | undefined) ?? "door", boxed(leaf, top - .03, .045, .008), ways.m.clone().multiply(new T.Matrix4().makeTranslation(ways.hinge * leaf / 2, top / 2, 0)));
         for (const s of [.04, -.04]) add("steel", boxed(.11, .02, .02, .008), ways.m.clone().multiply(new T.Matrix4().makeTranslation(ways.hinge * (leaf - .1), .98, s)));
       }
       at = b;
@@ -211,16 +223,55 @@ function build(h: Home) {
     solid(at, long + thick / 2 - .001);
   });
 
-  h.furniture.forEach((f, n) => furnish(f, seeded(n + 11), boxed, add));
+  h.furniture.forEach((f, n) => furnish(f, levelAt(h, f.at), seeded(n + 11), boxed, add));
+  for (const o of h.objects) {
+    const base = new T.Matrix4().makeRotationY(-rad(o.turn ?? 0)).setPosition(o.at[0], levelAt(h, o.at), o.at[1]);
+    for (const p of o.parts) add(`own:${JSON.stringify({ color: p.color, material: p.material, svg: p.svg } satisfies Look)}`, solid(p, boxed), base.clone().multiply(new T.Matrix4().makeTranslation(p.at[0], p.at[2], p.at[1])));
+  }
   return { parts, tall };
+}
+
+const rad = (degrees: number) => degrees * Math.PI / 180;
+// Where a picture drawn on a floor begins, and how large one is
+function pictured(r: Home["rooms"][number]): [number, number, number, number] {
+  const xs = r.polygon.map(p => p[0]), ys = r.polygon.map(p => p[1]), left = Math.min(...xs), top = Math.min(...ys);
+  return [left, top, ...r.svgSize ?? [Math.max(...xs) - left, Math.max(...ys) - top] as [number, number]];
+}
+
+// A part of an object, standing on 0
+function solid(p: Part, boxed: Boxed): T.BufferGeometry {
+  const [w, d, high] = p.size, points = p.points ?? [];
+  let g: T.BufferGeometry;
+  if (p.shape === "box") g = boxed(w, high, d, p.round);
+  else if (p.shape === "cylinder") g = new T.CylinderGeometry(.5, .5, 1, 48).scale(w, high, d);
+  else if (p.shape === "cone") g = new T.ConeGeometry(.5, 1, 48).scale(w, high, d);
+  else if (p.shape === "sphere") g = new T.SphereGeometry(.5, 40, 24).scale(w, high, d);
+  else if (p.shape === "ring") g = new T.TorusGeometry(Math.max(.002, (w - high) / 2), high / 2, 16, 64).rotateX(Math.PI / 2).scale(1, 1, d / w);
+  else if (p.shape === "lathe") g = new T.LatheGeometry(points.map(([r, y]) => new T.Vector2(Math.max(0, r), y)), 48);
+  else if (p.shape === "tube") g = new T.TubeGeometry(new T.CatmullRomCurve3(points.map(([x, y, z]) => new T.Vector3(x, z, y))), Math.min(200, points.length * 12), Math.min(w, d, high) / 2, 10);
+  else {
+    const edge = Math.min(p.round ?? 0, high / 2.1);
+    g = new T.ExtrudeGeometry(new T.Shape(points.map(([x, y]) => new T.Vector2(x, y))), { depth: high - 2 * edge, bevelEnabled: edge > 0, bevelThickness: edge, bevelSize: edge, bevelOffset: -edge, bevelSegments: 3 }).rotateX(Math.PI / 2).translate(0, high - edge, 0);
+  }
+  const free = p.shape === "prism" || p.shape === "lathe" || p.shape === "tube";
+  // A picture lies on it as seen from above, and on its sides as seen from the front (a box has one on every side)
+  if (p.svg && p.shape !== "box") {
+    if (g.index) g = g.toNonIndexed();
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!, at = g.getAttribute("position"), up = g.getAttribute("normal"), uv = g.getAttribute("uv"), part = (v: number, a: number, b: number) => (v - a) / (b - a || 1);
+    for (let i = 0; i < at.count; i++) uv.setXY(i, part(at.getX(i), min.x, max.x), up.getY(i) > .7 ? 1 - part(at.getZ(i), min.z, max.z) : part(at.getY(i), min.y, max.y));
+  }
+  // It turns about its middle; what is drawn from points, about its own zero
+  const middle = free ? 0 : high / 2, [x, y, z] = (p.turn ?? [0, 0, 0]).map(rad);
+  return g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(x, -z, -y, "YXZ")).setPosition(0, middle, 0));
 }
 
 const FACE = { up: Math.PI, down: 0, left: -Math.PI / 2, right: Math.PI / 2 };
 type Boxed = (w: number, y: number, d: number, round?: number) => T.BufferGeometry;
 // One piece of furniture, its front towards +z, its size as it is given: w wide, d deep
-function furnish(f: Home["furniture"][number], rnd: () => number, boxed: Boxed, add: (s: Stuff, g: T.BufferGeometry, m?: T.Matrix4) => void) {
+function furnish(f: Home["furniture"][number], level: number, rnd: () => number, boxed: Boxed, add: (s: Stuff, g: T.BufferGeometry, m?: T.Matrix4) => void) {
   const aside = f.face === "left" || f.face === "right", [w, d] = aside ? [f.size[1], f.size[0]] : f.size;
-  const base = new T.Matrix4().makeRotationY(FACE[f.face]).setPosition(f.at[0], 0, f.at[1]);
+  const base = new T.Matrix4().makeRotationY(FACE[f.face] - rad(f.turn ?? 0)).setPosition(f.at[0], level, f.at[1]);
   const put = (s: Stuff, g: T.BufferGeometry, x: number, y: number, z: number, turn?: T.Euler) => add(s, g, base.clone().multiply(new T.Matrix4().makeRotationFromEuler(turn ?? new T.Euler()).setPosition(x, y, z)));
   // A box standing at y
   const box = (s: Stuff, bw: number, by: number, bd: number, x: number, y: number, z: number, round = 0) => put(s, boxed(bw, by, bd, round), x, y + by / 2, z);
@@ -349,18 +400,33 @@ export function drawHome(h: Home): HomeDrawing {
   const scene = new T.Scene(), { parts, tall } = build(h);
   scene.background = new T.Color(0);
 
-  const textures: T.Texture[] = [];
+  const textures: T.Texture[] = [], waiting: Promise<void>[] = [];
+  const picture = (svg: string, color: string) => { const { map, wait } = drawn(svg, color); textures.push(map); waiting.push(wait); return map; };
   const material = (s: Stuff): T.Material => {
     if (s === "glass") return new T.MeshStandardMaterial({ color: "#cfe8f6", transparent: true, opacity: .28, roughness: .05, depthWrite: false });
     if (s === "pool") { const map = canvas(ripples, 3); textures.push(map); return new T.MeshStandardMaterial({ map, roughness: .12 }); }
-    if (s.startsWith("floor:")) { const [map, dull] = floorOf(JSON.parse(s.slice(6)) as Floor); textures.push(map); return new T.MeshStandardMaterial({ map, roughness: dull }); }
+    if (s.startsWith("own:")) {
+      const { color = "#e9e7e2", material = "matte", svg } = JSON.parse(s.slice(4)) as Look, map = svg ? picture(svg, color) : undefined, tint = map ? "#ffffff" : color;
+      if (material === "glass") return new T.MeshStandardMaterial({ map, color: tint, transparent: true, opacity: .4, roughness: .05, depthWrite: false });
+      if (material === "glow") return new T.MeshStandardMaterial({ map, color: tint, emissive: map ? "#ffffff" : color, emissiveMap: map, emissiveIntensity: evening ? 1.3 : .7, side: T.DoubleSide });
+      const [roughness, metalness] = { matte: [.92, 0], satin: [.5, 0], gloss: [.1, 0], metal: [.3, .45] }[material];
+      return new T.MeshStandardMaterial({ map, color: tint, roughness, metalness, side: T.DoubleSide });
+    }
+    if (s.startsWith("floor:")) {
+      const { svg, on, ...floor } = JSON.parse(s.slice(6)) as Floor;
+      if (svg && on) {
+        const map = picture(svg, floor.color ?? "#e9e7e2"), [left, top, w, d] = on;
+        map.repeat.set(1 / w, -1 / d); map.offset.set(-left / w, 1 + top / d);
+        return new T.MeshStandardMaterial({ map, roughness: .6 });
+      }
+      const [map, dull] = floorOf(floor); textures.push(map); return new T.MeshStandardMaterial({ map, roughness: dull }); }
     if (s.startsWith("#")) return new T.MeshStandardMaterial({ color: s, roughness: .85 });
     const [color, roughness, metalness] = PLAIN[s as Plain].map(String) as [string, string, string];
     return new T.MeshStandardMaterial({ color: s === "wall" && h.wallColor ? h.wallColor : color, roughness: +roughness, metalness: +metalness * .6, ...(s === "fire" ? { emissive: "#ff6a1a", emissiveIntensity: evening ? 1.4 : .6 } : {}) });
   };
   for (const [s, all] of parts) {
     const m = new T.Mesh(mergeGeometries(all), material(s));
-    m.castShadow = s !== "glass"; m.receiveShadow = true;
+    m.castShadow = s !== "glass" && !(s.startsWith("own:") && (JSON.parse(s.slice(4)) as Look).material === "glass"); m.receiveShadow = true;
     scene.add(m);
   }
   // Not seen, only in the way of a lamp's light
@@ -437,6 +503,7 @@ export function drawHome(h: Home): HomeDrawing {
 
   let ready: Promise<void> | undefined;
   const base = () => ready ??= (async () => {
+    await Promise.all(waiting);
     lit(false);
     await average(dark, HOME, i => {
       // The sun as wide as it needs to be for soft edges, the sky from everywhere above
