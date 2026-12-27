@@ -258,7 +258,9 @@ export type DeviceControl =
 // group: sensor (what it measures) or diagnostic (about the device itself); track: a state worth a history entry
 // when it changes (an input, a door, an update), not a measurement that moves all the time
 // quiet: a state that never asks for attention (a blind being open is not a door left open)
-export interface Reading { key: string; label: string; value: string; group?: "sensor" | "diagnostic"; track?: boolean; quiet?: boolean }
+// words: every word the value can be, so a flow offers them in a list. Not needed for two that go together (On and Off,
+// Open and Closed…: PAIRS in lib/automations/flow-types.ts), nor for numbers
+export interface Reading { key: string; label: string; value: string; group?: "sensor" | "diagnostic"; track?: boolean; quiet?: boolean; words?: string[] }
 
 // A media player (Spotify, a HomePod): what is playing and what it can be told to do. The provider also lists
 // mediaControls(media) (src/lib/integrations/media.ts) as the device's controls, so flows, scenes, tiles and wall

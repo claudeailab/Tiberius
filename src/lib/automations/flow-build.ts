@@ -81,15 +81,19 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       return !p.person || catalog.people.some(x => x.id === p.person) ? null : `there is no person ${String(p.person)}`;
     case "mqtt_message": case "mqtt_send":
       return catalog.brokers.some(b => b.id === p.broker) ? null : catalog.brokers.length ? `there is no MQTT broker ${String(p.broker)}` : "there is no MQTT integration: the user adds one in Integrations";
+    case "ai_notify": return !p.ai || catalog.ais.some(a => a.id === p.ai) ? null : `there is no AI ${String(p.ai)}; 0 is the one that answers the chats`;
     case "sun": case "sun_is": return catalog.home ? null : "Home isn't set, so sunrise and sunset aren't known: ask the user to set it in Location → Zones, or use a time";
     default: return null;
   }
 }
 
-const COLUMN = 18 * 16, ROW = 8 * 16;   // on the canvas: a card and the space for its wire
+// On the canvas cards keep to a grid, the dots drawn on it. COLUMN, ROW: a card and the space for its wire
+export const GRID = 20, COLUMN = 15 * GRID, ROW = 7 * GRID;
+export const onGrid = (n: number) => Math.round(n / GRID) * GRID;
 
-// Left to right by how far a card is from its When card; a card sits level with the middle of what follows it
-function place(cards: Omit<FlowCard, "x" | "y">[], wires: Wire[]): FlowCard[] {
+// Left to right by how far a card is from its When card; a card sits level with the middle of what follows it. Cards no
+// wire leads to from a When card (an unfinished flow) come below, each with what follows it
+export function place(cards: Omit<FlowCard, "x" | "y">[], wires: Wire[]): FlowCard[] {
   const column = new Map<string, number>();
   const visit = (id: string, depth: number, path: string[]) => {
     if (path.includes(id) || (column.get(id) ?? -1) >= depth) return;   // a loop, or already further right
@@ -99,6 +103,7 @@ function place(cards: Omit<FlowCard, "x" | "y">[], wires: Wire[]): FlowCard[] {
   };
   const starts = cards.filter(c => CARD_TYPES[c.type].kind === "when");
   for (const c of starts) visit(c.id, 0, []);
+  for (const c of [...cards.filter(c => !wires.some(w => w.to === c.id)), ...cards]) if (!column.has(c.id)) { visit(c.id, 0, []); starts.push(c); }
 
   const y = new Map<string, number>();
   const free: number[] = [];   // the first free row of each column
@@ -107,6 +112,7 @@ function place(cards: Omit<FlowCard, "x" | "y">[], wires: Wire[]): FlowCard[] {
     if (known !== undefined) return known;
     const col = column.get(id) ?? 0;
     y.set(id, free[col] ?? 0);   // while its followers are placed (a loop comes back here)
+    free[col + 1] = Math.max(free[col + 1] ?? 0, free[col] ?? 0);   // never above it: a row of cards is a straight line
     const next = wires.filter(w => w.from === id && (column.get(w.to) ?? 0) > col && !y.has(w.to)).sort((a, b) => (b.branch ?? "").localeCompare(a.branch ?? "")).map(w => settle(w.to));
     const row = Math.max(free[col] ?? 0, next.length ? (Math.min(...next) + Math.max(...next)) / 2 : 0);
     y.set(id, row);
@@ -114,5 +120,34 @@ function place(cards: Omit<FlowCard, "x" | "y">[], wires: Wire[]): FlowCard[] {
     return row;
   };
   for (const c of starts) settle(c.id);
-  return cards.map(c => ({ ...c, x: (column.get(c.id) ?? 0) * COLUMN, y: Math.round((y.get(c.id) ?? 0) * ROW) }));
+  return cards.map(c => ({ ...c, x: (column.get(c.id) ?? 0) * COLUMN, y: onGrid((y.get(c.id) ?? 0) * ROW) }));
+}
+
+// The same for cards that are on a canvas already: they keep their order from top to bottom
+export function tidied({ cards, wires }: FlowGraph): FlowCard[] {
+  const at = new Map(cards.map(c => [c.id, c.y])), lower = (a: number | undefined, b: number | undefined) => (a ?? 0) - (b ?? 0);
+  return place([...cards].sort((a, b) => a.y - b.y || a.x - b.x), [...wires].sort((a, b) => lower(at.get(a.to), at.get(b.to))));
+}
+
+// ── Copies ────────────────────────────────────────────────────────────────────
+
+const covers = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < COLUMN - 2 * GRID && Math.abs(a.y - b.y) < ROW - GRID;
+
+// Cards with ids of their own and the wires among them, as they stood to each other, below the ones they were copied
+// from (another flow's: where they were), further down until they cover no card that is there
+export function copied(from: FlowGraph, there: { x: number; y: number }[], newId: () => string): FlowGraph {
+  const ids = new Map(from.cards.map(c => [c.id, newId()])), ys = from.cards.map(c => c.y);
+  const cards = from.cards.map(c => ({ ...c, id: ids.get(c.id)!, params: structuredClone(c.params), x: onGrid(c.x), y: onGrid(c.y) }));
+  let down = there.length ? onGrid(Math.max(...ys) - Math.min(...ys)) + ROW : 0;
+  while (cards.some(c => there.some(t => covers(t, { x: c.x, y: c.y + down })))) down += GRID;
+  return {
+    cards: cards.map(c => ({ ...c, y: c.y + down })),
+    wires: from.wires.flatMap(w => ids.has(w.from) && ids.has(w.to) ? [{ ...w, from: ids.get(w.from)!, to: ids.get(w.to)! }] : []),
+  };
+}
+
+// "Evening lights copy", then "Evening lights copy 2"…
+export function copyName(name: string, taken: string[]): string {
+  const base = `${name.replace(/ copy( \d+)?$/, "").slice(0, 90).trim()} copy`, used = new Set(taken.map(t => t.toLowerCase()));
+  for (let n = 1; ; n++) { const next = n === 1 ? base : `${base} ${n}`; if (!used.has(next.toLowerCase())) return next; }
 }

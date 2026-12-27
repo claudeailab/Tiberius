@@ -1588,3 +1588,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## Nothing goes to Apple by itself (v0.1.267)
 
 - The user had "whoever made them" removed from the app's welcome, and nothing sent to Apple yet. Every change in `ios/` used to go to TestFlight: now only a build started by hand with `apple` on does that. The version Apple reviews isn't touched by a push.
+
+## Flows: values from a list, copies, a grid, notifications by AI (v0.1.268)
+
+- The user had to type a vacuum's state by hand: only three pairs of words were ever offered, for every integration. Each integration now lists its words (`Reading.words`), and what the device said before is added from its history.
+- React Flow 13: the store hook is `useReactFlowStoreApi()` (several stores in one), and touch pans while `panOnDrag` is a list of mouse buttons, so a frame is drawn only with a mouse.
+- `tests/flows.test.ts` covers the words, copies, tidying and the AI card.

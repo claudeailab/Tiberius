@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Workflow } from "lucide-react";
+import { Copy, Plus, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -12,21 +12,14 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { pageTitle, pageWrapper, cardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, type FlowSummary } from "@/lib/automations/flow-types";
+import { CARD_TYPES, type FlowGraph, type FlowSummary } from "@/lib/automations/flow-types";
 import { CARD_ICONS, KIND_STYLE } from "@/components/automations/flow-ui";
+import { createFlow, duplicateFlow } from "@/components/automations/flow-create";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
 // A new flow starts with one card: "This flow is started" (Test runs it straight away)
-async function create(name: string) {
-  const res = await fetch("/api/automations/flows", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, enabled: true, graph: { cards: [{ id: "start", type: "manual", params: {}, x: 0, y: 0 }], wires: [] } }),
-  }).catch(() => null);
-  const json = await res?.json().catch(() => null) as { id?: number; number?: number; error?: string } | null;
-  if (!res?.ok || !json?.number) { failed(json?.error ?? "Couldn't add the flow"); return null; }
-  return json.number;
-}
+const FIRST: FlowGraph = { cards: [{ id: "start", type: "manual", params: {}, x: 0, y: 0 }], wires: [] };
 
 // Automations → Flows: one line with the title and Add Flow, and one card per flow (on or off in place, what starts it, its
 // last run), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
@@ -34,12 +27,19 @@ export function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
   const router = useRouter();
   const [flows, setFlows] = useServerState(initial);
   const [adding, setAdding] = useState(false);
+  const [copying, setCopying] = useState<number | null>(null);
   const { formatRecent } = useDateTime();
 
   async function add() {
     setAdding(true);
-    const number = await create(`Flow ${flows.length + 1}`);
+    const number = await createFlow({ name: `Flow ${flows.length + 1}`, enabled: true, graph: FIRST });
     if (number) router.push(`/flows/${number}`); else setAdding(false);
+  }
+
+  async function duplicate(f: FlowSummary) {
+    setCopying(f.id);
+    if (await duplicateFlow(f, flows.map(x => x.name), number => router.push(`/flows/${number}`))) router.refresh();
+    setCopying(null);
   }
 
   async function toggle(f: FlowSummary, enabled: boolean) {
@@ -74,6 +74,7 @@ export function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
                       {` · ${thens} action${thens === 1 ? "" : "s"}`}
                     </span>
                   </span>
+                  <Button variant="ghost" size="icon" className="relative z-10 shrink-0 text-muted-foreground" onClick={() => duplicate(f)} loading={copying === f.id} aria-label={`Duplicate ${f.name}`} title="Duplicate"><Copy className="h-4 w-4" /></Button>
                   <Switch className="relative z-10" checked={f.enabled} onCheckedChange={v => toggle(f, v)} aria-label={`${f.name}: on`} />
                 </div>
                 {whens.length > 0 && (

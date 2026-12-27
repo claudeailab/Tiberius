@@ -119,7 +119,7 @@ function networkDevice(raw: Json, s: State): Device {
   const percent = (v: unknown) => num(v) === undefined ? undefined : `${Math.round(num(v)!)} %`;
   const state = num(d.state) ?? 0, online = state !== 0 && state !== 6, gateway = isGateway(raw), stats = (d["system-stats"] ?? {}) as Json;
 
-  say("state", "State", STATES[state] ?? "Unknown", { track: true, quiet: true });
+  say("state", "State", STATES[state] ?? "Unknown", { track: true, quiet: true, words: [...new Set(Object.values(STATES))] });
   if (gateway) {
     const www = s.health.find(h => h.subsystem === "www") ?? {}, wan = s.health.find(h => h.subsystem === "wan") ?? {};
     if (www.status !== undefined) say("internet", "Internet", www.status === "ok" ? "Connected" : "Not connected", { track: true, quiet: true });
@@ -194,7 +194,7 @@ function wifiDevice(s: State): Device[] {
 function clientDevice(mac: string, s: State): Device {
   const now = s.clients.get(mac), user = s.users.get(mac) ?? {}, about = { ...user, ...now } as Json, blocked = user.blocked === true || now?.blocked === true;
   const wired = about.is_wired === true, place = now && s.devices.get(String(wired ? now.sw_mac : now.ap_mac)), where = str(place?.name);
-  const readings: Reading[] = [{ key: "network", label: "Network", value: blocked ? "Blocked" : now ? "Connected" : "Not connected", group: "sensor", track: true, quiet: true }];
+  const readings: Reading[] = [{ key: "network", label: "Network", value: blocked ? "Blocked" : now ? "Connected" : "Not connected", group: "sensor", track: true, quiet: true, words: ["Connected", "Not connected", "Blocked"] }];
   if (where) readings.push({ key: "where", label: "Connected to", value: wired && num(now!.sw_port) ? `${where}, port ${num(now!.sw_port)}` : where, group: "sensor" });
   const last = now ? undefined : num(user.last_seen);
   const more = !now ? [] : [["Signal", num(now.signal) === undefined ? undefined : `${num(now.signal)} dBm`], ["Band", BANDS[String(now.radio)]], ["Channel", num(now.channel)?.toString()], ["Connected for", num(now.uptime) === undefined ? undefined : duration(num(now.uptime)!)]].flatMap(([label, value]) => value ? [{ label: label!, value }] : []);

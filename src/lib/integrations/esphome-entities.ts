@@ -95,7 +95,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         kind("sensor");
         if (!m || m.bool(3)) return;
         const [yes, no, loud] = STATES[classed] ?? ["On", "Off"];
-        return say(STATES[classed] ? classed : "state", label("State"), m.bool(2) ? yes : no, { track: true, ...(loud ? {} : { quiet: true }) });
+        return say(STATES[classed] ? classed : "state", label("State"), m.bool(2) ? yes : no, { track: true, words: [yes, no], ...(loud ? {} : { quiet: true }) });
       }
       case "sensor": {
         kind("sensor");
@@ -129,7 +129,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         press(`lock:${id}`, label("Lock") === "Lock" ? "Lock" : `${label("Lock")}: lock`, () => to(60, 5, { 2: 1 }));
         if (a.bool(10)) more.push({ label: label("Lock"), value: "Opens only with a code, which Tiberius doesn't send" });
         else press(`unlock:${id}`, label("Lock") === "Lock" ? "Unlock" : `${label("Lock")}: unlock`, () => to(60, 5, { 2: 0 }));
-        if (m && LOCKS[m.num(2)]) say("lock_state", label("Lock"), LOCKS[m.num(2)], { track: true });
+        if (m && LOCKS[m.num(2)]) say("lock_state", label("Lock"), LOCKS[m.num(2)], { track: true, words: LOCKS.filter(Boolean) });
         return;
       case "cover": case "valve": {
         const cover = k.what === "cover", type = cover ? 30 : 111, partField = cover ? 9 : 5, place = cover ? 4 : 2;
@@ -142,7 +142,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         if (a.bool(cover ? 6 : 10)) slide(`cover:${id}:position`, many("Position"), at === null ? null : Math.round(at * 100), [0, 100, 1], "%", v => move(v / 100));
         if (cover && a.bool(7)) slide(`cover:${id}:slat`, many("Slat position"), m ? Math.round(m.float(4) * 100) : null, [0, 100, 1], "%", v => to(30, 9, { 6: true, 7: { float: v / 100 } }));
         const door = /garage|door|gate/.test(classed);
-        if (at !== null) say(door ? "door" : "cover", many("State"), doing === 1 ? "Opening" : doing === 2 ? "Closing" : at <= 0 ? "Closed" : at < 1 ? "Partly open" : "Open", { track: true, ...(door ? {} : { quiet: true }) });
+        if (at !== null) say(door ? "door" : "cover", many("State"), doing === 1 ? "Opening" : doing === 2 ? "Closing" : at <= 0 ? "Closed" : at < 1 ? "Partly open" : "Open", { track: true, words: ["Open", "Closed", "Partly open", "Opening", "Closing"], ...(door ? {} : { quiet: true }) });
         return;
       }
       case "fan": {
@@ -178,7 +178,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         const heard = (f: number) => { const v = m?.float(f); return v !== undefined && Number.isFinite(v) ? v : null; };
         if ((a.bool(5) || bits & 1) && heard(3) !== null) say("temperature", "Temperature", `${tidy(heard(3)!, 1)} ${unit}`);
         if ((a.bool(22) || bits & 8) && heard(14) !== null) say("humidity", "Humidity", `${tidy(heard(14)!, 0)} %`);
-        if ((a.bool(12) || bits & 32) && m && DOING[m.num(8)]) say("action", "Now", DOING[m.num(8)], { track: true, quiet: true });
+        if ((a.bool(12) || bits & 32) && m && DOING[m.num(8)]) say("action", "Now", DOING[m.num(8)], { track: true, quiet: true, words: DOING.filter(Boolean) });
         if (a.bool(6) || bits & 6) {
           slide(`setpoint_low:${id}`, "Heat to", heard(5), range, unit, v => to(48, 24, { 6: true, 7: { float: v } }));
           slide(`setpoint_high:${id}`, "Cool to", heard(6), range, unit, v => to(48, 24, { 8: true, 9: { float: v } }));
@@ -209,8 +209,8 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
       }
       case "event": {
         kind("remote");
-        const fresh = !!s && now - s.at < MOMENT;
-        return say("event", label("Event"), fresh ? words(m!.text(2)) : classed === "motion" ? "None" : "Not pressed", { track: true, quiet: true });
+        const fresh = !!s && now - s.at < MOMENT, rest = classed === "motion" ? "None" : "Not pressed";
+        return say("event", label("Event"), fresh ? words(m!.text(2)) : rest, { track: true, quiet: true, words: [...a.texts(9).map(words), rest] });
       }
       case "update": {
         if (!m || m.bool(2)) return;

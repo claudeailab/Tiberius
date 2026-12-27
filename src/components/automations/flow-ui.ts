@@ -1,5 +1,5 @@
 // The flow editor's words: what the editor gets from the server, and each card as one sentence
-import { Bell, Clock, Hand, House, Palette, Play, Power, Repeat, Sun, SunMoon, CalendarDays, Timer, ToggleRight, Cpu, Activity, MapPin, UserRound, MailOpen, Send } from "lucide-react";
+import { Bell, Sparkles, Clock, Hand, House, Palette, Play, Power, Repeat, Sun, SunMoon, CalendarDays, Timer, ToggleRight, Cpu, Activity, MapPin, UserRound, MailOpen, Send } from "lucide-react";
 import { formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
 import { DAY_NAMES, PARAMS, numberOf, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard } from "@/lib/automations/flow-types";
 
@@ -12,7 +12,7 @@ export const KIND_STYLE: Record<CardKind, { title: string; badge: string; ring: 
 export const CARD_ICONS: Record<CardType, React.ElementType> = {
   device_changes: Activity, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, mqtt_message: MailOpen, manual: Hand,
   device_is: Cpu, time_between: Timer, days: CalendarDays, sun_is: SunMoon, person_is: UserRound,
-  device_set: ToggleRight, area_power: House, scene: Palette, delay: Timer, flow_enable: Power, flow_run: Play, mqtt_send: Send, notify: Bell,
+  device_set: ToggleRight, area_power: House, scene: Palette, delay: Timer, flow_enable: Power, flow_run: Play, mqtt_send: Send, notify: Bell, ai_notify: Sparkles,
 };
 
 // A new card's settings: filled in where there is an obvious choice
@@ -30,6 +30,7 @@ export function defaultParams(type: CardType): Record<string, unknown> {
     case "flow_enable": return { flow: 0, enabled: false };
     case "mqtt_send": return { payload: "" };
     case "notify": return { title: "", message: "" };
+    case "ai_notify": return { title: "", instructions: "", ai: 0 };
     case "area_power": return { what: "lights", on: false };
     case "device_changes": return { op: "becomes" };
     case "device_is": return { op: "is", value: "" };
@@ -65,6 +66,9 @@ const days = (list: unknown) => {
   if (d.length === 2 && d.includes(5) && d.includes(6)) return "at weekends";
   return `on ${[...d].sort().map(x => DAY_NAMES[x]).join(", ")}`;
 };
+
+// A long text on a card: its start, so the card stays a card
+const short = (text: string) => text.length > 90 ? `${text.slice(0, 89).trimEnd()}…` : text;
 
 const OP_WORDS: Record<string, string> = { becomes: "becomes", changes: "changes", above: "goes above", below: "goes below", is: "is", is_not: "is not" };
 
@@ -136,9 +140,13 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
       const text = String(p.payload ?? "");
       return c.type === "mqtt_send" ? `Send ${text ? `“${text}”` : "an empty message"} to ${p.topic}` : `${text ? `“${text}”` : "Any message"} on ${p.topic}`;
     }
-    case "notify": return p.message ? String(p.message) : "Write the message";
+    case "notify": return p.message ? short(String(p.message)) : "Write the message";
+    case "ai_notify": return p.instructions ? short(String(p.instructions)) : "Say what it should tell you";
   }
 }
+
+// What a card with an AI says without one
+export const AI_NEEDED = "No AI is connected yet: add Anthropic or OpenAI in Integrations.";
 
 // What the chat on the Flows page and in a flow is for (read out by screen readers)
 export const FLOW_HINT = "Say what the flow should do";

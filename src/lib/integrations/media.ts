@@ -38,7 +38,7 @@ export function mediaControls(m: MediaState): DeviceControl[] {
 
 // State is history (Playing, Paused); what is playing is shown but not recorded on every song
 export function mediaReadings(m: MediaState): Reading[] {
-  const r: Reading[] = [{ key: "media_state", label: "State", value: mediaStateText(m), group: "sensor", track: true }];
+  const r: Reading[] = [{ key: "media_state", label: "State", value: mediaStateText(m), group: "sensor", track: true, words: Object.values(STATES) }];
   const now = [m.title, m.artist].filter(Boolean).join(" · ");
   if (now) r.push({ key: "media_title", label: "Now playing", value: now, group: "sensor" });
   return r;

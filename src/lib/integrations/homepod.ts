@@ -187,7 +187,7 @@ function toDevice(pod: Pod): Device {
   const app = player.active ? "Spotify" : now.state === "idle" ? "None" : now.app ?? "AirPlay";
   const readings: Reading[] = online ? [
     ...mediaReadings(media),
-    { key: "app", label: "Source", value: app, track: true },
+    { key: "app", label: "Source", value: app, track: true, words: ["Spotify", "AirPlay", "None"] },
     ...(player.inStep === null ? [] : [{ key: "clock", label: "Clock", value: player.inStep ? "In step" : "Not followed", group: "diagnostic" as const }]),
     ...(player.error ? [{ key: "problem", label: "Last problem", value: player.error, group: "diagnostic" as const }] : []),
   ] : [];

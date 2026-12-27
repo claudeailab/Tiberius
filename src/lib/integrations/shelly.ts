@@ -313,7 +313,7 @@ function describe(s: Status, power?: number, energy?: number, button?: string) {
         read(`${k}:current`, `Current${suffix}`, unit(x.current, "A", 2));
         diag(`${k}:temperature`, `Device temperature${suffix}`, unit((x.temperature as { tC?: number } | undefined)?.tC, "°C"));
         if (typeof x.source === "string") diag(`${k}:source`, `Last command source${suffix}`, x.source);
-        if (m[1] === "cover" && typeof x.state === "string") read(`${k}:state`, `State${suffix}`, title(x.state), { track: true, quiet: true });
+        if (m[1] === "cover" && typeof x.state === "string") read(`${k}:state`, `State${suffix}`, title(x.state), { track: true, quiet: true, words: ["Open", "Closed", "Opening", "Closing", "Stopped", "Calibrating"] });
         diag(`${k}:pf`, `Power factor${suffix}`, num(x.pf) === undefined ? undefined : round(num(x.pf)!, 2));
         diag(`${k}:freq`, `Frequency${suffix}`, unit(x.freq, "Hz"));
         returned(`${k}:returned`, `Energy returned${suffix}`, (x.ret_aenergy as { total?: number } | undefined)?.total);
@@ -343,7 +343,7 @@ function describe(s: Status, power?: number, energy?: number, button?: string) {
         diag(`${k}:external`, "External power", yesNo((x.external as { present?: boolean } | undefined)?.present), true);
       } else if (m[1] === "illuminance") {
         read(k, `Illuminance${suffix}`, unit(x.lux, "lx", 0));
-        if (typeof x.illumination === "string") read(`${k}:illumination`, `Room light${suffix}`, title(x.illumination), { track: true, quiet: true });
+        if (typeof x.illumination === "string") read(`${k}:illumination`, `Room light${suffix}`, title(x.illumination), { track: true, quiet: true, words: ["Dark", "Twilight", "Bright"] });
       } else if (m[1] === "motion" && typeof x.motion === "boolean") {
         state(`${k}:motion`, `Motion${suffix}`, x.motion ? "Detected" : "Clear");
       } else if ((m[1] === "smoke" || m[1] === "flood") && typeof x.alarm === "boolean") {

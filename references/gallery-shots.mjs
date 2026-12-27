@@ -65,7 +65,7 @@ async function answer(p) {
     const u = decodeURIComponent(r.request().url().split("?")[0]), x = all.find(y => u.endsWith(`/integrations/${y.g.integration.id}/devices/${y.d.id}`)), what = x?.d.kind === "cover" ? ["Opened to 40 %", "Closed", "Opened"] : x?.d.kind === "vacuum" ? ["Started cleaning", "Charging", "Returned to dock"] : x?.d.kind === "media" ? ["Playing", "Paused"] : x?.d.kind === "camera" ? ["Came back online", "Went offline"] : ["Turned on", "Turned off"];
     r.fulfill({ json: { integration: x?.g.integration, device: x?.d ?? null, events: Array.from({ length: 6 }, (_, i) => ({ id: i, text: what[i % what.length], userEmail: [null, "alex.morgan", "Scene: Movie night by avery.clark"][i % 3], at: ago(i * i * 40 + 5) })), total: 6 } });
   });
-  await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: { devices: [{ ref: lights, name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }], scenes: [], areas: [], flows: [{ id: flow, name: "Evening lights" }], zones: [], people: [], brokers: [], unread: [], home: true } }));
+  await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: { devices: [{ ref: lights, name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }], scenes: [], areas: [], flows: [{ id: flow, name: "Evening lights" }], zones: [], people: [], brokers: [], ais: [], unread: [], home: true } }));
 }
 
 // ---- The pages ----

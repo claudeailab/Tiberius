@@ -14,7 +14,8 @@ import type { Device } from "@/lib/integrations/types";
 import { getScene, runScene } from "./scenes";
 import { listAreas } from "@/lib/location/areas";
 import { isIn, onMoved } from "@/lib/location/people";
-import { notifyFlow } from "@/lib/notifications/push";
+import { flowPhones, notifyFlow } from "@/lib/notifications/push";
+import { writeNotification } from "./ai-notify";
 import { isDue } from "./due";
 import { homeSun } from "@/lib/integrations/weather";
 import { getFlow, listFlows, recordRun, setFlowEnabled } from "./flows";
@@ -170,7 +171,7 @@ async function catchUp() {
 
 // ── Running a flow ───────────────────────────────────────────────────────────
 
-interface Run { flow: FlowSummary; by: string; depth: number; test: boolean; turnedOff: boolean; device: DeviceGet }   // turnedOff: by itself, so it goes on
+interface Run { flow: FlowSummary; by: string; trigger: string; log: string[]; depth: number; test: boolean; turnedOff: boolean; device: DeviceGet }   // turnedOff: by itself, so it goes on
 class Stopped extends Error {}
 
 const topicKey = (broker: number, topic: string) => `mqtt:${broker}:${topic}`;
@@ -209,7 +210,7 @@ export async function runFlow(f: FlowSummary, from: string[], trigger: string, {
   const devices = new Map<number, Promise<Device[] | null>>();
   let steps = 0, acted = 0, failed = 0;
   const run: Run = {
-    flow: f, by: `Flow: ${f.name}`, depth, test, turnedOff: false,
+    flow: f, by: `Flow: ${f.name}`, trigger, log, depth, test, turnedOff: false,
     device: async ref => {
       const d = await deviceNow(String(ref), devices);
       if (!d) throw new Error("The device wasn't found (its integration didn't answer, or it was removed)");
@@ -388,6 +389,18 @@ async function act(c: FlowCard, run: Run): Promise<string> {
     case "notify": {
       const sent = await notifyFlow(String(p.title ?? ""), String(p.message));
       return `Notification sent to ${sent} device${sent === 1 ? "" : "s"}`;
+    }
+    case "ai_notify": {
+      const title = String(p.title ?? ""), phones = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
+      await flowPhones();   // nobody to tell: the AI isn't asked
+      let words: string;
+      try { words = await writeNotification({ ai: Number(p.ai ?? 0), instructions: String(p.instructions), flow: f.name, trigger: run.trigger, steps: [...run.log] }); }
+      catch (err) {
+        // What happened is told all the same, in plain words
+        const sent = await notifyFlow(title || f.name, run.trigger);
+        throw new Error(`the AI didn't write it: ${describeError(err)}. “${run.trigger}” was sent to ${phones(sent)} instead`);
+      }
+      return `Notification sent to ${phones(await notifyFlow(title, words))}: “${words}”`;
     }
     default: throw new Error("Not an action");
   }

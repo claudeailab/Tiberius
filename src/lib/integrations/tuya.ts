@@ -214,7 +214,7 @@ function coverOf(d: CoverInfo, status: { code: string; value: unknown }[]) {
     const value = Math.min(100, Math.max(0, coverPosition(d, values, typeof now === "number" && !TARGET_ONLY.has(d.product_id ?? "") ? now : s.value)));
     const suffix = n ? ` ${n.slice(1)}` : "";
     controls.push({ type: "number", key: s.code, label: `Position${suffix}`, value, min: 0, max: 100, step: 1, unit: "%" });
-    readings.push({ key: `work_state${n}`, label: `State${suffix}`, value: value === 0 ? "Closed" : value === 100 ? "Open" : "Partly open", track: true, quiet: true });
+    readings.push({ key: `work_state${n}`, label: `State${suffix}`, value: value === 0 ? "Closed" : value === 100 ? "Open" : "Partly open", track: true, quiet: true, words: ["Open", "Closed", "Partly open"] });
     for (const code of ["percent_state", "work_state", "situation_set"]) used.add(`${code}${n}`);
   }
   return { controls, readings, used };
@@ -682,8 +682,11 @@ function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): 
     if (spec?.type === "Bitmap" && typeof v === "number") {
       const names = rangeOf(spec).label ?? [];
       const on = Array.from({ length: 31 }, (_, n) => n).filter(n => v & (1 << n)).map(n => codeLabel(String(names[n] ?? `Fault ${n + 1}`)));
-      return { ...labelled, value: on.length ? on.join(", ") : "None", track: true };
+      return { ...labelled, value: on.length ? on.join(", ") : "None", track: true, words: ["None", ...names.map(x => codeLabel(String(x)))] };
     }
+    // Its own list of words ("standby", "charging")
+    const said = spec?.type === "Enum" && typeof v === "string" ? rangeOf(spec).range : undefined;
+    if (Array.isArray(said) && said.length) return { ...labelled, words: said.map(x => codeLabel(String(x))) };
     if (spec?.type !== "Integer" || typeof v !== "number") return labelled;
     const { unit, scale } = rangeOf(spec);
     const value = Math.round(v / 10 ** (scale ?? 0) * 1000) / 1000;

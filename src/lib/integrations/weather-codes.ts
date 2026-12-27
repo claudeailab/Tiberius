@@ -4,4 +4,5 @@ const CODES = [
   [[61, 63, 65, 66, 67, 80, 81, 82], "Rain"], [[71, 73, 75, 77, 85, 86], "Snow"], [[95, 96, 99], "Thunderstorm"],
 ] as const;
 export type WeatherText = (typeof CODES)[number][1];
+export const WEATHER_WORDS: string[] = CODES.map(([, text]) => text);
 export const weatherText = (code: number): WeatherText => CODES.find(([codes]) => (codes as readonly number[]).includes(code))?.[1] ?? "Overcast";

@@ -612,10 +612,34 @@ const scenes = [
     async run(p) {
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], ais: [], unread: [], home: true,
       } }));
       await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
     } },
+  // A vacuum's states in the card's list; then the card whose notification an AI writes. Both answers are given here
+  ...["flow-values", "ai-notification"].map(image => ({ image, path: "/api/health", admin: true,
+    async before() {
+      this.ais = addAis();
+      const card = (id, type, x, y, params) => ({ id, type, x, y, params });
+      const graph = { cards: [card("w", "device_changes", 0, 0, { device: "1:v", key: "state", op: "becomes", value: "Charging" }), card("n", "ai_notify", 0, 140, { title: "Kitchen", instructions: "Say that the vacuum has finished, how long it took and whether it needs me. Keep it cheerful.", ai: 0 })], wires: [{ from: "w", to: "n" }] };
+      this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Kitchen done", enabled: true, graph } })).json()).id;
+    },
+    after: () => { sql("DELETE FROM webapp_flows"); removeAis(); },
+    async run(p) {
+      const words = ["Cleaning", "Returning to the dock", "Charging", "Charged", "Paused", "Idle", "Error"];
+      await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
+        devices: [{ ref: "1:v", name: "Kitchen Vacuum", integration: "Roborock", kind: "vacuum", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Charged", main: true, options: words.map(w => ({ value: w, label: w })) }] }],
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Kitchen done" }], zones: [], people: [], brokers: [], ais: [{ id: 1, name: "Anthropic" }], unread: [], home: true,
+      } }));
+      await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
+      await p.route("**/api/automations/flows/write", r => r.fulfill({ json: { text: "Your kitchen sparkles again! It took 32 minutes, and the bin still has room. Nothing for you to do." } }));
+      await p.setViewportSize({ width: 1100, height: 688 });
+      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
+      await p.locator(".react-flow__node").nth(image === "flow-values" ? 0 : 1).click();
+      if (image === "flow-values") { await p.getByRole("combobox", { name: "Value" }).click(); return; }
+      await p.getByRole("button", { name: "Show an Example" }).click();
+      await p.getByRole("status").filter({ hasText: "sparkles" }).waitFor();
+    } })),
   { image: "scenes-zones", path: "/api/health", admin: true,
     async before() {
       this.ids = await addSampleIntegrations();
@@ -864,7 +888,7 @@ const scenes = [
       };
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], ais: [], unread: [], home: true,
       } }));
       const answer = [{ type: "result", result: { name: "Evening lights", graph } }, { type: "text", text: "At sunset the kitchen lights turn on and you get a notification. Check it and press Save." }];
       await p.route("**/api/automations/flows/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: answer.map(e => JSON.stringify(e) + "\n").join("") }));

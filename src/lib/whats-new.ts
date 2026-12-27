@@ -522,4 +522,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "The microphone button and your speaker now do far more than switch devices: they build and change flows, scenes, dashboards and floorplans, sort areas and zones, play music, tell what happened, and search the internet. Before a door opens or something is deleted, they ask and wait for your yes. Voice needs ElevenLabs, and Anthropic or OpenAI.",
     image: "voice-anything",
   },
+  {
+    date: "2026-12-27",
+    title: "Flows are easier to build",
+    description: "Choose a device's state from a list, such as Cleaning or Charging for a vacuum, instead of typing it. Duplicate a card, several cards with Select, or a whole flow. Cards snap to the dots when you drag them, and Tidy Up lines them all up.",
+    image: "flow-values",
+  },
+  {
+    date: "2026-12-27",
+    title: "Notifications written by AI",
+    description: "Add the card AI writes a notification to a flow and say what it should tell you. Each time the flow runs, the AI writes it from what happened and how your home is at that moment. Show an Example lets you read one first. It needs Anthropic or OpenAI in Integrations, and the iPhone app.",
+    image: "ai-notification",
+  },
 ];

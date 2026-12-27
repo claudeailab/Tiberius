@@ -4,10 +4,10 @@ import "@xyflow/react/dist/style.css";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Background, BackgroundVariant, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, addEdge, useReactFlow,
+  Background, BackgroundVariant, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, SelectionMode, addEdge, useReactFlow, useReactFlowStoreApi,
   type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type NodeProps,
 } from "@xyflow/react";
-import { ArrowLeft, Check, History, Play, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, History, LayoutGrid, Play, Plus, Save, Sparkles, SquareDashedMousePointer, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useDateTime } from "@/components/DateTimeProvider";
 import { pagePanel } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, type CardKind, type CardType, type Catalog, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
+import { CARD_TYPES, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
 import { FLOW_HINT, CARD_ICONS, KIND_STYLE, defaultParams, describe, isComplete } from "@/components/automations/flow-ui";
 import type { AiChoice } from "@/lib/integrations/types";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
@@ -25,6 +25,8 @@ import type { Said } from "@/lib/ai-chat/types";
 import { Pagination } from "@/components/ui/pagination";
 import { leaveAnyway, useUnsaved } from "@/lib/use-unsaved";
 import { CardSettings } from "@/components/automations/CardSettings";
+import { duplicateFlow } from "@/components/automations/flow-create";
+import { COLUMN, GRID, ROW, copied, onGrid, tidied } from "@/lib/automations/flow-build";
 
 type CardData = { type: CardType; params: Record<string, unknown> };
 type CardNode = Node<CardData, "card">;
@@ -32,6 +34,20 @@ type CardNode = Node<CardData, "card">;
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 const kindOf = (t: CardType): CardKind => CARD_TYPES[t].kind;
 const newId = () => Math.random().toString(36).slice(2, 10);
+const toNode = (c: FlowCard, selected = false): CardNode => ({ id: c.id, type: "card", position: { x: c.x, y: c.y }, data: { type: c.type, params: c.params }, selected });
+const MAX_CARDS = 200;   // as the server takes them
+
+// Cards on the clipboard, for this flow or another one; null: something else was copied
+const CLIP = "tiberius-cards";
+function fromClipboard(text: string): FlowGraph | null {
+  try {
+    const { [CLIP]: g } = JSON.parse(text) as { [CLIP]?: FlowGraph };
+    if (!g?.cards?.length || !g.cards.every(c => c.type in CARD_TYPES && typeof c.params === "object" && c.params && Number.isFinite(c.x) && Number.isFinite(c.y))) return null;
+    return { cards: g.cards, wires: Array.isArray(g.wires) ? g.wires : [] };
+  } catch { return null; }
+}
+// Typing, or text picked on the page: copy and paste are the browser's then
+const elsewhere = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.("input,textarea,select,[contenteditable=true],[role=dialog]") || !!getSelection()?.toString();
 
 // The devices, scenes, areas and flows the cards name (read once when the editor opens)
 const CatalogContext = createContext<Catalog | null>(null);
@@ -74,6 +90,10 @@ const edgeStyle = (branch?: "yes" | "no") => ({
 });
 const toEdge = (w: Wire): Edge => ({ id: `${w.from}-${w.branch ?? "out"}-${w.to}`, source: w.from, target: w.to, sourceHandle: w.branch ?? null, style: edgeStyle(w.branch) });
 
+// The canvas: the same every time, or React Flow starts over
+const SNAP: [number, number] = [GRID, GRID], PAN_SELECTING = [1, 2], MULTI_KEYS = ["Control", "Meta", "Shift"];
+const floating = "max-sm:h-9 max-sm:w-9 max-sm:px-0";   // icons on a phone
+
 const RUN_SIZES = [10, 25, 50];   // the last 50 are kept
 
 interface FlowPageProps { initial: FlowSummary; initialRuns: FlowRun[]; said: Said[]; ais: AiChoice[] }
@@ -102,7 +122,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   const switched = useRef(false);   // the switch was used here: only then does Save send it
   const edits = useRef(0);          // a change made while saving isn't saved yet
   const edited = useCallback(() => { edits.current++; setDirty(true); }, [setDirty]);
-  const [nodes, setNodes] = useState<CardNode[]>(() => initial.graph.cards.map(c => ({ id: c.id, type: "card", position: { x: c.x, y: c.y }, data: { type: c.type, params: c.params } })));
+  const [nodes, setNodes] = useState<CardNode[]>(() => initial.graph.cards.map(c => toNode(c)));
   const [edges, setEdges] = useState<Edge[]>(() => initial.graph.wires.map(toEdge));
   // React Flow hands over a changeset it reuses: applied at once to the latest cards and wires (applied later, a
   // selection or a move could be lost)
@@ -174,7 +194,14 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   const selected = nodes.find(n => n.id === editing) ?? null;
   const select = (id: string) => setEditing(id);
   const deselect = () => setEditing(null);
-  const [removing, setRemoving] = useState(false), [deleting, setDeleting] = useState(false);
+  const [removing, setRemoving] = useState(false), [deleting, setDeleting] = useState(false), [copying, setCopying] = useState(false);
+  // Several cards at once: Select (then a press on each, or a frame drawn with the mouse), or Ctrl / Shift as elsewhere
+  const [selecting, setSelecting] = useState(false);
+  const store = useReactFlowStoreApi();
+  useEffect(() => { store.optionsStore.setState({ multiSelectionActive: selecting }); }, [store, selecting]);
+  const picked = nodes.filter(n => n.selected).map(n => n.id);
+  const many = selecting || picked.length > 1;
+  const unpick = () => { setSelecting(false); updateNodes(list => list.map(n => n.selected ? { ...n, selected: false } : n)); };
 
   const onConnect = useCallback((c: Connection) => {
     const next = addEdge({ ...c, id: `${c.source}-${c.sourceHandle ?? "out"}-${c.target}`, style: edgeStyle((c.sourceHandle as "yes" | "no" | null) ?? undefined) }, latest.current.edges);
@@ -195,11 +222,12 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     const from = selected;
     // Right of the selected card (else in view), moved down until it doesn't cover another card
     const position = from
-      ? { x: from.position.x + 18 * 16, y: from.position.y }
+      ? { x: from.position.x + COLUMN, y: from.position.y }
       : flow.screenToFlowPosition({ x: (rect?.left ?? 0) + (rect?.width ?? 0) / 2 - 7 * 16, y: (rect?.top ?? 0) + (rect?.height ?? 0) / 3 });
-    while (nodes.some(n => Math.abs(n.position.x - position.x) < 16 * 16 && Math.abs(n.position.y - position.y) < 6 * 16)) position.y += 7 * 16;
+    const card = { type, params: defaultParams(type), x: onGrid(position.x), y: onGrid(position.y) };
+    while (nodes.some(n => Math.abs(n.position.x - card.x) < COLUMN - GRID && Math.abs(n.position.y - card.y) < ROW - GRID)) card.y += ROW;
     const id = newId();
-    updateNodes(list => [...list, { id, type: "card", position, data: { type, params: defaultParams(type) } }]);
+    updateNodes(list => [...list.map(n => n.selected ? { ...n, selected: false } : n), toNode({ ...card, id }, true)]);
     select(id);
     // Joined to the selected card (an And card's Yes output) when that makes sense
     if (from && kindOf(type) !== "when") {
@@ -214,9 +242,10 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     edited();
   }
 
-  function remove(id: string) {
-    updateNodes(list => list.filter(n => n.id !== id));
-    updateEdges(list => list.filter(e => e.source !== id && e.target !== id));
+  function remove(ids: string[]) {
+    updateNodes(list => list.filter(n => !ids.includes(n.id)));
+    updateEdges(list => list.filter(e => !ids.includes(e.source) && !ids.includes(e.target)));
+    setSelecting(false);
     edited();
   }
 
@@ -227,10 +256,70 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     };
   }
 
+  // Copies take the place of what was picked: ready to be dragged, changed or copied again
+  function put(from: FlowGraph) {
+    const there = latest.current.nodes;
+    if (there.length + from.cards.length > MAX_CARDS) { failed(`A flow takes ${MAX_CARDS} cards`); return; }
+    const copy = copied(from, there.map(n => n.position), newId);
+    updateNodes(list => [...list.map(n => n.selected ? { ...n, selected: false } : n), ...copy.cards.map(c => toNode(c, true))]);
+    updateEdges(list => [...list, ...copy.wires.map(toEdge)]);
+    setSelecting(false);
+    setEditing(copy.cards.length === 1 ? copy.cards[0].id : null);
+    edited();
+    // Moved only if they aren't in sight
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const box = canvas.current?.getBoundingClientRect(), side = wide && copy.cards.length === 1 ? 22 * 16 : 0;
+      if (!box) return;
+      const seen = copy.cards.every(c => { const a = flow.flowToScreenPosition(c), b = flow.flowToScreenPosition({ x: c.x + COLUMN - 3 * GRID, y: c.y + ROW - GRID }); return a.x >= box.left && a.y >= box.top && b.x <= box.right - side && b.y <= box.bottom; });
+      if (!seen) flow.fitView({ ...fitRef.current, duration: 300 });
+    }));
+  }
+  const those = (ids: string[]): FlowGraph => { const g = graph(); return { cards: g.cards.filter(c => ids.includes(c.id)), wires: g.wires.filter(w => ids.includes(w.from) && ids.includes(w.to)) }; };
+  const duplicate = (ids: string[]) => { if (ids.length) put(those(ids)); };
+
+  // Every card in its column and row; the way back is in the message
+  function tidy() {
+    const before = new Map(nodes.map(n => [n.id, n.position])), after = new Map(tidied(graph()).map(c => [c.id, { x: c.x, y: c.y }]));
+    const move = (to: Map<string, { x: number; y: number }>) => { updateNodes(list => list.map(n => to.has(n.id) ? { ...n, position: to.get(n.id)! } : n)); edited(); refit(); };
+    if (nodes.every(n => { const to = after.get(n.id)!; return n.position.x === to.x && n.position.y === to.y; })) { refit(); toast.success("Already tidy"); return; }
+    move(after);
+    toast.success("Cards lined up", { action: { label: "Undo", onClick: () => move(before) } });
+  }
+
+  // Ctrl or ⌘ with D, C, V and A, for the cards picked; Escape picks none. The latest of what they do is called: the listeners stay
+  const keys = useRef({ copy: (): string | null => null, paste: (text: string) => !text, duplicate: () => {}, all: () => {}, none: () => {} });
+  useEffect(() => {
+    const ids = picked.length ? picked : editing ? [editing] : [];
+    keys.current = {
+      copy: () => ids.length ? JSON.stringify({ [CLIP]: those(ids) }) : null,
+      paste: text => { const g = fromClipboard(text); if (g) put(g); return !!g; },
+      duplicate: () => duplicate(ids),
+      none: () => { if (many) unpick(); },
+      all: () => { setEditing(null); updateNodes(list => list.map(n => ({ ...n, selected: true }))); },
+    };
+  });
+  useEffect(() => {
+    const copy = (e: ClipboardEvent) => {
+      const text = elsewhere(e) ? null : keys.current.copy();
+      if (!text) return;
+      e.clipboardData?.setData("text/plain", text);
+      e.preventDefault();
+    };
+    const paste = (e: ClipboardEvent) => { if (!elsewhere(e) && keys.current.paste(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !elsewhere(e)) return keys.current.none();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || elsewhere(e)) return;
+      const does = { d: keys.current.duplicate, a: keys.current.all }[e.key.toLowerCase()];
+      if (does) { e.preventDefault(); does(); }
+    };
+    document.addEventListener("copy", copy); document.addEventListener("paste", paste); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("copy", copy); document.removeEventListener("paste", paste); document.removeEventListener("keydown", key); };
+  }, []);
+
   const refit = useCallback(() => { requestAnimationFrame(() => requestAnimationFrame(() => flow.fitView({ ...fitRef.current, duration: 300 }))); }, [flow]);
   // The AI's flow (or the one before it, on Undo) takes the canvas; saving it stays with the person
   const showFlow = useCallback((f: { name: string; graph: FlowGraph }) => {
-    latest.current = { nodes: f.graph.cards.map(c => ({ id: c.id, type: "card", position: { x: c.x, y: c.y }, data: { type: c.type, params: c.params } })), edges: f.graph.wires.map(toEdge) };
+    latest.current = { nodes: f.graph.cards.map(c => toNode(c)), edges: f.graph.wires.map(toEdge) };
     setNodes(latest.current.nodes);
     setEdges(latest.current.edges);
     setName(f.name);
@@ -278,6 +367,15 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     await readRuns();
   }
 
+  // A copy of the flow as it is on the canvas; this one is saved first, as by Test
+  async function duplicateThis() {
+    if (dirty && !await save(true)) return;
+    setCopying(true);
+    const number = await duplicateFlow({ name: name.trim() || initial.name, graph: graph() }, catalog?.flows.map(f => f.name) ?? []);
+    setCopying(false);
+    if (number) router.push(`/flows/${number}`);
+  }
+
   async function readRuns() {
     const r = await fetch(`/api/automations/flows/${initial.id}/runs`, { cache: "no-store" }).then(x => x.ok ? x.json() : null).catch(() => null) as { runs?: FlowRun[] } | null;
     if (r?.runs) setRuns(r.runs);
@@ -300,11 +398,12 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   };
 
   const settings = selected && (
-    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={catalog} flowId={initial.id}
-      onChange={p => updateParams(selected.id, p)} onDelete={() => remove(selected.id)} />
+    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={catalog} flowId={initial.id} flowName={name}
+      onChange={p => updateParams(selected.id, p)} onDuplicate={() => duplicate([selected.id])} onDelete={() => remove([selected.id])} />
   );
-  // Five actions beside the name: icons until a large screen
-  const headerIcon = "max-lg:h-9 max-lg:w-9 max-lg:px-0 max-md:h-9 max-md:w-9 max-md:px-0";   // max-md too: Button has its own sizes there
+  // Six actions beside the name: icons where the page (narrower beside the chat) hasn't the width for their names
+  const headerIcon = "@max-[62rem]:h-9 @max-[62rem]:w-9 @max-[62rem]:px-0 max-md:h-9 max-md:w-9 max-md:px-0";   // max-md too: Button has its own sizes there
+  const headerWord = "@max-[62rem]:hidden", beside = "h-4 w-4 @min-[62rem]:mr-1.5";
   const pickerGroups = useMemo(() => (["when", "and", "then"] as CardKind[]).map(kind => ({ kind, types: (Object.keys(CARD_TYPES) as CardType[]).filter(t => CARD_TYPES[t].kind === kind && (catalog?.brokers.length || !t.startsWith("mqtt_"))) })), [catalog]);
 
   return (
@@ -312,8 +411,8 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     <EditingContext.Provider value={editing}>
     <div className={CHAT_AND_PAGE}>
     {wide && chatOpen && <AiChat chat={chat} className={CHAT_SIDE} />}
-    <div className={cn(pagePanel, "flex h-[calc(100dvh-8.75rem-env(safe-area-inset-top))] flex-col max-md:min-h-[24rem]")}>
-      {/* One line: Back, name with its switch (as on its card), AI, Delete, Runs, Test, Save (phones: icons; the shell's back button is in the title bar) */}
+    <div className={cn(pagePanel, "@container flex h-[calc(100dvh-8.75rem-env(safe-area-inset-top))] flex-col max-md:min-h-[24rem]")}>
+      {/* One line: Back, name with its switch (as on its card), AI, Duplicate, Delete, Runs, Test, Save (phones: icons; the shell's back button is in the title bar) */}
       <div className="flex flex-wrap items-center gap-2 px-4 pt-1 pb-3 md:px-8 md:pt-6">
         <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Button>
         <div className="relative min-w-0 flex-1 basis-40 max-sm:basis-full md:max-w-[24rem]">
@@ -322,11 +421,12 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
           <Switch checked={enabled} onCheckedChange={v => { switched.current = true; setEnabled(v); edited(); }} aria-label="Flow on" title={enabled ? "On" : "Off"} className="absolute right-2.5 top-1/2 -translate-y-1/2" />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {ais.length > 0 && <Button variant="outline" onClick={() => { setChatOpen(o => !o); if (wide) refit(); }} aria-label="AI" aria-pressed={chatOpen} className={cn(headerIcon, chatOpen && "bg-accent")}><Sparkles className="h-4 w-4 text-brand lg:mr-1.5" /><span className="max-lg:hidden">AI</span></Button>}
-          <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Delete" className={cn("text-destructive hover:text-destructive", headerIcon)}><Trash2 className="h-4 w-4 lg:mr-1.5" /><span className="max-lg:hidden">Delete</span></Button>
-          <Button variant="outline" onClick={() => { setRunsShown(x => ({ ...x, page: 1 })); setRunsOpen(true); readRuns(); }} aria-label="Runs" className={headerIcon}><History className="h-4 w-4 lg:mr-1.5" /><span className="max-lg:hidden">Runs</span></Button>
-          <Button variant="outline" onClick={test} loading={testing} aria-label="Test" className={headerIcon}><Play className="h-4 w-4 lg:mr-1.5" /><span className="max-lg:hidden">Test</span></Button>
-          <Button onClick={() => save()} loading={saving} disabled={!dirty} aria-label="Save" className={headerIcon}><Save className="h-4 w-4 lg:mr-1.5" /><span className="max-lg:hidden">Save</span></Button>
+          {ais.length > 0 && <Button variant="outline" onClick={() => { setChatOpen(o => !o); if (wide) refit(); }} aria-label="AI" aria-pressed={chatOpen} className={cn(headerIcon, chatOpen && "bg-accent")}><Sparkles className={cn("text-brand", beside)} /><span className={headerWord}>AI</span></Button>}
+          <Button variant="outline" onClick={duplicateThis} loading={copying} aria-label="Duplicate" title="A copy of the whole flow" className={headerIcon}><Copy className={beside} /><span className={headerWord}>Duplicate</span></Button>
+          <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Delete" className={cn("text-destructive hover:text-destructive", headerIcon)}><Trash2 className={beside} /><span className={headerWord}>Delete</span></Button>
+          <Button variant="outline" onClick={() => { setRunsShown(x => ({ ...x, page: 1 })); setRunsOpen(true); readRuns(); }} aria-label="Runs" className={headerIcon}><History className={beside} /><span className={headerWord}>Runs</span></Button>
+          <Button variant="outline" onClick={test} loading={testing} aria-label="Test" className={headerIcon}><Play className={beside} /><span className={headerWord}>Test</span></Button>
+          <Button onClick={() => save()} loading={saving} disabled={!dirty} aria-label="Save" className={headerIcon}><Save className={beside} /><span className={headerWord}>Save</span></Button>
         </div>
       </div>
 
@@ -339,19 +439,41 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
         onPointerDownCapture={e => { start.current = { x: e.clientX, y: e.clientY }; moved.current = false; }}
         onPointerMoveCapture={e => { if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 6) moved.current = true; }}>
         <ReactFlow<CardNode, Edge>
-          className="[--xy-background-color:transparent]"   // its own is black in dark mode: the panel stays the same behind it
+          // Its own background is black in dark mode: the panel stays the same behind it. No frame over the cards picked: each
+          // of them can still be pressed
+          className="[--xy-background-color:transparent] [&_.react-flow__nodesselection]:hidden"
           nodes={nodes} edges={edges} nodeTypes={NODE_TYPES}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-          onNodeClick={(_, n) => select(n.id)}
+          onNodeClick={(e, n) => { if (selecting || e.ctrlKey || e.metaKey || e.shiftKey) deselect(); else select(n.id); }}
+          snapToGrid snapGrid={SNAP}
+          selectionOnDrag={selecting} panOnDrag={selecting ? PAN_SELECTING : true} selectionMode={SelectionMode.Partial} multiSelectionKeyCode={selecting ? null : MULTI_KEYS}
+          onSelectionStart={deselect}
           onConnect={onConnect} isValidConnection={isValidConnection}
           deleteKeyCode={["Backspace", "Delete"]}
           fitView fitViewOptions={fitOptions} minZoom={0.25} maxZoom={1.5}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} />
+          <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.5} />
           <Controls showInteractive={false} position="bottom-right" />
-          <Panel position="bottom-left">
-            <Button onClick={() => setPicking(true)} className="rounded-full shadow-md"><Plus className="h-4 w-4 mr-1.5" />Add Card</Button>
+          <Panel position="bottom-left" className="flex flex-wrap items-center gap-2">
+            {many ? (
+              <>
+                <span className="ui-float rounded-full bg-popover px-3 py-1.5 text-sm shadow-md" role="status">{picked.length ? `${picked.length} card${picked.length === 1 ? "" : "s"}` : "Press the cards"}</span>
+                <Button variant="outline" onClick={() => duplicate(picked)} disabled={!picked.length} aria-label="Duplicate" title="Duplicate" className={cn("rounded-full shadow-md", floating)}><Copy className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Duplicate</span></Button>
+                <Button variant="outline" onClick={() => remove(picked)} disabled={!picked.length} aria-label="Remove" title="Remove" className={cn("rounded-full text-destructive shadow-md hover:text-destructive", floating)}><Trash2 className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Remove</span></Button>
+                <Button onClick={unpick} className="rounded-full shadow-md">Done</Button>
+              </>
+            ) : (
+              <>
+                <Button onClick={() => setPicking(true)} className="rounded-full shadow-md"><Plus className="h-4 w-4 mr-1.5" />Add Card</Button>
+                {nodes.length > 1 && (
+                  <>
+                    <Button variant="outline" onClick={() => { deselect(); updateNodes(list => list.map(n => n.selected ? { ...n, selected: false } : n)); setSelecting(true); }} aria-label="Select" title="Select several cards" className={cn("rounded-full shadow-md", floating)}><SquareDashedMousePointer className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Select</span></Button>
+                    <Button variant="outline" onClick={tidy} aria-label="Tidy Up" title="Line up all the cards" className={cn("rounded-full shadow-md", floating)}><LayoutGrid className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Tidy Up</span></Button>
+                  </>
+                )}
+              </>
+            )}
           </Panel>
           {!nodes.length && (
             <Panel position="top-center"><p className="ui-float rounded-md bg-popover px-3 py-1.5 text-sm text-muted-foreground shadow-xs">Add a When card to start.</p></Panel>

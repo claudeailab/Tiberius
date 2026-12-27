@@ -9,7 +9,7 @@ import { sunTimes, type Sun, type SunOf } from "@/lib/automations/sun";
 import { devices, knownDevices, type PushEmit } from "./hub";
 import { listIntegrations, type Integration } from "./store";
 import type { Device, Reading, Weather } from "./types";
-import { weatherText } from "./weather-codes";
+import { WEATHER_WORDS, weatherText } from "./weather-codes";
 import { fetchAgain } from "./again";
 
 interface Day { date: string; code: number; max: number; min: number; rain: number | null; amount: number | null; uv: number | null; sun: Sun | null }
@@ -99,7 +99,7 @@ async function deviceOf(i: Integration, f: Forecast, home: Zone): Promise<Device
   return {
     id: "weather", name: i.name, model: "Open-Meteo", kind: "sensor", online: true, via: "cloud", controls: [],
     readings: [
-      row("now", "Now", weatherText(n.code)),
+      { ...row("now", "Now", weatherText(n.code)), words: WEATHER_WORDS },
       ...some("temperature", "Temperature", n.temperature, " °C"), ...some("feels", "Feels like", n.feels, " °C"), ...some("humidity", "Humidity", n.humidity, " %"),
       ...some("rain", "Rain today", first?.rain, " %"), ...some("rain_amount", "Rain amount", first?.amount, " mm"),
       ...some("wind", "Wind", Math.round(n.wind), " km/h"), ...some("gusts", "Gusts", Math.round(n.gusts), " km/h"), ...some("uv", "UV index", first?.uv),

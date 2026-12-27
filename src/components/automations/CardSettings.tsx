@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Copy, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,9 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useDateTime } from "@/components/DateTimeProvider";
 import { formatTimeOfDay, parseTimeOfDay } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, DAY_NAMES, valueText, type CardType, type Catalog, type DeviceValue } from "@/lib/automations/flow-types";
+import { CARD_TYPES, DAY_NAMES, valueText, wordsOf, type CardType, type Catalog, type DeviceValue } from "@/lib/automations/flow-types";
 import { DevicePick } from "@/components/automations/DevicePick";
-import { CARD_ICONS, KIND_STYLE, canSet } from "@/components/automations/flow-ui";
+import { AI_NEEDED, CARD_ICONS, KIND_STYLE, canSet } from "@/components/automations/flow-ui";
 
 type Params = Record<string, unknown>;
 
@@ -108,8 +109,38 @@ function Pick<T extends string | number>({ value, options, onChange, placeholder
   );
 }
 
+const OTHER = "\u0000other";
+
+// A word the value can be, from a list: what the device was seen to say, then the rest it can say. Any other is typed
+function WordInput({ words, value, now, onChange }: { words: string[]; value: string; now: string; onChange: (x: string) => void }) {
+  const known = words.find(w => w.toLowerCase() === value.toLowerCase());
+  const [typing, setTyping] = useState(!words.length);
+  if (typing) return (
+    <span className="flex items-center gap-2">
+      <Input aria-label="Value" autoFocus={words.length > 0} value={value} onChange={e => onChange(e.target.value)} placeholder={now} />
+      {words.length > 0 && <Button variant="outline" className="shrink-0" onClick={() => { setTyping(false); if (!known) onChange(""); }}>List</Button>}
+    </span>
+  );
+  const list = known || !value ? words : [value, ...words];   // typed earlier: kept
+  if (list.length === 2 && list.join("").length < 24 && known) return (
+    <span className="flex items-center gap-2">
+      <Segmented value={known} options={list.map(w => ({ value: w, label: w }))} onChange={onChange} />
+      <Button variant="ghost" size="icon" aria-label="Type another value" title="Type another value" onClick={() => setTyping(true)}><Pencil className="h-4 w-4 text-muted-foreground" /></Button>
+    </span>
+  );
+  return (
+    <Select value={known ?? value} onValueChange={x => { if (x === OTHER) setTyping(true); else if (x) onChange(x); }}>
+      <SelectTrigger aria-label="Value" className="w-full"><SelectValue placeholder="Choose" /></SelectTrigger>
+      <SelectContent>
+        {list.map(w => <SelectItem key={w} value={w}>{w === now ? `${w} · now` : w}</SelectItem>)}
+        <SelectItem value={OTHER} className="text-muted-foreground">Type another value…</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
+
 // What to compare a value with: on/off, an option, a number, or a word
-function ValueInput({ v, op, value, onChange }: { v: DeviceValue; op: string; value: unknown; onChange: (x: string) => void }) {
+function ValueInput({ v, op, value, said, onChange }: { v: DeviceValue; op: string; value: unknown; said: Record<string, string[]>; onChange: (x: string) => void }) {
   if (op === "above" || op === "below" || (v.kind === "number" && op !== "changes")) {
     return (
       <span className="flex items-center gap-2">
@@ -121,14 +152,33 @@ function ValueInput({ v, op, value, onChange }: { v: DeviceValue; op: string; va
   if (v.kind === "switch") return <Segmented value={(value as string) || "on"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={onChange} />;
   if (v.kind === "online") return <Segmented value={(value as string) || "online"} options={[{ value: "online", label: "Online" }, { value: "offline", label: "Offline" }]} onChange={onChange} />;
   if (v.kind === "option") return <Pick label="Option" value={value as string | undefined} options={v.options ?? []} onChange={onChange} placeholder="Choose" />;
-  if (v.options && (!value || v.options.some(o => o.value === value))) return <Segmented value={(value as string) || v.options[0].value} options={v.options} onChange={onChange} />;
-  return <Input aria-label="Value" value={String(value ?? "")} onChange={e => onChange(e.target.value)} placeholder={v.value !== null ? String(v.value) : ""} />;
+  return <WordInput words={wordsOf(v, said)} value={String(value ?? "")} now={String(v.value ?? "")} onChange={onChange} />;
+}
+
+// An AI's notification as it would be now, without sending it
+function TryIt({ params, flowName }: { params: Params; flowName: string }) {
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  async function write() {
+    setBusy(true);
+    const res = await fetch("/api/automations/flows/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ai: params.ai, instructions: params.instructions, flow: flowName }) }).catch(() => null);
+    const json = await res?.json().catch(() => null) as { text?: string; error?: string } | null;
+    setBusy(false);
+    if (res?.ok && json?.text) setText(json.text);
+    else toast.error(json?.error ?? "The AI didn't answer", { duration: 15000, closeButton: true });
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button variant="outline" onClick={write} loading={busy} disabled={!String(params.instructions ?? "").trim()}><Sparkles className="h-4 w-4 mr-1.5 text-brand" />{text ? "Write Another" : "Show an Example"}</Button>
+      {text && <p role="status" className="w-full whitespace-pre-line rounded-lg border border-edge bg-muted/40 px-3 py-2 text-sm wrap-anywhere">{text}</p>}
+    </div>
+  );
 }
 
 // One card's settings: in the side panel (wide screens) or a sheet (phones)
-export function CardSettings({ type, params, catalog, flowId, onChange, onDelete }: {
-  type: CardType; params: Params; catalog: Catalog | null; flowId: number;
-  onChange: (p: Params) => void; onDelete: () => void;
+export function CardSettings({ type, params, catalog, flowId, flowName, onChange, onDuplicate, onDelete }: {
+  type: CardType; params: Params; catalog: Catalog | null; flowId: number; flowName: string;
+  onChange: (p: Params) => void; onDuplicate: () => void; onDelete: () => void;
 }) {
   const set = (patch: Params) => onChange({ ...params, ...patch });
   const info = CARD_TYPES[type];
@@ -139,14 +189,34 @@ export function CardSettings({ type, params, catalog, flowId, onChange, onDelete
   const isDevice = type === "device_changes" || type === "device_is" || type === "device_set";
   const valueChoices = (device?.values ?? []).filter(v => type === "device_set" ? canSet(v) : v.kind !== "button");
 
-  const firstWanted = (v?: DeviceValue) => v?.kind === "switch" ? "on" : v?.kind === "online" ? "offline" : v?.options?.[0]?.value ?? "";
+  // What the device was seen to say, for the values that are words
+  const [said, setSaid] = useState<{ device: string; words: Record<string, string[]> } | null>(null);
+  const asks = isDevice && type !== "device_set" ? device?.ref : undefined;
+  useEffect(() => {
+    if (!asks) return;
+    let gone = false;
+    fetch(`/api/automations/flows/words?device=${encodeURIComponent(asks)}`).then(r => r.ok ? r.json() : null).catch(() => null)
+      .then((words: Record<string, string[]> | null) => { if (!gone && words) setSaid({ device: asks, words }); });
+    return () => { gone = true; };
+  }, [asks]);
+
+  // One of two is chosen at once; of a longer list the person chooses
+  const firstWanted = (v?: DeviceValue) => v?.kind === "switch" ? "on" : v?.kind === "online" ? "offline" : v?.kind === "text" && (v.options?.length ?? 0) > 2 ? "" : v?.options?.[0]?.value ?? "";
+
+  // A device comes with what it is mostly about: its power, a vacuum's state, a door
+  const pickDevice = (ref: string) => {
+    const values = devices.find(d => d.ref === ref)?.values.filter(v => type === "device_set" ? canSet(v) : v.kind !== "button") ?? [];
+    const v = values.find(x => x.main) ?? (values.length === 1 ? values[0] : undefined);
+    onChange({ ...params, device: ref, key: undefined, value: undefined, ...(v ? withValue(v) : {}) });
+  };
 
   // The value list's choice resets what depends on it
-  const pickValue = (key: string) => {
-    const v = device?.values.find(x => x.key === key);
-    if (type === "device_set") set({ key, value: v?.kind === "switch" ? true : v?.kind === "option" ? v.options?.[0]?.value : v?.kind === "number" ? v.value ?? v.min : undefined });
-    else set({ key, op: type === "device_changes" ? (v?.kind === "number" ? "above" : "becomes") : v?.kind === "number" ? "above" : "is", value: firstWanted(v) });
-  };
+  const pickValue = (key: string) => { const v = device?.values.find(x => x.key === key); if (v) set(withValue(v)); };
+  function withValue(v: DeviceValue): Params {
+    const { key } = v;
+    if (type === "device_set") return { key, value: v?.kind === "switch" ? true : v?.kind === "option" ? v.options?.[0]?.value : v?.kind === "number" ? v.value ?? v.min : undefined };
+    return { key, op: type === "device_changes" ? (v?.kind === "number" ? "above" : "becomes") : v?.kind === "number" ? "above" : "is", value: firstWanted(v) };
+  }
 
   const ops = type === "device_changes"
     ? [{ value: "becomes", label: "Becomes" }, { value: "changes", label: "Changes" }, ...(value?.kind === "number" ? [{ value: "above", label: "Goes above" }, { value: "below", label: "Goes below" }] : [])]
@@ -164,7 +234,7 @@ export function CardSettings({ type, params, catalog, flowId, onChange, onDelete
 
       {isDevice && (
         <>
-          <Field label="Device"><DevicePick devices={devices} value={params.device} onChange={ref => onChange({ ...params, device: ref, key: undefined, value: undefined })} filter={type === "device_set" ? d => d.values.some(canSet) : undefined} /></Field>
+          <Field label="Device"><DevicePick devices={devices} value={params.device} onChange={pickDevice} filter={type === "device_set" ? d => d.values.some(canSet) : undefined} /></Field>
           {device && (
             <Field label={type === "device_set" ? "Control" : "What"}>
               <Pick label="What" value={params.key as string | undefined} placeholder="Choose" onChange={pickValue}
@@ -174,7 +244,7 @@ export function CardSettings({ type, params, catalog, flowId, onChange, onDelete
           {value && type !== "device_set" && (
             <>
               <Field label="Condition"><Pick label="Condition" value={params.op as string} options={ops} onChange={op => set({ op, ...(op !== "changes" && !params.value ? { value: firstWanted(value) } : {}) })} placeholder="Choose" /></Field>
-              {params.op !== "changes" && <Field label="Value"><ValueInput v={value} op={String(params.op)} value={params.value} onChange={x => set({ value: x })} /></Field>}
+              {params.op !== "changes" && <Field label="Value"><ValueInput key={`${params.device} ${params.key} ${said?.device}`} v={value} op={String(params.op)} value={params.value} said={said?.device === params.device ? said?.words ?? {} : {}} onChange={x => set({ value: x })} /></Field>}
             </>
           )}
           {value && type === "device_set" && value.kind === "switch" && (
@@ -287,8 +357,23 @@ export function CardSettings({ type, params, catalog, flowId, onChange, onDelete
           <Field label="Message"><Textarea aria-label="Message" rows={3} value={String(params.message ?? "")} maxLength={500} onChange={e => set({ message: e.target.value })} /></Field>
         </>
       )}
+      {type === "ai_notify" && (
+        <>
+          <Field label="What should it tell you?" hint={catalog && !catalog.ais.length ? <span className="text-destructive">{AI_NEEDED}</span> : "It knows what started the flow, every device's state and history, and the time. It can't change anything."}>
+            <Textarea aria-label="What should it tell you?" rows={5} value={String(params.instructions ?? "")} maxLength={2000} placeholder="Tell me the vacuum has finished, how long it took and whether its bin or tanks need me. Keep it cheerful." onChange={e => set({ instructions: e.target.value })} />
+          </Field>
+          <Field label="Title" hint="Empty: the app's name."><Input aria-label="Title" value={String(params.title ?? "")} maxLength={100} onChange={e => set({ title: e.target.value })} /></Field>
+          {catalog && (catalog.ais.length > 1 || (!!params.ai && !catalog.ais.some(a => a.id === params.ai))) && (
+            <Field label="Who writes it"><Pick label="Who writes it" value={params.ai as number} options={[{ value: 0, label: "The AI of the chats" }, ...catalog.ais.map(a => ({ value: a.id, label: a.name }))]} onChange={ai => set({ ai })} placeholder="Choose an AI" /></Field>
+          )}
+          {!!catalog?.ais.length && <TryIt params={params} flowName={flowName} />}
+        </>
+      )}
 
-      <Button variant="outline" onClick={onDelete} className="self-start text-destructive"><Trash2 className="h-4 w-4 mr-1.5" />Remove Card</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={onDuplicate}><Copy className="h-4 w-4 mr-1.5" />Duplicate</Button>
+        <Button variant="outline" onClick={onDelete} className="text-destructive hover:text-destructive"><Trash2 className="h-4 w-4 mr-1.5" />Remove</Button>
+      </div>
     </div>
   );
 }

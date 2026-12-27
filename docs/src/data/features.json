@@ -111,6 +111,10 @@
 				"text": "Control a device or a whole room, set a scene, wait, notify, send an MQTT message, start or switch another flow."
 			},
 			{
+				"name": "Easy to build",
+				"text": "A device's states come in a list, cards snap into line, and a card, several or a whole flow can be duplicated."
+			},
+			{
 				"name": "Test and Runs",
 				"text": "Try a flow now, and see what each run did. A flow that keeps starting itself is stopped."
 			},
@@ -126,6 +130,11 @@
 			{
 				"name": "Ask for it",
 				"text": "Describe a flow, scene, dashboard or your home and Claude or ChatGPT builds it from your own devices. Changes can be undone.",
+				"needs": "ai"
+			},
+			{
+				"name": "Notifications in its words",
+				"text": "Tell a flow what you want to know, and the AI writes the notification each time, from what happened and how your home is now.",
 				"needs": "ai"
 			},
 			{

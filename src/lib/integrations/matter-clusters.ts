@@ -27,6 +27,8 @@ const SYSTEM_MODES: Record<number, string> = { 0: "Off", 1: "Auto", 3: "Cool", 4
 const FAN_MODES: Record<number, string> = { 0: "Off", 1: "Low", 2: "Medium", 3: "High", 5: "Auto" };
 const FAN_SEQUENCES = [[0, 1, 2, 3], [0, 1, 3], [0, 1, 2, 3, 5], [0, 1, 3, 5], [0, 3, 5], [0, 3]];
 const LOCK_STATES = ["Not fully locked", "Locked", "Unlocked", "Unlatched"];
+const BATTERY = ["Good", "Low", "Critical"], VALVE = ["Closed", "Open", "Moving"], LEVELS = ["Unknown", "Low", "Medium", "High", "Critical"];
+const OPERATION: Record<number, string> = { 0: "Stopped", 1: "Running", 2: "Paused", 3: "Error", 0x40: "Going to the dock", 0x41: "Charging", 0x42: "Docked" };
 const AIR = ["Unknown", "Good", "Fair", "Moderate", "Poor", "Very poor", "Extremely poor"];
 const UNITS = ["ppm", "ppb", "ppt", "mg/m³", "µg/m³", "ng/m³", "/m³", "Bq/m³"];
 const GASES: Record<string, string> = {
@@ -90,7 +92,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
       const suffix = of(cluster, e), key = (what: string) => `${what}:${e.number}`;
       const read = (what: string, label: string, value: string | undefined, extra: Partial<Reading> = {}) => { if (value !== undefined) readings.push({ key: key(what), label: `${label}${suffix}`, value, group: "sensor", ...extra }); };
       const diag = (what: string, label: string, value: string | undefined, track = false) => read(what, label, value, { group: "diagnostic", track });
-      const state = (what: string, label: string, value: string | undefined, quiet = false) => read(what, label, value, { track: true, ...(quiet ? { quiet } : {}) });
+      const state = (what: string, label: string, value: string | undefined, quiet = false, words?: string[]) => read(what, label, value, { track: true, ...(quiet ? { quiet } : {}), ...(words ? { words } : {}) });
       const measured = (what: string, label: string, divide: number, unit: string, digits = 1) => { const v = n(s.measuredValue); if (v !== undefined) read(what, label, `${fixed(v / divide, digits)} ${unit}`); };
       const number = (what: string, label: string, value: number | null, min: number, max: number, step: number, unit?: string, scale?: number) =>
         controls.push({ type: "number", key: key(what), label: `${label}${suffix}`, value, min, max, step, ...(unit ? { unit } : {}), ...(scale ? { scale } : {}) });
@@ -124,7 +126,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
           const lift = n(s.currentPositionLiftPercent100ths), tilt = n(s.currentPositionTiltPercent100ths), going = (s.operationalStatus as Struct | undefined)?.global;
           if (lift !== undefined) controls.push({ type: "number", key: `cover:${e.number}:position`, label: `Position${suffix}`, value: 100 - Math.round(lift / 100), min: 0, max: 100, step: 1, unit: "%" });
           if (tilt !== undefined) controls.push({ type: "number", key: `cover:${e.number}:slat`, label: `Slat position${suffix}`, value: 100 - Math.round(tilt / 100), min: 0, max: 100, step: 1, unit: "%" });
-          state("cover_state", "State", going === 1 ? "Opening" : going === 2 ? "Closing" : lift === undefined ? undefined : lift >= 9950 ? "Closed" : lift <= 50 ? "Open" : "Partly open", true);
+          state("cover_state", "State", going === 1 ? "Opening" : going === 2 ? "Closing" : lift === undefined ? undefined : lift >= 9950 ? "Closed" : lift <= 50 ? "Open" : "Partly open", true, ["Open", "Closed", "Partly open", "Opening", "Closing"]);
           break;
         }
         case "booleanState": {
@@ -143,7 +145,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         case "flowMeasurement": measured("flow", "Flow", 10, "m³/h"); break;
         case "soilMeasurement": read("soil", "Soil moisture", n(s.soilMoistureMeasuredValue) === undefined ? undefined : `${n(s.soilMoistureMeasuredValue)} %`); break;
         case "illuminanceMeasurement": { const v = n(s.measuredValue); if (v !== undefined) read("illuminance", "Illuminance", `${v ? Math.round(10 ** ((v - 1) / 10000)) : 0} lx`); break; }
-        case "airQuality": state("air_quality", "Air quality", AIR[n(s.airQuality) ?? 0], true); break;
+        case "airQuality": state("air_quality", "Air quality", AIR[n(s.airQuality) ?? 0], true, AIR.slice(1)); break;
         case "smokeCoAlarm":
           if (n(s.smokeState) !== undefined) state("smoke", "Smoke", s.smokeState ? "Detected" : "Clear");
           if (n(s.coState) !== undefined) state("co", "Carbon monoxide", s.coState ? "Detected" : "Clear");
@@ -155,7 +157,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         case "powerSource": {
           const percent = n(s.batPercentRemaining), volts = n(s.batVoltage), level = n(s.batChargeLevel);
           if (percent !== undefined) read("battery", "Battery", `${Math.round(percent / 2)} %`);
-          else if (level !== undefined) state("battery_level", "Battery level", ["Good", "Low", "Critical"][level], true);
+          else if (level !== undefined) state("battery_level", "Battery level", BATTERY[level], true, BATTERY);
           if (volts !== undefined) diag("battery_voltage", "Battery voltage", `${fixed(volts / 1000, 2)} V`);
           if (s.batReplacementNeeded === true) state("battery_replace", "Replace battery", "Yes");
           if (typeof s.batReplacementDescription === "string" && s.batReplacementDescription) diag("battery_type", "Battery type", `${n(s.batQuantity) ? `${n(s.batQuantity)} × ` : ""}${s.batReplacementDescription}`);
@@ -178,7 +180,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         }
         case "doorLock":
           controls.push({ type: "button", key: key("lock"), label: `Lock${suffix}` }, { type: "button", key: key("unlock"), label: `Unlock${suffix}` });
-          state("lock_state", "Lock", LOCK_STATES[n(s.lockState) ?? -1] ?? "Unknown");
+          state("lock_state", "Lock", LOCK_STATES[n(s.lockState) ?? -1] ?? "Unknown", false, LOCK_STATES);
           if (n(s.doorState) !== undefined) state("door", "Door", s.doorState === 1 ? "Closed" : s.doorState === 0 ? "Open" : "Problem");
           break;
         case "thermostat": {
@@ -202,20 +204,20 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         }
         case "valveConfigurationAndControl":
           controls.push({ type: "button", key: key("valve_open"), label: `Open${suffix}` }, { type: "button", key: key("valve_close"), label: `Close${suffix}` });
-          state("valve", "Valve", ["Closed", "Open", "Moving"][n(s.currentState) ?? -1], true);
+          state("valve", "Valve", VALVE[n(s.currentState) ?? -1], true, VALVE);
           break;
         case "switch":
-          if (o.pressed) state("button", "Button", o.pressed(e.number) ?? "Not pressed", true);
+          if (o.pressed) state("button", "Button", o.pressed(e.number) ?? "Not pressed", true, ["Pressed", "Pressed twice", "Pressed 3 times", "Held", "Not pressed"]);
           break;
         case "rvcOperationalState":
-          state("activity", "State", ({ 0: "Stopped", 1: "Running", 2: "Paused", 3: "Error", 0x40: "Going to the dock", 0x41: "Charging", 0x42: "Docked" } as Record<number, string>)[n(s.operationalState) ?? -1], true);
+          state("activity", "State", OPERATION[n(s.operationalState) ?? -1], true, Object.values(OPERATION));
           for (const [v, label] of [["pause", "Pause"], ["resume", "Resume"], ["goHome", "Dock"]]) controls.push({ type: "button", key: key(v), label });
           break;
         default: {
           if (GASES[cluster]) {
             const v = n(s.measuredValue), level = n(s.levelValue);
             if (v !== undefined) read("gas", GASES[cluster], `${fixed(v, v < 10 ? 2 : 0)} ${UNITS[n(s.measurementUnit) ?? 0] ?? ""}`.trim());
-            else if (level) state("gas_level", GASES[cluster], ["Unknown", "Low", "Medium", "High", "Critical"][level], true);
+            else if (level) state("gas_level", GASES[cluster], LEVELS[level], true, LEVELS.slice(1));
             const last = readings.at(-1);
             if (last && (v !== undefined || level)) last.key = `${cluster}:${e.number}`;
           } else if (Array.isArray(s.supportedModes) && n(s.currentMode) !== undefined) {

@@ -303,7 +303,7 @@ function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<Device, "
   const battery = pick(r, "GetBatteryInfo")?.Battery as Value | undefined;
   if (battery) {
     if (num(battery.batteryPercent) !== undefined) readings.push({ key: "battery", label: "Battery", value: `${battery.batteryPercent} %`, group: "sensor" });
-    if (num(battery.chargeStatus) !== undefined) readings.push({ key: "charging", label: "Charging", value: CHARGE[battery.chargeStatus as number] ?? String(battery.chargeStatus), group: "diagnostic", track: true });
+    if (num(battery.chargeStatus) !== undefined) readings.push({ key: "charging", label: "Charging", value: CHARGE[battery.chargeStatus as number] ?? String(battery.chargeStatus), group: "diagnostic", track: true, words: CHARGE });
     if (num(battery.temperature) !== undefined) readings.push({ key: "battery_temp", label: "Battery temperature", value: `${battery.temperature} °C`, group: "diagnostic" });
   }
   const ir = pick(r, "GetIrLights")?.IrLights as Value | undefined;

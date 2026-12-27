@@ -2,7 +2,8 @@
 // the person, with the editor's Save. It runs on a connected AI integration (Anthropic or OpenAI).
 import { z } from "zod";
 import { converse, type Question } from "@/lib/ai-chat/converse";
-import { CARD_TYPES, DAY_NAMES, PARAMS, type CardType, type Catalog, type FlowGraph } from "./flow-types";
+import { CARD_TYPES, DAY_NAMES, PARAMS, wordsOf, type CardType, type Catalog, type FlowGraph } from "./flow-types";
+import { wordsSaid } from "@/lib/integrations/history";
 import { flowCatalog } from "./catalog";
 import { buildFlow } from "./flow-build";
 
@@ -33,6 +34,8 @@ Details:
 - "becomes", "above" and "below" in device_changes fire once, at the moment it happens. To act only after something has lasted a while: device_changes, delay, then device_is to check it is still so.
 - A delay isn't restarted when the When card fires again: each start runs on its own.
 - flow 0 in flow_enable means this flow.
+- notify sends the same words every time. ai_notify asks an AI to write them when the flow runs: it sees what started the flow, what was done before it, every device's state and history, and the time. Use it when the text should say something that changes ("which windows are open", "how the cleaning went", a summary of the day) or when the user asks for the AI. In instructions write clearly, in the user's language, what the notification should say, its tone and length. ai is 0 unless the user names one of the AIs. Its answer takes some seconds, so what mustn't wait goes on a wire of its own.
+- A value that shows words lists those it can have in options; use one of them exactly.
 - person 0 in person_moves means anyone. In person_is, person 0 with "in" means at least one person is there, and with "out" that nobody is. "When everyone has left": person_moves (0, leaves), then person_is (0, out).
 - Arriving and leaving come from the person's phone. If you use these cards, say that a phone tells it by itself only while Tiberius is open on it, and that Location → People → My phone sets up the rest, once. Only those listed under People can be chosen.
 
@@ -57,6 +60,7 @@ Flows: ${c.flows.map(f => `${f.id} ${f.name}`).join("; ") || "none"}
 Zones: ${c.zones.map(z => `${z.id} ${z.name}`).join("; ") || "none (added in Location → Zones)"}
 People: ${c.people.map(p => `${p.id} ${p.name}`).join("; ") || "none"}
 MQTT brokers (for mqtt_message and mqtt_send): ${c.brokers.map(b => `${b.id} ${b.name}`).join("; ") || "none"}
+AIs (for ai_notify): ${c.ais.map(a => `${a.id} ${a.name}`).join("; ") || "none"}
 Home's location: ${c.home ? "set" : "not set (sunrise and sunset can't be used)"}`;
 
 const TOOLS = [
@@ -99,15 +103,16 @@ const TOOLS = [
 export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async () => {
   const { send } = q, catalog = await flowCatalog();
 
-  const run = (name: string, input: unknown): { text: string; failed?: boolean } => {
+  const run = async (name: string, input: unknown): Promise<{ text: string; failed?: boolean }> => {
     if (name === "read_devices") {
       send({ type: "status", text: "Looking at the devices…" });
       const refs = z.object({ refs: z.array(z.string()).min(1).max(20) }).safeParse(input);
       if (!refs.success) return { text: "refs must be a list of 1 to 20 device refs", failed: true };
-      return { text: JSON.stringify(refs.data.refs.map(ref => {
-        const d = catalog.devices.find(x => x.ref === ref);
-        return d ? { ref, name: d.name, online: d.online, values: d.values.map(({ scale, value, ...v }) => ({ ...v, now: value, can_set: v.kind === "switch" || v.kind === "option" || v.kind === "button" || (v.kind === "number" && scale !== undefined) })) } : { ref, error: "no such device" };
-      })) };
+      return { text: JSON.stringify(await Promise.all(refs.data.refs.map(async ref => {
+        const d = catalog.devices.find(x => x.ref === ref), at = ref.indexOf(":");
+        const said = d?.values.some(v => v.kind === "text") ? await wordsSaid(Number(ref.slice(0, at)), ref.slice(at + 1)) : {};
+        return d ? { ref, name: d.name, online: d.online, values: d.values.map(({ scale, value, ...v }) => ({ ...v, main: undefined, ...(v.kind === "text" ? { options: wordsOf({ ...v, value }, said).slice(0, 80) } : {}), now: value, can_set: v.kind === "switch" || v.kind === "option" || v.kind === "button" || (v.kind === "number" && scale !== undefined) })) } : { ref, error: "no such device" };
+      }))) };
     }
     if (name === "set_flow") {
       send({ type: "status", text: "Building the flow…" });

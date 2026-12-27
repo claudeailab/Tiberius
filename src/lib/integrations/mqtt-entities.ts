@@ -170,14 +170,14 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       }
       if (n !== undefined && (unit || c.state_class)) return say(k, label("Value"), `${Math.round(n * 10 ** (digits ?? 2)) / 10 ** (digits ?? 2)}${unit ? ` ${unit}` : ""}`);
       // A time or a long text is no state to keep a history of
-      return say(k, label("State"), v.length > 200 ? `${v.slice(0, 200)}…` : words(v), about === "timestamp" || v.length > 60 || n !== undefined ? {} : { track: !aside, quiet: true });
+      return say(k, label("State"), v.length > 200 ? `${v.slice(0, 200)}…` : words(v), about === "timestamp" || v.length > 60 || n !== undefined ? {} : { track: !aside, quiet: true, ...(texts(c.options).length ? { words: texts(c.options).map(words) } : {}) });
     }
     case "binary_sensor": {
       kind("sensor");
       const v = read(c.state_topic, c.value_template), about = str(c.device_class) ?? "", [yes, no, loud] = STATES[about] ?? ["On", "Off"], off = num(c.off_delay), m = t.get(str(c.state_topic) ?? "");
       if (v === undefined) return;
       const isOn = v === (str(c.payload_on) ?? "ON") && !(off && !recent(m, off * 1000));
-      return say(key(about && STATES[about] ? about : "state"), label("State"), isOn ? yes : no, { track: true, ...(loud ? {} : { quiet: true }) });
+      return say(key(about && STATES[about] ? about : "state"), label("State"), isOn ? yes : no, { track: true, words: [yes, no], ...(loud ? {} : { quiet: true }) });
     }
     case "switch": case "siren": {
       const k = aside ? `set:${key("switch")}` : key("switch"), siren = component === "siren";
@@ -211,7 +211,7 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       }
       const shown = state === undefined ? part === undefined ? undefined : part === 0 ? "Closed" : part === 100 ? "Open" : "Partly open"
         : state === (str(c.state_open) ?? "open") ? part !== undefined && part < 100 ? "Partly open" : "Open" : state === (str(c.state_closed) ?? "closed") ? "Closed" : state === (str(c.state_opening) ?? "opening") ? "Opening" : state === (str(c.state_closing) ?? "closing") ? "Closing" : part === 0 ? "Closed" : part === undefined ? words(state) : "Partly open";
-      if (shown) say(key(/garage|door|gate/.test(str(c.device_class) ?? "") ? "door" : "cover"), many("State"), shown, { track: true, ...(/garage|door|gate/.test(str(c.device_class) ?? "") ? {} : { quiet: true }) });
+      if (shown) say(key(/garage|door|gate/.test(str(c.device_class) ?? "") ? "door" : "cover"), many("State"), shown, { track: true, words: ["Open", "Closed", "Partly open", "Opening", "Closing"], ...(/garage|door|gate/.test(str(c.device_class) ?? "") ? {} : { quiet: true }) });
       return;
     }
     case "valve": {
@@ -220,7 +220,7 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       if (c.reports_position === true) return slider(key("position"), label("Valve"), num(json(state).position ?? state), 0, 100, 1, "%", v => command(c.command_topic, c.command_template, Math.round(v)));
       if (c.payload_open !== null) button(key("open"), "Open", () => command(c.command_topic, c.command_template, str(c.payload_open) ?? "OPEN"));
       if (c.payload_close !== null) button(key("close"), "Close", () => command(c.command_topic, c.command_template, str(c.payload_close) ?? "CLOSE"));
-      if (state) say(key("valve"), label("Valve"), words(String(json(state).state ?? state)), { track: true, quiet: true });
+      if (state) say(key("valve"), label("Valve"), words(String(json(state).state ?? state)), { track: true, quiet: true, words: ["Open", "Closed", "Opening", "Closing"] });
       return;
     }
     case "lock": {
@@ -228,7 +228,7 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       const v = read(c.state_topic, c.value_template), is = (given: unknown, usual: string) => v === (str(given) ?? usual);
       button(key("lock"), "Lock", () => command(c.command_topic, c.command_template, str(c.payload_lock) ?? "LOCK"));
       button(key("unlock"), "Unlock", () => command(c.command_topic, c.command_template, str(c.payload_unlock) ?? "UNLOCK"));
-      if (v) say(key("lock_state"), label("Lock"), is(c.state_locked, "LOCKED") ? "Locked" : is(c.state_unlocked, "UNLOCKED") ? "Unlocked" : is(c.state_jammed, "JAMMED") ? "Jammed" : words(v.toLowerCase()), { track: true });
+      if (v) say(key("lock_state"), label("Lock"), is(c.state_locked, "LOCKED") ? "Locked" : is(c.state_unlocked, "UNLOCKED") ? "Unlocked" : is(c.state_jammed, "JAMMED") ? "Jammed" : words(v.toLowerCase()), { track: true, words: ["Locked", "Unlocked", "Locking", "Unlocking", "Jammed"] });
       return;
     }
     case "fan": case "humidifier": {
@@ -253,7 +253,7 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       if (now !== undefined) say(key("temperature"), "Temperature", `${now} ${unit}`);
       if (humidity !== undefined) say(key("humidity"), "Humidity", `${humidity} %`);
       const action = read(c.action_topic, c.action_template);
-      if (action) say(key("action"), "Now", words(action), { track: true, quiet: true });
+      if (action) say(key("action"), "Now", words(action), { track: true, quiet: true, words: ["Off", "Heating", "Cooling", "Drying", "Idle", "Fan"] });
       for (const [what, name] of [["temperature", "Set to"], ["temperature_low", "Heat to"], ["temperature_high", "Cool to"]]) {
         if (c[`${what}_command_topic`]) slider(key(`setpoint_${what}`), name, num(read(c[`${what}_state_topic`], c[`${what}_state_template`])), min, max, step, unit, v => command(c[`${what}_command_topic`], c[`${what}_command_template`], v));
       }
@@ -267,7 +267,7 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       const mower = component === "lawn_mower", state = mower ? {} : json(t.get(str(c.state_topic) ?? "")?.text), features = texts(c.supported_features);
       kind(mower ? "other" : "vacuum");
       const activity = mower ? read(c.activity_state_topic, c.activity_value_template) : str(state.state);
-      if (activity) say(key("activity"), "State", words(activity), { track: true, quiet: true });
+      if (activity) say(key("activity"), "State", words(activity), { track: true, quiet: true, words: mower ? ["Mowing", "Paused", "Docked", "Error"] : ["Cleaning", "Returning", "Docked", "Paused", "Idle", "Error"] });
       if (num(state.battery_level) !== undefined) say(key("battery"), "Battery", `${num(state.battery_level)} %`);
       if (mower) { for (const [what, name] of [["start_mowing", "Start"], ["pause", "Pause"], ["dock", "Dock"]]) if (c[`${what}_command_topic`]) button(key(what), name, () => command(c[`${what}_command_topic`], c[`${what}_command_template`], what)); return; }
       for (const [what, name, given] of [["start", "Start", c.payload_start], ["pause", "Pause", c.payload_pause], ["stop", "Stop", c.payload_stop], ["return_to_base", "Dock", c.payload_return_to_base], ["return_home", "Dock", c.payload_return_to_base], ["locate", "Find it", c.payload_locate], ["clean_spot", "Clean spot", c.payload_clean_spot]] as const) {
@@ -287,21 +287,23 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
     case "event": case "device_automation": {
       kind("remote");
       const m = t.get(str(c.state_topic ?? c.topic) ?? ""), v = m && valueOf(c.value_template, m.text), event = component === "event";
-      const what = event ? str(json(v).event_type) : c.payload === undefined || v === str(c.payload) ? [str(c.subtype), str(c.type)?.replace(/^(button|remote_button|action)(_|$)/, "")].filter(Boolean).join(" ").replace(/_/g, " ") : undefined;
+      const press = event ? "" : [str(c.subtype), str(c.type)?.replace(/^(button|remote_button|action)(_|$)/, "")].filter(Boolean).join(" ");
+      const what = event ? str(json(v).event_type) : c.payload === undefined || v === str(c.payload) ? press : undefined;
       // Every press a remote can tell is one state: "Button", with which one and how
       const k = event ? key("event") : "button", known = b.readings.find(r => r.key === k), pressed = recent(m) && what ? words(what) : undefined;
-      if (known) { if (pressed) known.value = pressed; return; }
-      return say(k, event ? label("Event") : "Button", pressed ?? (event && str(c.device_class) === "motion" ? "None" : "Not pressed"), { track: true, quiet: true });
+      const rest = event && str(c.device_class) === "motion" ? "None" : "Not pressed", can = event ? texts(c.event_types).map(words) : press ? [words(press)] : [];
+      if (known) { known.words = [...new Set([...can, ...known.words ?? []])]; if (pressed) known.value = pressed; return; }
+      return say(k, event ? label("Event") : "Button", pressed ?? rest, { track: true, quiet: true, words: [...can, rest] });
     }
     case "device_tracker": {
       const v = read(c.state_topic, c.value_template);
-      if (v) say(key("tracker"), label("Presence"), v === (str(c.payload_home) ?? "home") ? "Home" : v === (str(c.payload_not_home) ?? "not_home") ? "Away" : words(v), { track: true, quiet: true });
+      if (v) say(key("tracker"), label("Presence"), v === (str(c.payload_home) ?? "home") ? "Home" : v === (str(c.payload_not_home) ?? "not_home") ? "Away" : words(v), { track: true, quiet: true, words: ["Home", "Away"] });
       return;
     }
     case "alarm_control_panel": {
       kind("other");
       const v = read(c.state_topic, c.value_template);
-      if (v) say(key("alarm"), label("Alarm"), words(v), { track: true });
+      if (v) say(key("alarm"), label("Alarm"), words(v), { track: true, words: ["disarmed", "armed_home", "armed_away", "armed_night", "arming", "pending", "triggered"].map(words) });
       if (c.code) b.missed.push({ what: label("Alarm"), why: "It takes a code, which Tiberius doesn't send" });
       else for (const [what, name, given, usual] of [["arm_home", "Arm (home)", c.payload_arm_home, "ARM_HOME"], ["arm_away", "Arm (away)", c.payload_arm_away, "ARM_AWAY"], ["arm_night", "Arm (night)", c.payload_arm_night, "ARM_NIGHT"], ["disarm", "Disarm", c.payload_disarm, "DISARM"]] as const) button(key(what), name, () => out(c.command_topic, str(given) ?? usual));
       return;

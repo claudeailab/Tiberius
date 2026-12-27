@@ -1,4 +1,4 @@
-import { and, count, desc, eq, lt } from "drizzle-orm";
+import { and, count, desc, eq, isNull, like, lt, max } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { device_events, device_states } from "@/lib/db/schema";
 import type { Device } from "./types";
@@ -138,6 +138,20 @@ export async function deviceEvents(integrationId: number, deviceId: string, page
     events: rows.map(r => ({ id: r.id, text: r.text, userEmail: r.userEmail, at: (r.createdAt ?? new Date()).toISOString() })),
     total,
   };
+}
+
+// Every word a device was seen to say, by the value's name, the latest first: a flow offers them beside those known
+// beforehand (a device's own software can have words of its own)
+export async function wordsSaid(integrationId: number, deviceId: string): Promise<Record<string, string[]>> {
+  const rows = await db.select({ text: device_events.text }).from(device_events)
+    .where(and(eq(device_events.integrationId, integrationId), eq(device_events.deviceId, deviceId), isNull(device_events.userEmail), like(device_events.text, "% changed to %")))
+    .groupBy(device_events.text).orderBy(desc(max(device_events.createdAt))).limit(500);
+  const said: Record<string, string[]> = {};
+  for (const { text } of rows) {
+    const at = text.indexOf(" changed to "), word = text.slice(at + 12);
+    if (!word.endsWith("…")) (said[text.slice(0, at)] ??= []).push(word);   // cut short: not the whole word
+  }
+  return said;
 }
 
 // Once a day: what is older than 90 days goes

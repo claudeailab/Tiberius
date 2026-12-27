@@ -1,0 +1,63 @@
+---
+title: Flows
+description: Build automations from cards, copy them, and let an AI write their notifications.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+
+A flow does something when something happens. It is drawn as cards, from left to right: **When** starts it, **And** checks something, **Then** acts.
+
+## Build one
+
+<Steps>
+
+1. Open **Automations → Flows** and press **Add Flow**.
+2. Press **Add Card** and choose what starts it. Press the card, then **Add Card** again for what comes next: it is joined to that card.
+3. Fill in each card. An unfinished one has a red, dashed frame.
+4. Press **Test** to run it now, then **Save**. **Runs** shows what each run did.
+
+</Steps>
+
+With [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/openai/) connected, press **AI** and describe the flow instead.
+
+<Shot name="flow-values" alt="A vacuum's states in a list, in a flow's card" />
+
+## Choose, don't type
+
+When you choose a device, the card starts with what the device is mostly about: a light's power, a vacuum's state, a door. **Value** lists every state Tiberius knows for it and every one the device has reported in the last 90 days. For anything else, choose **Type another value…**.
+
+## Copy cards and flows
+
+| To copy | Do this |
+| --- | --- |
+| One card | Press it, then **Duplicate** |
+| Several cards | Press **Select**, press each card (or draw a frame around them with the mouse), then **Duplicate** |
+| Cards into another flow | Pick them, press Ctrl+C, open the other flow and press Ctrl+V (⌘ on a Mac) |
+| The whole flow | **Duplicate** at the top of the flow, or the copy button on its card in the list |
+
+Copied cards keep the wires between them. A copied flow is off until you turn it on.
+
+On a keyboard, Ctrl+D duplicates the picked cards, Ctrl+A picks all, Escape picks none, and Delete removes them.
+
+## Keep it tidy
+
+Cards snap to the dots when you drag them. **Tidy Up** lines up the whole flow in columns and rows; **Undo** in the message puts the cards back.
+
+## A notification written by AI
+
+**Send a notification** always says the same words. **AI writes a notification** says something new each time, from your instructions. It needs [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/openai/), and the [iPhone app](../notifications/).
+
+<Shot name="ai-notification" alt="The card AI writes a notification, with an example" />
+
+<Steps>
+
+1. Add the card **AI writes a notification**.
+2. Say what it should tell you, for example: *Tell me the vacuum has finished, how long it took and whether its bin or tanks need me. Keep it cheerful.*
+3. Press **Show an Example** to read one. Nothing is sent.
+
+</Steps>
+
+- The AI knows what started the flow, what the flow did so far, every device's state and last changes, and the time. It doesn't search the internet, and it can't change anything in your home.
+- That information goes to the AI you connected, each time the card runs, and counts towards your plan with it.
+- With several AIs connected, choose which one writes.
+- It takes some seconds. If the AI doesn't answer within 90 seconds, a plain notification with what started the flow is sent instead, and **Runs** says why.

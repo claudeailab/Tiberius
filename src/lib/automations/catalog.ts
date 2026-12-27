@@ -1,4 +1,5 @@
 import { loadAllDevices } from "@/lib/integrations";
+import { connectedAis } from "@/lib/integrations/ai";
 import { clientState, isNetworkClient } from "@/lib/integrations/state";
 import { listAreas } from "@/lib/location/areas";
 import { listPeople } from "@/lib/location/people";
@@ -9,7 +10,7 @@ import { listScenes } from "./scenes";
 
 // Everything a flow can use, for the editor and for the AI that builds flows
 export async function flowCatalog(): Promise<Catalog> {
-  const [groups, scenes, areas, flows, zones, people] = await Promise.all([loadAllDevices(), listScenes(), listAreas(), listFlows(), listZones(), listPeople()]);
+  const [groups, scenes, areas, flows, zones, people, ais] = await Promise.all([loadAllDevices(), listScenes(), listAreas(), listFlows(), listZones(), listPeople(), connectedAis()]);
   return {
     devices: groups.flatMap(g => g.devices.map(d => ({
       ref: `${g.integration.id}:${d.id}`, name: d.name, integration: g.integration.name, kind: d.kind, online: d.online, values: deviceValues(d),
@@ -22,6 +23,7 @@ export async function flowCatalog(): Promise<Catalog> {
     zones: zones.map(z => ({ id: z.id, name: z.name })),
     people: people.map(p => ({ id: p.id, name: p.name })),
     brokers: groups.filter(g => g.integration.provider === "mqtt").map(g => ({ id: g.integration.id, name: g.integration.name })),
+    ais: ais.map(a => ({ id: a.id, name: a.name })),
     home: zones.some(z => z.home),
     unread: groups.filter(g => g.error).map(g => g.integration.id),
   };

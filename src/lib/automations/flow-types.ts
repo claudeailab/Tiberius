@@ -1,7 +1,7 @@
 // Shared by the server and the pages (no Node imports): a flow is cards on a canvas joined by wires.
 // When cards start it, And cards check something (a Yes and a No output), Then cards do something and pass on when done.
 import { z } from "zod";
-import { isNetworkClient } from "@/lib/integrations/state";
+import { isNetworkClient, powerSwitchesOf } from "@/lib/integrations/state";
 import type { Device, DeviceKind } from "@/lib/integrations/types";
 
 export type CardKind = "when" | "and" | "then";
@@ -31,6 +31,7 @@ export const CARD_TYPES = {
   flow_run: { kind: "then", label: "Start a flow", hint: "Its 'This flow is started' cards" },
   mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker" },
   notify: { kind: "then", label: "Send a notification", hint: "To every iPhone with notifications on, in the iPhone app" },
+  ai_notify: { kind: "then", label: "AI writes a notification", hint: "You say what it should tell you, the AI writes it each time. Needs Anthropic or OpenAI" },
 } as const satisfies Record<string, { kind: CardKind; label: string; hint: string }>;
 export type CardType = keyof typeof CARD_TYPES;
 
@@ -65,6 +66,7 @@ export const PARAMS = {
   flow_run: z.object({ flow: z.number().int().positive() }),
   mqtt_send: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^[^+#]+$/), payload: z.string().max(5000), retain: z.boolean().optional() }),
   notify: z.object({ title: z.string().max(100), message: z.string().min(1).max(500) }),
+  ai_notify: z.object({ title: z.string().max(100), instructions: z.string().trim().min(1).max(2000), ai: z.number().int().nonnegative() }),   // ai 0: the one that answers the chats
 } satisfies Record<CardType, z.ZodType>;
 
 export interface FlowCard { id: string; type: CardType; params: Record<string, unknown>; x: number; y: number }
@@ -121,6 +123,7 @@ export interface Catalog {
   zones: { id: number; name: string }[];
   people: { id: number; name: string }[];
   brokers: { id: number; name: string }[];   // MQTT integrations
+  ais: { id: number; name: string }[];       // Anthropic and OpenAI, the one that answers the chats first
   home: boolean;
   unread: number[];   // integrations that don't answer now: their devices may be missing here
 }
@@ -133,6 +136,7 @@ export interface DeviceValue {
   value: string | number | boolean | null;  // now (null: a button)
   options?: { value: string; label: string }[];
   unit?: string; min?: number; max?: number; step?: number; scale?: number;
+  main?: true;   // what the device is mostly about (its power, a vacuum's or a door's state): chosen with the device
 }
 
 // Leading number of a reading ("21.5 °C" → 21.5); null when it isn't a number
@@ -143,12 +147,13 @@ export function numberOf(v: unknown): number | null {
   return m ? Number(m[0]) : null;
 }
 
-// States with known words: chosen from a list, not typed
-const WORDS = [["Connected", "Not connected"], ["Open", "Closed"], ["Detected", "Clear"]];
+// Two words that go together: with one of them known, both are offered. Longer lists come with the reading (`words`)
+const PAIRS = [["On", "Off"], ["Open", "Closed"], ["Detected", "Clear"], ["Connected", "Not connected"], ["Yes", "No"], ["Online", "Offline"], ["Pressed", "Not pressed"], ["Attached", "Not attached"], ["Playing", "Not playing"], ["Up", "Down"]];
 
 // Every value a flow can watch, check or set on a device: its controls, its readings, and whether it is online
 export function deviceValues(d: Device): DeviceValue[] {
-  const out: DeviceValue[] = [];
+  const out: DeviceValue[] = [], about = d.readings.filter(r => r.group !== "diagnostic");
+  const main = powerSwitchesOf(d)[0]?.key ?? (about.find(r => r.track) ?? about[0])?.key;
   for (const c of d.controls) {
     if (c.type === "switch") out.push({ key: c.key, label: c.label, kind: "switch", value: c.on });
     else if (c.type === "select") out.push({ key: c.key, label: c.label, kind: "option", value: c.value, options: c.options });
@@ -163,14 +168,19 @@ export function deviceValues(d: Device): DeviceValue[] {
     const m = r.value.trim().match(/^(-?\d+(?:[.,]\d+)?)\s*([^\d\s][^\d]{0,9})?$/);
     if (m) out.push({ key: r.key, label: r.label, kind: "number", value: Number(m[1].replace(",", ".")), unit: m[2]?.trim() || undefined });
     else {
-      const words = d.kind === "cover" ? undefined : WORDS.find(w => w.includes(r.value));   // a blind has more states than two
-      out.push({ key: r.key, label: r.label, kind: "text", value: r.value, ...(words ? { options: words.map(w => ({ value: w, label: w })) } : {}) });
+      const words = r.words ?? (d.kind === "cover" ? undefined : PAIRS.find(w => w.includes(r.value)));   // a blind has more states than two
+      out.push({ key: r.key, label: r.label, kind: "text", value: r.value, ...(words ? { options: (words.includes(r.value) ? words : [r.value, ...words]).map(w => ({ value: w, label: w })) } : {}) });
     }
   }
   // Something on the network that left is "Not connected", never offline: no second value that would never change
   if (!isNetworkClient(d)) out.push({ key: "online", label: "Online", kind: "online", value: d.online });
   if (d.power !== undefined && !out.some(v => v.key === "power")) out.push({ key: "power", label: "Power", kind: "number", value: d.power, unit: "W" });
-  return out;
+  return out.map(v => v.key === main ? { ...v, main: true } : v);
+}
+
+// The words a text value can be: those the device was seen to say (the latest first), then the others it is known to have
+export function wordsOf(v: DeviceValue, said: Record<string, string[]> = {}): string[] {
+  return [...new Set([...said[v.label] ?? [], ...v.options?.map(o => o.value) ?? [], ...typeof v.value === "string" && v.value ? [v.value] : []])];
 }
 
 // A value in words: "on", "Open", "21.5 °C"

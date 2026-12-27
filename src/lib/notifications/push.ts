@@ -46,10 +46,16 @@ export async function deliver(devices: Phone[], message: Message): Promise<{ sen
   return { sent, unreachable: !sent && results.some(r => r.status === 0), error: failed.find(r => r.error)?.error };
 }
 
-// A flow's notification to every iPhone that is on; answers how many got it
-export async function notifyFlow(title: string, message: string): Promise<number> {
+// Every iPhone that is on; there is always at least one
+export async function flowPhones(): Promise<Phone[]> {
   const devices = (await listeners()).flatMap(l => l.devices);
   if (!devices.length) throw new Error("No iPhone has notifications on (in the iPhone app: Settings → Notifications)");
+  return devices;
+}
+
+// A flow's notification to all of them; answers how many got it
+export async function notifyFlow(title: string, message: string): Promise<number> {
+  const devices = await flowPhones();
   const { sent } = await deliver(devices, { title, body: message });
   if (!sent) throw new Error("The notification wasn't delivered to any iPhone");
   return sent;

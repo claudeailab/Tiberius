@@ -24,7 +24,7 @@ export default defineConfig({
 				group('AI', 'integrations', ['anthropic', 'openai', 'elevenlabs']),
 			] },
 			{ label: 'Variables', items: [{ slug: 'variables' }, ...['general', 'email-and-sign-in', 'devices', 'cameras-and-network', 'music-and-weather', 'ai'].map(p => `variables/${p}`)] },
-			group('Guides', 'guides', ['floorplans', 'wall-screens', 'iphone', 'notifications', 'arrive-and-leave', 'update']),
+			group('Guides', 'guides', ['flows', 'floorplans', 'wall-screens', 'iphone', 'notifications', 'arrive-and-leave', 'update']),
 			{ label: 'Help', items: ['reference/troubleshooting', 'reference/support', 'reference/privacy'] },
 		],
 	})],

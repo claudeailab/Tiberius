@@ -353,6 +353,11 @@ const DOCK_ERRORS: Record<number, string> = {
   39: "Waste water tank full", 42: "Maintenance brush jammed", 44: "Dirty tank latch open", 46: "No dustbin", 53: "Cleaning tank full or blocked",
 };
 
+// What a flow offers: what a vacuum does day to day first, then the rest by name
+const USUAL = ["Cleaning", "Returning to the dock", "Charging", "Charged", "Paused", "Idle", "Error"];
+const STATE_WORDS = [...USUAL, ...[...new Set(Object.values(STATES))].filter(w => !USUAL.includes(w)).sort()];
+const ERROR_WORDS = ["None", ...[...new Set(Object.values(ERRORS))].sort()];
+
 // Suction: older models take a percentage, newer ones a mode number
 const FAN_MODES: Record<string, Record<number, string>> = {
   modes: { 101: "Quiet", 102: "Balanced", 103: "Turbo", 104: "Max", 108: "Max+", 105: "Off", 106: "Custom", 110: "Smart" },
@@ -415,11 +420,11 @@ function toDevice(d: RoborockLink, read: Values | null, via: "local" | "cloud" |
   if (!s) return base;
   moving.set(d.duid, isMoving(s));
   const readings: Reading[] = [];
-  const add = (key: string, label: string, value: string, group: Reading["group"] = "sensor", track = false) => readings.push({ key, label, value, group, ...(track ? { track } : {}) });
-  add("state", "State", STATES[s.state] ?? `State ${s.state}`, "sensor", true);
+  const add = (key: string, label: string, value: string, group: Reading["group"] = "sensor", track = false, words?: string[]) => readings.push({ key, label, value, group, ...(track ? { track } : {}), ...(words ? { words } : {}) });
+  add("state", "State", STATES[s.state] ?? `State ${s.state}`, "sensor", true, STATE_WORDS);
   if (typeof s.battery === "number") add("battery", "Battery", `${s.battery} %`);
-  add("error", "Error", s.error_code ? ERRORS[s.error_code] ?? `Error ${s.error_code}` : "None", "sensor", true);
-  if (typeof s.dock_error_status === "number" && s.dock_type) add("dock", "Dock", DOCK_ERRORS[s.dock_error_status] ?? `Error ${s.dock_error_status}`, "sensor", true);
+  add("error", "Error", s.error_code ? ERRORS[s.error_code] ?? `Error ${s.error_code}` : "None", "sensor", true, ERROR_WORDS);
+  if (typeof s.dock_error_status === "number" && s.dock_type) add("dock", "Dock", DOCK_ERRORS[s.dock_error_status] ?? `Error ${s.dock_error_status}`, "sensor", true, Object.values(DOCK_ERRORS));
   if (typeof s.clean_area === "number") add("clean_area", "Cleaned area", `${Math.round(s.clean_area / 100_000) / 10} m²`);
   if (typeof s.clean_time === "number") add("clean_time", "Cleaning time", `${Math.round(s.clean_time / 60)} min`);
   if (typeof s.clean_percent === "number" && s.in_cleaning) add("clean_percent", "Progress", `${s.clean_percent} %`);
@@ -475,15 +480,15 @@ function toDevice(d: RoborockLink, read: Values | null, via: "local" | "cloud" |
 const washes = (s: Record<string, number>) => typeof s.wash_ready === "number" || typeof s.wash_phase === "number";
 
 // The dock: its bag and tanks are two bits each of `dss`, where only 1 is a problem (python-roborock); the tanks only on a dock that washes the mop
-function dockReadings(s: Record<string, number>, add: (key: string, label: string, value: string, group?: Reading["group"], track?: boolean) => void) {
+function dockReadings(s: Record<string, number>, add: (key: string, label: string, value: string, group?: Reading["group"], track?: boolean, words?: string[]) => void) {
   if (!s.dock_type) return;
   if (s.dss) {
-    const part = (shift: number) => (s.dss >> shift) & 3;
-    add("dust_bag", "Dust bag", part(6) === 1 ? "Not installed" : "OK", "sensor", true);
+    const part = (shift: number) => (s.dss >> shift) & 3, say = (key: string, label: string, bad: boolean, problem: string) => add(key, label, bad ? problem : "OK", "sensor", true, ["OK", problem]);
+    say("dust_bag", "Dust bag", part(6) === 1, "Not installed");
     if (washes(s)) {
-      add("clean_water", "Clean water tank", part(2) === 1 ? "Empty" : "OK", "sensor", true);
-      add("dirty_water", "Dirty water tank", part(4) === 1 ? "Full or not installed" : "OK", "sensor", true);
-      if (part(10)) add("fluid", "Cleaning fluid", part(10) === 1 ? "Empty or missing" : "OK", "sensor", true);
+      say("clean_water", "Clean water tank", part(2) === 1, "Empty");
+      say("dirty_water", "Dirty water tank", part(4) === 1, "Full or not installed");
+      if (part(10)) say("fluid", "Cleaning fluid", part(10) === 1, "Empty or missing");
     }
   }
   if (typeof s.rdt === "number" && s.dry_status === 1) add("dry_left", "Drying left", `${Math.round(s.rdt / 60)} min`);
