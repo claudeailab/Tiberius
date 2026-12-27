@@ -1548,3 +1548,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## Shelly's cloud key moved (v0.1.260)
 
 - Said by the user: Settings → Home Settings → Access and permissions → Authorization cloud key → Get key. It was under User settings, where Shelly's own help page still puts it: don't take it from there.
+
+## More than one Tiberius in the iPhone app (v0.1.261)
+
+- Asked for by the user, after hearing what it can cause. See conventions, "The iPhone App".
+- The app's test uses two servers at the same computer with a zone "Home" at the same place: the hardest case for sign-ins and zones. The drive ends as soon as both databases know (`/tmp/tiberius-both-know`), instead of always lasting 3 minutes.
+- "Taking too long" said the user of Xcode 27: `xcode-27` Macs were there in 5 seconds; the wait was for `macos-26` (10 minutes twice) and the test itself.

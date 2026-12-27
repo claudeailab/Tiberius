@@ -12,31 +12,39 @@ final class Places: NSObject, ObservableObject {
     struct Zone: Codable, Equatable { let name: String; let link: String; let latitude: Double; let longitude: Double; let radius: Double }
     /// What Tiberius answers at /api/location/phone/link
     private struct Link: Codable { let key: String; let zones: [Zone] }
-    private struct Moved: Codable { let zone: String; let event: String; let at: Date }
+    private struct Moved: Codable, Equatable { let home: UUID; let zone: String; let event: String; let at: Date }
+    /// A zone, and the Tiberius that wants to know. iOS knows it by `name`: two homes can both have a zone "Home"
+    struct Watched: Equatable {
+        let home: UUID
+        let zone: Zone
+        var name: String { Home.kept(zone.link, home) }
+    }
 
     /// To the page: a place, or 1 when the location isn't allowed
     var tellPage: ((_ place: [String: Any]?, _ problem: Int?) -> Void)?
     @Published private(set) var permission: CLAuthorizationStatus = .notDetermined
-    @Published private(set) var zones: [Zone] = []
+    /// Of every Tiberius, the first ones of each first: iOS watches only so many
+    @Published private(set) var zones: [Watched] = []
 
     private let manager = CLLocationManager()
     private let store = UserDefaults.standard
     /// Never a zone, an address or a key: only what happened
     private let log = Logger(subsystem: "io.github.claudeailab.tiberius", category: "places")
     private var watching = false, sending = false
-    private var link: Link? { didSet { store.set(try? JSONEncoder().encode(link), forKey: "link"); zones = link?.zones ?? [] } }
+    private var links: [UUID: Link] = [:] { didSet { zones = Self.inTurn(links) } }
     private var waiting: [Moved] { didSet { store.set(try? JSONEncoder().encode(waiting), forKey: "waiting") } }
 
     /// iOS watches at most 20 places for an app, and notices smaller ones too late
-    private static let most = 20, smallest = 100.0
+    static let most = 20
+    private static let smallest = 100.0
     /// Later than this, "arrived" would start flows for something long past
     private static let tooLate: TimeInterval = 15 * 60
 
     private override init() {
         waiting = store.data(forKey: "waiting").flatMap { try? JSONDecoder().decode([Moved].self, from: $0) } ?? []
-        link = store.data(forKey: "link").flatMap { try? JSONDecoder().decode(Link.self, from: $0) }
         super.init()
-        zones = link?.zones ?? []
+        for home in AppSettings.shared.homes { links[home.id] = store.data(forKey: Home.kept("link", home.id)).flatMap { try? JSONDecoder().decode(Link.self, from: $0) } }
+        zones = Self.inTurn(links)
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
         permission = manager.authorizationStatus
@@ -75,42 +83,53 @@ final class Places: NSObject, ObservableObject {
         }
     }
 
-    /// The person's key and the zones, as the signed-in page has just read them
-    func learn(_ json: String) {
-        guard let fresh = try? JSONDecoder().decode(Link.self, from: Data(json.utf8)) else { return }
-        link = fresh
+    /// The person's key and the zones, as the signed-in page of this Tiberius has just read them
+    func learn(_ json: String, of home: UUID) {
+        guard AppSettings.shared.homes.contains(where: { $0.id == home }), let fresh = try? JSONDecoder().decode(Link.self, from: Data(json.utf8)) else { return }
+        links[home] = fresh
+        store.set(try? JSONEncoder().encode(fresh), forKey: Home.kept("link", home))
         arm()
     }
 
-    func forget() {
-        link = nil
-        waiting = []
-        stopWatching()
+    func forget(_ home: UUID) {
+        links[home] = nil
+        store.removeObject(forKey: Home.kept("link", home))
+        waiting.removeAll { $0.home == home }
         arm()
+    }
+
+    private static func inTurn(_ links: [UUID: Link]) -> [Watched] {
+        var all: [Watched] = []
+        for n in 0..<(links.values.map(\.zones.count).max() ?? 0) {
+            for home in AppSettings.shared.homes {
+                if let zones = links[home.id]?.zones, n < zones.count { all.append(Watched(home: home.id, zone: zones[n])) }
+            }
+        }
+        return all
     }
 
     private func arm() {
         let wanted = AppSettings.shared.tellsPlaces && manager.authorizationStatus == .authorizedAlways ? Array(zones.prefix(Self.most)) : []
         var kept = Set<String>()
         for case let region as CLCircularRegion in manager.monitoredRegions {
-            if let zone = wanted.first(where: { $0.link == region.identifier }), region.center.latitude == zone.latitude, region.center.longitude == zone.longitude, region.radius == size(zone) {
+            if let zone = wanted.first(where: { $0.name == region.identifier })?.zone, region.center.latitude == zone.latitude, region.center.longitude == zone.longitude, region.radius == size(zone) {
                 kept.insert(region.identifier)
             } else {
                 manager.stopMonitoring(for: region)
             }
         }
-        for zone in wanted where !kept.contains(zone.link) {
-            manager.startMonitoring(for: CLCircularRegion(center: CLLocationCoordinate2D(latitude: zone.latitude, longitude: zone.longitude), radius: size(zone), identifier: zone.link))
+        for one in wanted where !kept.contains(one.name) {
+            manager.startMonitoring(for: CLCircularRegion(center: CLLocationCoordinate2D(latitude: one.zone.latitude, longitude: one.zone.longitude), radius: size(one.zone), identifier: one.name))
         }
     }
 
     private func size(_ zone: Zone) -> Double { max(Self.smallest, min(zone.radius, manager.maximumRegionMonitoringDistance)) }
 
-    private func moved(_ event: String, _ zone: String) {
+    private func moved(_ event: String, _ name: String) {
         log.notice("iOS noticed: \(event, privacy: .public)")
-        guard AppSettings.shared.tellsPlaces else { return }
-        waiting.removeAll { $0.zone == zone }
-        waiting.append(Moved(zone: zone, event: event, at: Date()))
+        guard AppSettings.shared.tellsPlaces, let one = zones.first(where: { $0.name == name }) else { return }
+        waiting.removeAll { $0.home == one.home && $0.zone == one.zone.link }
+        waiting.append(Moved(home: one.home, zone: one.zone.link, event: event, at: Date()))
         send()
     }
 
@@ -123,10 +142,9 @@ final class Places: NSObject, ObservableObject {
         Task {
             while true {
                 waiting.removeAll { Date().timeIntervalSince($0.at) > Self.tooLate }
-                for one in waiting {
-                    let told = await said(one)
-                    log.notice("Tiberius answered: \(told)")
-                    if told { waiting.removeAll { $0.zone == one.zone && $0.at == one.at } }
+                // Each Tiberius on its own: one that doesn't answer takes no time from the others
+                await withTaskGroup(of: Void.self) { group in
+                    for news in Dictionary(grouping: waiting, by: \.home).values { group.addTask { await self.say(news) } }
                 }
                 if waiting.isEmpty || Date() > end { break }
                 try? await Task.sleep(for: .seconds(3))      // on arriving, Wi-Fi often isn't there yet
@@ -136,8 +154,16 @@ final class Places: NSObject, ObservableObject {
         }
     }
 
+    private func say(_ news: [Moved]) async {
+        for one in news {
+            let told = await said(one)
+            log.notice("Tiberius answered: \(told)")
+            if told { waiting.removeAll { $0 == one } }
+        }
+    }
+
     private func said(_ one: Moved) async -> Bool {
-        guard let key = link?.key, let address = AppSettings.shared.address,
+        guard let key = links[one.home]?.key, let address = AppSettings.shared.homes.first(where: { $0.id == one.home })?.address,
               var parts = URLComponents(url: address.appendingPathComponent("api/location/phone").appendingPathComponent(key), resolvingAgainstBaseURL: false) else { return true }
         parts.queryItems = [URLQueryItem(name: "zone", value: one.zone), URLQueryItem(name: "event", value: one.event)]
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")

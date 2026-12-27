@@ -504,4 +504,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "The Tiberius app now notifies you, at home or away, and needs no HTTPS address for it. Every message is encrypted for your iPhone alone. Choose what you are told under Settings, Notifications in the app, and press Send Test to see one arrive. They replace the website's own notifications.",
     image: "notifications-app",
   },
+  {
+    date: "2026-12-27",
+    title: "More than one Tiberius in the iPhone app",
+    description: "Do you have Tiberius in a second home? Add it in the app: Account, App settings, Add another Tiberius. Switch between them on the Account page or by holding the app's icon. Each one notifies you with its name, and each one knows when you arrive and leave.",
+    image: "several-homes",
+  },
 ];

@@ -24,11 +24,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         Lock.shared.attach(to: scene)
-        if options.shortcutItem != nil { DispatchQueue.main.async { self.root?.openSettings() } }
+        if let item = options.shortcutItem { DispatchQueue.main.async { self.root?.start(item) } }
     }
 
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
-        root?.openSettings()
+        root?.start(shortcutItem)
         completionHandler(true)
     }
 

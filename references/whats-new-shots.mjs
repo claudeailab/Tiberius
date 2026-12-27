@@ -37,7 +37,7 @@ const newContext = async options => {
 };
 
 // The iPhone app, as Tiberius sees it, on an iPhone whose token is "shot"
-const APP = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1 TiberiusApp/2";
+const APP = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1 TiberiusApp/3";
 const onIphone = async page => {
   await page.evaluate(id => { window.__tiberiusNotifications = { state: "on", id }; dispatchEvent(new Event("tiberius-notifications")); }, crypto.createHash("sha256").update("shot").digest("hex"));
   await page.getByRole("button", { name: "Send Test" }).waitFor();
@@ -1574,6 +1574,12 @@ const scenes = [
     before: () => sql("INSERT INTO webapp_iphones (user_id,token,public_key,label) VALUES (1,'shot','k','iPhone'); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')"),
     after: () => sql("DELETE FROM webapp_iphones WHERE token='shot'; DELETE FROM webapp_notification_prefs"),
     run: p => phones(p, [{ path: "/settings/notifications", run: onIphone }], { userAgent: APP }) },
+  // In the iPhone app, which says which Tiberius it has
+  { image: "several-homes", path: "/api/health", admin: true,
+    run: p => phones(p, [{ path: "/account", run: async page => {
+      await page.evaluate(() => { window.__tiberiusHomes = [{ id: "1", name: "Home", here: true }, { id: "2", name: "Beach house", here: false }]; dispatchEvent(new Event("tiberius-homes")); });
+      await page.getByRole("button", { name: "Beach house" }).waitFor();
+    } }], { userAgent: APP }) },
   { image: "dashboard-links", path: "/api/health", admin: true,
     before: async () => { sql("DELETE FROM webapp_dashboard_numbers"); for (const name of ["Hallway Panel", "Kitchen Tablet"]) await auth.request.post(base + "/api/management/dashboards", { data: { name } }); },
     after: () => { sql("DELETE FROM webapp_dashboards"); },

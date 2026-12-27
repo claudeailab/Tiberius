@@ -7,7 +7,8 @@ import WebKit
 final class RootController: UIViewController {
     private enum Screen { case page, opening, welcome, connect, offline }
 
-    private lazy var web = makeWeb()
+    private var web = WKWebView()
+    private var at: UUID?                       // the Tiberius the web view is for
     private var cover: UIViewController?
     private var screen = Screen.opening
     private var origin: URL?                    // the address Tiberius is open at
@@ -15,7 +16,7 @@ final class RootController: UIViewController {
     private var askedForNotifications = false
     private var placeWaits = false              // the page wants the location, before it was explained
     private var asking = false                  // the first questions are on the screen
-    private var farewell: Task<Void, Never>?      // the last word to a Tiberius that is forgotten
+    private var tidied = false
     private var loading = false                 // on its way, and not on the screen yet
     private var watchers: [NSKeyValueObservation] = []
     private let network = NWPathMonitor()
@@ -30,11 +31,9 @@ final class RootController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Launch")
-        fill(view, with: web)
-        watchers = [web.observe(\.themeColor, options: [.initial, .new]) { [weak self] web, _ in
-            MainActor.assumeIsolated { self?.follow(web.themeColor) }
-        }]
+        prepare(AppSettings.shared.home)
         Notifications.shared.changed = { [weak self] in self?.tellNotifications() }
+        Notifications.shared.tapped = { [weak self] in self?.go(to: $0) }
         Places.shared.tellPage = { [weak self] place, problem in self?.tellPlace(place, problem) }
         // Connected again: Tiberius may answer now
         network.pathUpdateHandler = { [weak self] path in
@@ -45,10 +44,27 @@ final class RootController: UIViewController {
         open()
     }
 
-    private func makeWeb() -> WKWebView {
+    /// A new web view, with the sign-in of this Tiberius
+    private func prepare(_ home: Home?) {
+        stopPlace()
+        web.stopLoading()
+        web.removeFromSuperview()
+        at = home?.id
+        origin = nil
+        loading = false
+        askedForNotifications = false
+        web = makeWeb(home?.data ?? WKWebsiteDataStore.nonPersistent())
+        fill(view, with: web, at: 0)
+        watchers = [web.observe(\.themeColor, options: [.initial, .new]) { [weak self] web, _ in
+            MainActor.assumeIsolated { self?.follow(web.themeColor) }
+        }]
+    }
+
+    private func makeWeb(_ data: WKWebsiteDataStore) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = data
         // As Safari says it, so that Tiberius knows the iPhone and its iOS; then what tells it that this is the app
-        config.applicationNameForUserAgent = "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1 TiberiusApp/2"
+        config.applicationNameForUserAgent = "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1 TiberiusApp/3"
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(Messages(self), name: "tiberius")
@@ -62,9 +78,9 @@ final class RootController: UIViewController {
         return web
     }
 
-    private func fill(_ parent: UIView, with child: UIView) {
+    private func fill(_ parent: UIView, with child: UIView, at index: Int? = nil) {
         child.translatesAutoresizingMaskIntoConstraints = false
-        parent.addSubview(child)
+        parent.insertSubview(child, at: index ?? parent.subviews.count)
         NSLayoutConstraint.activate([
             child.topAnchor.constraint(equalTo: parent.topAnchor), child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
             child.leadingAnchor.constraint(equalTo: parent.leadingAnchor), child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
@@ -92,17 +108,17 @@ final class RootController: UIViewController {
         let host: UIViewController?
         switch next {
         case .page: host = nil
-        case .opening: host = UIHostingController(rootView: ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("Launch").ignoresSafeArea()))
+        case .opening: host = UIHostingController(rootView: OpeningView())
         case .welcome: host = UIHostingController(rootView: WelcomeView { [weak self] in
             AppSettings.shared.welcomed = true
             self?.open()
         })
         case .connect: host = UIHostingController(rootView: ConnectView { [weak self] url in
-            AppSettings.shared.address = url
+            AppSettings.shared.add(Home(name: "Home", address: url))
             self?.show(.opening)
             self?.open()
         })
-        case .offline: host = UIHostingController(rootView: OfflineView(address: AppSettings.shared.address.map(Server.shown) ?? "", retry: { [weak self] in await self?.reopen() }, settings: { [weak self] in self?.openSettings() }))
+        case .offline: host = UIHostingController(rootView: OfflineView(retry: { [weak self] in await self?.reopen() }, settings: { [weak self] in self?.openSettings() }))
         }
         if let host {
             addChild(host)
@@ -119,6 +135,7 @@ final class RootController: UIViewController {
         open()
         learnPlaces()
         Task { await Notifications.shared.look() }
+        Notifications.shared.sayFarewells()
         Places.shared.send()
     }
 
@@ -137,10 +154,14 @@ final class RootController: UIViewController {
     /// Opens Tiberius where it answers. A page that is there already stays, unless its address changed
     private func reopen() async {
         guard AppSettings.shared.welcomed else { show(.welcome); return }
-        guard let next = AppSettings.shared.address else { show(.connect); return }
+        guard let home = AppSettings.shared.home else { show(.connect); return }
+        if at != home.id { prepare(home) }
+        let next = home.address
         if screen == .page || loading, next == origin { return }   // the page itself waits for a server that is away
         if screen == .connect || screen == .welcome { show(.opening) }
-        if case .nothing = await Server.ask(next, timeout: 10) {
+        let answer = await Server.ask(next, timeout: 10)
+        guard at == home.id, AppSettings.shared.home?.address == next else { return }      // another one was opened meanwhile
+        if case .nothing = answer {
             if screen != .page { show(.offline) }
             return
         }
@@ -162,22 +183,63 @@ final class RootController: UIViewController {
         return url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port
     }
 
-    func openSettings() {
-        guard AppSettings.shared.welcomed, AppSettings.shared.address != nil, presentedViewController == nil else { return }
-        present(UIHostingController(rootView: SettingsView(changed: { [weak self] in self?.open() }, forget: { [weak self] in self?.forget() })), animated: true)
+    /// What was chosen while holding the app's icon
+    func start(_ item: UIApplicationShortcutItem) {
+        if item.type == "home", let id = (item.userInfo?["id"] as? String).flatMap({ UUID(uuidString: $0) }) { go(to: id) } else { openSettings() }
     }
 
-    private func forget() {
-        forgetNotifications()
-        AppSettings.shared.forget()
-        Places.shared.forget()
-        origin = nil
-        web.stopLoading()
+    func openSettings() {
+        guard AppSettings.shared.welcomed, AppSettings.shared.home != nil, presentedViewController == nil else { return }
+        present(UIHostingController(rootView: SettingsView(
+            changed: { [weak self] in self?.open(); self?.tellHomes() },
+            choose: { [weak self] in self?.go(to: $0) },
+            add: { [weak self] home in
+                AppSettings.shared.add(home)
+                self?.opened()
+            },
+            forget: { [weak self] in self?.forget($0) }
+        )), animated: true)
+    }
+
+    /// Opens another Tiberius
+    private func go(to id: UUID) {
+        guard id != AppSettings.shared.home?.id, AppSettings.shared.homes.contains(where: { $0.id == id }) else { return }
+        AppSettings.shared.choose(id)
+        opened()
+    }
+
+    /// Another one is chosen. Not through open(), which may be waiting for one that doesn't answer
+    private func opened() {
+        if let sheet = presentedViewController, !sheet.isBeingDismissed { dismiss(animated: true) }
+        asking = false
+        prepare(AppSettings.shared.home)
+        show(AppSettings.shared.home == nil ? .connect : .opening)
+        Task { await reopen() }
+    }
+
+    private func forget(_ home: Home) {
+        let wasOpen = home.id == at
+        UserDefaults.standard.removeObject(forKey: Home.kept("notificationsTold", home.id))
+        Places.shared.forget(home.id)
+        let told = Notifications.shared.leave(home)
         Task {
-            await farewell?.value
-            await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-            web.loadHTMLString("", baseURL: nil)
-            show(.connect)
+            await told?.value
+            await home.data.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        }
+        AppSettings.shared.remove(home.id)
+        Sealed.forget(Home.kept("key", home.id))
+        if AppSettings.shared.homes.isEmpty { Notifications.shared.stop() }
+        if wasOpen { opened() } else { tellHomes() }
+    }
+
+    /// iOS lets go of a storage only while nothing uses it: those of forgotten ones go at the next start
+    private func tidy() {
+        guard !tidied else { return }
+        tidied = true
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
+            Task { @MainActor in
+                for id in ids where !AppSettings.shared.homes.contains(where: { $0.id == id }) { try? await WKWebsiteDataStore.remove(forIdentifier: id) }
+            }
         }
     }
 
@@ -232,12 +294,12 @@ final class RootController: UIViewController {
 
     /// The zones and the person's own link, asked by the signed-in page, for telling Tiberius while the app is closed
     private func learnPlaces() {
-        guard screen == .page, isTiberius(web.url) else { return }
+        guard screen == .page, isTiberius(web.url), let home = at else { return }
         web.callAsyncJavaScript("const r = await fetch('/api/location/phone/link', { cache: 'no-store' }); return r.ok ? await r.text() : ''", arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
             if case .success(let value) = result, let text = value as? String, !text.isEmpty {
-                Places.shared.learn(text)
-                self?.askOnce()
-            } else {
+                Places.shared.learn(text, of: home)
+                if self?.at == home { self?.askOnce() }
+            } else if self?.at == home {
                 self?.givePlace()                // an older Tiberius: nothing will be explained
             }
         }
@@ -280,39 +342,38 @@ final class RootController: UIViewController {
 
     /// Where Apple delivers this iPhone's notifications, given to Tiberius by the signed-in page; then the page hears how it is
     private func tellNotifications() {
-        guard screen == .page, isTiberius(web.url), let origin else { return }
-        let push = Notifications.shared
-        guard push.state == .on, let token = push.token, let key = Sealed.publicKey() else { say(push.state, id: nil); return }
+        guard screen == .page, isTiberius(web.url), let origin, let home = AppSettings.shared.home, home.id == at else { return }
+        let push = Notifications.shared, page = web, kept = Home.kept("notificationsTold", home.id)
+        guard push.state == .on, let token = push.token, let key = Sealed.publicKey(Home.kept("key", home.id), name: AppSettings.shared.several ? home.name : "") else { say(push.state, id: nil, to: page); return }
+        push.stay(home.address)
         // Told before, and not asked for now: Tiberius then doesn't add it again if it was removed there
-        let told = "\(origin.absoluteString) \(token) \(key)", known = !askedForNotifications && UserDefaults.standard.string(forKey: "notificationsTold") == told
+        let told = "\(origin.absoluteString) \(token) \(key)", known = !askedForNotifications && UserDefaults.standard.string(forKey: kept) == told
         askedForNotifications = false
         let phone: [String: Any] = ["token": token, "sandbox": Notifications.sandbox, "key": key, "name": UIDevice.current.name, "known": known]
         web.callAsyncJavaScript("const r = await fetch('/api/push/iphone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(phone) }); return r.ok ? (await r.json()).id : ''", arguments: ["phone": phone], in: nil, in: .defaultClient) { [weak self] result in
             guard case .success(let value) = result, let id = value as? String, !id.isEmpty else { return }     // not signed in, or an older Tiberius
-            UserDefaults.standard.set(told, forKey: "notificationsTold")
-            self?.say(.on, id: id)
+            guard AppSettings.shared.homes.contains(where: { $0.id == home.id }) else { return }
+            UserDefaults.standard.set(told, forKey: kept)
+            self?.say(.on, id: id, to: page)
         }
     }
 
-    private func say(_ state: Notifications.State, id: String?) {
-        web.callAsyncJavaScript("window.__tiberiusNotifications = id ? { state, id } : { state }; dispatchEvent(new Event('tiberius-notifications'))", arguments: ["state": state.rawValue, "id": id ?? ""], in: nil, in: .page) { _ in }
+    private func say(_ state: Notifications.State, id: String?, to page: WKWebView) {
+        page.callAsyncJavaScript("window.__tiberiusNotifications = id ? { state, id } : { state }; dispatchEvent(new Event('tiberius-notifications'))", arguments: ["state": state.rawValue, "id": id ?? ""], in: nil, in: .page) { _ in }
     }
 
-    /// This Tiberius shall send nothing here any more
-    private func forgetNotifications() {
-        UserDefaults.standard.removeObject(forKey: "notificationsTold")
-        let token = Notifications.shared.token
-        Notifications.shared.forget()
-        guard let token, isTiberius(web.url) else { return }
-        farewell = Task { [web] in
-            _ = try? await web.callAsyncJavaScript("await fetch('/api/push/iphone', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(phone), signal: AbortSignal.timeout(4000) })", arguments: ["phone": ["token": token, "sandbox": Notifications.sandbox]], in: nil, contentWorld: .defaultClient)
-        }
+    /// With several, the pages say which one this is and open another (src/lib/iphone-app.ts)
+    private func tellHomes() {
+        guard isTiberius(web.url) else { return }
+        let homes: [[String: Any]] = AppSettings.shared.several ? AppSettings.shared.homes.map { ["id": $0.id.uuidString, "name": $0.name, "here": $0.id == at] } : []
+        web.callAsyncJavaScript("window.__tiberiusHomes = homes; dispatchEvent(new Event('tiberius-homes'))", arguments: ["homes": homes], in: nil, in: .page) { _ in }
     }
 
     fileprivate func received(_ body: [String: Any]) {
         switch body["type"] as? String {
-        case "shown": show(.page)
+        case "shown": show(.page); tellHomes()
         case "settings": openSettings()
+        case "home": if let id = (body["id"] as? String).flatMap({ UUID(uuidString: $0) }) { go(to: id) }
         case "touch": UISelectionFeedbackGenerator().selectionChanged()
         case "notifications": askedForNotifications = true; Task { await Notifications.shared.askOrOpenSettings() }
         // The page wants the location as soon as someone is signed in: not before it was explained (AskView)
@@ -369,8 +430,10 @@ extension RootController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === web, origin != nil else { return }
         show(.page)
+        tellHomes()
         learnPlaces()
         tellNotifications()
+        tidy()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

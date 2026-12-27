@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireUser } from "@/lib/api-auth";
 import { db } from "@/lib/db";
@@ -24,11 +24,11 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ id: idOf(token) });
 }
 
-// The app forgets this Tiberius
+// The app forgets this Tiberius, maybe long after its sign-in there ended: knowing the token, which only the iPhone, the
+// relay and this server do, is enough to stop its notifications, and does nothing else
 export async function DELETE(req: NextRequest) {
-  const user = await requireUser();
   const parsed = phone.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  await db.delete(iphones).where(and(eq(iphones.userId, user.id), eq(iphones.token, parsed.data.token)));
+  await db.delete(iphones).where(eq(iphones.token, parsed.data.token));
   return NextResponse.json({ ok: true });
 }

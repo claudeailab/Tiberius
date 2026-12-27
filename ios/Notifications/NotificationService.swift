@@ -9,9 +9,13 @@ final class NotificationService: UNNotificationServiceExtension {
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         show = contentHandler
         content = request.content
-        if let sealed = request.content.userInfo["sealed"] as? String, let message = Sealed.open(sealed), let open = request.content.mutableCopy() as? UNMutableNotificationContent {
-            open.title = message.title
-            open.body = message.body
+        if let sealed = request.content.userInfo["sealed"] as? String, let from = Sealed.open(sealed), let open = request.content.mutableCopy() as? UNMutableNotificationContent {
+            open.title = from.message.title
+            open.body = from.message.body
+            if !from.name.isEmpty {
+                open.subtitle = from.name
+                open.threadIdentifier = from.account
+            }
             content = open
         }
         finish()

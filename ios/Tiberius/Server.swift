@@ -1,4 +1,20 @@
-import Foundation
+import UIKit
+import WebKit
+
+/// One Tiberius of this iPhone's person. Most have one; its name shows only when there are several
+struct Home: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var address: URL
+
+    /// The one from when the app knew only one (up to v0.1.260). What was kept for it stays where it was
+    static let first = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+    /// Where something of this home is kept
+    static func kept(_ what: String, _ id: UUID) -> String { id == first ? what : "\(what) \(id.uuidString)" }
+
+    /// Its own cookies: two at the same computer would otherwise sign each other out
+    @MainActor var data: WKWebsiteDataStore { id == Self.first ? .default() : WKWebsiteDataStore(forIdentifier: id) }
+}
 
 /// What is kept on the phone: where Tiberius is, and what the app may do.
 @MainActor
@@ -6,7 +22,8 @@ final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private let store = UserDefaults.standard
 
-    @Published var address: URL? { didSet { store.set(address?.absoluteString, forKey: "address") } }
+    @Published private(set) var homes: [Home] { didSet { keepHomes() } }
+    @Published private var chosen: UUID? { didSet { store.set(chosen?.uuidString, forKey: "chosen") } }
     @Published var faceID: Bool { didSet { store.set(faceID, forKey: "faceID") } }
     @Published var tellsPlaces: Bool { didSet { store.set(tellsPlaces, forKey: "tellsPlaces") } }
     /// Has seen the first pages (WelcomeView)
@@ -15,21 +32,52 @@ final class AppSettings: ObservableObject {
     /// iOS has asked for notifications and the location (AskView)
     var asked: Bool { didSet { store.set(asked, forKey: "asked") } }
 
+    /// The one that is open
+    var home: Home? { homes.first { $0.id == chosen } ?? homes.first }
+    var several: Bool { homes.count > 1 }
+
     private init() {
-        // Up to v0.1.257 there were two: the one from outside works in both places
-        if let old = store.string(forKey: "away") ?? store.string(forKey: "home") { store.set(old, forKey: "address") }
-        for old in ["away", "home"] { store.removeObject(forKey: old) }
-        address = store.string(forKey: "address").flatMap { URL(string: $0) }
+        var all = store.data(forKey: "homes").flatMap { try? JSONDecoder().decode([Home].self, from: $0) } ?? []
+        // Up to v0.1.260 there was one; up to v0.1.257 with two addresses, of which the one from outside works in both places
+        if all.isEmpty, let old = (store.string(forKey: "away") ?? store.string(forKey: "home") ?? store.string(forKey: "address")).flatMap({ URL(string: $0) }) {
+            all = [Home(id: Home.first, name: "Home", address: old)]
+            store.set(try? JSONEncoder().encode(all), forKey: "homes")
+        }
+        for old in ["away", "home", "address"] { store.removeObject(forKey: old) }
+        homes = all
+        chosen = store.string(forKey: "chosen").flatMap { UUID(uuidString: $0) }
         faceID = store.bool(forKey: "faceID")
         tellsPlaces = store.bool(forKey: "tellsPlaces")
         welcomed = store.bool(forKey: "welcomed")
         asked = store.bool(forKey: "asked")
     }
 
-    /// Another Tiberius. Telling when its person arrives stays as it was: that is about the iPhone
-    func forget() {
-        address = nil
-        faceID = false
+    /// Adds one, and opens it
+    func add(_ home: Home) {
+        homes.append(home)
+        chosen = home.id
+    }
+
+    func change(_ home: Home) {
+        guard let at = homes.firstIndex(where: { $0.id == home.id }) else { return }
+        homes[at] = home
+    }
+
+    func choose(_ id: UUID) { chosen = id }
+
+    /// Without the last one the app starts again. Telling when its person arrives stays as it was: that is about the iPhone
+    func remove(_ id: UUID) {
+        homes.removeAll { $0.id == id }
+        if homes.isEmpty { faceID = false }
+    }
+
+    private func keepHomes() {
+        store.set(try? JSONEncoder().encode(homes), forKey: "homes")
+        // With several, a notification says which one it is from, and holding the app's icon offers them
+        for home in homes { Sealed.name(Home.kept("key", home.id), several ? home.name : "") }
+        UIApplication.shared.shortcutItems = several ? homes.map {
+            UIApplicationShortcutItem(type: "home", localizedTitle: $0.name, localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "house"), userInfo: ["id": $0.id.uuidString as NSString])
+        } : []
     }
 }
 

@@ -1,8 +1,8 @@
 import CoreLocation
 import XCTest
 
-/// Run on GitHub's Mac with a real Tiberius at localhost:8028 (.github/workflows/build.yml): connect, sign in, use it,
-/// and leave home with the app closed. Every screen is kept as a picture.
+/// Run on GitHub's Mac with two real Tiberius, at localhost:8028 and :8029 (.github/workflows/build.yml): connect, sign in,
+/// use it, add the second one, leave home with the app closed, and forget the second one. Every screen is kept as a picture.
 final class AppTests: XCTestCase {
     private let app = XCUIApplication()
     private let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -106,16 +106,81 @@ final class AppTests: XCTestCase {
         let watching = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Watching Home'")).firstMatch
         XCTAssertTrue(watching.waitForExistence(timeout: 20), "The zones of Tiberius didn't reach the app")
         picture("11-app-settings")
-        app.buttons["Done"].tap()
 
-        // Away with the app closed: what Tiberius then knows is read from its database by the workflow
+        // Another Tiberius, at the same computer: the hardest for keeping the sign-ins apart
+        app.buttons["Add another Tiberius"].tap()
+        let called = app.textFields["Name"]
+        XCTAssertTrue(called.waitForExistence(timeout: 10), "No question for a name")
+        type("Beach house", into: called)
+        type("localhost:8028", into: address)
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["You already have this one."].waitForExistence(timeout: 40), "The same one was added twice")
+        type(XCUIKeyboardKey.delete.rawValue + "9", into: address)
+        picture("12-another")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(page.staticTexts["Beach house"].waitForExistence(timeout: 60), "The second one's sign-in didn't open")
+        XCTAssertTrue(page.buttons["Change the address"].waitForExistence(timeout: 30))
+        type("second", into: name)
+        picture("13-another-sign-in")
+        type("pass\n", into: page.secureTextFields.firstMatch)
+        XCTAssertTrue(account.waitForExistence(timeout: 60), "Signing in to the second one didn't open it")
+        account.tap()
+        let first = page.buttons["Home"], second = page.buttons["Beach house"]
+        XCTAssertTrue(first.waitForExistence(timeout: 30), "Account doesn't offer the other one")
+        XCTAssertTrue(page.staticTexts["second"].firstMatch.exists, "This isn't the second one")
+        picture("14-account-two")
+        first.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(3))       // not the page that is about to go
+        XCTAssertTrue(account.waitForExistence(timeout: 60), "Going back to the first one asked for a sign-in")
+        account.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 30))
+        XCTAssertTrue(page.staticTexts["admin"].firstMatch.waitForExistence(timeout: 10), "This isn't the first one")
+        settings.tap()
+        let both = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Watching 2 zones'")).firstMatch
+        XCTAssertTrue(both.waitForExistence(timeout: 20), "The zones of both aren't watched")
+        picture("15-app-settings-two")
+        app.buttons["Open Beach house"].tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        XCTAssertTrue(account.waitForExistence(timeout: 60), "Going to the second one asked for a sign-in")
+
+        // Away with the app closed: what each Tiberius then knows is read from its database by the workflow, which says so in a file
         RunLoop.current.run(until: Date().addingTimeInterval(5))
         XCUIDevice.shared.press(.home)
         RunLoop.current.run(until: Date().addingTimeInterval(5))
         // As a drive: iOS can take minutes to notice, and may miss a single jump
-        for step in 1...18 {
+        for step in 1...18 where !FileManager.default.fileExists(atPath: "/tmp/tiberius-both-know") {
             XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 40 + Double(step) * 0.003, longitude: -30))
             RunLoop.current.run(until: Date().addingTimeInterval(10))
         }
+
+        app.activate()
+        XCTAssertTrue(account.waitForExistence(timeout: 60))
+        account.tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        settings.tap()
+        XCTAssertTrue(app.buttons["Change Beach house"].waitForExistence(timeout: 20))
+        app.buttons["Change Beach house"].tap()
+        XCTAssertTrue(app.buttons["Forget this Tiberius"].waitForExistence(timeout: 10))
+        picture("16-change")
+        app.buttons["Forget this Tiberius"].tap()
+        XCTAssertTrue(app.buttons["Forget it"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Forget it"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Forget it"].firstMatch.waitForNonExistence(timeout: 10))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        // It was open: now the first one is, still signed in
+        XCTAssertTrue(account.waitForExistence(timeout: 60), "The other one didn't open after forgetting")
+        account.tap()
+        XCTAssertTrue(page.staticTexts["admin"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertFalse(second.exists, "The forgotten one is still offered")
+        RunLoop.current.run(until: Date().addingTimeInterval(8))       // its last word to the second one
+
+        // What an app before v0.1.258 had kept: of its two addresses the one from outside stays
+        app.terminate()
+        app.launchArguments = ["-homes", "x", "-home", "http://10.255.255.1:8028", "-away", "http://localhost:8028"]
+        app.launch()
+        let change = page.buttons["Change the address"]
+        XCTAssertTrue(change.waitForExistence(timeout: 60), "The address of an older app is lost")
+        change.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'http://localhost:8028' OR value CONTAINS 'http://localhost:8028'")).firstMatch.waitForExistence(timeout: 20), "Not the address from outside")
     }
 }

@@ -12,6 +12,9 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var state = State.off
     private(set) var token: String?
     var changed: (() -> Void)?
+    /// A notification was tapped: the Tiberius it is from. It can come before the window is there
+    var tapped: ((UUID) -> Void)? { didSet { if let early { self.early = nil; tapped?(early) } } }
+    private var early: UUID?
     private let center = UNUserNotificationCenter.current()
 
     func start() { center.delegate = self }
@@ -54,11 +57,44 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         if error.domain == NSCocoaErrorDomain && error.code == 3000 { set(.unavailable) }
     }
 
-    func forget() {
+    /// The last Tiberius is forgotten
+    func stop() {
         UIApplication.shared.unregisterForRemoteNotifications()
         token = nil
         state = .off
-        Sealed.forget()
+    }
+
+    // MARK: A Tiberius that is forgotten shall send nothing here any more
+
+    private struct Farewell: Codable, Equatable { let address: URL; let token: String; let sandbox: Bool }
+    private var farewells: [Farewell] {
+        get { UserDefaults.standard.data(forKey: "farewells").flatMap { try? JSONDecoder().decode([Farewell].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "farewells") }
+    }
+
+    /// Tells it, with the sign-in the app has there: one before v0.1.261 wants that. If it doesn't answer, it is told later
+    func leave(_ home: Home) -> Task<Void, Never>? {
+        guard let token else { return nil }
+        let last = Farewell(address: home.address, token: token, sandbox: Self.sandbox)
+        farewells.append(last)
+        let host = home.address.host ?? ""
+        return Task { await tell(last, cookies: await home.data.httpCookieStore.allCookies().filter { host == $0.domain || host.hasSuffix($0.domain.hasPrefix(".") ? $0.domain : "." + $0.domain) }) }
+    }
+
+    /// Added again before it was told
+    func stay(_ address: URL) { farewells.removeAll { $0.address == address } }
+
+    func sayFarewells() { for one in farewells { Task { await tell(one, cookies: []) } } }
+
+    private func tell(_ one: Farewell, cookies: [HTTPCookie]) async {
+        var request = URLRequest(url: one.address.appendingPathComponent("api/push/iphone"), timeoutInterval: 6)
+        request.httpMethod = "DELETE"
+        request.httpShouldHandleCookies = false
+        request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: cookies)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["token": one.token, "sandbox": one.sandbox])
+        guard let (_, answer) = try? await URLSession.shared.data(for: request), let status = (answer as? HTTPURLResponse)?.statusCode, status < 500 else { return }
+        farewells.removeAll { $0 == one }
     }
 
     private func set(_ next: State) {
@@ -75,6 +111,18 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         return String(decoding: data, as: UTF8.self).range(of: "<key>aps-environment</key>\\s*<string>development</string>", options: .regularExpression) != nil
         #endif
     }()
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let sealed = response.notification.request.content.userInfo["sealed"] as? String
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let sealed, let from = Sealed.open(sealed), let home = AppSettings.shared.homes.first(where: { Home.kept("key", $0.id) == from.account }) {
+                    if let tapped = self.tapped { tapped(home.id) } else { self.early = home.id }
+                }
+            }
+            done()
+        }
+    }
 
     /// Also while Tiberius is open
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }

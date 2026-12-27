@@ -72,18 +72,31 @@ struct CheckResult: View {
     }
 }
 
+/// On its way
+struct OpeningView: View {
+    @ObservedObject private var settings = AppSettings.shared
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView().controlSize(.large)
+            if settings.several, let home = settings.home { Text(home.name).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("Launch").ignoresSafeArea())
+    }
+}
+
 /// Tiberius doesn't answer. It looks again by itself
 struct OfflineView: View {
-    let address: String
     let retry: () async -> Void
     let settings: () -> Void
+    @ObservedObject private var kept = AppSettings.shared
     @State private var busy = false
 
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "wifi.exclamationmark").font(.system(.largeTitle)).foregroundStyle(.secondary)
-            Text("Tiberius doesn't answer").font(.title2.bold())
-            Text("Nothing answers at \(address). The app keeps trying.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("\(kept.several ? kept.home?.name ?? "" : "Tiberius") doesn't answer").multilineTextAlignment(.center).font(.title2.bold())
+            Text("Nothing answers at \(kept.home.map { Server.shown($0.address) } ?? ""). The app keeps trying.").foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button { Task { await again() } } label: {
                 Group { if busy { ProgressView() } else { Text("Try again") } }.frame(minWidth: 96)
             }
