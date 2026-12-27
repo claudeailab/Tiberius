@@ -11,5 +11,5 @@ A native app around your own Tiberius. You give it the address once.
 - `Tiberius/Lock.swift`: Face ID
 - `TiberiusUITests/`: the test, with a real Tiberius
 
-GitHub builds and tests it after every change here (`.github/workflows/build.yml`, job `ios`) and puts the unsigned app on the
+GitHub builds and tests it after every change here (`.github/workflows/build.yml`, jobs `ios` and `ios-app`) and puts the unsigned app on the
 [iphone-app](https://github.com/claudeailab/Tiberius/releases/tag/iphone-app) release.

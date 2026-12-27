@@ -670,8 +670,8 @@ All in the phone block of `globals.css` (same specificity as the design themes, 
   - `src/lib/notifications/seal.ts` seals for one phone (P-256, HKDF, AES-GCM); `ios/Shared/Sealed.swift` opens. Change both together: `ios/check-sealed.mjs` compares them on the Mac.
   - An iPhone is a row of `webapp_iphones`. The app posts it to `/api/push/iphone` each time it comes to the front; `known` means it said so before, so a device removed in Tiberius stays away. The page hears of it through `window.__tiberiusNotifications` and the event `tiberius-notifications`.
   - The app and its extension `TiberiusNotifications` share the key through a keychain group. Without the push entitlement (Sideloadly) iOS answers error 3000 and the page says so.
-  - Job `ios` signs the archive for TestFlight with the secrets `APPLE_TEAM_ID`, `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_KEY` (an Admin key: App Manager can't sign in the cloud).
-- There is no Mac here. `swift-frontend -parse` (the Debian toolchain with its glibc) finds typing errors; the rest is found by job `ios` of build.yml, which runs only when `ios/` or build.yml changed, tests on a simulator against a real Tiberius (`TiberiusUITests`), keeps its pictures as the artifact `iphone-pictures`, and puts the unsigned app on the pre-release `iphone-app`.
+  - Job `ios-app` signs the archive for TestFlight with the secrets `APPLE_TEAM_ID`, `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_KEY` (an Admin key: App Manager can't sign in the cloud).
+- There is no Mac here. `swift-frontend -parse` (the Debian toolchain with its glibc) finds typing errors; the rest is found by job `ios` of build.yml, which runs only when `ios/` or build.yml changed, tests on a simulator against a real Tiberius (`TiberiusUITests`), keeps its pictures as the artifact `iphone-pictures`. Then job `ios-app` builds it on `xcode-27` (Apple takes only the iOS 27 SDK from April 2027), puts the unsigned app on the pre-release `iphone-app` and sends the signed one to TestFlight.
 
 ## Database Pool (one per process)
 

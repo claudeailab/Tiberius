@@ -147,14 +147,12 @@ jobs:
           FILES=$(gh api "repos/$GITHUB_REPOSITORY/compare/$RANGE" --jq '.files[].filename')
           echo "ios=$(grep -vE '\.md$' <<< "$FILES" | grep -qE '^(ios/|\.github/workflows/build\.yml$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  # Tiberius for iPhone (ios/): tested on a simulator with a real Tiberius, then built unsigned
+  # Tiberius for iPhone (ios/): tested on a simulator with a real Tiberius
   ios:
     needs: changes
     if: ${{ github.ref == 'refs/heads/main' && needs.changes.outputs.ios == 'true' }}
     runs-on: macos-26          # not xcode-27: the simulators of iOS 27 can't watch a zone
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -172,18 +170,6 @@ jobs:
 
       - name: A sealed notification opens in the app
         run: node --experimental-transform-types --disable-warning=ExperimentalWarning ios/check-sealed.mjs
-
-      # Unsigned: for Sideloadly or AltStore, which sign it, and signed for TestFlight below
-      - name: Build the app
-        run: |
-          set -o pipefail
-          cd ios
-          xcodebuild archive -project Tiberius.xcodeproj -scheme Tiberius -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/Tiberius.xcarchive CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | grep -E "error|warning: |ARCHIVE" || true
-          test -d build/Tiberius.xcarchive/Products/Applications/Tiberius.app
-          mkdir Payload && cp -R build/Tiberius.xcarchive/Products/Applications/Tiberius.app Payload/
-          zip -qry Tiberius.ipa Payload
 
       - name: Start a Tiberius to test with
         env:
@@ -239,6 +225,36 @@ jobs:
           path: ${{ runner.temp }}/pictures
           retention-days: 7
 
+  # The tested app, built with Xcode 27: from April 2027 Apple takes no other
+  ios-app:
+    needs: ios
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Make the Xcode project
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          brew install xcodegen
+          cd ios && xcodegen
+
+      # Unsigned: for Sideloadly or AltStore, which sign it, and signed for TestFlight below
+      - name: Build the app
+        run: |
+          set -o pipefail
+          cd ios
+          xcodebuild archive -project Tiberius.xcodeproj -scheme Tiberius -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/Tiberius.xcarchive CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | grep -E "error|warning: |ARCHIVE" || true
+          APP=build/Tiberius.xcarchive/Products/Applications/Tiberius.app
+          test "$(plutil -extract DTPlatformVersion raw $APP/Info.plist | cut -d. -f1)" -ge 27
+          mkdir Payload && cp -R build/Tiberius.xcarchive/Products/Applications/Tiberius.app Payload/
+          zip -qry Tiberius.ipa Payload
+
       - name: Publish the app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -279,4 +295,4 @@ jobs:
             codesign -d --entitlements - --xml "$PART" 2>/dev/null | grep -q "$APPLE_TEAM_ID.io.github.claudeailab.tiberius</string>" || { echo "::error::$(basename "$PART") lost the shared key"; exit 1; }
           done
           xcrun altool --upload-app -f build/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee build/upload.log
-          ! grep -qiE "ERROR ITMS|UPLOAD FAILED" build/upload.log
+          grep -q "UPLOAD SUCCEEDED" build/upload.log      # altool can fail and still say 0

@@ -1539,3 +1539,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - Asked for by the user, after mockups: the welcome alone, then a page per feature, "Tiberius" at the top of the rest, and one address instead of home and away. See conventions, "The iPhone App".
 - "Change the address" stays hidden until the page's script runs: the app's test waits for it before it types.
+
+## The iPhone app is built with Xcode 27 (v0.1.259)
+
+- Apple's mail ITMS-90725 after an upload: from April 2027 only the iOS 27 SDK. The user asked for GitHub's Macs with Xcode 27: label `xcode-27`. The test stays on `macos-26`, because the simulators of iOS 27 can't watch zones and hang on image 20261216.0451 (actions/runner-images 15374 and 15553); the app itself is built, signed and sent by the new job `ios-app`.
+- altool can fail and still exit with 0: the job looks for "UPLOAD SUCCEEDED".
