@@ -1667,3 +1667,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## "The Network page doesn't take up the whole width on the wall display" (v0.1.276)
 
 - A page a bit too long was made smaller as a whole, which left empty sides; the editor scrolls, so it didn't show there. Now the rows get lower instead: cards are laid out from their own size, so check a full page (`showcase`) at 1280×700 and 1280×800.
+
+## A test that fails only in CI (v0.1.277)
+
+- GitHub's runner has no FFmpeg. A video that ended failed its last picture at another moment, and cleared a timer of the next test's mocked clock. Try tests that start FFmpeg without it too: `PATH` with only node.

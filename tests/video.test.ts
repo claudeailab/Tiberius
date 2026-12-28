@@ -45,6 +45,8 @@ const camera = (name: string) => {
   let asked = 0;
   return { out, asked: () => asked, video: () => video(name, "9:x", "flv", async signal => { asked++; signal.addEventListener("abort", () => out.destroy(), { once: true }); return out; }) };
 };
+// A video that ends makes its last picture with FFmpeg: over before the next test takes the clock into its hands
+const settled = () => new Promise(r => setTimeout(r, 500));
 const read = async (stream: NodeJS.ReadableStream) => { await new Promise(r => setImmediate(r)); return words((stream.read() as unknown as Buffer) ?? Buffer.alloc(0)).join(); };
 
 test("who comes later starts at the last whole picture, from the same connection", async () => {
@@ -59,6 +61,7 @@ test("who comes later starts at the last whole picture, from the same connection
   assert.equal(c.asked(), 1);
   c.video().stop();
   assert.equal(videos.has("9:late"), false);
+  await settled();
 });
 
 test("a video nobody holds or watches ends after a while, a held one doesn't", async t => {
@@ -81,6 +84,8 @@ test("a video nobody holds or watches ends after a while, a held one doesn't", a
   assert.equal(videos.has("9:held"), true);
   t.mock.timers.tick(15_001);
   assert.equal(videos.has("9:held"), false);
+  t.mock.timers.reset();
+  await settled();
 });
 
 test("a camera that stops sending is let go, so it is opened again", async t => {
@@ -91,6 +96,8 @@ test("a camera that stops sending is let go, so it is opened again", async t => 
   await v.ready;
   t.mock.timers.tick(20_001);
   assert.equal(videos.has("9:silent"), false);
+  t.mock.timers.reset();
+  await settled();
 });
 
 test("the last picture of a video that ended is kept", { skip: !!spawnSync("ffmpeg", ["-version"]).error && "no ffmpeg here" }, async () => {
