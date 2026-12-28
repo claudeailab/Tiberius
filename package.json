@@ -1,11 +1,12 @@
 {
   "name": "app",
-  "version": "0.1.271",
+  "version": "0.1.272",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "prebuild": "node scripts/check-datetime.mjs && node scripts/check-arch.mjs && node scripts/check-spinner.mjs && node scripts/check-shared.mjs",
     "build": "next build",
+    "postbuild": "node scripts/check-css.mjs",
     "start": "next start",
     "lint": "eslint --max-warnings 0 --cache --cache-location .next/cache/eslint/ --cache-strategy content",
     "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/setup.mjs --test --test-force-exit \"tests/*.test.ts\""

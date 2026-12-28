@@ -7,12 +7,12 @@ import { Range } from "@/components/ui/range";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MEDIA_LABELS, mediaStateText, mediaTitle, positionNow, REPEAT_OPTIONS } from "@/lib/integrations/media";
 import { formatDuration } from "@/lib/datetime";
-import type { MediaKey, MediaState, Speaker } from "@/lib/integrations/types";
+import type { MediaCommand, MediaKey, MediaState, Speaker } from "@/lib/integrations/types";
 import { cn } from "@/lib/utils";
 
 // One command to the player (the caller shows it at once and puts it back if the player refused); valueLabel is the
 // history's words for the value
-export type MediaRun = (key: MediaKey, value?: boolean | number | string, valueLabel?: string) => Promise<unknown>;
+export type MediaRun = (key: MediaCommand, value?: boolean | number | string, valueLabel?: string) => Promise<unknown>;
 
 // Where the song is, moved on every second while it plays (on screen only: nothing is read again)
 export function useMediaPosition(m: MediaState | undefined) {
@@ -122,14 +122,34 @@ export function MediaProgress({ media: m, run, disabled, className }: { media: M
 
 // The volume bar
 export function MediaVolume({ media: m, run, disabled, className }: { media: MediaState; run: MediaRun; disabled?: boolean; className?: string }) {
+  return <Volume value={m.volume} show={has(m, "volume")} onCommit={v => run("volume", v, `${v} %`)} label={MEDIA_LABELS.volume} disabled={disabled} className={className} />;
+}
+
+// Speakers that play the same thing, each with its own volume, under their names
+function Volumes({ media: m, run, disabled }: { media: MediaState; run: MediaRun; disabled?: boolean }) {
+  const first = m.sources?.find(s => s.value === m.source)?.label.split(" + ")[0] ?? MEDIA_LABELS.volume;
+  return (
+    <div className="grid gap-x-6 gap-y-2 @lg:grid-cols-2">
+      <div><p className="text-sm font-medium wrap-anywhere">{first}</p><MediaVolume media={m} run={run} disabled={disabled} /></div>
+      {m.also!.map(a => (
+        <div key={a.ref}>
+          <p className="text-sm font-medium wrap-anywhere">{a.name}{!a.there && <span className="font-normal text-destructive"> · doesn&apos;t answer</span>}</p>
+          <Volume value={a.volume ?? undefined} show={a.volume !== null} onCommit={v => run(`volume:${a.ref}`, v, `${v} %`)} label={`Volume of ${a.name}`} disabled={disabled || !a.there} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Volume({ value, show, onCommit, label, disabled, className }: { value?: number; show: boolean; onCommit: (v: number) => void; label: string; disabled?: boolean; className?: string }) {
   const [drag, setDrag] = useState<number | null>(null);
-  if (!has(m, "volume")) return null;
-  const Icon = (drag ?? m.volume) === 0 ? VolumeX : Volume2;
+  if (!show) return null;
+  const Icon = (drag ?? value) === 0 ? VolumeX : Volume2;
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-      <Bar label={MEDIA_LABELS.volume} value={m.volume ?? 0} max={100} disabled={disabled} drag={drag} setDrag={setDrag} onCommit={v => run("volume", v, `${v} %`)} />
-      <span className="w-[3ch] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{drag ?? m.volume ?? "—"}</span>
+      <Bar label={label} value={value ?? 0} max={100} disabled={disabled} drag={drag} setDrag={setDrag} onCommit={onCommit} />
+      <span className="w-[3ch] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{drag ?? value ?? "—"}</span>
     </div>
   );
 }
@@ -206,18 +226,18 @@ export function MediaTitle({ media: m, className, album = true }: { media: Media
 }
 
 // The device page's player: `search` (Spotify), artwork and what plays, its place, the buttons, volume and where it plays
-export function MediaPanel({ media: m, run, disabled, speakers, search }: { media: MediaState; run: MediaRun; disabled?: boolean; speakers?: Speaker[]; search?: React.ReactNode }) {
+export function MediaPanel({ media: m, run, disabled, speakers, search, players }: { media: MediaState; run: MediaRun; disabled?: boolean; speakers?: Speaker[]; search?: React.ReactNode; players?: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       {search}
       <div className="flex items-center gap-3">
-        <MediaArt media={m} className="w-[clamp(5rem,28%,8rem)]" />
+        <MediaArt media={m} className={m.title ? "w-[clamp(5rem,28%,8rem)]" : "w-12"} />
         <MediaTitle media={m} className="flex-1 text-base" />
       </div>
       <MediaProgress media={m} run={run} disabled={disabled} />
       <MediaButtons media={m} run={run} disabled={disabled} extra size="h-10 w-10" bigSize="h-14 w-14" />
-      <MediaVolume media={m} run={run} disabled={disabled} />
-      <MediaSource media={m} run={run} disabled={disabled} speakers={speakers} />
+      {m.also?.length ? <Volumes media={m} run={run} disabled={disabled} /> : <MediaVolume media={m} run={run} disabled={disabled} />}
+      <div className="flex items-start gap-2 empty:hidden"><MediaSource media={m} run={run} disabled={disabled} speakers={speakers} />{players}</div>
     </div>
   );
 }

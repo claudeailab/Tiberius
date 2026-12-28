@@ -176,6 +176,16 @@ export const voice_memory = mysqlTable("webapp_voice_memory", {
   memory: mediumtext("memory").notNull(),
 });
 
+// All that was ever said to a speaker and answered, for the chat on its page, until somebody forgets it (voice/memory.ts)
+export const voice_talks = mysqlTable("webapp_voice_talks", {
+  id: int("id").autoincrement().primaryKey(),
+  speaker: varchar("speaker", { length: 100 }).notNull(),    // "integration:device"
+  role: varchar("role", { length: 10 }).notNull(),           // user, assistant
+  text: text("text").notNull(),
+  who: varchar("who", { length: 255 }),                      // the AI that answered, or who typed it; null: said aloud
+  at: timestamp("at").notNull(),
+}, t => [index("webapp_voice_talks_speaker").on(t.speaker, t.id)]);
+
 // A dashboard's number, for its address (/kiosk/1)
 export const dashboard_numbers = mysqlTable("webapp_dashboard_numbers", {
   dashboardId: int("dashboard_id").primaryKey(),

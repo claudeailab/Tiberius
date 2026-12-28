@@ -8,13 +8,13 @@ import { cn } from "@/lib/utils";
 
 const Bar = createContext<HTMLElement | null>(null);
 
-export interface CardTab { value: string; label: React.ReactNode; content: React.ReactNode }
+export interface CardTab { value: string; label: React.ReactNode; content: React.ReactNode; className?: string }
 
 // A card whose first row holds its tabs (Connectivity, Security, a UniFi console; Settings has the same with addresses: SettingsPage). The open tab puts its own actions on that row's right with
 // TabActions. A tab once opened stays as it was left, so what was typed there isn't lost: Radix shows every force-mounted
 // tab, so the closed ones are hidden here. The tab is in the address (?tab=), so a link, Back and a reload keep it. On a
 // phone the tabs fill the row.
-export function TabCard({ tabs, tab, onTab }: { tabs: CardTab[]; tab?: string; onTab?: (value: string) => void }) {
+export function TabCard({ tabs, tab, onTab, className }: { tabs: CardTab[]; tab?: string; className?: string; onTab?: (value: string) => void }) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [chosen, setChosen] = useState(tab);
   const open = tabs.some(t => t.value === chosen) ? chosen : tabs[0]?.value;
@@ -26,13 +26,13 @@ export function TabCard({ tabs, tab, onTab }: { tabs: CardTab[]; tab?: string; o
     window.history.replaceState(null, "", `?tab=${value}`);
   }
   return (
-    <Tabs value={open} onValueChange={choose} className={rowCard}>
+    <Tabs value={open} onValueChange={choose} className={cn(rowCard, className)}>
       <div className={tabBar}>
         <TabsList>{tabs.map(t => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}</TabsList>
         <div ref={setBar} className={tabActions} />
       </div>
       {tabs.map(t => (
-        <TabsContent key={t.value} value={t.value} forceMount={visited.includes(t.value) || undefined} className="data-[state=inactive]:hidden">
+        <TabsContent key={t.value} value={t.value} forceMount={visited.includes(t.value) || undefined} className={cn("data-[state=inactive]:hidden", t.className)}>
           <Bar.Provider value={t.value === open ? bar : null}>{t.content}</Bar.Provider>
         </TabsContent>
       ))}

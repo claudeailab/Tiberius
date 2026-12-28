@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useDateTime } from "@/components/DateTimeProvider";
 import { DevicesUnread, failed, powerSwitchesOf, putBack, runControl, switchesOf, toggle } from "@/components/integrations/device-ui";
 import { NumberControl } from "@/components/integrations/NumberControl";
+import { isSpeaker } from "@/lib/integrations/speaker";
 import { settingsOf, shownValue } from "@/lib/integrations/state";
 import { AddAddressDevice, EditAddressDevice } from "@/components/integrations/AddressDevice";
 import { DEVICE_KINDS, type Device, type DeviceControl, type DeviceReport, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
@@ -25,10 +26,12 @@ import { AddMatterDevice, EditMatterDevice } from "@/components/integrations/Mat
 import { RemoveLearned } from "@/components/integrations/RemoveLearned";
 import { VacuumMap } from "@/components/integrations/VacuumMap";
 import { MediaPanel } from "@/components/integrations/MediaPlayer";
+import { PlayersDialog } from "@/components/integrations/PlayersDialog";
+import { SpeakerView } from "@/components/integrations/SpeakerView";
 import { ForecastCard } from "@/components/integrations/ForecastCard";
 import { SongSearch } from "@/components/integrations/SongSearch";
 import { PLAY_FOUND, changesTrack, isMediaKey, sendMedia, startSong } from "@/lib/integrations/media";
-import type { MediaKey, Song } from "@/lib/integrations/types";
+import type { MediaCommand, Song } from "@/lib/integrations/types";
 import { AreaSelect } from "@/components/location/AreaSelect";
 import { Pack, type PackCard } from "@/components/Pack";
 import { cn } from "@/lib/utils";
@@ -200,7 +203,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
   }
 
   // A media player: shown at once; after a new song or another output, read again a moment later for what plays now
-  async function media(key: MediaKey, value?: boolean | number | string, valueLabel?: string) {
+  async function media(key: MediaCommand, value?: boolean | number | string, valueLabel?: string) {
     if (!device) return;
     const ok = await sendMedia(device, key, value, valueLabel, (d, k, label, v, vl) => runControl(integration, d, k, label, v, vl), change);
     await after(ok);
@@ -293,6 +296,61 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
             </div>
           ) : null;
 
+  const buttonsOf = (list: DeviceControl[]) => (
+    <div className="flex flex-wrap gap-2">
+      {list.map(c => (
+        <span key={c.key} className="flex min-w-0 flex-auto items-center gap-1">
+          <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 flex-1 whitespace-normal wrap-break-word" disabled={disabled || (!!busyKey && busyKey !== c.key)} loading={busyKey === c.key} onClick={() => press(c)}>{c.label}</Button>
+          {device.learn && (
+            <RemoveLearned name={c.label} remove={() => commands("DELETE", c.label)} />
+          )}
+        </span>
+      ))}
+    </div>
+  );
+  const reports = !!device.report && (device.report.more.length > 0 || device.report.missed.length > 0);
+  const activity = (
+    <>
+    {data!.events.length ? (
+      <ol className="text-sm @4xl:columns-2 @4xl:gap-8">
+        {data!.events.map(e => (
+          <li key={e.id} className="flex break-inside-avoid flex-col border-b border-border py-2 last:border-b-0 @md:flex-row @md:items-baseline @md:gap-3">
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums @md:w-32 @md:text-sm">{formatRecent(e.at)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">{e.text}</span>
+              {(e.userEmail || !device.weather && !/^(Went offline|Came back online)$/.test(e.text)) && <span className="text-muted-foreground"> · {e.userEmail ? /: | by /.test(e.userEmail) ? e.userEmail : `by ${e.userEmail} in Tiberius` : "outside Tiberius"}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    ) : (
+      <p className="text-sm text-muted-foreground">{device.weather ? "Nothing yet. Sunrise and sunset appear here as they happen." : "No changes recorded yet. Changes made here, and changes made outside Tiberius, appear here as they happen."}</p>
+    )}
+    {data!.total > PAGE_SIZES[0] && (
+      <Pagination page={shown.page} pages={Math.max(1, Math.ceil(data!.total / shown.size))} pageSize={shown.size}
+        onPage={page => showPage({ ...shown, page })} onPageSize={resize} />
+    )}
+    </>
+  );
+  const info = (
+    <dl className="divide-y divide-border text-sm">
+      <div className="flex items-center justify-between gap-4 py-1.5">
+        <dt className="shrink-0 text-muted-foreground">Area</dt>
+        <dd className="min-w-0 text-right"><AreaSelect integrationId={integration.id} deviceId={device.id} deviceName={device.name} /></dd>
+      </div>
+      {device.details.map(d => (
+        <div key={d.label} className="flex items-baseline justify-between gap-4 py-2">
+          <dt className="shrink-0 text-muted-foreground">{d.label}</dt>
+          <dd className="min-w-0 text-right wrap-anywhere">{d.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  const mediaPanel = player && <MediaPanel media={player} run={media} disabled={disabled} speakers={device.speakers}
+    search={integration.provider === "spotify" && player.supports.length > 0 && <SongSearch url={`/api/management/integrations/${integration.id}/songs?`} onPick={playSong} />}
+    players={integration.provider === "spotify" && <PlayersDialog url={`/api/management/integrations/${integration.id}/players`} onChanged={() => reload(true)} />} />;
+  const speaker = isSpeaker(device);
+
   // In the order a phone shows them; a wider screen arranges them to fit (Pack)
   const cards: (PackCard | false)[] = [
     !!device.weather && { key: "forecast", node: <section className={card}><ForecastCard days={device.weather.days} /></section> },
@@ -304,8 +362,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
             touch={`/api/management/integrations/${integration.id}/screen?device=${encodeURIComponent(device.id)}`} power={device.controls.filter(c => SCREEN_KEYS.includes(c.key))} onPower={press} buttons />
         )}
         {camera && !device.screen && <CameraView sharper={device.liveLarge} mp4={device.live === "mp4"} live={`/api/management/integrations/${integration.id}/live?device=${encodeURIComponent(device.id)}`} picture={`/api/management/integrations/${integration.id}/snapshot?device=${encodeURIComponent(device.id)}`} name={device.name} />}
-        {player && <MediaPanel media={player} run={media} disabled={disabled} speakers={device.speakers}
-          search={integration.provider === "spotify" && player.supports.length > 0 && <SongSearch url={`/api/management/integrations/${integration.id}/songs?`} onPick={playSong} />} />}
+        {mediaPanel}
         {moves.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {moves.map(c => (
@@ -369,16 +426,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
           </div>
         )}
         {buttons.length > 0 && (
-          <div className={cn("flex flex-wrap gap-2", tiled.length > 0 && "mt-2")}>
-            {buttons.map(c => (
-              <span key={c.key} className="flex min-w-0 flex-auto items-center gap-1">
-                <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 flex-1 whitespace-normal wrap-break-word" disabled={disabled || (!!busyKey && busyKey !== c.key)} loading={busyKey === c.key} onClick={() => press(c)}>{c.label}</Button>
-                {device.learn && (
-                  <RemoveLearned name={c.label} remove={() => commands("DELETE", c.label)} />
-                )}
-              </span>
-            ))}
-          </div>
+          <div className={cn(tiled.length > 0 && "mt-2")}>{buttonsOf(buttons)}</div>
         )}
         {device.learn && (
           <form onSubmit={e => { e.preventDefault(); if (learnName.trim()) learn(); }} className={cn(otherControls.length > 0 && "mt-4 border-t pt-4")}>
@@ -391,64 +439,25 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         )}
       </Entities>
     ) },
-    settings.length > 0 && { key: "settings", wide: 3, node: <Settings all={settings} tileOf={tileOf} /> },
+    settings.length > 0 && { key: "settings", wide: 3, node: <Folded title="Settings" count={settings.length}><Settings all={settings} tileOf={tileOf} /></Folded> },
     sensors.length > 0 && { key: "sensors", wide: sensors.length > 4 ? 3 : 1, node: <Entities title="Sensors"><Readings items={sensors} /></Entities> },
-    diagnostics.length > 0 && { key: "diagnostic", wide: diagnostics.length > 4 ? 3 : 1, node: <Entities title="Diagnostic"><Readings items={diagnostics} /></Entities> },
-    { key: "activity", wide: data!.events.length > 4 ? 3 : 1, node: (
-      <section className={cn(card, "@container")}>
-        <h2 className="mb-2 font-semibold">Activity</h2>
-        {data!.events.length ? (
-          <ol className="text-sm @4xl:columns-2 @4xl:gap-8">
-            {data!.events.map(e => (
-              <li key={e.id} className="flex break-inside-avoid flex-col border-b border-border py-2 last:border-b-0 @md:flex-row @md:items-baseline @md:gap-3">
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums @md:w-32 @md:text-sm">{formatRecent(e.at)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">{e.text}</span>
-                  {(e.userEmail || !device.weather && !/^(Went offline|Came back online)$/.test(e.text)) && <span className="text-muted-foreground"> · {e.userEmail ? /: | by /.test(e.userEmail) ? e.userEmail : `by ${e.userEmail} in Tiberius` : "outside Tiberius"}</span>}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-sm text-muted-foreground">{device.weather ? "Nothing yet. Sunrise and sunset appear here as they happen." : "No changes recorded yet. Changes made here, and changes made outside Tiberius, appear here as they happen."}</p>
-        )}
-        {data!.total > PAGE_SIZES[0] && (
-          <Pagination page={shown.page} pages={Math.max(1, Math.ceil(data!.total / shown.size))} pageSize={shown.size}
-            onPage={page => showPage({ ...shown, page })} onPageSize={resize} />
-        )}
-      </section>
-    ) },
-    !!device.report && (device.report.more.length > 0 || device.report.missed.length > 0) && { key: "report", node: <Report report={device.report} /> },
-    { key: "info", node: (
-      <section className={card}>
-        <h2 className="mb-2 font-semibold">Device info</h2>
-        <dl className="divide-y divide-border text-sm">
-          <div className="flex items-center justify-between gap-4 py-1.5">
-            <dt className="shrink-0 text-muted-foreground">Area</dt>
-            <dd className="min-w-0 text-right"><AreaSelect integrationId={integration.id} deviceId={device.id} deviceName={device.name} /></dd>
-          </div>
-          {device.details.map(d => (
-            <div key={d.label} className="flex items-baseline justify-between gap-4 py-2">
-              <dt className="shrink-0 text-muted-foreground">{d.label}</dt>
-              <dd className="min-w-0 text-right wrap-anywhere">{d.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    ) },
+    diagnostics.length > 0 && { key: "diagnostic", wide: diagnostics.length > 4 ? 3 : 1, node: diagnostics.length > MANY ? <Folded title="Diagnostic" count={diagnostics.length}><div className="mt-2"><Readings items={diagnostics} /></div></Folded> : <Entities title="Diagnostic"><Readings items={diagnostics} /></Entities> },
+    { key: "activity", wide: data!.events.length > 4 ? 3 : 1, node: <section className={cn(card, "@container")}><h2 className="mb-2 font-semibold">Activity</h2>{activity}</section> },
+    reports && { key: "report", node: <Folded title="Everything else it reports"><Report report={device.report!} /></Folded> },
+    { key: "info", node: <Entities title="Device info">{info}</Entities> },
   ];
 
   // The Integrations list opens this page directly, so what is on the integration's page is here too. With another device
   // added there is a choice again: on that page
   const only = summary.link?.total === 1, added = async () => router.push(`/integrations/${integration.number}`);
   return (
-    <>
+    <div className={cn(speaker && "lg:flex lg:min-h-full lg:flex-col")}>
       {/* One line: Back, name, state, what it is, Refresh (phones: the shell's back button is in the title bar; name and
           Refresh, then the state and details) */}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Button>
         <h1 className={cn(pageTitle, "min-w-0 wrap-break-word max-sm:flex-1")}>{device.name}</h1>
-        <span className="min-w-0 text-sm text-muted-foreground max-sm:order-last max-sm:w-full sm:flex-1 sm:basis-64">
+        <span className="min-w-0 text-sm text-muted-foreground max-sm:order-last max-sm:w-full sm:flex-1 sm:basis-40">
           <span className={cn("mr-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 align-[0.0625rem] text-xs font-medium", device.online ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive")}>
             <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", device.online ? "bg-success" : "bg-destructive")} />
             {device.online ? "Online" : "Offline"}
@@ -467,8 +476,13 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         </div>
       </div>
 
-      <Pack cards={cards.filter(c => c !== false)} />
-    </>
+      {speaker ? (
+        <SpeakerView device={device} speaker={`${integration.id}:${device.id}`} url={`/api/management/integrations/${integration.id}/talk?device=${encodeURIComponent(device.id)}`}
+          disabled={disabled} busyKey={busyKey} flip={flip} choose={choose} press={press} tileOf={tileOf} buttonsOf={buttonsOf} readings={items => <Readings items={items} />} player={mediaPanel}
+          settings={{ count: settings.length, list: <Settings all={settings} tileOf={tileOf} /> }} activity={activity}
+          info={<>{info}{reports && <section className="mt-5"><h2 className="font-semibold">Everything else it reports</h2><Report report={device.report!} /></section>}</>} />
+      ) : <Pack cards={cards.filter(c => c !== false)} />}
+    </div>
   );
 }
 
@@ -482,16 +496,26 @@ function Entities({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
-// Everything else the device says, as it came, and what couldn't be read or isn't used: closed until asked for
+// What is rarely looked at: closed until asked for
+const MANY = 8;
+function Folded({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <details className={cn(card, "group")}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md font-semibold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+        <span>{title}{count !== undefined && <span className="ml-1.5 font-normal tabular-nums text-muted-foreground">{count}</span>}</span>
+        <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+// Everything else the device says, as it came, and what couldn't be read or isn't used
 function Report({ report: { more, missed } }: { report: DeviceReport }) {
   // Many things missing for the same reason are one line
   const reasons = [...new Set(missed.map(m => m.why))].map(why => [why, missed.filter(m => m.why === why)] as const);
   return (
-    <details className={cn(card, "group")}>
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md font-semibold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
-        Everything else it reports
-        <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
+    <>
       {more.length > 0 && (
         <dl className="mt-2 divide-y divide-border text-sm">
           {more.map((r, n) => (
@@ -505,23 +529,19 @@ function Report({ report: { more, missed } }: { report: DeviceReport }) {
       {reasons.map(([why, list]) => (
         <p key={why} className="mt-3 text-sm"><span className="font-medium">{why}: </span><span className="text-muted-foreground wrap-anywhere">{list.map(m => m.what).join(", ")}</span></p>
       ))}
-    </details>
+    </>
   );
 }
 
-// The settings of a device that has many: folded away, with a search
+// The settings of a device that has many, with a search
 function Settings({ all, tileOf }: { all: DeviceControl[]; tileOf: (c: DeviceControl) => React.ReactNode }) {
   const [find, setFind] = useState("");
   const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = all.filter(c => words.every(w => c.label.toLowerCase().includes(w)));
   return (
-    <details className={cn(card, "group")}>
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md font-semibold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
-        <span>Settings<span className="ml-1.5 font-normal tabular-nums text-muted-foreground">{all.length}</span></span>
-        <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
+    <>
       <Input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Search…" aria-label="Search the settings" className="my-3 sm:max-w-64" />
       {shown.length ? <div className={tiles}>{shown.map(tileOf)}</div> : <p className="text-sm text-muted-foreground">Nothing found.</p>}
-    </details>
+    </>
   );
 }
 

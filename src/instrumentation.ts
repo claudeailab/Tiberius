@@ -222,6 +222,16 @@ export async function register() {
         PRIMARY KEY (\`id\`),
         CONSTRAINT \`webapp_voice_memory_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_voice_talks\` (
+        \`id\` int NOT NULL AUTO_INCREMENT,
+        \`speaker\` varchar(100) NOT NULL,
+        \`role\` varchar(10) NOT NULL,
+        \`text\` text NOT NULL,
+        \`who\` varchar(255) NULL,
+        \`at\` timestamp NOT NULL,
+        PRIMARY KEY (\`id\`),
+        KEY \`webapp_voice_talks_speaker\` (\`speaker\`, \`id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_user_homes\` (
         \`user_id\` int NOT NULL,
         \`dashboard_id\` int NOT NULL,
@@ -393,6 +403,8 @@ export async function register() {
         await db.insert(permission_groups).values(DEFAULT_GROUPS.map(g => ({ name: g.name, permissions: JSON.stringify(g.permissions) })));
       }
     }
+
+    await (await import("./lib/voice/memory")).bringTalks();
 
     // Create the system admin and user accounts from env vars (once)
     {

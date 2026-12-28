@@ -62,6 +62,28 @@ Open the Spotify integration in Tiberius, at the address you gave Spotify, and p
 
 </Steps>
 
+## Play on a HomePod and an Echo Dot together
+
+Both play the same music at the same moment. You need:
+
+- A HomePod that already [plays Spotify](#play-on-homepods).
+- An Echo Dot with TECHO5, added as an [ESPHome](../esphome/#talk-to-an-echo-dot) device.
+
+On the Spotify page, choose **HomePod + Echo Dot** as the player. It is also in the list on dashboards, in flows and scenes, and by voice. Each speaker has its own volume.
+
+- **Still an echo?** Press the button beside the list of players. Under **Timing**, move the Echo Dot's slider until the echo is gone, while music plays.
+- **The Dot stays silent?** It fetches the music from Tiberius on port 1704. Allow it in the server's firewall, and keep `network_mode: host`. If another program uses 1704, Tiberius takes any free port.
+- **In the Spotify app** you see only the HomePod: Spotify plays on one player, and Tiberius passes the music on to the Dot.
+- **To stop**, choose another player. The Dot then goes back to how it was.
+
+It doesn't work with two HomePods, or with a phone or computer.
+
+## Remove players from the list
+
+Spotify lists every device you use it on, your phone too. To keep only the ones you play on from Tiberius, press the button beside the list of players and turn the others off. They also leave the lists on dashboards, in flows and by voice, and stay in the Spotify app.
+
+While music plays on a player you turned off, it is shown until the music moves.
+
 ## Other people's accounts
 
 In the Spotify dashboard, open your app's **User Management** and add up to 5 people, each with the exact email of their Spotify account.

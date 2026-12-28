@@ -30,7 +30,7 @@ export type EsphomeConfig = { method: "local"; devices: EsphomeDevice[] };
 // Spotify: the owner's own Spotify app (its Client ID) and the account signed in through it (PKCE, no secret); player:
 // the Spotify Connect device it was last set to or played on; soloistKey: for Spotify's player on HomePods;
 // signedInAt: the sign-in ends 180 days later; reminder…: the email before that; reminded: the last one sent, in days before
-export type SpotifyConfig = { method: "oauth"; clientId: string; accessToken: string; refreshToken: string; expires: number; account?: string; product?: string; player?: { id: string; name: string }; soloistKey?: string; signedInAt?: number; reminderEmail?: string; reminderDays?: number; reminded?: number };
+export type SpotifyConfig = { method: "oauth"; clientId: string; accessToken: string; refreshToken: string; expires: number; account?: string; product?: string; player?: { id: string; name: string }; soloistKey?: string; signedInAt?: number; reminderEmail?: string; reminderDays?: number; reminded?: number; together?: { pod: string; with: { ref: string; sendspin?: boolean }[] }; later?: Record<string, number>; removed?: string[] };   // together: speakers that play what this HomePod plays (together.ts); later: by how many ms one of them is; removed: players left out of the list, by name
 export type BroadlinkConfig = { method: "local"; hosts: string[]; commands: { id?: number; host: string; name: string; code: string }[] };
 // MQTT: a broker; prefix: the topic under which devices announce themselves (mqtt.ts)
 export type MqttConfig = { method: "broker"; host: string; tls: boolean; username: string; password: string; prefix: string };
@@ -168,6 +168,7 @@ export async function deleteIntegration(id: number) {
   await forgetLinks(id);
   await forgetIntegrationAreas([id]);
   forgetHomePods(id, true);
+  if (gone?.config.provider === "spotify") { const t = await import("./together"); t.leaveTogether(gone.config.together); t.stopTogether(); }
   await forgetHomePodStore(id);
   if (gone?.config.provider === "spotify" && gone.config.soloistKey) await restartHomepodSpotify();   // its key went with it
 }

@@ -5,6 +5,7 @@ import { satellite } from "@/lib/voice/satellite";
 import { changeEsphome } from "./cameras";
 import { findElevenLabs, thinker } from "./elevenlabs";
 import { LISTED, MOMENT, STATE_PART, UNUSED, entityId, entityOf, esphomeDevice, type Entity, type State } from "./esphome-entities";
+import { HOSTNAME, PARTS, follow, giveName } from "./esphome-name";
 import { Message, Wire, WrongKey, encode, keyOf, type Fields } from "./esphome-wire";
 import type { PushEmit } from "./hub";
 import { logProblem } from "./log";
@@ -17,13 +18,14 @@ import type { Device } from "./types";
 export const PORT = 6053;
 const PING = 15_000, SILENT = 50_000;                    // a device cut from power never says goodbye
 const CONNECT = 6_000, SETTLE = 12_000;                  // to be there, and to have said all it has
+const RENAMED = 10 * 60_000, STEADY = 8_000;            // a new name is everywhere by then; and how long it is back before it starts again
 const AWAY = 10_000;                                     // back within this: it was never offline
 const MIC = 1, PLAYS = 2, OVER_API = 4, ANNOUNCES = 16;                  // what its voice part can do, as bits
 
 interface Link {
   key: string; device: EsphomeDevice; socket: net.Socket | null; wire: Wire; closed: boolean;
   ready: boolean; lost: number; problem: string | null; tries: number; heardAt: number;
-  info: Message | null; entities: Entity[]; coming: Entity[]; unused: Map<string, number>; states: Map<string, State>;
+  info: Message | null; room: Message | null; entities: Entity[]; coming: Entity[]; unused: Map<string, number>; states: Map<string, State>;
   wake: { words: { id: string; name: string }[]; active: string[] };
   voice: ReturnType<typeof satellite> | null; voiceProblem: string | null; answered: string | null;
   settled: Promise<void>; settle: () => void;            // connected and read, or known not to be there
@@ -33,6 +35,9 @@ const links = shared("esphome links", () => new Map<string, Link>());           
 const listeners = shared("esphome listeners", () => new Map<number, PushEmit>());
 const hearing = shared("esphome hearing", (): { who: string | null } => ({ who: null }));   // the AI that answers, with its model, as of the last read; null: ElevenLabs or an AI is missing
 
+const renaming = shared("esphome renaming", () => new Map<string, { from: string; to: string; until: number; restarts: boolean }>());   // devices on their way to a new network name
+
+const nameOf = (l: Link) => l.info?.text(2) ?? "";
 const flagsOf = (l: Link) => l.info?.num(17) ?? 0;
 export function hostOf(text: string): { host: string; port: number } {
   const [host, port] = text.split(":");
@@ -91,6 +96,7 @@ function open(l: Link) {
     l.voice = null;
     if (l.ready) l.lost = Date.now();
     l.ready = false;
+    joined.delete(l);
     if (l.closed) return;
     // Closed before a word: what a device without encryption does with an encrypted hello
     const mute = !l.wire.ready && !!l.device.key && !socket.connecting && l.heardAt === began;
@@ -128,6 +134,7 @@ function close(key: string) {
 
 function take(l: Link, type: number, m: Message, end: (why: string) => void) {
   const listed = LISTED[type];
+  if (type === 97 && m.text(1) === ROOM.server) l.room = m;
   if (listed) { l.coming.push(entityOf(listed, m)); return; }
   if (STATE_PART[type]) {
     const id = entityId(type, m.num(STATE_PART[type]), m.num(1));
@@ -142,7 +149,7 @@ function take(l: Link, type: number, m: Message, end: (why: string) => void) {
     case 4: if (m.bool(1)) end("This device has an old ESPHome password. Give it an encryption key instead"); return;
     case 5: send(l, 6); end("The device closed the connection"); return;
     case 7: send(l, 8); return;
-    case 10: l.info = m; l.coming = []; l.unused.clear(); send(l, 11); return;
+    case 10: l.info = m; l.room = null; l.coming = []; l.unused.clear(); send(l, 11); return;
     case 19: {
       l.entities = l.coming;
       send(l, 20);
@@ -151,6 +158,7 @@ function take(l: Link, type: number, m: Message, end: (why: string) => void) {
       l.tries = 0;
       l.problem = null;
       after(l, 500, () => { l.settle(); tell(l); });     // its states come right behind
+      renamed(l);
       return;
     }
     case 36: send(l, 37, { 1: { fixed: Math.floor(Date.now() / 1000) } }); return;
@@ -158,6 +166,51 @@ function take(l: Link, type: number, m: Message, end: (why: string) => void) {
     case 106: l.voice?.audio(m.bytes(1), m.bool(2)); return;
     case 122: l.wake = { words: m.messages(1).map(w => ({ id: w.text(1), name: w.text(2) })), active: m.texts(2) }; if (l.ready) tell(l); return;
   }
+}
+
+// ---- Its name on the network ----
+
+const partOf = (l: Link, what: keyof typeof PARTS) => l.entities.find(e => (PARTS[what] as readonly string[]).some(n => n === e.about.text(1) || n === e.about.text(3)));
+const pressPart = (l: Link, what: keyof typeof PARTS) => { const e = partOf(l, what); if (e) send(l, 62, { 1: { fixed: e.about.num(2) } }); return !!e; };
+
+// Its software is back with the new name. The router hears of it when the whole device starts again; then an address that
+// was the old name follows
+function renamed(l: Link) {
+  const r = renaming.get(l.key);
+  if (!r) return;
+  if (Date.now() > r.until) { renaming.delete(l.key); return; }
+  if (nameOf(l) !== r.to) return;
+  if (!r.restarts) { r.restarts = true; after(l, STEADY, () => { if (!pressPart(l, "reboot")) settled(l, r); }); return; }
+  settled(l, r);
+}
+function settled(l: Link, { from, to }: { from: string; to: string }) {
+  renaming.delete(l.key);
+  tell(l);
+  const host = follow(l.device.host, from, to), id = Number(l.key.split(":")[0]);
+  if (host !== l.device.host) changeEsphome(id, l.device.id, was => ({ ...was, host })).then(async () => (await import("./hub")).restart(id)).catch(err => console.error(`[esphome] ${l.device.name}: ${describeError(err)}`));
+}
+
+// Its network name, and whether it can be changed from here
+export function hostnameOf(integrationId: number, deviceId: string): { hostname: string; canRename: boolean } {
+  const l = links.get(`${integrationId}:${deviceId}`);
+  return { hostname: l ? nameOf(l) : "", canRename: !!l?.ready && !!l.device.key && !!partOf(l, "page") && !!partOf(l, "letIn") };
+}
+
+// Answers what is wrong with it. The device then starts again twice, which takes a few minutes
+export async function renameEsphome(integrationId: number, deviceId: string, to: string): Promise<string | null> {
+  const l = links.get(`${integrationId}:${deviceId}`), page = l && partOf(l, "page");
+  if (!l || !page || !hostnameOf(integrationId, deviceId).canRename) return "This device's network name can't be changed from here now";
+  if (!HOSTNAME.test(to)) return "A network name has up to 31 small letters, digits and dashes, and begins and ends with a letter or digit";
+  if (renaming.has(l.key)) return "It is restarting with its new name. Wait a few minutes";
+  const from = nameOf(l), address = l.socket?.remoteAddress?.replace(/^::ffff:/, "") ?? hostOf(l.device.host).host;
+  if (from === to) return null;
+  renaming.set(l.key, { from, to, until: Date.now() + RENAMED, restarts: false });
+  try {
+    await giveName(`http://${address.includes(":") ? `[${address}]` : address}:${l.info?.num(10) || 8181}`, to, open => send(l, 33, { 1: { fixed: page.about.num(2) }, 2: open }), () => pressPart(l, "letIn"));
+    setTimeout(() => { renaming.delete(l.key); }, RENAMED).unref();
+    tell(l);
+    return null;
+  } catch (err) { renaming.delete(l.key); return describeError(err); }
 }
 
 function voiceOf(l: Link) {
@@ -171,6 +224,42 @@ function voiceOf(l: Link) {
     talks: () => !!l.device.talks,
     told: (problem, by) => { l.voiceProblem = problem; if (by) { hearing.who = by.who; l.answered = `${by.who}, in\u00a0${by.seconds.toFixed(1)}\u00a0s`; } tell(l); },
   });
+}
+
+// ---- Playing the same as a HomePod (together.ts) ----
+
+// A device with TECHO5 can be told where to get the sound (its Snapcast part). Sendspin uses the same way to its speaker, so
+// that is off meanwhile
+const ROOM = { on: "snapcast", server: "snapcast_server", other: "sendspin" };
+const named = (l: Link, id: string) => l.entities.find(e => e.about.text(1) === id);
+const isOn = (l: Link, id: string) => { const e = named(l, id); return !!e && !!l.states.get(e.id)?.message.bool(2); };
+const turn = (l: Link, id: string, on: boolean) => { const e = named(l, id); if (e && isOn(l, id) !== on) send(l, 33, { 1: { fixed: e.about.num(2) }, 2: on, 3: e.about.num(10) || undefined }); };
+const addressOf = (a?: string) => (a ?? "").replace(/^::ffff:/, "");
+const joiners = (ref: string) => { const l = links.get(ref); return l?.ready && l.room && named(l, ROOM.on) ? l : null; };
+
+export interface Joiner { ref: string; name: string; there: boolean; volume: number | null; ip: string }
+export function esphomeJoiners(): Joiner[] {
+  return [...links.values()].filter(l => l.room && named(l, ROOM.on)).map(l => ({ ref: l.key, name: l.device.name, there: l.ready, volume: deviceOf(l).device.media?.volume ?? null, ip: addressOf(l.socket?.remoteAddress) }));
+}
+// It plays what comes from Tiberius at this port. Answers whether its Sendspin was on; null: it isn't there now
+export function joinRoom(ref: string, port: number): { sendspin: boolean } | null {
+  const l = joiners(ref);
+  if (!l) return null;
+  const here = addressOf(l.socket?.localAddress), server = `${here.includes(":") ? `[${here}]` : here}:${port}`, was = { sendspin: isOn(l, ROOM.other) };
+  turn(l, ROOM.other, false);
+  // It keeps the address: told once for each connection, in case it has another one
+  if (joined.get(l) !== server) { joined.set(l, server); send(l, 99, { 1: { fixed: l.room!.num(2) }, 2: server, 3: l.room!.num(12) || undefined }); }
+  turn(l, ROOM.on, true);
+  return was;
+}
+const joined = new WeakMap<Link, string>();
+export function leaveRoom(ref: string, was: { sendspin: boolean }): boolean {
+  const l = joiners(ref);
+  if (!l) return false;
+  joined.delete(l);
+  turn(l, ROOM.on, false);
+  if (was.sendspin) turn(l, ROOM.other, true);
+  return true;
 }
 
 // Its state to the hub: at most four times a second
@@ -198,7 +287,7 @@ function deviceOf(l: Link) {
   }
   if (hears && over) built.controls.push({ type: "switch", key: "talks", label: "Conversation", on: !!l.device.talks });
   const voice = !hears ? "" : !over ? "Its software is too old to talk to Tiberius" : !hearing.who ? "Needs ElevenLabs, and Anthropic or OpenAI, in Integrations" : l.voiceProblem ? `The last question failed: ${l.voiceProblem}` : active ? `Ready: say “${active.name}”${l.device.talks ? ", then keep talking" : ""}` : "Ready";
-  const details = [["Address", l.device.host], ["Maker", i?.text(12)], ["Model", i?.text(6)], ["Software", [i?.text(8), i?.text(9)].filter(Boolean).join(" ")], ["ESPHome", i?.text(4)], ["MAC address", i?.text(3)],
+  const details = [["Address", l.device.host], ["Maker", i?.text(12)], ["Model", i?.text(6)], ["Software", [i?.text(8), i?.text(9)].filter(Boolean).join(" ")], ["ESPHome", i?.text(4)], ["Network name", nameOf(l) && `${nameOf(l)}${renaming.has(l.key) ? " (restarting…)" : ""}`], ["MAC address", i?.text(3)],
     ["Voice", voice], ["Who thinks", hears && over ? hearing.who : ""], ["Last answer", l.answered], ["Connection", l.problem && !l.ready ? l.problem : i ? `ESPHome, ${l.device.key ? "encrypted" : "not encrypted"}` : ""]] as const;
   const device: Device = {
     id: l.device.id, name: l.device.name, ...(i?.text(6) ? { model: i.text(6) } : {}), kind: built.kind, online, ip: hostOf(l.device.host).host, via: "local",
@@ -223,7 +312,7 @@ function connect(i: Integration, c: EsphomeConfig) {
     let settle = () => {};
     const settled = new Promise<void>(done => { settle = done; });
     const l: Link = {
-      key, device, socket: null, wire: new Wire(null), closed: false, ready: false, lost: 0, problem: null, tries: 0, heardAt: 0, info: null, entities: [], coming: [], unused: new Map(), states: new Map(),
+      key, device, socket: null, wire: new Wire(null), closed: false, ready: false, lost: 0, problem: null, tries: 0, heardAt: 0, info: null, room: null, entities: [], coming: [], unused: new Map(), states: new Map(),
       wake: { words: [], active: [] }, voice: null, voiceProblem: null, answered: null, settled, settle, timers: new Set(),
     };
     links.set(key, l);

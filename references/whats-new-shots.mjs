@@ -490,12 +490,24 @@ const devicePages = ids => {
     await q.route("**/api/live", r => r.abort());
     await q.route("**/devices/0?*", r => r.fulfill({ json: { integration, device: { id: "0", online: true, via: "local", readings: [], ...device }, events: events.map(([text, userEmail], n) => ({ id: n + 1, at, text, userEmail })), total: events.length } }));
     await q.goto(`${base}/devices/${num("integrations", ids.reolink)}-0`, { waitUntil: "load" });
-    await q.getByText("Device info").waitFor();
+    await q.getByText("Device info").first().waitFor();
   } });
   return { group, page };
 };
+// What was said to it, and what answers now
+const saidTo = () => {
+  const now = new Date(); now.setUTCHours(6, 21, 0, 0);
+  const lines = [["What did I ask you to remember?", "That you like the bedroom at 19 degrees."], ["Switch the kitchen light off and start the dishwasher", "Done: the kitchen light is off, and the dishwasher has started."], ["How warm is it outside?", "It is 17 degrees, and it stays dry until tonight."]];
+  return { more: false, notes: ["Likes the bedroom at 19 degrees"], thinks: { id: 1, value: "4:opus", now: "Anthropic · Opus 5.6", ais: [{ value: "4:opus", label: "Anthropic · Opus 5.6" }] },
+    said: lines.flatMap(([a, b], n) => [["user", a, null], ["assistant", b, "Anthropic · Opus 5.6"]].map(([role, text, who], k) => ({ id: n * 2 + k + 1, role, text, who, at: new Date(now.getTime() + n * 180_000).toISOString() }))) };
+};
+const chatting = (screen, tab) => ({ ...screen, run: async q => {
+  await q.route("**/talk?*", r => r.fulfill({ json: saidTo() }));
+  await screen.run(q);
+  if (tab) await q.getByRole("tab", { name: tab }).click(); else await q.getByText("How warm is it outside?").waitFor();
+} });
 const speakerIn = group => [group("esphome", "ESPHome"), { name: "Kitchen speaker", kind: "media", model: "Echo Dot", media: { state: "idle", volume: 40, supports: ["volume"] },
-  controls: [{ type: "number", key: "media:volume", label: "Volume", value: 40, min: 0, max: 100, step: 1, unit: "%" }, { type: "switch", key: "light:1", label: "Light ring", on: true }, { type: "select", key: "wake", label: "Wake word", value: "a", options: [{ value: "a", label: "Hey Jarvis" }] }, { type: "switch", key: "talks", label: "Conversation", on: true }],
+  controls: [{ type: "number", key: "media:volume", label: "Volume", value: 40, min: 0, max: 100, step: 1, unit: "%" }, { type: "switch", key: "light:1", label: "Light ring", on: true }, { type: "select", key: "wake", label: "Wake word", value: "a", options: [{ value: "a", label: "Hey Jarvis" }] }, { type: "switch", key: "talks", label: "Conversation", on: true }, { type: "switch", key: "sw:1", label: "Microphone mute", on: false }, { type: "switch", key: "sw:2", label: "Alarms on", on: true }, { type: "button", key: "b:1", label: "Stop alarm" }, { type: "button", key: "b:2", label: "Snooze" }, { type: "button", key: "b:3", label: "Cancel request" }, { type: "select", key: "s:1", label: "White noise", value: "a", options: [{ value: "a", label: "None" }] }],
   details: [{ label: "Address", value: "192.0.2.70" }, { label: "Voice", value: "Ready: say “Hey Jarvis”, then keep talking" }, { label: "Who thinks", value: "Anthropic · Haiku 5.5" }, { label: "Last answer", value: "Anthropic · Haiku 5.5, in 3.4 s" }, { label: "Connection", value: "ESPHome, encrypted" }] }, []];
 
 const withVoice = () => {
@@ -1775,8 +1787,45 @@ const scenes = [
         await q.waitForTimeout(600);
       };
       return phones(p, [{ path: "/integrations", run: add },
-        page(...speakerIn(group)),
+        chatting(page(...speakerIn(group))),
         page(group("shelly", "Shelly"), { name: "Kitchen light", kind: "light", controls: [{ type: "switch", key: "switch:0", label: "Power", on: true }], details: [{ label: "Address", value: "192.0.2.31" }] }, [["Turned on", "Voice by Kitchen speaker"]])]);
+    } },
+  // The page of a speaker: its chat beside what is used most
+  { image: "speaker-chat", path: "/api/health", admin: true,
+    before() { this.ids = sampleRows(); },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    async run(p) { await p.setViewportSize({ width: 1440, height: 900 }); const { group, page } = devicePages(this.ids); await chatting(page(...speakerIn(group))).run(p); } },
+  // Another name on the network
+  { image: "network-name", path: "/api/health", admin: true,
+    before() { this.ids = sampleRows(); },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    async run(p) {
+      const { group, page } = devicePages(this.ids);
+      await p.route("**/esphome?device=*", r => r.fulfill({ json: { name: "Kitchen speaker", host: "192.0.2.70", hostname: "echo-dot", canRename: true } }));
+      await chatting(page(...speakerIn(group))).run(p);
+      await p.getByRole("button", { name: /Edit/ }).first().click();
+      await p.getByLabel("Network name").fill("kitchen-speaker");
+      await p.waitForTimeout(500);
+    } },
+  // Spotify on a HomePod and an Echo Dot at once, and the players left out of the list
+  { image: "together", path: "/api/health", admin: true,
+    before() {
+      sampleRows();
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('spotify', 'Spotify', '${encrypt({ provider: "spotify", clientId: "shot" })}', 'connected')`);
+      this.ids = { spotify: Number(sql("SELECT MAX(id) FROM webapp_integrations")) };
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run(p) {
+      const { group, page } = devicePages({ reolink: this.ids.spotify }), both = { value: "together:a+1:b", label: "HomePod + Echo Dot" };
+      const media = { state: "playing", title: "Morning Light", artist: "The Sample Band", album: "Samples", position: 61, duration: 214, at: Date.now(), volume: 25, shuffle: false, repeat: "off", source: both.value, sources: [both, { value: "a", label: "HomePod" }], also: [{ ref: "1:b", name: "Echo Dot", volume: 40, there: true }], supports: ["play", "pause", "previous", "next", "seek", "volume", "shuffle", "repeat", "source"] };
+      const player = page(group("spotify", "Spotify"), { name: "Spotify", kind: "media", model: "Spotify Connect", via: "cloud", media, controls: [], details: [{ label: "Plan", value: "Premium" }] }, []);
+      const list = async q => {
+        await q.route("**/players", r => r.fulfill({ json: { players: [{ name: "HomePod", removed: false }, { name: "HomePod + Echo Dot", removed: false }, { name: "Office computer", removed: true }, { name: "Phone", removed: true }], speakers: [{ ref: "1:b", name: "Echo Dot", later: 0 }] } }));
+        await player.run(q);
+        await q.getByRole("button", { name: "Choose which players are listed" }).click();
+        await q.getByText("Timing").waitFor();
+      };
+      return phones(p, [player, { ...player, run: list }]);
     } },
   // A conversation with a speaker: its switch, the AI that answers, and where that is chosen
   { image: "conversation", path: "/api/health", admin: true,
@@ -1795,8 +1844,8 @@ const scenes = [
         await q.goto(`${base}/integrations/${num("integrations", this.ears)}`, { waitUntil: "load" });
         await q.getByText("Who thinks").waitFor();
       } };
-      const speaker = page(...speakerIn(group)), answered = async q => { await speaker.run(q); await q.getByText("Last answer").evaluate(e => e.scrollIntoView({ block: "center" })); };
-      return phones(p, [speaker, { ...speaker, run: answered }, ears]);
+      const speaker = page(...speakerIn(group));
+      return phones(p, [chatting(speaker), chatting(speaker, "Device info"), ears]);
     } },
   // The front picture of the README and the documentation: a dashboard as Home, on a full-size screen. Goes to docs/src/assets
   { image: "showcase", path: "/api/health", admin: true,

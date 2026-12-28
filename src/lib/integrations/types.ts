@@ -269,6 +269,7 @@ export interface Reading { key: string; label: string; value: string; group?: "s
 // shuffle (true/false); repeat ("off" | "all" | "one"); source (the id of one of `sources`)
 export const MEDIA_KEYS = ["play", "pause", "next", "previous", "seek", "volume", "shuffle", "repeat", "source"] as const;
 export type MediaKey = typeof MEDIA_KEYS[number];
+export type MediaCommand = MediaKey | `volume:${string}`;   // the volume of a speaker that plays along (MediaState.also)
 export interface MediaState {
   state: "playing" | "paused" | "idle" | "off";
   title?: string;
@@ -283,6 +284,7 @@ export interface MediaState {
   repeat?: "off" | "all" | "one";
   source?: string;         // the output it plays on (a Spotify Connect device)
   sources?: { value: string; label: string }[];
+  also?: { ref: string; name: string; volume: number | null; there: boolean }[];   // other speakers that play the same, each with its own volume (together.ts)
   supports: MediaKey[];
 }
 
@@ -312,6 +314,9 @@ export interface Song { play: string; kind: "song" | "artist" | "album" | "playl
 
 // Spotify: how far a HomePod is as one of its speakers
 export interface Speaker { name: string; state: "ready" | "pair" | "wait" | "problem"; text: string }
+
+// Spotify's players for their dialog: by name (Spotify may give one a new id), and the speakers that can play along (ms later than the HomePod)
+export interface PlayersInfo { players: { name: string; removed: boolean }[]; speakers: { ref: string; name: string; later: number }[] }
 
 // The weather at Home. days: from today; date: YYYY-MM-DD at Home; rain: the chance of it (%)
 export interface Weather {

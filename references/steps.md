@@ -1609,3 +1609,13 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - The user wanted the drawing from code to be exactly the original. Found by drawing the same home again and again: the passes were limited by time, and older versions drew some things differently (the pool's water). A file from v0.1.264 with 5 pictures was imported: every one byte for byte.
 - Drawing outside the app: serve `draw-home.ts` with `stripTypeScriptTypes` and an import map to `node_modules`; `LONG` can be made smaller for speed.
+
+## Pale blocks on a Shelly Wall Display (v0.1.272)
+
+- Photos showed cameras, lights that are off and buttons as pale blank blocks. The display's own browser refuses every hex colour with an alpha (`#0000`, `#rrggbbaa`); Lightning CSS shortens `transparent` to `#0000`, so the rule was dropped and buttons got the browser's grey, over the picture too. The same was found in Home Assistant: github.com/home-assistant/frontend/issues/55732.
+- `next.config.ts` includes the feature `hex-alpha-colors`, so such colours become `rgba()`. `scripts/check-css.mjs` runs after every build and fails it when one is left. A plain Chromium of the same version shows nothing wrong: test by dropping those declarations.
+
+## A speaker's page, its name, and two speakers at once (v0.1.272)
+
+- Test a Dot without one: TECHO5's own Go code runs on a computer (its setup page, its entities, its Snapcast client), built with `-tags dot` and another state folder.
+- Never build the docs while the app is built: the packaged copy (standalone) then lacked half its files, without an error, and every page answered 500.

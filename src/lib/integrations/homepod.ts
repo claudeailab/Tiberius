@@ -1,5 +1,6 @@
 import { describeError } from "@/lib/errors";
 import { CMD, HomePodRemote, type NowPlaying } from "@/lib/airplay/remote";
+import type { Room } from "@/lib/airplay/in-step";
 import { Player } from "@/lib/airplay/player";
 import { PORT, speakerInfo } from "@/lib/airplay/session";
 import { SOUNDS } from "@/lib/airplay/sounds";
@@ -283,6 +284,17 @@ export function homepodVolume(name: string | undefined): { volume: number; set: 
   }
   return null;
 }
+
+// ---- Other speakers that play the same (together.ts) ----
+
+// The HomePods Spotify can play on
+export const spotifyPods = () => [...g.states.values()].flatMap(s => [...s.pods.values()].filter(p => p.spotify?.status.state === "ready").map(p => ({ id: p.info.id, name: p.info.name })));
+export function playTogether(podId: string, room: Room | null): boolean {
+  const p = [...g.states.values()].flatMap(s => s.pods.get(podId) ?? [])[0];
+  p?.player.together(room);
+  return !!p;
+}
+
 export function onHomepodVolume(fn: (name: string, volume: number) => void) {
   (g.volumes ??= new Set()).add(fn);
   return () => { g.volumes!.delete(fn); };

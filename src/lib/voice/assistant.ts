@@ -77,12 +77,13 @@ interface Asked {
   said: string; home: HomeNow; who: NonNullable<Awaited<ReturnType<typeof thinker>>>; email: string; ip?: string; user?: number; signal: AbortSignal; send: (e: VoiceEvent) => void;
   asker: string;                                     // whose yes something waits for, and whose memory it is
   aloud?: { later: (text: string) => void };         // to a speaker. later: what took too long to wait for is ready
+  typed?: boolean;                                   // on the speaker's page, not said to it
   goodbye?: () => void;                              // to one that listens on: the AI ends the conversation
 }
 
 // Answers with the words to read aloud, "" for none, and whether a yes is waited for. Once something was done (or is asked
 // about) the AI isn't waited for any longer: what it would say then is what the page shows already
-export async function answerVoice({ said, home, who, email, ip, user, aloud, asker, goodbye, send: tellOn, signal }: Asked): Promise<{ words: string; asks: boolean }> {
+export async function answerVoice({ said, home, who, email, ip, user, aloud, asker, typed, goodbye, send: tellOn, signal }: Asked): Promise<{ words: string; asks: boolean }> {
   const enough = new AbortController(), began = Date.now(), agreed = answered(asker), { before, past } = await recall(asker);
   let words = "", over = false, failed = false, asks = false, read = false, wiped = false;   // read: something from the internet was; wiped: it was to forget everything
   const did: Did = { done: [], failed: [] }, waits: string[] = [];
@@ -203,7 +204,7 @@ export async function answerVoice({ said, home, who, email, ip, user, aloud, ask
   words = failed ? "" : words.trim();
   // Not what was stopped, or not meant for it. A memory that can't be saved is no reason to lose the answer
   const reply = [did.done.length ? `Done: ${did.done.join(", ")}` : "", did.failed.length ? `Didn't work: ${did.failed.join(", ")}` : "", waits.length ? `Asked to confirm: ${waits.join(", ")}` : "", words].filter(Boolean).join("\n");
-  if (reply && !wiped && !signal.aborted) await remember(asker, [{ role: "user", text: said }, { role: "assistant", text: reply }]).catch(err => console.error(`[voice] not remembered: ${describeError(err)}`));
+  if (reply && !wiped && !signal.aborted) await remember(asker, [{ role: "user", text: said }, { role: "assistant", text: reply }], { ai: who.label, ...(typed ? { typed: email } : {}) }).catch(err => console.error(`[voice] not remembered: ${describeError(err)}`));
   return { words, asks };
 }
 
@@ -215,6 +216,6 @@ export async function sayLater(asker: string, who: Asked["who"], said: string, t
     current: "", tools: [], run: () => ({ text: "No such tool", failed: true }), rounds: 1, endings: { unfinished: "", long: "" },
   }));
   words = words.trim() || text;
-  await remember(asker, [{ role: "assistant", text: words }]).catch(err => console.error(`[voice] not remembered: ${describeError(err)}`));
+  await remember(asker, [{ role: "assistant", text: words }], { ai: who.label }).catch(err => console.error(`[voice] not remembered: ${describeError(err)}`));
   return words;
 }

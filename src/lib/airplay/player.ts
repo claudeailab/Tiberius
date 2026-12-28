@@ -1,5 +1,6 @@
 import { EventEmitter } from "events";
 import { describeError } from "@/lib/errors";
+import type { Room } from "./in-step";
 import { LEAD, Output, PACKET, RATE, type Song, type SpeakerCommand } from "./output";
 
 // What Tiberius itself plays on one HomePod: a live source (Spotify), and short sounds on top of it. Nothing playing: no
@@ -23,6 +24,7 @@ export class Player extends EventEmitter {
   private replay: Chunk[] = [];                           // sent but not heard when it was cut
   private flight: Chunk[] = [];                           // sent, about to be heard
   private overlay: { pcm: Buffer; at: number }[] = [];
+  private room: Room | null = null;                       // other speakers that play the same
   private out: Output | null = null;
   private opening: Promise<Output> | null = null;
   private pump?: ReturnType<typeof setInterval>;
@@ -49,8 +51,17 @@ export class Player extends EventEmitter {
     }).finally(() => { this.opening = null; });
   }
 
+  // The music goes to them too, from its next packet on
+  together(room: Room | null) {
+    if (this.room === room) return;
+    this.room?.cut();
+    this.room = room;
+    if (this.pump) room?.start(this.startedAt + LEAD);
+  }
+
   private halt() {
     clearInterval(this.pump);
+    if (this.pump) this.room?.cut();
     this.pump = undefined;
     this.flight = [];
   }
@@ -62,6 +73,7 @@ export class Player extends EventEmitter {
     this.startedAt = performance.now();
     this.sent = 0;
     this.flight = [];
+    this.room?.start(this.startedAt + LEAD);
     const wall = Date.now(), out = this.out;
     this.pump = setInterval(() => {
       try { this.tick(); }
@@ -84,11 +96,12 @@ export class Player extends EventEmitter {
   private tick() {
     const due = Math.floor((performance.now() - this.startedAt) / PACKET_MS);
     // Held up for longer than the speaker's buffer: the timeline starts again rather than catch up in one burst
-    if (due - this.sent > LEAD / PACKET_MS) { this.startedAt = performance.now(); this.sent = 0; this.flight = []; this.out?.start(); return; }
+    if (due - this.sent > LEAD / PACKET_MS) { this.startedAt = performance.now(); this.sent = 0; this.flight = []; this.out?.start(); this.room?.start(this.startedAt + LEAD); return; }
     while (this.sent <= due && this.pump) {
       const c = this.next();
       if (!c) { this.halt(); this.closeLater(this.state === "paused" ? PAUSE_CLOSE : IDLE_CLOSE); return; }
       this.out!.send(c.pcm);
+      if (this.state === "playing") this.room?.send(this.sent, c.pcm);
       this.flight.push(c);
       this.sent++;
     }

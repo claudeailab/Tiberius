@@ -28,23 +28,32 @@ const KINDS = {
   },
 } as const;
 
+// An ESPHome device's name on the network, and whether it takes another one
+interface Network { hostname: string; canRename: boolean }
+
 async function send(url: string, method: string, body?: unknown) {
   const res = await fetch(url, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) }).catch(() => null);
-  const json = await res?.json().catch(() => null) as { error?: string; name?: string; url?: string; host?: string; username?: string; hasPassword?: boolean } | null;
+  const json = await res?.json().catch(() => null) as { error?: string; name?: string; url?: string; host?: string; username?: string; hasPassword?: boolean; hostname?: string; canRename?: boolean; renames?: boolean } | null;
   return { ok: !!res?.ok, ...json };
 }
 
-function Form({ provider, start, login, busy, submit, onSubmit, extra, onCancel }: {
-  provider: Provider; start: AddressForm & { name: string }; login?: boolean; busy: boolean; submit: string; onSubmit: (name: string, f: AddressForm) => void; extra?: React.ReactNode; onCancel: () => void;
+function Form({ provider, start, login, network, busy, submit, onSubmit, extra, onCancel }: {
+  provider: Provider; start: AddressForm & { name: string }; login?: boolean; network?: Network; busy: boolean; submit: string; onSubmit: (name: string, f: AddressForm, hostname?: string) => void; extra?: React.ReactNode; onCancel: () => void;
 }) {
   const { Fields, example } = KINDS[provider];
   const [name, setName] = useState(start.name);
   const [form, setForm] = useState<AddressForm>(start);
+  const [hostname, setHostname] = useState(network?.hostname ?? "");
   const valid = !!name.trim() && !!form.host.trim();
   return (
-    <form onSubmit={e => { e.preventDefault(); if (valid && !busy) onSubmit(name, form); }} className="flex min-w-0 flex-col gap-4">
+    <form onSubmit={e => { e.preventDefault(); if (valid && !busy) onSubmit(name, form, network?.canRename && hostname.trim() !== network.hostname ? hostname.trim() : undefined); }} className="flex min-w-0 flex-col gap-4">
       <Field label="Name"><Input value={name} maxLength={100} placeholder={example} onChange={e => setName(e.target.value)} /></Field>
       <Fields form={form} set={f => setForm(x => ({ ...x, ...f }))} saved={!!login && form.username.trim() === start.username} />
+      {network?.hostname && (
+        <Field label="Network name" hint={network.canRename ? "Its host name, as your router shows it, and its name for AirPlay. A new one restarts the device twice, which takes a few minutes." : "Its host name. This device has it in its own ESPHome configuration, where it is changed."}>
+          <Input value={hostname} disabled={!network.canRename} maxLength={31} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={e => setHostname(e.target.value.toLowerCase().replace(/[\s_]/g, "-").replace(/[^a-z0-9-]/g, ""))} />
+        </Field>
+      )}
       <DialogFooter>
         {extra}
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
@@ -90,7 +99,7 @@ export function AddAddressDevice({ provider, first, onAdded }: { provider: Provi
 export function EditAddressDevice({ provider, integration: i, device, onSaved }: { provider: Provider; integration: IntegrationSummary; device: Device; onSaved: () => void }) {
   const router = useRouter();
   const { noun, path, body } = KINDS[provider], what = noun.toLowerCase(), url = path(i.id, device.id);
-  const [start, setStart] = useState<(AddressForm & { name: string; login: boolean }) | null>(null);
+  const [start, setStart] = useState<(AddressForm & { name: string; login: boolean; network?: Network }) | null>(null);
   const [busy, setBusy] = useState<"open" | "save" | "remove" | null>(null);
   const [sure, setSure] = useState(false);
 
@@ -100,14 +109,14 @@ export function EditAddressDevice({ provider, integration: i, device, onSaved }:
     setBusy(null);
     if (!r.ok) { failed(r.error ?? `The ${what}'s settings weren't read`); return; }
     setSure(false);
-    setStart({ name: r.name ?? "", host: r.url ?? r.host ?? "", username: r.username ?? "", password: "", login: !!r.hasPassword });
+    setStart({ name: r.name ?? "", host: r.url ?? r.host ?? "", username: r.username ?? "", password: "", login: !!r.hasPassword, ...(r.hostname ? { network: { hostname: r.hostname, canRename: !!r.canRename } } : {}) });
   }
-  async function save(name: string, f: AddressForm) {
+  async function save(name: string, f: AddressForm, hostname?: string) {
     setBusy("save");
-    const r = await send(url, "PUT", { name, ...body(f) });
+    const r = await send(url, "PUT", { name, ...body(f), ...(hostname ? { hostname } : {}) });
     setBusy(null);
     if (!r.ok) { failed(r.error ?? `The ${what} wasn't saved`); return; }
-    deviceSaved(r.error, "Saved and connected");
+    deviceSaved(r.error, r.renames ? `Its network name is ${hostname} now. It restarts, which takes a few minutes` : "Saved and connected");
     setStart(null);
     onSaved();
   }
@@ -136,7 +145,7 @@ export function EditAddressDevice({ provider, integration: i, device, onSaved }:
               <Button variant="destructive" onClick={remove} loading={busy === "remove"}>Remove {noun}</Button>
             </DialogFooter>
           ) : start && (
-            <Form provider={provider} start={start} login={start.login} busy={busy === "save"} submit="Save" onSubmit={save} onCancel={() => setStart(null)}
+            <Form provider={provider} start={start} login={start.login} network={start.network} busy={busy === "save"} submit="Save" onSubmit={save} onCancel={() => setStart(null)}
               extra={<Button type="button" variant="outline" onClick={() => setSure(true)} className="text-destructive hover:text-destructive sm:mr-auto">Remove</Button>} />
           )}
         </DialogContent>

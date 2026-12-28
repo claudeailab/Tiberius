@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/api-auth";
 import { getClientIp } from "@/lib/client-ip";
-import { SignInEnded, describeError } from "@/lib/errors";
+import { describeError } from "@/lib/errors";
 import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenlabs";
-import { setIntegrationStatus } from "@/lib/integrations/store";
 import { isRateLimited } from "@/lib/rate-limit";
 import { answerVoice } from "@/lib/voice/assistant";
 import { namesOf, readHome } from "@/lib/voice/home";
-import { MAX_SOUND, type VoiceEvent } from "@/lib/voice/types";
+import { voiceStream } from "@/lib/voice/stream";
+import { MAX_SOUND } from "@/lib/voice/types";
 
 // The microphone button: a recording in, what comes of it out, as it happens
 export async function POST(req: NextRequest) {
@@ -19,41 +19,20 @@ export async function POST(req: NextRequest) {
   const ears = await findElevenLabs(), who = ears && await thinker(ears);
   if (!ears || !who) return NextResponse.json({ error: ears ? "Connect Anthropic or OpenAI in Integrations first" : "ElevenLabs isn't connected any more" }, { status: 409 });
 
-  const encoder = new TextEncoder(), stopped = new AbortController(), { signal } = stopped, ip = getClientIp(req);
-  req.signal.addEventListener("abort", () => stopped.abort());
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const write = (line: string) => { try { controller.enqueue(encoder.encode(`${line}\n`)); } catch { stopped.abort(); } };
-      const send = (e: VoiceEvent) => write(JSON.stringify(e));
-      const ping = setInterval(() => write(""), 10_000);   // keeps proxies from closing it while the AI thinks
-      try {
-        const home = await readHome();
-        const text = await hear(ears, sound, namesOf(home), signal);
-        if (!text) send({ type: "error", error: "I didn't hear anything" });
-        else {
-          send({ type: "heard", text });
-          const { words } = await answerVoice({ said: text, home, who, email: user.email, ip, user: user.id, asker: `user:${user.id}`, send, signal });
-          if (words) {
-            send({ type: "answer", text: words });
-            // No sound is no reason to lose the answer
-            if (ears.config.voice) await speak(ears, words, signal).then(mp3 => send({ type: "sound", mp3: mp3.toString("base64") }), err => {
-              if (signal.aborted) return;
-              console.error(`[voice] not spoken: ${describeError(err)}`);
-              send({ type: "note", text: describeError(err) });
-            });
-          }
-        }
-      } catch (err) {
-        if (!signal.aborted) {
-          console.error(`[voice] ${describeError(err)}`);
-          if (err instanceof SignInEnded && err.message.startsWith("ElevenLabs")) await setIntegrationStatus(ears.id, "error", err.message).catch(() => {});
-          send({ type: "error", error: describeError(err) });
-        }
-      }
-      clearInterval(ping);
-      try { controller.close(); } catch { /* the page is gone */ }
-    },
-    cancel: () => stopped.abort(),
+  const ip = getClientIp(req);
+  return voiceStream(req, ears, async (send, signal) => {
+    const home = await readHome();
+    const text = await hear(ears, sound, namesOf(home), signal);
+    if (!text) { send({ type: "error", error: "I didn't hear anything" }); return; }
+    send({ type: "heard", text });
+    const { words } = await answerVoice({ said: text, home, who, email: user.email, ip, user: user.id, asker: `user:${user.id}`, send, signal });
+    if (!words) return;
+    send({ type: "answer", text: words });
+    // No sound is no reason to lose the answer
+    if (ears.config.voice) await speak(ears, words, signal).then(mp3 => send({ type: "sound", mp3: mp3.toString("base64") }), err => {
+      if (signal.aborted) return;
+      console.error(`[voice] not spoken: ${describeError(err)}`);
+      send({ type: "note", text: describeError(err) });
+    });
   });
-  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache, no-store, no-transform", "X-Accel-Buffering": "no" } });
 }

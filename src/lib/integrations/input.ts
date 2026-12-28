@@ -48,7 +48,7 @@ export function buildCamera(input: z.infer<typeof cameraInput>, was?: RtspCamera
   return { name: input.name, url, username, password: input.password || inside.password || (was?.username === username ? was.password : "") };
 }
 
-export const esphomeInput = z.object({ name, host: z.string().trim().max(255), key: z.string().transform(cleanKey).pipe(z.string().max(500)).optional() });
+export const esphomeInput = z.object({ name, host: z.string().trim().max(255), key: z.string().transform(cleanKey).pipe(z.string().max(500)).optional(), hostname: z.string().trim().toLowerCase().max(31).optional() });
 
 // An ESPHome device from its form, or what is wrong with it. key: left out keeps the saved one, "" is none
 export function buildEsphome(input: z.infer<typeof esphomeInput>, was?: EsphomeDevice): Omit<EsphomeDevice, "id"> | string {

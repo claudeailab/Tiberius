@@ -19,5 +19,11 @@ export type VoiceEvent =
   | { type: "note"; text: string }                           // why there is no sound
   | { type: "error"; error: string };
 
+// One message of the chat on a speaker's page. who: the AI that answered, or who typed it; null: said aloud
+export interface TalkLine { id: number; role: "user" | "assistant"; text: string; who: string | null; at: string }
+// thinks: the AIs to choose from, and where the choice is kept (the ElevenLabs integration); null: something is missing
+export interface Talk { said: TalkLine[]; more: boolean; notes: string[]; thinks: { id: number; value: string; now: string; ais: { value: string; label: string }[] } | null }
+export const MAX_TYPED = 2000;                               // characters of one typed question
+
 export const MAX_SECONDS = 30;                               // of one recording
 export const MAX_SOUND = 4_000_000;                          // bytes: more than half a minute in any browser's format

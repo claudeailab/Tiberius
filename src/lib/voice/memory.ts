@@ -1,13 +1,16 @@
 // What was said to a speaker or to the microphone button, kept in the database: the last minutes are the conversation, what
 // came before is for coming back to it (and for not telling the same joke twice), and what the user wants remembered stays
-// until they say otherwise. The AI itself knows nothing from one question to the next
-import { eq, like } from "drizzle-orm";
+// until they say otherwise. The AI itself knows nothing from one question to the next. All that was said to a speaker is kept
+// beside it, for people: the chat on its page
+import { and, desc, eq, like, lt } from "drizzle-orm";
 import type { Said } from "@/lib/ai-chat/types";
 import { formatDateTime, type DateTimePrefs } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { db } from "@/lib/db";
-import { voice_memory } from "@/lib/db/schema";
+import { voice_memory, voice_talks } from "@/lib/db/schema";
+import { sendToSignedIn } from "@/lib/live";
 import { shared } from "@/lib/shared";
+import type { TalkLine } from "./types";
 
 export interface Memory { said: (Pick<Said, "role" | "text"> & { at: number })[]; notes: string[] }
 
@@ -65,14 +68,58 @@ export async function recall(id: string): Promise<{ before: Said[]; past: string
   return { before: kept(m, now).talk.map(({ role, text }) => ({ role, text })), past: inWords(m, now, await getDateTimePrefs()) };
 }
 
-export const remember = (id: string, more: Pick<Said, "role" | "text">[]) => change(id, was => {
-  const at = Date.now(), all = { ...was, said: [...was.said, ...more.map(({ role, text }) => ({ role, text: text.slice(0, 2000), at }))] };
-  const { talk, earlier } = kept(all, at);
-  return { ...all, said: [...earlier, ...talk] };
-});
-export const note = (id: string, what: Parameters<typeof noted>[1]) => change(id, was => ({ ...was, notes: noted(was.notes, what) }));
-export const forgetAll = (id: string) => change(id, NOTHING);
+// by: the AI that answered, and who typed the question when it wasn't said aloud
+export async function remember(id: string, more: Pick<Said, "role" | "text">[], by: { ai: string; typed?: string }) {
+  const at = Date.now();
+  await change(id, was => {
+    const all = { ...was, said: [...was.said, ...more.map(({ role, text }) => ({ role, text: text.slice(0, 2000), at }))] };
+    const { talk, earlier } = kept(all, at);
+    return { ...all, said: [...earlier, ...talk] };
+  });
+  if (id.startsWith("user:")) return;
+  await db.insert(voice_talks).values(more.map(({ role, text }) => ({ speaker: id, role, text: text.slice(0, 8000), who: role === "assistant" ? by.ai : by.typed ?? null, at: new Date(at) })));
+  changed(id);
+}
+export async function note(id: string, what: Parameters<typeof noted>[1]) {
+  await change(id, was => ({ ...was, notes: noted(was.notes, what) }));
+  changed(id);
+}
+export async function forgetAll(id: string) {
+  await change(id, NOTHING);
+  await db.delete(voice_talks).where(eq(voice_talks.speaker, id));
+  changed(id);
+}
+
+// ---- The chat on a speaker's page ----
+
+const PAGE = 50;
+// The pages that show it read it again
+const changed = (speaker: string) => sendToSignedIn("talk", { speaker });
+
+// The newest messages, or those before one; find: only what has these words
+export async function talkOf(speaker: string, { before, find }: { before?: number; find?: string }): Promise<{ said: TalkLine[]; more: boolean; notes: string[] }> {
+  const rows = await db.select().from(voice_talks)
+    .where(and(eq(voice_talks.speaker, speaker), before ? lt(voice_talks.id, before) : undefined, find ? like(voice_talks.text, `%${find.replace(/[\\%_]/g, "\\$&")}%`) : undefined))
+    .orderBy(desc(voice_talks.id)).limit(PAGE + 1);
+  const said = rows.slice(0, PAGE).reverse().map(r => ({ id: r.id, role: r.role as TalkLine["role"], text: r.text, who: r.who, at: r.at.toISOString() }));
+  return { said, more: rows.length > PAGE, notes: (await read(speaker)).notes };
+}
+
+export async function forgetNote(speaker: string, text: string) {
+  await change(speaker, was => ({ ...was, notes: was.notes.filter(n => n !== text) }));
+  changed(speaker);
+}
+
+// What speakers remember from before v0.1.272, which kept no chat, begins it
+export async function bringTalks() {
+  const has = new Set((await db.selectDistinct({ speaker: voice_talks.speaker }).from(voice_talks)).map(r => r.speaker));
+  for (const row of await db.select().from(voice_memory)) {
+    const { said } = JSON.parse(row.memory) as Memory;
+    if (row.userId === null && said.length && !has.has(row.id)) await db.insert(voice_talks).values(said.map(({ role, text, at }) => ({ speaker: row.id, role, text, at: new Date(at) })));
+  }
+}
 
 // A speaker that was removed, or every one of an integration
-export const forgetSpeakers = (integrationId: number, deviceId?: string) => db.delete(voice_memory)
-  .where(deviceId ? eq(voice_memory.id, `${integrationId}:${deviceId}`) : like(voice_memory.id, `${integrationId}:%`));
+export async function forgetSpeakers(integrationId: number, deviceId?: string) {
+  for (const [table, id] of [[voice_memory, voice_memory.id], [voice_talks, voice_talks.speaker]] as const) await db.delete(table).where(deviceId ? eq(id, `${integrationId}:${deviceId}`) : like(id, `${integrationId}:%`));
+}

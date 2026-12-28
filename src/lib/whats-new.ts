@@ -558,4 +558,22 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Not only Home: set as many zones as you like with variables, such as TIBERIUS_ZONE_1_NAME, and a new installation starts with all of them. What you change in Tiberius afterwards stays.",
     image: "zone-variables",
   },
+  {
+    date: "2026-12-28",
+    title: "Your speaker's page, tidied up, with a chat",
+    description: "What you use most is always at hand on the page of a speaker such as an Echo Dot, and everything else is in tabs. The new Chat tab keeps all you said and what was answered: search it, or type instead of speaking. It needs ElevenLabs, and Anthropic or OpenAI.",
+    image: "speaker-chat",
+  },
+  {
+    date: "2026-12-28",
+    title: "Change your Echo Dot's name on the network",
+    description: "Press Edit on the page of an Echo Dot with TECHO5 and type another Network name. It restarts by itself, and your router shows it by its new name.",
+    image: "network-name",
+  },
+  {
+    date: "2026-12-28",
+    title: "Spotify on a HomePod and an Echo Dot together",
+    description: "Choose “HomePod + Echo Dot” as the player, and both play the same music at the same moment, each with its own volume. Players you never use, such as your phone, can now be taken out of the list.",
+    image: "together",
+  },
 ];

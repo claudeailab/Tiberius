@@ -54,7 +54,7 @@ Changing the software wipes the Dot, and can break it for good. Use one you can 
 1. Follow TECHO5's guide for the [Echo Dot 2nd generation](https://github.com/HuskerMinion/techo5-dot/blob/main/docs/install-biscuit.md), up to and including **Install TECHO5**. Leave out its last step, Home Assistant.
 2. Keep the encryption key the installer prints.
 3. In Tiberius, connect [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/).
-4. Add the Dot as above. On its page, **Voice** says **Ready** and which wake word to say.
+4. Add the Dot as above. On its page, choose the **Wake word** to say.
 
 </Steps>
 
@@ -76,9 +76,24 @@ Before it opens a door, gate or lock, turns an alarm off or deletes anything, it
 
 The Dot listens for the wake word by itself. Only what you say after it leaves your home, as with the [microphone button](../elevenlabs/#what-it-uses).
 
+### The speaker's page
+
+What you use most is always there: the player, **Wake word**, **Who thinks**, **Conversation**, **Microphone mute**, **Alarms on** and the alarm buttons. The rest is in tabs: **Chat**, **Controls**, **Sensors**, **Activity**, **Settings** and **Device info**. On a phone, everything is in the tabs.
+
+<Shot name="speaker-chat" alt="A speaker's page with its chat, and its controls" />
+
+**Chat** shows everything you said to the speaker and what it answered, with the time and the AI that answered.
+
+- **Type instead of speaking:** the answer appears in the chat, and the speaker stays silent. It needs [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/), as speaking does.
+- **Search:** find what was said before.
+- **Remembers:** your [wishes](../elevenlabs/#what-it-remembers). Forget one, or keep them all.
+- **Forget:** deletes the chat and everything the speaker remembers.
+
+Everything since version 0.1.272 is kept. From before that, only the last messages it still remembered are there.
+
 ### Have a conversation
 
-Switch on **Conversation** on the speaker's page. Say the wake word once, then keep talking: the speaker listens again after every answer.
+Switch on **Conversation** under **Most used** on the speaker's page. Say the wake word once, then keep talking: the speaker listens again after every answer.
 
 It ends when nobody speaks for about 8 seconds, or when you say "thanks", "that's all" or "goodbye". Then it waits for its wake word again.
 
@@ -86,10 +101,13 @@ While it listens, it also hears a television or other people. The AI is told to 
 
 ### Which AI answers
 
-On the speaker's page, under **Device info**:
+Choose it with **Who thinks** on the speaker's page: any model of Claude or ChatGPT you have connected. It counts for all your speakers and the microphone button, as on the [ElevenLabs](../elevenlabs/#choose) page.
 
-- **Who thinks:** the AI and model that answer now. Choose another on the [ElevenLabs](../elevenlabs/#choose) page.
-- **Last answer:** the AI and model behind the last answer, and how long it took. It changes with every answer from Tiberius, and is empty after a restart until you ask something.
+Every answer in the chat names the AI behind it. **Last answer**, under **Device info**, also says how long it took.
+
+### Play music together with a HomePod
+
+Choose **HomePod + Echo Dot** as the player of [Spotify](../spotify/#play-on-a-homepod-and-an-echo-dot-together).
 
 ### Move it to another Tiberius
 
@@ -98,17 +116,33 @@ On the speaker's page, under **Device info**:
 3. In the new Tiberius, connect ElevenLabs, and Claude or ChatGPT.
 4. Add the speaker there with its address and the **same encryption key**: it is in `backups/<serial>/home-assistant.key`, on the computer you installed TECHO5 from.
 
-Its name in Tiberius, area, history and Conversation switch don't move along. If you added it with `TIBERIUS_ESPHOME_1_…` variables, move those lines to the new compose file.
+Its name in Tiberius, area, history, chat and Conversation switch don't move along. If you added it with `TIBERIUS_ESPHOME_1_…` variables, move those lines to the new compose file.
+
+## Change its name on the network
+
+Your router and your network show a device under its network name, such as `echo-dot`. To change it on an Echo Dot with TECHO5:
+
+<Steps>
+
+1. Open the Dot's page and press **Edit**.
+2. Change **Network name**: small letters, digits and hyphens, up to 31 characters.
+3. Press **Save**. The Dot restarts twice, which takes a few minutes.
+
+</Steps>
+
+If its address in Tiberius is a name, such as `echo-dot.local`, it follows. The router may show the old name until the Dot asks it for its address again.
+
+For other ESPHome devices, the network name is part of their own software: change it there, in ESPHome.
 
 ## If something is wrong
 
 | What you see | What to do |
 |:--|:--|
 | The encryption key isn't this device's | Copy it again. For TECHO5 it is in `backups/<serial>/home-assistant.key`, on the computer you installed from |
-| It hears the wake word, then nothing happens | Its page says why, under **Device info → Voice** |
+| It hears the wake word, then nothing happens | Its **Chat** says why |
 | It does what you say, but stays silent | The Dot fetches the sound from Tiberius: allow it to reach the server on port 8028 (or your `PORT`), and keep `network_mode: host` |
-| It answers, but **Last answer** doesn't change | The answer isn't from Tiberius. On TECHO5's setup page, under **Voice → Realtime voice**, untick your wake word, and disconnect the Dot from Home Assistant |
-| It forgets what you said before, or repeats a joke | Look whether **Last answer** changes: if not, something else answered. If it does, say what you want: "stop telling me that joke" |
+| It answers, but the answer isn't in its **Chat** | The answer isn't from Tiberius. On TECHO5's setup page, under **Voice → Realtime voice**, untick your wake word, and disconnect the Dot from Home Assistant |
+| It forgets what you said before, or repeats a joke | Look whether its answer is in the **Chat**: if not, something else answered. If it is, say what you want: "stop telling me that joke" |
 | It answers only sometimes | Connect it to Tiberius only, not to Home Assistant too: voice goes to one program at a time |
 
-<p class="checked">Checked December 2026: <a href="https://github.com/HuskerMinion/techo5-dot">TECHO5 Dot</a>, <a href="https://esphome.io/components/api/">ESPHome: native API</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#realtime-voice">TECHO5: Realtime voice</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#another-wi-fi-on-an-echo-dot">another Wi-Fi</a>. Works on a real Echo Dot 2 with TECHO5 1.0.117.</p>
+<p class="checked">Checked December 2026: <a href="https://github.com/HuskerMinion/techo5-dot">TECHO5 Dot</a>, <a href="https://esphome.io/components/api/">ESPHome: native API</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#realtime-voice">TECHO5: Realtime voice</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#another-wi-fi-on-an-echo-dot">another Wi-Fi</a>. Works on a real Echo Dot 2 with TECHO5 1.0.117. The network name and playing together were tested with TECHO5's own software on a computer.</p>
