@@ -7,8 +7,8 @@ import type { Device, DeviceReport } from "./types";
 
 type Row = DeviceReport["more"][number];
 
-// Never shown, whatever the platform: secrets, accounts, network names, command lines (they carry stream passwords)
-const SECRET = /pass|pwd|token|secret|cookie|key$|user|mail|ssid|(^|[^l])uid|cmdline/i;
+// Never shown, whatever the platform (a car charger's "userMaximum…" is a setting): secrets, accounts, network names, command lines (they carry stream passwords)
+const SECRET = /pass|pwd|token|secret|cookie|key$|user(?!maximum)|mail|ssid|(^|[^l])uid|cmdline/i;
 const LONGEST = 120;
 
 // left: what was never read; used: whether one value was
@@ -19,7 +19,7 @@ export function tracked<T>(raw: T, { prefix = "", ignore }: { prefix?: string; i
   const seen = new Map<string, unknown>();
   const at = (path: string[]) => path.join("\n");
   const wrap = (value: unknown, path: string[]): unknown => {
-    if (!value || typeof value !== "object") return value;
+    if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) return value;
     const key = at(path);
     if (!seen.has(key)) {
       seen.set(key, new Proxy(value, {
@@ -40,15 +40,18 @@ export function tracked<T>(raw: T, { prefix = "", ignore }: { prefix?: string; i
     // names: the path in words; items of a list are numbered from 1, a list of one isn't
     const walk = (value: unknown, path: string[], names: string[]) => {
       if (path.length && (SECRET.test(path[path.length - 1]) || ignore?.test(path.join(".")))) return;
+      if (ArrayBuffer.isView(value)) return;               // keys and pictures: nothing to read
       if (!value || typeof value !== "object") {
-        const row = read.has(at(path)) ? null : shown(value);
+        // Read, but empty: nothing was made of it, so it is listed too
+        const row = read.has(at(path)) && value !== null ? null : shown(value);
         if (row !== null) rows.push({ label: labelOf(prefix, names), value: row });
         return;
       }
       const entries = Object.entries(value);
       // A list of plain values is one row
       if (Array.isArray(value) && value.every(v => !v || typeof v !== "object")) {
-        const row = entries.some(([n]) => read.has(at([...path, n]))) || !value.length ? null : shown(value.join(", "));
+        const unread = value.filter((_, n) => !read.has(at([...path, String(n)])));   // one that was read hides only itself
+        const row = unread.length ? shown(unread.join(", ")) : null;
         if (row !== null) rows.push({ label: labelOf(prefix, names), value: row });
         return;
       }

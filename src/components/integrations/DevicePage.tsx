@@ -31,7 +31,7 @@ import { ForecastCard } from "@/components/integrations/ForecastCard";
 import { SongSearch } from "@/components/integrations/SongSearch";
 import { AcRemote, onRemote } from "@/components/integrations/AcRemote";
 import { sendAc } from "@/lib/integrations/ac";
-import { PLAY_FOUND, changesTrack, isMediaKey, sendMedia, startSong } from "@/lib/integrations/media";
+import { PLAY_FOUND, changesTrack, isMediaKey, mediaKey, sendMedia, startSong } from "@/lib/integrations/media";
 import type { MediaCommand, Song } from "@/lib/integrations/types";
 import { AreaSelect } from "@/components/location/AreaSelect";
 import { Pack, type PackCard } from "@/components/Pack";
@@ -199,6 +199,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
 
   async function setNumber(c: Extract<DeviceControl, { type: "number" }>, value: number) {
     if (!device) return;
+    if (device.media && c.key === mediaKey("volume")) return media("volume", value, shownValue(c, value));   // the player's bar goes with it
     change(d => ({ ...d, controls: d.controls.map(x => x.key === c.key ? { ...c, value } : x) }));
     const ok = await runControl(integration, device, c.key, c.label, value, shownValue(c, value));
     if (!ok) change(d => putBack(d, device, c.key));
@@ -369,7 +370,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
 
   // In the order a phone shows them; a wider screen arranges them to fit (Pack)
   const cards: (PackCard | false)[] = [
-    !!device.weather && { key: "forecast", node: <section className={card}><ForecastCard days={device.weather.days} /></section> },
+    !!device.weather && { key: "forecast", node: <section className={card}><ForecastCard weather={device.weather} /></section> },
     main && { key: "main", wide: camera ? 3 : 1, hero: camera, node: (
       <section className={card} aria-label="Controls">
         {away && <p className="mb-3 text-sm text-muted-foreground">Its screen shows here when Tiberius reaches it on the local network. Device info says how it is connected now.</p>}
@@ -563,7 +564,7 @@ function Report({ report: { more, missed } }: { report: DeviceReport }) {
         <dl className="mt-2 divide-y divide-border text-sm">
           {more.map((r, n) => (
             <div key={n} className="flex items-baseline justify-between gap-4 py-1.5">
-              <dt className="min-w-0 text-muted-foreground wrap-anywhere">{r.label}</dt>
+              <dt className="max-w-1/2 shrink-0 text-muted-foreground wrap-anywhere">{r.label}</dt>
               <dd className="min-w-0 text-right wrap-anywhere">{r.value}</dd>
             </div>
           ))}

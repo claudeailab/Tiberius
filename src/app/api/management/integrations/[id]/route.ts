@@ -64,7 +64,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { model: wanted = i.config.model, effort = i.config.effort } = (await req.json().catch(() => null) ?? {}) as { model?: string; effort?: string };
   try {
     const known = isSignedIn(i.config) ? i.config.models : undefined;
-    const model = (known ?? await aiModels(i)).find(m => m.value === wanted);
+    const model = (known ?? (await aiModels(i)).models).find(m => m.value === wanted);
     if (!model) return NextResponse.json({ error: "This model isn't available" }, { status: 400 });
     const used = effortFor(model, effort);
     await saveAi(i, { model: model.value, modelLabel: model.label, effort: used });

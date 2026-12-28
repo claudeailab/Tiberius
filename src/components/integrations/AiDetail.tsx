@@ -29,7 +29,7 @@ const link = "inline-flex items-center gap-1 font-medium text-brand hover:underl
 // signed in, the model, its effort and who pays. It opens as of the last check (initial) while a new one runs, which takes
 // seconds. Claude gives a code to paste here; ChatGPT takes a code shown here
 export function AiDetail({ initial }: { initial: IntegrationDevices }) {
-  const { formatRecent, formatDate } = useDateTime();
+  const { formatRecent, formatDate, formatDateTime } = useDateTime();
   const router = useRouter();
   const [group, setGroup] = useState(initial);
   const [checked, setChecked] = useState(false);   // since the page opened
@@ -139,6 +139,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
   }
 
   const meta = [providerInfo(i.provider)?.methods[0].label, i.account, i.checkedAt && `checked ${formatRecent(i.checkedAt)}`].filter(Boolean).join(" · ");
+  const usage = group.usage, plan = usage?.plan ? ` ${usage.plan}` : "", extra = `${usage?.workspace ? ` · ${usage.workspace}` : ""}${usage?.credits ? ` · credits: ${usage.credits}` : ""}`;
   const signing = !i.signedIn || again;
   const efforts = models?.find(m => m.value === i.model)?.efforts;
 
@@ -215,8 +216,18 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
                 </Select>
               </div>
             )}
+            {!!usage?.limits.length && (
+              <ul className="flex flex-col gap-2.5">
+                {usage.limits.map(l => (
+                  <li key={l.label} className="text-sm">
+                    <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span className="font-medium">{l.label}</span><span className="text-muted-foreground tabular-nums">{Math.round(l.used)}% used{l.resets && ` · starts again ${formatDateTime(l.resets)}`}</span></p>
+                    <div role="meter" aria-label={`${l.label} used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(l.used)} className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full", l.used >= 90 ? "bg-destructive" : "bg-brand")} style={{ width: `${Math.min(100, Math.max(0, l.used))}%` }} /></div>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span>{openai ? "Using your ChatGPT plan" : `Using your Claude plan${i.signInEnds ? ` · signed in until ${formatDate(i.signInEnds)}` : ""}`}</span>
+              <span>{openai ? `Using your ChatGPT${plan} plan${extra}` : `Using your Claude${plan} plan${extra}${i.signInEnds ? ` · signed in until ${formatDate(i.signInEnds)}` : ""}`}</span>
               <a href={openai ? CHATGPT_USAGE : CLAUDE_USAGE} target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
             </div>
             {!openai && (

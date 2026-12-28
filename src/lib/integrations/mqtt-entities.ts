@@ -1,6 +1,8 @@
 import { createHash } from "crypto";
+import { formatCalendarDate, formatDateTime, formatTimeOfDay, parseCalendarDate, parseTimeOfDay } from "@/lib/datetime";
+import { tracked } from "./coverage";
 import { formatEnergy, formatPower, type Device, type DeviceControl, type DeviceKind, type Reading } from "./types";
-import { render, valueOf } from "./mqtt-template";
+import { clock, render, valueOf } from "./mqtt-template";
 
 // What a device announced through MQTT discovery (home-assistant.io/integrations/mqtt: the format Zigbee2MQTT,
 // ESPHome, OpenMQTTGateway, Frigate and most others use) becomes here: controls and readings from the messages on its
@@ -65,12 +67,12 @@ export function rgbToHs([r, g, b]: number[]): number[] {
   const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [Math.round(h * 60) % 360, max ? Math.round(d / max * 100) : 0];
 }
-function rgbToXy(rgb: number[]): number[] {
+export function rgbToXy(rgb: number[]): number[] {
   const [r, g, b] = rgb.map(v => { const x = v / 255; return x > 0.04045 ? ((x + 0.055) / 1.055) ** 2.4 : x / 12.92; });
   const X = r * 0.4124 + g * 0.3576 + b * 0.1805, Y = r * 0.2126 + g * 0.7152 + b * 0.0722, Z = r * 0.0193 + g * 0.1192 + b * 0.9505, sum = X + Y + Z;
   return sum ? [Math.round(X / sum * 1e4) / 1e4, Math.round(Y / sum * 1e4) / 1e4] : [0.3127, 0.329];
 }
-function xyToRgb(x: number, y: number): number[] {
+export function xyToRgb(x: number, y: number): number[] {
   const X = x / (y || 1e-6), Z = (1 - x - y) / (y || 1e-6);
   const raw = [X * 3.2406 - 1.5372 - Z * 0.4986, -X * 0.9689 + 1.8758 + Z * 0.0415, X * 0.0557 - 0.204 + Z * 1.057].map(v => Math.max(0, v)), top = Math.max(...raw, 1e-6);
   return raw.map(v => { const l = v / top; return Math.round(255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055)); });
@@ -91,6 +93,17 @@ export const STATES: Record<string, [string, string, loud?: boolean]> = {
 };
 export const LABELS: Record<string, string> = { moisture: "Leak", carbon_monoxide: "Carbon monoxide", signal_strength: "Signal", pm25: "PM2.5", pm10: "PM10", pm1: "PM1", volatile_organic_compounds: "Volatile compounds", aqi: "Air quality index" };
 
+// A text by such a name is never shown: only that there is one
+export const SECRET = /pass(word|wd|phrase|code)|secret|token|api.?key|(encryption|network).?key/i;
+// "2026-12-28", "07:30:00" or a moment, as the settings have them; the text itself when it is none of these
+function dated(v: string): string {
+  const day = parseCalendarDate(v, "YYYY-MM-DD"), time = /^\d{1,2}:\d\d(:\d\d)?$/.test(v) ? parseTimeOfDay(v.split(":").slice(0, 2).join(":")) : null;
+  if (day) return formatCalendarDate(day, clock.prefs);
+  if (time !== null) return formatTimeOfDay(time, clock.prefs);
+  const at = /^\d{4}-\d\d-\d\d[T ]\d/.test(v) ? Date.parse(v) : NaN;
+  return Number.isNaN(at) ? v : formatDateTime(new Date(at), clock.prefs);
+}
+
 // The names an entity goes by: without the device's own in front of it
 function labelOf(e: Entity, deviceName: string, otherwise: string) {
   const name = str(e.config.name)?.trim(), kind = str(e.config.device_class);
@@ -104,7 +117,7 @@ const MOMENT = 2000;
 const recent = (m?: Message, ms = MOMENT) => !!m && !m.retained && Date.now() - m.at < ms;
 
 type Send = (value: unknown) => Outgoing[];
-interface Built { controls: DeviceControl[]; readings: Reading[]; sends: Map<string, Send>; more: { label: string; value: string }[]; missed: { what: string; why: string }[]; kinds: DeviceKind[]; power?: number; energy?: number }
+interface Built { controls: DeviceControl[]; readings: Reading[]; sends: Map<string, Send>; more: { label: string; value: string }[]; missed: { what: string; why: string }[]; kinds: DeviceKind[]; heard: Set<string>; power?: number; energy?: number }
 
 function build(e: Entity, name: string, t: Topics, b: Built) {
   const c = e.config, id = shortOf(e), component = e.component;
@@ -112,9 +125,17 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
   const key = (what: string) => `${what}:${id}`;
   const read = (topic: unknown, template: unknown): string | undefined => {
     const m = t.get(str(topic) ?? ""), late = num(c.expire_after);
+    b.heard.add(str(topic) ?? "");
     if (!m || (late && Date.now() - m.at > late * 1000)) return undefined;
     const v = valueOf(template, m.text);
+    if (v === null) unread ??= "What it sends doesn't fit its template, or has no value for this";
     return nothing(v) ? undefined : v!;
+  };
+  let unread: string | undefined;
+  const none = (topic: unknown) => {
+    const m = t.get(str(topic) ?? ""), late = num(c.expire_after);
+    b.missed.push({ what: label(words(component)), why: unread ?? (!m ? "It hasn't said this yet" : late && Date.now() - m.at > late * 1000 ? "It hasn't said this for a while" : "It says it has no value") });
+    unread = undefined;
   };
   const out = (topic: unknown, payload: string): Outgoing[] => {
     const to = str(topic);
@@ -149,17 +170,21 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
   const label = (otherwise: string) => labelOf(e, name, otherwise);
   const kind = (k: DeviceKind) => { if (!aside) b.kinds.push(k); };
 
-  if (c.enabled_by_default === false) {   // the device's maker keeps it out of sight: on the device's page only
+  if (c.enabled_by_default === false) {   // the device's maker keeps it out of sight: on the device's page only (what its other topics say: leftOf)
     const v = read(c.state_topic, c.value_template);
     if (v !== undefined && v.length < 200) b.more.push({ label: label(words(component)), value: `${v}${str(c.unit_of_measurement) ? ` ${str(c.unit_of_measurement)}` : ""}` });
     return;
   }
 
-  switch (component) {
+  parts();
+  if (unread) b.missed.push({ what: label(words(component)), why: unread });
+  return;
+
+  function parts() { switch (component) {
     case "sensor": {
       kind("sensor");
       const v = read(c.state_topic, c.value_template), unit = str(c.unit_of_measurement), about = str(c.device_class), n = num(v), digits = num(c.suggested_display_precision);
-      if (v === undefined) return;
+      if (v === undefined) return none(c.state_topic);
       const k = key(/^battery$/.test(about ?? "") ? "battery" : "sensor");
       if (about === "power" && n !== undefined && /^k?W$/.test(unit ?? "")) {
         const w = unit === "kW" ? n * 1000 : n;
@@ -172,13 +197,14 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
         return say(k, label("Energy"), formatEnergy(wh));
       }
       if (n !== undefined && (unit || c.state_class)) return say(k, label("Value"), `${Math.round(n * 10 ** (digits ?? 2)) / 10 ** (digits ?? 2)}${unit ? ` ${unit}` : ""}`);
+      if (about === "timestamp" || about === "date") return say(k, label("State"), dated(v));
       // A time or a long text is no state to keep a history of
-      return say(k, label("State"), v.length > 200 ? `${v.slice(0, 200)}…` : words(v), about === "timestamp" || v.length > 60 || n !== undefined ? {} : { track: !aside, quiet: true, ...(texts(c.options).length ? { words: texts(c.options).map(words) } : {}) });
+      return say(k, label("State"), v.length > 200 ? `${v.slice(0, 200)}…` : words(v), v.length > 60 || n !== undefined ? {} : { track: !aside, quiet: true, ...(texts(c.options).length ? { words: texts(c.options).map(words) } : {}) });
     }
     case "binary_sensor": {
       kind("sensor");
       const v = read(c.state_topic, c.value_template), about = str(c.device_class) ?? "", [yes, no, loud] = STATES[about] ?? ["On", "Off"], off = num(c.off_delay), m = t.get(str(c.state_topic) ?? "");
-      if (v === undefined) return;
+      if (v === undefined) return none(c.state_topic);
       const isOn = v === (str(c.payload_on) ?? "ON") && !(off && !recent(m, off * 1000));
       return say(key(about && STATES[about] ? about : "state"), label("State"), isOn ? yes : no, { track: true, words: [yes, no], ...(loud ? {} : { quiet: true }) });
     }
@@ -220,7 +246,12 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
     case "valve": {
       kind("other");
       const state = read(c.state_topic, c.value_template);
-      if (c.reports_position === true) return slider(key("position"), label("Valve"), num(json(state).position ?? state), 0, 100, 1, "%", v => command(c.command_topic, c.command_template, Math.round(v)));
+      if (str(c.payload_stop)) button(key("stop"), "Stop", () => command(c.command_topic, c.command_template, str(c.payload_stop)));
+      if (c.reports_position === true) {
+        const doing = str(json(state).state);
+        if (doing) say(key("valve"), label("Valve"), words(doing), { track: true, quiet: true, words: ["Open", "Closed", "Opening", "Closing"] });
+        return slider(key("position"), label("Valve"), num(json(state).position ?? state), 0, 100, 1, "%", v => command(c.command_topic, c.command_template, Math.round(v)));
+      }
       if (c.payload_open !== null) button(key("open"), "Open", () => command(c.command_topic, c.command_template, str(c.payload_open) ?? "OPEN"));
       if (c.payload_close !== null) button(key("close"), "Close", () => command(c.command_topic, c.command_template, str(c.payload_close) ?? "CLOSE"));
       if (state) say(key("valve"), label("Valve"), words(String(json(state).state ?? state)), { track: true, quiet: true, words: ["Open", "Closed", "Opening", "Closing"] });
@@ -243,6 +274,9 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
         slider(key("percentage"), "Speed", now === undefined ? undefined : clamp(Math.round((now - min + 1) / (max - min + 1) * 100), 0, 100), 0, 100, 1, "%", v => command(c.percentage_command_topic, c.percentage_command_template, v ? Math.ceil(v / 100 * (max - min + 1)) + min - 1 : 0));
       }
       if (c.oscillation_command_topic) flip(`set:${key("oscillation")}`, "Oscillation", read(c.oscillation_state_topic, c.oscillation_value_template) === (str(c.payload_oscillation_on) ?? "oscillate_on"), v => command(c.oscillation_command_topic, c.oscillation_command_template, v ? str(c.payload_oscillation_on) ?? "oscillate_on" : str(c.payload_oscillation_off) ?? "oscillate_off"));
+      if (c.direction_command_topic) select(key("direction"), "Direction", read(c.direction_state_topic, c.direction_value_template), ["forward", "reverse"], v => command(c.direction_command_topic, c.direction_command_template, v));
+      const doing = fan ? undefined : read(c.action_topic, c.action_template);
+      if (doing) say(key("action"), "Now", words(doing), { track: true, quiet: true, words: ["Off", "Humidifying", "Drying", "Idle"] });
       if (c.target_humidity_command_topic) slider(key("target"), "Target humidity", num(read(c.target_humidity_state_topic, c.target_humidity_state_template)), num(c.min_humidity) ?? 0, num(c.max_humidity) ?? 100, 1, "%", v => command(c.target_humidity_command_topic, c.target_humidity_command_template, v));
       const humidity = num(read(c.current_humidity_topic, c.current_humidity_template));
       if (humidity !== undefined) say(key("humidity"), "Humidity", `${humidity} %`);
@@ -259,9 +293,12 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       if (action) say(key("action"), "Now", words(action), { track: true, quiet: true, words: ["Off", "Heating", "Cooling", "Drying", "Idle", "Fan"] });
       for (const [what, name] of [["temperature", "Set to"], ["temperature_low", "Heat to"], ["temperature_high", "Cool to"]]) {
         if (c[`${what}_command_topic`]) slider(key(`setpoint_${what}`), name, num(read(c[`${what}_state_topic`], c[`${what}_state_template`])), min, max, step, unit, v => command(c[`${what}_command_topic`], c[`${what}_command_template`], v));
+        else { const at = num(read(c[`${what}_state_topic`], c[`${what}_state_template`])); if (at !== undefined) say(key(`setpoint_${what}`), name, `${at} ${unit}`); }
       }
+      const mode = c.mode_command_topic ? undefined : read(c.mode_state_topic, c.mode_state_template);
+      if (mode) say(key("mode"), "Mode", words(mode), { track: true, quiet: true });
       if (c.mode_command_topic) select(key("mode"), "Mode", read(c.mode_state_topic, c.mode_state_template), texts(c.modes).length ? texts(c.modes) : ["auto", "off", "cool", "heat", "dry", "fan_only"], v => command(c.mode_command_topic, c.mode_command_template, v));
-      for (const [what, name, options] of [["fan_mode", "Fan", c.fan_modes ?? ["auto", "low", "medium", "high"]], ["swing_mode", "Swing", c.swing_modes ?? ["on", "off"]], ["preset_mode", "Preset", c.preset_modes]] as const) {
+      for (const [what, name, options] of [["fan_mode", "Fan", c.fan_modes ?? ["auto", "low", "medium", "high"]], ["swing_mode", "Swing", c.swing_modes ?? ["on", "off"]], ["swing_horizontal_mode", "Swing sideways", c.swing_horizontal_modes ?? ["on", "off"]], ["preset_mode", "Preset", c.preset_modes]] as const) {
         if (c[`${what}_command_topic`]) select(key(what), name, read(c[`${what}_state_topic`], c[`${what}_state_template`] ?? c[`${what}_value_template`]), texts(options), v => command(c[`${what}_command_topic`], c[`${what}_command_template`], v));
       }
       return;
@@ -277,14 +314,17 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
         if (features.includes(what) || (!features.length && ["start", "stop", "return_to_base", "clean_spot"].includes(what))) button(key(what), name, () => out(c.command_topic, str(given) ?? (what === "return_home" ? "return_to_base" : what)));
       }
       if (c.set_fan_speed_topic) select(key("suction"), "Suction", str(state.fan_speed), texts(c.fan_speed_list), v => out(c.set_fan_speed_topic, v));
+      else if (str(state.fan_speed)) say(key("suction"), "Suction", words(str(state.fan_speed)!));
       return;
     }
     case "update": {
       const text = read(c.state_topic, c.value_template), s = json(text), installed = str(s.installed_version) ?? (Object.keys(s).length ? undefined : text), latest = read(c.latest_version_topic, c.latest_version_template) ?? str(s.latest_version);
-      if (!installed && !latest) return;
-      const more = !!latest && latest !== installed;
-      say(key("update"), label("Firmware"), more ? `Update available: ${latest}` : "Up to date", { group: "diagnostic", track: true });
-      if (more && c.command_topic && c.payload_install) button(`sys:${key("update")}`, "Update firmware", () => out(c.command_topic, str(c.payload_install)!));
+      if (!installed && !latest) return none(c.state_topic);
+      const more = !!latest && latest !== installed, busy = s.in_progress === true || num(s.update_percentage) !== undefined;
+      say(key("update"), label("Firmware"), busy ? "Updating…" : more ? `Update available: ${latest}` : "Up to date", { group: "diagnostic", track: true });
+      if (installed) say(key("version"), `${label("Firmware")} version`, installed, { group: "diagnostic" });
+      for (const [what, v] of [["progress", num(s.update_percentage) === undefined ? undefined : `${num(s.update_percentage)} %`], ["title", str(s.title) ?? str(c.title)], ["notes", str(s.release_summary) ?? str(c.release_summary)], ["address", str(s.release_url) ?? str(c.release_url)]] as const) if (v) b.more.push({ label: `${label("Firmware")}: ${what}`, value: v.slice(0, 200) });
+      if (more && !busy && c.command_topic && c.payload_install) button(`sys:${key("update")}`, "Update firmware", () => out(c.command_topic, str(c.payload_install)!));
       return;
     }
     case "event": case "device_automation": {
@@ -313,12 +353,16 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
     }
     case "text": {
       const v = read(c.state_topic, c.value_template);
-      if (v !== undefined) say(key("text"), label("Text"), c.mode === "password" ? "Set" : v.slice(0, 200));
+      if (v !== undefined) say(key("text"), label("Text"), c.mode === "password" || SECRET.test(str(c.name) ?? "") ? "Set" : v.slice(0, 200));
       return;
     }
+    case "date": case "time": case "datetime": {
+      const v = read(c.state_topic, c.value_template);
+      return v === undefined ? none(c.state_topic) : say(key(component), label(words(component)), dated(v));
+    }
     default:
-      b.missed.push({ what: label(words(component)), why: `Tiberius has no use for "${component.replace(/_/g, " ")}" yet` });
-  }
+      b.missed.push({ what: label(words(component)), why: /^(camera|image)$/.test(component) ? "Tiberius doesn't show pictures from MQTT yet" : `Tiberius has no use for "${component.replace(/_/g, " ")}" yet` });
+  } }
 
   // A light speaks JSON on one topic, a topic per property, or its own template
   function light() {
@@ -368,6 +412,59 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
   }
 }
 
+// ── What nothing was made of ──
+const MOST = 60;   // a gateway tells its whole configuration in one message
+// Fields of a message a component reads by itself, without a template
+const OWN: Record<string, string[]> = {
+  light: ["state", "brightness", "color", "color_temp", "effect"], siren: ["state"], valve: ["state", "position"], vacuum: ["state", "battery_level", "fan_speed"], event: ["event_type"],
+  update: ["installed_version", "latest_version", "title", "release_summary", "release_url", "update_percentage", "in_progress"],
+};
+const FIELD = /value_json((?:\.\w+|\[\s*(?:'[^']*'|"[^"]*"|\d+)\s*\])*)/g, STEP = /\.(\w+)|\[\s*(?:'([^']*)'|"([^"]*)"|(\d+))\s*\]/g;
+
+// Takes out of a message the field a template names; a whole message when it names none
+function without(o: Json, path: string[]): Json {
+  const [first, ...rest] = path;
+  if (first === undefined) return {};
+  if (!Object.hasOwn(o, first)) return first === "get" ? {} : o;   // value_json.get("x")
+  const { [first]: at, ...others } = o;
+  return rest.length && isObject(at) && Object.hasOwn(at, rest[0]) ? { ...others, [first]: without(at, rest) } : others;
+}
+
+// Everything the device's topics said that no control or reading was made from
+function leftOf(entities: Entity[], name: string, t: Topics, b: Built) {
+  const topics = new Map<string, { e: Entity; key: string }[]>();
+  for (const e of entities) for (const [key, v] of Object.entries(e.config)) {
+    const topic = str(v);
+    if (topic && !/^availability/.test(key) && topicsOf({ ...e, config: { [key]: v } }).length) topics.set(topic, [...topics.get(topic) ?? [], { e, key }]);
+  }
+  const more: typeof b.more = [];
+  for (const [topic, by] of topics) {
+    const m = t.get(topic);
+    if (!m || by.every(x => x.e.component === "event" || x.e.component === "device_automation")) continue;   // presses, not a state
+    const [{ e, key }] = by, one = new Set(by.map(x => x.e)).size === 1, own = labelOf(e, name, words(e.component)), what = words(key.replace(/_?(state_|status_)?topic$/, "")).toLowerCase();
+    const prefix = by.every(x => x.key === "json_attributes_topic") && one ? own : "";
+    let said = json(m.text);
+    if (!Object.keys(said).length) {
+      const template = ["", "_value", "_state"].map(x => e.config[key.replace(/(_state|_status)?_topic$/, "") + x + "_template"]).find(Boolean), v = b.heard.has(topic) ? null : valueOf(template, m.text);
+      if (!nothing(v)) more.push({ label: `${own} ${what}`.trim(), value: v!.slice(0, 120) });
+      continue;
+    }
+    for (const { e, key } of by) {
+      const templates = Object.entries(e.config).filter((x): x is [string, string] => /template$/.test(x[0]) && !/command|attributes/.test(x[0]) && typeof x[1] === "string");
+      if (!templates.length && !OWN[e.component] && key !== "json_attributes_topic") said = {};   // the whole message is its state
+      for (const f of OWN[e.component] ?? []) said = without(said, [f]);
+      for (const [, v] of templates) for (const x of v.matchAll(FIELD)) {
+        if (!x[1] && /^\s+is\b/.test(v.slice(x.index + x[0].length))) continue;   // only asked whether there is one
+        said = without(said, [...x[1].matchAll(STEP)].map(y => y[1] ?? y[2] ?? y[3] ?? y[4]));
+      }
+    }
+    more.push(...tracked(said, { prefix }).left());
+  }
+  const known = new Set(b.more.map(x => `${x.label} ${x.value}`)), fresh = more.filter(x => !SECRET.test(x.label) && !known.has(`${x.label} ${x.value}`));
+  b.more.push(...fresh.slice(0, MOST));
+  if (fresh.length > MOST) b.missed.push({ what: `${fresh.length - MOST} more values`, why: "It says more than fits here" });
+}
+
 const FIRST: DeviceKind[] = ["vacuum", "cover", "light", "plug", "switch", "other", "sensor", "remote"];
 
 export function nameOf(entities: Entity[]): string {
@@ -378,9 +475,10 @@ export function nameOf(entities: Entity[]): string {
 // One device from everything it announced, and how each of its controls is sent
 export function mqttDevice(id: string, entities: Entity[], t: Topics): { device: Device; sends: Map<string, Send> } {
   const about = entities.map(aboutOf).reduce<Json>((a, d) => ({ ...a, ...d }), {}), name = nameOf(entities);
-  const b: Built = { controls: [], readings: [], sends: new Map(), more: [], missed: [], kinds: [] };
+  const b: Built = { controls: [], readings: [], sends: new Map(), more: [], missed: [], kinds: [], heard: new Set() };
   const sorted = [...entities].sort((x, y) => Number(!!x.config.entity_category) - Number(!!y.config.entity_category) || x.uid.localeCompare(y.uid));
   for (const e of sorted) build(e, name, t, b);
+  leftOf(sorted, name, t, b);
   // Two things by the same name on one device are told apart
   for (const list of [b.controls, b.readings]) for (const x of list) { const same = (list as { label: string }[]).filter(y => y.label === x.label); if (same.length > 1) same.forEach((y, n) => { y.label = `${y.label} ${n + 1}`; }); }
   const zigbee = /zigbee2mqtt/i.test(`${str(about.via_device) ?? ""} ${texts(about.identifiers).join(" ")}`) && !/bridge/i.test(`${str(about.model) ?? ""} ${texts(about.identifiers).join(" ")}`);

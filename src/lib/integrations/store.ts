@@ -9,7 +9,7 @@ import { forgetHomePods, restartHomepodSpotify } from "./homepod";
 import { forgetHomePodStore } from "./homepod-store";
 import { forgetIntegrationAreas } from "@/lib/location/areas";
 import { SECURITY_CONVENTIONS } from "@/lib/security-conventions";
-import type { AiModel, IntegrationStatus, IntegrationSummary, LinkCount, ProviderKey, SpeechUsage } from "./types";
+import type { AiModel, AiUsage, IntegrationStatus, IntegrationSummary, LinkCount, ProviderKey, SpeechUsage } from "./types";
 import type { RoborockConfig } from "./roborock";
 
 // Each provider's settings and secrets, stored as encrypted JSON in webapp_integrations.config
@@ -41,9 +41,9 @@ export type UnifiConfig = { method: "key" | "local"; host: string; username: str
 export type HomePodConfig = { method: "local"; discover: boolean; hosts: string[]; soloistKey?: string };
 
 // Anthropic, OpenAI: the sign-in as Claude Code or Codex wrote it (ai-program.ts), whose it is and its end, and what is used.
-// models: what the account could use at the last check, so that its page has them at once.
+// models, usage: what the account could use, and had used, at the last check, so that its page has them at once.
 // backup: Claude's token for when the sign-in is over (claude-code.ts), and its end
-export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[] };
+export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[]; usage?: AiUsage };
 
 // ElevenLabs: the voice ("": none), the language ("": any) and who thinks ("": the AI of the chats). voices, usage: as of the last check
 export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string; language: string; answers?: string; voices?: { value: string; label: string; sample?: string }[]; usage?: SpeechUsage };

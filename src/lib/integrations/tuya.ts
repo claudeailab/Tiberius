@@ -4,10 +4,13 @@ import { describeHttpFailure } from "@/lib/errors";
 import { listIntegrations, type Integration, type TuyaConfig } from "./store";
 import { linkData, linkDataNow, localResult, saveLinkData, triedRecently, type TuyaLink, type TuyaSpec } from "./links";
 import { REMOTE_KEY, acState, hubIsOld, isIrHub, pressRemote, readHub, withRemote, type AcState, type TuyaCall, type TuyaHub } from "./tuya-remotes";
-import { discoverTuya, tuyaLocalControl, tuyaLocalStatus, TuyaLive, type TuyaVersion } from "./tuya-local";
+import { REFRESHED, discoverTuya, tuyaLocalControl, tuyaLocalStatus, TuyaLive, type TuyaVersion } from "./tuya-local";
 import { lastFromCloud, refresh, type PushEmit } from "./hub";
 import { RADIOS, TUYA_REGIONS, type Device, type DeviceControl, type DeviceKind, type DeviceReport, type Radio, type Reading } from "./types";
 import { fetchAgain } from "./again";
+import { tracked } from "./coverage";
+import { formatDateTime } from "@/lib/datetime";
+import { getDateTimePrefs } from "@/lib/datetime-server";
 
 // Tuya OpenAPI with a cloud project's Access ID and Secret. Every request is signed (HMAC-SHA256 over the method,
 // the body's SHA-256, and the path with its query sorted); business calls also carry the project's access token.
@@ -174,6 +177,7 @@ const lastValues = ((globalThis as { __tiberiusTuyaValues?: Map<string, Record<s
 // same device. Tiberius always shows and takes 0 = closed, 100 = open.
 const COVER_CONTROL = /^control(_\d)?$/;
 const COVER_POSITION = /^percent_control(_\d)?$/;
+const COVER_CODE = /^(control|percent_|work_state|situation_set)/;
 
 // Most motors count the other way (0 = open, 100 = closed); a curtain switch (clkg) does unless its motor direction is
 // "back". Products known to differ, from Home Assistant's list (tuya-device-handlers, docs/inverted-covers.md):
@@ -247,16 +251,17 @@ function phaseOf(code: string, value: unknown): Reading[] {
 }
 
 // Every datapoint that no control or reading shows, as it came: raw data, empty values, and those without a name
-function reportOf(device: Device, missed: DeviceReport["missed"] = []): DeviceReport {
-  const shown = new Set([...device.controls, ...device.readings].map(x => x.key.split(":")[0]));
-  const more = Object.entries(lastValues.get(device.id) ?? {}).filter(([code]) => !shown.has(code)).map(([code, value]) => {
+// (never a login or a key: tracked() leaves those out). A cover's state is worked out, so the motor's own is listed too
+export function reportOf(device: Device, missed: DeviceReport["missed"] = []): DeviceReport {
+  const shown = new Set([...device.controls, ...device.readings.filter(x => !(x.quiet && x.key.startsWith("work_state")))].map(x => x.key.split(":")[0]));
+  const more = Object.entries(lastValues.get(device.id) ?? {}).filter(([code, value]) => !shown.has(code) && (value === "" || tracked({ [code]: value }).left().length)).map(([code, value]) => {
     const text = value === null || value === undefined || value === "" ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
     return { label: UNNAMED.test(code) ? `Datapoint ${code.slice(3)} (no name)` : `${labelOf(code)} (${code})`, value: text.length > 120 ? `${text.slice(0, 120)}…` : text };
   });
   return { more, missed };
 }
 
-function toDevice(d: TuyaDevice, via: "local" | "cloud"): Device {
+export function toDevice(d: TuyaDevice, via: "local" | "cloud"): Device {
   const status = d.status ?? [];
   const switches = status.filter(s => SWITCH_CODE.test(s.code) && typeof s.value === "boolean");
   const cover = coverOf(d, status);
@@ -301,13 +306,13 @@ const INVENTORY_AGE = 10 * 60_000;     // read again in the background when olde
 const refreshing = shared("tuya refreshing", () => new Set<number>());
 const scanning = shared("tuya scanning", () => new Set<number>());
 
-// Devices behind a hub: their address there. Without it (the project may not have that service) they are just "Hub"
+// Devices behind a hub: their address there, and which hub. Without it (the project may not have that service) they are just "Hub"
 async function nodesOf(c: TuyaConfig, ids: string[]) {
-  const nodes = new Map<string, string>();
+  const nodes = new Map<string, { node?: string; hub: string }>();
   for (let n = 0; n < ids.length; n += 20) {
     try {
-      const r = await api<{ list?: { id: string; node_id?: string }[] }>(c, "GET", "/v1.3/iot-03/devices", { query: { device_ids: ids.slice(n, n + 20).join(","), page_size: "20" } });
-      for (const d of r.list ?? []) if (d.node_id) nodes.set(d.id, d.node_id);
+      const r = await api<{ list?: { id: string; node_id?: string; gateway_id?: string }[] }>(c, "GET", "/v1.3/iot-03/devices", { query: { device_ids: ids.slice(n, n + 20).join(","), page_size: "20" } });
+      for (const d of r.list ?? []) nodes.set(d.id, { node: d.node_id || undefined, hub: d.gateway_id ?? "" });
     } catch { break; }
   }
   return nodes;
@@ -327,9 +332,9 @@ async function refreshInventory(i: Integration, c: TuyaConfig) {
   const cloud = await cloudDevices(c);
   const data = await linkData(i.id);
   const old = new Map((data.tuya ?? []).map(d => [d.id, d]));
-  const nodes = await nodesOf(c, cloud.filter(d => d.sub && !old.get(d.id)?.node).map(d => d.id));
+  const nodes = await nodesOf(c, cloud.filter(d => d.sub && (!old.get(d.id)?.node || old.get(d.id)?.hub === undefined)).map(d => d.id));
   const tuya: TuyaLink[] = cloud.map(d => ({
-    ...old.get(d.id), id: d.id, name: d.name, category: d.category, product: d.product_name, productId: d.product_id, key: d.local_key || undefined, sub: !!d.sub, node: d.sub ? nodes.get(d.id) ?? old.get(d.id)?.node : undefined,
+    ...old.get(d.id), id: d.id, name: d.name, category: d.category, product: d.product_name, productId: d.product_id, key: d.local_key || undefined, sub: !!d.sub, node: d.sub ? nodes.get(d.id)?.node ?? old.get(d.id)?.node : undefined, hub: d.sub ? nodes.get(d.id)?.hub ?? old.get(d.id)?.hub : undefined,
     // A new local key (the device was paired again) invalidates what was found with the old one
     ...(old.get(d.id)?.key && old.get(d.id)?.key !== d.local_key ? { ip: undefined, version: undefined } : {}),
   }));
@@ -573,7 +578,9 @@ export async function listTuyaDevices(i: Integration): Promise<Device[]> {
   readRemotes(i, c, tuya);
   const searching = scanning.has(i.id);
   syncs.get(i.id)?.(tuya);
-  return withRemotes(i.id, tuya.map((d, n) => (failure && !local[n] ? lastFromCloud(i.id, d.id, failure) : undefined) ?? deviceOf(d, local[n], fromCloud?.get(d.id), searching))).sort((a, b) => a.name.localeCompare(b.name));
+  const byId = new Map(tuya.map(d => [d.id, d.name]));
+  const behind = (d: TuyaLink) => d.sub && d.hub && d.hub !== d.id && byId.has(d.hub) ? { through: { id: d.hub, name: byId.get(d.hub)! } } : {};
+  return withRemotes(i.id, tuya.map((d, n) => (failure && !local[n] ? lastFromCloud(i.id, d.id, failure) : undefined) ?? { ...deviceOf(d, local[n], fromCloud?.get(d.id), searching), ...behind(d) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── Infrared hubs (tuya-remotes.ts) ──
@@ -606,7 +613,9 @@ function withRemotes(integrationId: number, devices: Device[]): Device[] {
     out.set(id, { ...hub, adds: h.problem ?? "Add a remote to it in the Tuya or Smart Life app: it shows here within the hour, as a device with its buttons." });
     for (const r of h.remotes) {
       const known = out.get(r.id) ?? { id: r.id, name: r.name, model: "Infrared remote", kind: "remote" as const, online: hub.online, via: "cloud" as const, controls: [], readings: [], details: [{ label: "Device id", value: r.id }, { label: "Connection", value: "" }] };
-      out.set(r.id, withRemote(known, r, { id, name: hub.name }, acStates.get(r.id)));
+      const made = withRemote(known, r, { id, name: hub.name }, acStates.get(r.id));
+      // Its own on/off, mode… gave way to the remote's: listed as they came
+      out.set(r.id, { ...made, report: reportOf(made, known.report?.missed) });
     }
   }
   return [...out.values()];
@@ -632,6 +641,9 @@ function deviceOf(d: TuyaLink, local: { code: string; value: unknown }[] | null,
 const lives = ((globalThis as { __tiberiusTuyaLive?: Map<string, TuyaLive> }).__tiberiusTuyaLive ??= new Map());
 const syncs = ((globalThis as { __tiberiusTuyaSync?: Map<number, (links: TuyaLink[]) => void> }).__tiberiusTuyaSync ??= new Map());
 
+// The datapoints of a socket's meter, by number
+export const measuredBy = (l: TuyaLink) => [...dpNumbers(l)].filter(([code, dp]) => /^cur_(current|power|voltage)$/.test(code) && REFRESHED.includes(Number(dp))).map(([, dp]) => Number(dp));
+
 // Every device with an address, a local key and datapoint numbers gets its connection; each change it sends becomes
 // that device's state at once (no read, no cloud call). The connections follow the inventory: a device found at a new
 // address after a search is connected there on the next read.
@@ -650,7 +662,7 @@ export function watchTuya(i: Integration, emit: PushEmit) {
     }
     for (const [id, l] of wanted) {
       if (mine.has(id)) continue;
-      const target = { id, ip: l.ip!, key: l.key!, version: l.version as TuyaVersion, dps: [...new Set(dpNumbers(l).values())] };
+      const target = { id, ip: l.ip!, key: l.key!, version: l.version as TuyaVersion, dps: [...new Set(dpNumbers(l).values())], measured: measuredBy(l) };
       const live = new TuyaLive(target, async dps => {
         const link = (await linkData(i.id)).tuya?.find(x => x.id === id) ?? l;
         localResult(i.id, id, true);
@@ -680,13 +692,28 @@ function rangeOf(spec: Spec): Range {
 
 // With the specification already known (devices found locally): scaled values in the list too
 function withSpec(device: Device, l: TuyaLink): Device {
-  return l.functions || l.status ? applySpec(device, { functions: l.functions, status: l.status }) : device;
+  return renamed(l.functions || l.status ? applySpec(device, { functions: l.functions, status: l.status }) : device, l.names);
 }
+
+// The names people gave in the app ("Garden" for switch_2). A lone switch stays Power, and what is worked out keeps its label
+export function renamed(device: Device, names: Record<string, string> = {}): Device {
+  const lone = device.controls.filter(x => SWITCH_CODE.test(x.key)).length === 1;
+  return {
+    ...device,
+    controls: device.controls.map(x => names[x.key] && !(lone && SWITCH_CODE.test(x.key)) ? { ...x, label: names[x.key] } : x),
+    readings: device.readings.map(x => names[x.key] && !x.quiet ? { ...x, label: names[x.key] } : x),
+  };
+}
+
+// Energy meters and breakers: their totals, in the order they are trusted
+const POWERS = ["cur_power", "power_total", "total_power"], ENERGIES = ["add_ele", "forward_energy_total", "total_forward_energy"];
+const WATTS: Record<string, number> = { "": 1, w: 1, kw: 1000 }, WATT_HOURS: Record<string, number> = { "": 1000, kwh: 1000, 度: 1000, wh: 1 };
+const factorOf = (units: Record<string, number>, unit = "") => units[unit.toLowerCase().replace(/[^a-z度]/g, "")];
 
 // The specification gives each datapoint's unit and scale (shown value = raw ÷ 10^scale), the on/off datapoints the
 // list didn't recognise as switches, every option list (Enum) and every adjustable number (Integer) with its range.
-// Raw and Json datapoints (timers, schedules) are only in the device's report. Power (cur_power) and energy (add_ele) become the device's.
-function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): Device {
+// Raw and Json datapoints (timers, schedules) are only in the device's report. Power (cur_power, a meter's total or its phases together) and energy (add_ele, a meter's total) become the device's.
+export function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): Device {
   const raw = lastValues.get(device.id) ?? {};
   const status = new Map((r.status ?? []).map(x => [x.code, x]));
   const known = new Set(device.controls.map(x => x.key.split(":")[0]));
@@ -714,7 +741,7 @@ function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): 
     }
   }
   const controlled = new Set(extra.map(x => x.key.split(":")[0]));
-  let power = device.power, energy = device.energy;
+  const powers = new Map<string, number>(), energies = new Map<string, number>();
   const readings = device.readings.filter(x => !controlled.has(x.key) && !hidden.has(x.key)).map(x => {
     const spec = status.get(x.key);
     const v = raw[x.key];
@@ -732,10 +759,14 @@ function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): 
     if (spec?.type !== "Integer" || typeof v !== "number") return labelled;
     const { unit, scale } = rangeOf(spec);
     const value = Math.round(v / 10 ** (scale ?? 0) * 1000) / 1000;
-    if (x.key === "cur_power" && (!unit || unit === "W")) power = value;
-    if (x.key === "add_ele" && (!unit || unit === "kwh" || unit === "kWh")) energy = value * 1000;
+    const watts = POWERS.includes(x.key) && factorOf(WATTS, unit), wattHours = ENERGIES.includes(x.key) && factorOf(WATT_HOURS, unit);
+    if (watts) powers.set(x.key, value * watts);
+    if (wattHours) energies.set(x.key, value * wattHours);
     return { ...labelled, value: `${value}${unit ? ` ${unit}` : ""}` };
   });
+  const phases = device.readings.filter(x => /^phase_[abc]:power$/.test(x.key)).map(x => parseFloat(x.value));
+  const first = (codes: string[], of: Map<string, number>) => codes.map(x => of.get(x)).find(x => x !== undefined);
+  const power = first(POWERS, powers) ?? (phases.length ? phases.reduce((a, b) => a + b, 0) : device.power), energy = first(ENERGIES, energies) ?? device.energy;
   return { ...device, power, energy, controls: [...device.controls.filter(x => !controlled.has(x.key)), ...extra], readings };
 }
 
@@ -744,20 +775,50 @@ function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): 
 export async function withTuyaSpecification(i: Integration, device: Device): Promise<Device> {
   const l = (await linkData(i.id)).tuya?.find(x => x.id === device.id), ir = remoteOf(i.id, device.id);
   if (ir) {
-    const state = ir.remote.ac && await acState(callFor(i.config as TuyaConfig), ir.hub, ir.remote).catch(() => null);
+    let failed: DeviceReport["missed"] = [];
+    const state = ir.remote.ac && await acState(callFor(i.config as TuyaConfig), ir.hub, ir.remote).catch((err: unknown) => { failed = [{ what: "What the air conditioner was told last", why: err instanceof Error ? err.message : String(err) }]; return null; });
     if (state) acStates.set(device.id, state);
-    return state ? withRemote(device, ir.remote, device.through!, state) : device;
+    const now = state ? withRemote(device, ir.remote, device.through!, state) : device;
+    return { ...now, report: reportOf(now, failed) };
   }
   // Read through the cloud: its list has only the standard datapoints; the device's page asks for all of them
   const missed: DeviceReport["missed"] = [];
-  const all = device.via === "cloud" ? await api<{ properties?: { code: string; dp_id?: number; value: unknown }[] }>(i.config as TuyaConfig, "GET", `/v2.0/cloud/thing/${encodeURIComponent(device.id)}/shadow/properties`)
+  const all = device.via === "cloud" ? await shadowOf(i, device.id)
     .catch((err: unknown) => { missed.push({ what: "The device's own datapoints", why: err instanceof Error ? err.message : String(err) }); return null; }) : null;
-  if (all?.properties) lastValues.set(device.id, { ...Object.fromEntries(all.properties.map(p => [p.code, p.value])), ...lastValues.get(device.id) });
+  const properties = all?.properties ?? [], listed = lastValues.get(device.id) ?? {};
+  // A device read locally: only for the names, once until Tiberius restarts (the free plan counts every call)
+  const nameless = l && device.via === "local" && !namesAsked.has(l.id);
+  if (nameless) namesAsked.add(l.id);
+  const said = nameless ? await shadowOf(i, l.id).catch(() => null) : all;
+  const names = l && said?.properties ? await keepNames(i, l, said.properties) : l?.names;
   // Applied in the list already; again with what the device's own datapoints added
   const known = l?.functions || l?.status ? { functions: l.functions, status: l.status } : null;
-  if (known && !all?.properties) return { ...device, report: reportOf(device, missed) };
-  const full = applySpec(device, known ?? await specification(i.config as TuyaConfig, device.id));
-  return { ...full, report: reportOf(full, missed) };
+  if (known && !all?.properties) { const now = renamed(device, names); return { ...now, report: reportOf(now, missed) }; }
+  const full = renamed(applySpec(withShadow(device, properties, listed), known ?? await specification(i.config as TuyaConfig, device.id)), names);
+  const report = reportOf(full, missed), heard = Math.max(0, ...properties.map(p => typeof p.time === "number" ? p.time : 0));
+  if (heard) report.more.push({ label: "Last heard", value: formatDateTime(new Date(heard), await getDateTimePrefs()) });
+  return { ...full, report };
+}
+
+const namesAsked = shared("tuya names asked", () => new Set<string>());
+const shadowOf = (i: Integration, id: string) => api<{ properties?: Shadow[] }>(i.config as TuyaConfig, "GET", `/v2.0/cloud/thing/${encodeURIComponent(id)}/shadow/properties`);
+interface Shadow { code: string; dp_id?: number; value: unknown; custom_name?: string; time?: number }
+
+// What only the device's own list has, as readings (scaled by the specification after this). Not a cover's: those are worked out
+export function withShadow(device: Device, properties: Shadow[], listed: Record<string, unknown>): Device {
+  const has = new Set([...device.controls, ...device.readings].map(x => x.key.split(":")[0]));
+  const fresh = properties.filter(p => !(p.code in listed) && !has.has(p.code) && !COVER_CODE.test(p.code) && ["string", "number", "boolean"].includes(typeof p.value) && p.value !== "" && !/^[{[]/.test(String(p.value)) && tracked({ [p.code]: p.value }).left().length);
+  lastValues.set(device.id, { ...Object.fromEntries(properties.map(p => [p.code, p.value])), ...listed });
+  return { ...device, readings: [...device.readings, ...fresh.map(p => toReading(p.code, p.value))] };
+}
+
+// Kept, so the names are there in every list
+async function keepNames(i: Integration, l: TuyaLink, properties: Shadow[]) {
+  const names = Object.fromEntries(properties.flatMap(p => p.custom_name?.trim() && p.custom_name.trim() !== p.code ? [[p.code, p.custom_name.trim()]] : []));
+  if (l.names && JSON.stringify(names) === JSON.stringify(l.names)) return names;
+  const data = await linkData(i.id);
+  await saveLinkData(i.id, { ...data, tuya: (data.tuya ?? []).map(d => d.id === l.id ? { ...d, names } : d) });
+  return names;
 }
 
 // The cloud's specification (IoT Core's, else the older Smart Home one): no datapoint numbers

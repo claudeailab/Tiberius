@@ -345,7 +345,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-24",
     title: "Matter devices, Thread too",
-    description: "Add Matter in Integrations, then each device with its pairing code. A device in Apple Home stays there: turn on pairing mode in the Home app and type the code here. Thread sensors reach Tiberius through a HomePod mini or an Apple TV, on your own network.",
+    description: "Add Matter in Integrations, then each device: add it to Apple Home with the QR code on it, turn on its pairing mode in the Home app and type the code it shows here. It stays in Apple Home too. Thread sensors reach Tiberius through a HomePod mini or an Apple TV, on your own network.",
     image: "matter",
   },
   {
@@ -587,5 +587,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "A remote for your air conditioner",
     description: "An air conditioner on a Shelly IR Controller or a Tuya infrared hub now has a real remote: turn the dial, choose cooling or heating, set the fan. It is on its page and on dashboards, and flows, scenes and voice can say “22 degrees, cool”.",
     image: "ac",
+  },
+  {
+    date: "2026-12-28",
+    title: "Everything your devices know",
+    description: "Every integration now shows more of what its devices report: rain, wind and temperature by the hour, what plays next on Spotify, the power of each outlet on a UniFi strip, and how much of your Claude or ChatGPT plan is used. What is left is on the device's page under “Everything else it reports”.",
+    image: "everything",
   },
 ];

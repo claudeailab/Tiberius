@@ -1,12 +1,14 @@
+import { DEFAULT_DATETIME, formatCalendarDate, formatDateTime, formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
 import type { Fields, Message } from "./esphome-wire";
 import { mediaControls, mediaReadings, parseMediaKey } from "./media";
-import { LABELS, STATES, hsToRgb, rgbToHs } from "./mqtt-entities";
+import { LABELS, SECRET, STATES, hsToRgb, rgbToHs } from "./mqtt-entities";
+import { shownValue } from "./state";
 import { formatEnergy, formatPower, type Device, type DeviceControl, type DeviceKind, type MediaState, type Reading } from "./types";
 
 // What an ESPHome device says it has (its entities), as controls and readings. The numbers are ESPHome's (api.proto):
 // which message lists an entity, which one tells its state, and where in them its settings stand
 
-type What = "binary_sensor" | "cover" | "fan" | "light" | "sensor" | "switch" | "text_sensor" | "climate" | "number" | "select" | "lock" | "button" | "media_player" | "event" | "valve" | "update";
+type What = "binary_sensor" | "cover" | "fan" | "light" | "sensor" | "switch" | "text_sensor" | "climate" | "number" | "select" | "lock" | "button" | "media_player" | "event" | "valve" | "update" | "siren" | "alarm" | "text" | "date" | "time" | "datetime" | "water_heater";
 interface Kind { what: What; state?: number; hidden: number; category: number; class?: number; part: number; statePart?: number }
 export const LISTED: Record<number, Kind> = {
   12: { what: "binary_sensor", state: 21, hidden: 7, category: 9, class: 5, part: 10, statePart: 4 },
@@ -20,15 +22,25 @@ export const LISTED: Record<number, Kind> = {
   49: { what: "number", state: 50, hidden: 9, category: 10, class: 13, part: 14, statePart: 4 },
   52: { what: "select", state: 53, hidden: 7, category: 8, part: 9, statePart: 4 },
   58: { what: "lock", state: 59, hidden: 6, category: 7, part: 12, statePart: 3 },
+  55: { what: "siren", state: 56, hidden: 6, category: 10, part: 11, statePart: 3 },
   61: { what: "button", hidden: 6, category: 7, class: 8, part: 9 },
   63: { what: "media_player", state: 64, hidden: 6, category: 7, part: 10, statePart: 5 },
+  94: { what: "alarm", state: 95, hidden: 6, category: 7, part: 11, statePart: 3 },
+  97: { what: "text", state: 98, hidden: 6, category: 7, part: 12, statePart: 4 },
+  100: { what: "date", state: 101, hidden: 6, category: 7, part: 8, statePart: 6 },
+  103: { what: "time", state: 104, hidden: 6, category: 7, part: 8, statePart: 6 },
   107: { what: "event", state: 108, hidden: 6, category: 7, class: 8, part: 10, statePart: 3 },
   109: { what: "valve", state: 110, hidden: 6, category: 7, class: 8, part: 12, statePart: 4 },
+  112: { what: "datetime", state: 113, hidden: 6, category: 7, part: 8, statePart: 4 },
   116: { what: "update", state: 117, hidden: 6, category: 7, class: 8, part: 9, statePart: 11 },
+  132: { what: "water_heater", state: 133, hidden: 5, category: 6, part: 7, statePart: 5 },
 };
 export const STATE_PART: Record<number, number> = Object.fromEntries(Object.values(LISTED).flatMap(k => k.state ? [[k.state, k.statePart!]] : []));
-// Listed too, and of no use here (yet): said on the device's page
-export const UNUSED: Record<number, string> = { 41: "action", 43: "camera", 55: "siren", 94: "alarm panel", 97: "text", 100: "date", 103: "time", 112: "date and time", 132: "water heater", 135: "infrared", 148: "radio" };
+// Listed too, but not used here: said on the device's page, by name. name: the field it stands in
+export const UNUSED: Record<number, { what: string; name: number; why: string }> = {
+  41: { what: "Action", name: 1, why: "Tiberius doesn't run a device's own actions" }, 43: { what: "Camera", name: 3, why: "Tiberius doesn't show pictures from ESPHome yet" },
+  135: { what: "Infrared", name: 3, why: "Tiberius has no use for it yet" }, 148: { what: "Radio", name: 3, why: "Tiberius has no use for it yet" },
+};
 
 export interface Entity { kind: Kind; id: string; about: Message }                     // id: the same after a restart
 export interface State { message: Message; at: number }
@@ -37,7 +49,7 @@ export const entityOf = (kind: Kind, about: Message): Entity => ({ kind, about, 
 
 export interface Command { type: number; body: Fields }
 export type Send = (value: unknown) => Command;
-export interface About { name: string; parts: Map<number, string>; voice: boolean }     // parts: a device may be several in one
+export interface About { name: string; parts: Map<number, string>; voice: boolean; prefs?: DateTimePrefs }     // parts: a device may be several in one
 
 const words = (s: string) => { const t = s.replace(/_/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -48,20 +60,23 @@ const yesNo = (v: unknown) => { if (typeof v !== "boolean") throw new Error("Uns
 const CLIMATE = ["Off", "Heat and cool", "Cool", "Heat", "Fan only", "Dry", "Auto"], DOING = ["Off", "", "Cooling", "Heating", "Idle", "Drying", "Fan", "Defrosting"];
 const FANS = ["On", "Off", "Auto", "Low", "Medium", "High", "Middle", "Focus", "Diffuse", "Quiet"], SWINGS = ["Off", "Both", "Vertical", "Horizontal"], PRESETS = ["None", "Home", "Away", "Boost", "Comfort", "Eco", "Sleep", "Activity"];
 const LOCKS = ["", "Locked", "Unlocked", "Jammed", "Locking", "Unlocking", "Opening", "Open"];
+const ALARMS = ["Disarmed", "Armed home", "Armed away", "Armed night", "Armed vacation", "Armed custom bypass", "Pending", "Arming", "Disarming", "Triggered"];
+const HEATERS = ["Off", "Eco", "Electric", "Performance", "High demand", "Heat pump", "Gas"];
 // What a light can do, as bits of its color modes
-const BRIGHT = 2, WARMTH = 8, COLD_WARM = 16, COLOR = 32;
+const BRIGHT = 2, WHITE = 4, WARMTH = 8, COLD_WARM = 16, COLOR = 32;
+const playing = (state: number) => state === 2 ? "Playing" : state === 3 ? "Paused" : state === 4 ? "Speaking" : state === 5 ? "Off" : "Idle";
 export const MOMENT = 2000;                                                            // a press is shown for this long
 
 const FIRST: DeviceKind[] = ["cover", "light", "plug", "switch", "other", "sensor", "remote"];
 
-export function esphomeDevice(about: About, entities: Entity[], states: Map<string, State>, now = Date.now()): Pick<Device, "kind" | "controls" | "readings" | "power" | "energy" | "media"> & { sends: Map<string, Send>; more: { label: string; value: string }[] } {
-  const controls: DeviceControl[] = [], readings: Reading[] = [], sends = new Map<string, Send>(), more: { label: string; value: string }[] = [], kinds: DeviceKind[] = [];
+export function esphomeDevice(about: About, entities: Entity[], states: Map<string, State>, now = Date.now()): Pick<Device, "kind" | "controls" | "readings" | "power" | "energy" | "media"> & { sends: Map<string, Send>; more: { label: string; value: string }[]; missed: { what: string; why: string }[] } {
+  const controls: DeviceControl[] = [], readings: Reading[] = [], sends = new Map<string, Send>(), more: { label: string; value: string }[] = [], missed: { what: string; why: string }[] = [], kinds: DeviceKind[] = [];
   let power: number | undefined, energy: number | undefined, media: MediaState | undefined;
   const control = (c: DeviceControl, send: Send) => { controls.push(c); sends.set(c.key, send); };
-  const setting = (e: Entity) => e.about.num(e.kind.category) > 0;
+  const setting = (e: Entity) => e.about.num(e.kind.category) > 0, hidden = (e: Entity) => e.about.bool(e.kind.hidden), prefs = about.prefs ?? DEFAULT_DATETIME;
 
   const build = (e: Entity) => {
-    const { about: a, kind: k } = e, s = states.get(e.id), m = s?.message, part = a.num(k.part), aside = setting(e), classed = k.class ? a.text(k.class) : "";
+    const { about: a, kind: k } = e, s = states.get(e.id), m = s?.message, part = a.num(k.part), aside = setting(e) || hidden(e), classed = k.class ? a.text(k.class) : "";
     const key: Fields = { 1: { fixed: a.num(2) } }, id = e.id;
     const to = (type: number, partField: number, fields: Fields): Command => ({ type, body: { ...key, ...fields, ...(part ? { [partField]: part } : {}) } });
     const label = (otherwise: string) => {
@@ -83,24 +98,19 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         v => send(clamp(number(v) / f, min, max)));
     };
 
-    // Kept out of sight by the device's maker: on the device's page only
-    if (a.bool(k.hidden)) {
-      const v = !m ? "" : k.what === "sensor" ? m.bool(3) ? "" : `${tidy(m.float(2))} ${a.text(6)}`.trim() : k.what === "text_sensor" ? m.text(2) : k.what === "binary_sensor" ? m.bool(2) ? "On" : "Off" : "";
-      if (v && v.length < 200) more.push({ label: label(words(k.what)), value: v });
-      return;
-    }
+    const none = (otherwise: string) => { missed.push({ what: label(otherwise), why: "The device hasn't given it a value" }); };
 
     switch (k.what) {
       case "binary_sensor": {
         kind("sensor");
-        if (!m || m.bool(3)) return;
+        if (!m || m.bool(3)) return none("State");
         const [yes, no, loud] = STATES[classed] ?? ["On", "Off"];
         return say(STATES[classed] ? classed : "state", label("State"), m.bool(2) ? yes : no, { track: true, words: [yes, no], ...(loud ? {} : { quiet: true }) });
       }
       case "sensor": {
         kind("sensor");
         const v = m?.float(2);
-        if (v === undefined || m!.bool(3) || !Number.isFinite(v)) return;
+        if (v === undefined || m!.bool(3) || !Number.isFinite(v)) return none("Value");
         const unit = a.text(6), digits = a.num(7);
         if (classed === "power" && /^k?W$/.test(unit)) { const w = unit === "kW" ? v * 1000 : v; if (!aside) power = (power ?? 0) + w; return say("sensor", label("Power"), formatPower(w)); }
         if (classed === "energy" && /^[kM]?Wh$/.test(unit)) { const wh = v * ({ Wh: 1, kWh: 1000, MWh: 1e6 }[unit] ?? 1); if (!aside) energy ??= wh; return say("sensor", label("Energy"), formatEnergy(wh)); }
@@ -109,7 +119,9 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
       case "text_sensor": {
         kind("sensor");
         const v = m && !m.bool(3) ? m.text(2).trim() : "";
-        if (v) say("text", label("State"), v.length > 200 ? `${v.slice(0, 200)}…` : v, classed === "timestamp" || v.length > 60 || aside ? {} : { track: true, quiet: true });
+        if (!v) return none("State");
+        const at = classed === "timestamp" ? Date.parse(v) : NaN;
+        say("text", label("State"), !Number.isNaN(at) ? formatDateTime(new Date(at), prefs) : v.length > 200 ? `${v.slice(0, 200)}…` : v, classed === "timestamp" || v.length > 60 || aside ? {} : { track: true, quiet: true });
         return;
       }
       case "switch":
@@ -127,8 +139,9 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
       case "lock":
         kind("other");
         press(`lock:${id}`, label("Lock") === "Lock" ? "Lock" : `${label("Lock")}: lock`, () => to(60, 5, { 2: 1 }));
-        if (a.bool(10)) more.push({ label: label("Lock"), value: "Opens only with a code, which Tiberius doesn't send" });
+        if (a.bool(10)) missed.push({ what: `${label("Lock")}: unlock`, why: "It wants a code, which Tiberius doesn't send" });
         else press(`unlock:${id}`, label("Lock") === "Lock" ? "Unlock" : `${label("Lock")}: unlock`, () => to(60, 5, { 2: 0 }));
+        if (a.bool(9) && !a.bool(10)) press(`open:${id}`, label("Lock") === "Lock" ? "Open" : `${label("Lock")}: open`, () => to(60, 5, { 2: 2 }));
         if (m && LOCKS[m.num(2)]) say("lock_state", label("Lock"), LOCKS[m.num(2)], { track: true, words: LOCKS.filter(Boolean) });
         return;
       case "cover": case "valve": {
@@ -170,6 +183,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
           slide(`hue:${id}`, "Hue", hue, [0, 360, 1], "°", v => paint(Math.round(v), saturation || 100));
           slide(`saturation:${id}`, "Saturation", saturation, [0, 100, 1], "%", v => paint(hue ?? 0, Math.round(v)));
         }
+        if (can & WHITE) slide(`white:${id}`, "White", m ? Math.round(m.float(7) * 100) : null, [0, 100, 1], "%", v => lit({ ...(m && m.num(11) & WHITE ? {} : mode(WHITE)), 10: true, 11: { float: v / 100 } }));
         return pick("effect", "Effect", m?.text(9) ?? "", a.texts(11), v => lit({ 18: true, 19: v }));
       }
       case "climate": {
@@ -197,7 +211,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         const volume = (v: number) => to(65, 10, { 4: true, 5: { float: v / 100 } }), level = m ? Math.round(m.float(3) * 100) : null;
         const order = (n: number) => to(65, 10, { 2: true, 3: n });
         control({ type: "switch", key: `set:mute:${id}`, label: media ? `${label("Player")}: mute` : "Mute", on: !!m?.bool(4) }, v => order(yesNo(v) ? 3 : 4));
-        if (media) { slide(`volume:${id}`, `${label("Player")}: volume`, level, [0, 100, 1], "%", volume); return; }
+        if (media) { slide(`volume:${id}`, `${label("Player")}: volume`, level, [0, 100, 1], "%", volume); say("player", label("Player"), playing(m?.num(2) ?? 0), { quiet: true }); return; }
         const state = m?.num(2) ?? 0;
         media = { state: state === 2 || state === 4 ? "playing" : state === 3 ? "paused" : state === 5 ? "off" : "idle", ...(state === 4 ? { title: "Speaking" } : {}), volume: level ?? undefined, supports: ["volume", ...(a.bool(8) && (state === 2 || state === 3) ? ["play", "pause"] as const : [])] };
         for (const c of mediaControls(media)) control(c, v => {
@@ -213,19 +227,73 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
         return say("event", label("Event"), fresh ? words(m!.text(2)) : rest, { track: true, quiet: true, words: [...a.texts(9).map(words), rest] });
       }
       case "update": {
-        if (!m || m.bool(2)) return;
+        if (!m || m.bool(2)) return none("Firmware");
         const has = m.text(6), latest = m.text(7), newer = !!latest && latest !== has;
         readings.push({ key: `update:${id}`, label: label("Firmware"), value: m.bool(3) ? "Updating…" : newer ? `Update available: ${latest}` : "Up to date", group: "diagnostic", track: true });
+        if (has) say("version", `${label("Firmware")} version`, has, { group: "diagnostic" });
+        for (const [name, v] of [["progress", m.bool(3) && m.bool(4) ? `${Math.round(m.float(5))} %` : ""], ["title", m.text(8)], ["notes", m.text(9)], ["address", m.text(10)]]) if (v) more.push({ label: `${label("Firmware")}: ${name}`, value: v.slice(0, 200) });
         if (newer && !m.bool(3)) press(`sys:update:${id}`, "Update firmware", () => to(118, 3, { 2: 1 }));
+        return;
+      }
+      case "siren":
+        kind("switch");
+        return flip("switch", label("Siren"), !!m?.bool(2), v => to(57, 10, { 2: true, 3: v }));
+      case "alarm": {
+        kind("other");
+        const can = a.num(8), order = (n: number) => () => to(96, 4, { 2: n });
+        if (m && ALARMS[m.num(2)]) say("alarm", label("Alarm"), ALARMS[m.num(2)], { track: true, words: ALARMS });
+        if (a.bool(9)) missed.push({ what: `${label("Alarm")}: disarm`, why: "It wants a code, which Tiberius doesn't send" });
+        else press(`disarm:${id}`, "Disarm", order(0));
+        if (!a.bool(10)) for (const [bit, name, n] of [[1, "home", 2], [2, "away", 1], [4, "night", 3], [32, "vacation", 4]] as const) if (can & bit) press(`arm_${name}:${id}`, `Arm (${name})`, order(n));
+        return;
+      }
+      case "text": {
+        const v = m && !m.bool(3) ? m.text(2).trim() : "";
+        return v ? say("text", label("Text"), a.num(11) === 1 || SECRET.test(a.text(3)) ? "Set" : v.slice(0, 200)) : none("Text");
+      }
+      case "date": case "time": case "datetime": {
+        if (!m || m.bool(2)) return none(words(k.what));
+        const value = k.what === "datetime" ? formatDateTime(new Date(m.num(3) * 1000), prefs) : k.what === "time" ? formatTimeOfDay(m.num(3) * 60 + m.num(4), prefs) : formatCalendarDate({ y: m.num(3), m: m.num(4), d: m.num(5) }, prefs);
+        return say(k.what, label(words(k.what)), value);
+      }
+      case "water_heater": {
+        kind("other");
+        const can = a.num(12), unit = a.num(13) === 1 ? "°F" : a.num(13) === 2 ? "K" : "°C", range: [number, number, number] = [tidy(a.float(8), 2), tidy(a.float(9), 2), tidy(a.float(10) || 1, 2)];
+        const heard = (f: number) => { const v = m && !m.bool(9) ? m.float(f) : NaN; return Number.isFinite(v) ? v : null; };
+        const set = (what: string, name: string, bit: number, state: number, field: number) => slide(`${what}:${id}`, name, heard(state), range, unit, v => to(134, 5, { 2: bit, [field]: { float: v } }));
+        if (can & 1 && heard(2) !== null) say("temperature", "Temperature", `${tidy(heard(2)!, 1)} ${unit}`);
+        if (can & 32) { set("setpoint_low", "Heat from", 8, 7, 7); set("setpoint_high", "Heat to", 16, 8, 8); } else if (can & 2) set("setpoint", "Set to", 2, 3, 4);
+        // On and away are two bits of one number; which of them a message is about stands beside it
+        if (can & 16) flip("switch", label("Power"), !!((m?.num(6) ?? 0) & 2), v => to(134, 5, { 2: 32, 6: v ? 2 : 0 }));
+        if (can & 8) control({ type: "switch", key: `set:away:${id}`, label: "Away", on: !!((m?.num(6) ?? 0) & 1) }, v => to(134, 5, { 2: 64, 6: yesNo(v) ? 1 : 0 }));
+        if (can & 4) pick("mode", "Mode", m ? HEATERS[m.num(4)] ?? "" : "", a.nums(11).flatMap(n => HEATERS[n] ?? []), v => to(134, 5, { 2: 1, 3: HEATERS.indexOf(v) }));
         return;
       }
     }
   };
-  [...entities].sort((x, y) => Number(setting(x)) - Number(setting(y))).forEach(build);
+  // Kept out of sight by the device's maker: on the device's page only, as plain values
+  const buildHidden = (e: Entity) => {
+    const [c, r, was] = [controls.length, readings.length, media];
+    build(e);
+    for (const x of readings.splice(r)) more.push({ label: x.label, value: x.value });
+    for (const x of controls.splice(c)) {
+      sends.delete(x.key);
+      more.push({ label: x.label, value: x.type === "switch" ? x.on ? "On" : "Off" : x.type === "number" ? shownValue(x, x.value) : x.type === "select" ? x.options.find(o => o.value === x.value)?.label ?? "—" : "Button" });
+    }
+    media = was;
+  };
+  [...entities].sort((x, y) => Number(setting(x)) - Number(setting(y))).forEach(e => hidden(e) ? buildHidden(e) : build(e));
+  // A speaker that says its volume twice, as its player's and as a number on a scale of its own (TECHO5: 0 to 30), has one
+  // volume here: the player's. What was saved with the other key (a scene) still works
+  if (media) for (const e of entities) {
+    if (e.kind.what !== "number" || setting(e) || e.about.float(6) !== 0 || !/^volume$/i.test(e.about.text(3).trim())) continue;
+    const n = controls.findIndex(c => c.key === `number:${e.id}`);
+    if (n >= 0) controls.splice(n, 1);
+  }
   // Two things by the same name are told apart
   for (const list of [controls, readings]) for (const x of list) { const same = (list as { label: string }[]).filter(y => y.label === x.label); if (same.length > 1) same.forEach((y, n) => { y.label = `${y.label} ${n + 1}`; }); }
   return {
-    kind: about.voice || media ? "media" : FIRST.find(k => kinds.includes(k)) ?? "other", controls, readings, sends, more,
+    kind: about.voice || media ? "media" : FIRST.find(k => kinds.includes(k)) ?? "other", controls, readings, sends, more, missed,
     ...(power !== undefined ? { power } : {}), ...(energy !== undefined ? { energy } : {}), ...(media ? { media } : {}),
   };
 }

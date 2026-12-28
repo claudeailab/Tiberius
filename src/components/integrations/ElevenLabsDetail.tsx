@@ -115,7 +115,7 @@ export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
           <Choice label="Language" value={i.language ?? ""} onChange={l => choose({ language: l })} options={[{ value: "", label: "Any" }, ...LANGUAGES]} />
         </Row>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>{usage ? `${count.format(usage.used)} of ${count.format(usage.of)} credits used${usage.renews ? ` · renews on ${formatDate(usage.renews)}` : ""}` : "Uses your ElevenLabs account"}</span>
+          <span>{usage ? `${usage.plan ? `${usage.plan} plan${usage.problem ? ` (${usage.problem})` : ""} · ` : ""}${count.format(usage.used)} of ${count.format(usage.of)} credits used${usage.voices ? ` · ${usage.voices.used} of ${usage.voices.of} voice slots` : ""}${usage.renews ? ` · renews on ${formatDate(usage.renews)}` : ""}` : "Uses your ElevenLabs account"}</span>
           <a href="https://elevenlabs.io/app/usage" target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
         </div>
       </div>

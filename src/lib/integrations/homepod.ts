@@ -8,6 +8,7 @@ import { SpotifyReceiver, type SpotifySession, type SpotifyStatus } from "@/lib/
 import { heldVolume, savedPlaying, saveHeldVolume, savePlaying, saveSpotifySession, soloistKey, spotifySession } from "./homepod-store";
 import { knownDevices, type PushEmit } from "./hub";
 import { goOnPlaying } from "./spotify";
+import { tracked, type Tracked } from "./coverage";
 import { mediaControls, mediaReadings, parseMediaKey } from "./media";
 import { type HomePodConfig, type Integration } from "./store";
 import { openOn, subnetsToScan } from "./tuya-local";
@@ -21,7 +22,7 @@ import type { Device, DeviceControl, MediaKey, MediaState, Reading, Speaker } fr
 const MODELS: Record<string, string> = { "AudioAccessory1,1": "HomePod", "AudioAccessory1,2": "HomePod", "AudioAccessory5,1": "HomePod mini", "AudioAccessorySingle5,1": "HomePod mini", "AudioAccessory6,1": "HomePod (2nd generation)" };
 const SCAN_EVERY = 5 * 60_000, JOINED_EVERY = 3_600_000;   // while one is missing; for new ones
 
-interface Found { id: string; name: string; model: string; version?: string; host: string; typed: boolean }
+interface Found { id: string; name: string; model: string; version?: string; host: string; typed: boolean; said: Tracked<Record<string, unknown>> }
 interface Pod { info: Found; remote: HomePodRemote; player: Player; spotify: SpotifyReceiver | null; off: () => void }
 interface State { pods: Map<string, Pod>; scannedAt: number; listeners: Set<(id: string) => void>; reading: Promise<void> | null }
 interface Shared { states: Map<number, State>; volumes?: Set<(name: string, volume: number) => void> }
@@ -32,10 +33,13 @@ const fresh = (): State => ({ pods: new Map(), scannedAt: 0, listeners: new Set(
 // ---- Finding them ----
 
 async function look(host: string, typed: boolean): Promise<Found | null> {
-  const info = await speakerInfo(host).catch(() => null);
-  const model = String(info?.model ?? ""), id = String(info?.deviceID ?? "").replace(/[^0-9A-Fa-f]/g, "").toLowerCase();
+  const answer = await speakerInfo(host).catch(() => null);
+  if (!answer) return null;
+  // Codes for programs (which formats and protocols it takes) are no news to a person
+  const said = tracked<Record<string, unknown>>(answer, { ignore: /^(features|featuresEx|pi|psi|gid|statusFlags|audioFormats|audioLatencies|supportedFormats|supportedAudioFormatsExtended|playbackCapabilities|txtAirPlay|txtRAOP|initialVolume|keepAlive\w*)(\.|$)/ }), info = said.value;
+  const model = String(info.model ?? ""), id = String(info.deviceID ?? "").replace(/[^0-9A-Fa-f]/g, "").toLowerCase();
   if (!model.startsWith("AudioAccessory") || !id) return null;
-  return { id, name: String(info!.name ?? "HomePod").slice(0, 100), model: MODELS[model] ?? "HomePod", version: info!.osBuildVersion ? String(info!.osBuildVersion) : undefined, host, typed };
+  return { id, name: String(info.name ?? "HomePod").slice(0, 100), model: MODELS[model] ?? "HomePod", version: info.osBuildVersion ? String(info.osBuildVersion) : undefined, host, typed, said };
 }
 
 async function search(c: HomePodConfig): Promise<Found[]> {
@@ -189,6 +193,8 @@ function toDevice(pod: Pod): Device {
   const readings: Reading[] = online ? [
     ...mediaReadings(media),
     { key: "app", label: "Source", value: app, track: true, words: ["Spotify", "AirPlay", "None"] },
+    ...(remote.others.length ? [{ key: "group", label: "Plays with", value: remote.others.join(", "), group: "sensor" as const }] : []),
+    ...(remote.next ? [{ key: "next", label: "Up next", value: remote.next, group: "sensor" as const }] : []),
     ...(player.inStep === null ? [] : [{ key: "clock", label: "Clock", value: player.inStep ? "In step" : "Not followed", group: "diagnostic" as const }]),
     ...(player.error ? [{ key: "problem", label: "Last problem", value: player.error, group: "diagnostic" as const }] : []),
   ] : [];
@@ -198,6 +204,8 @@ function toDevice(pod: Pod): Device {
   ] : [];
   return {
     id: info.id, name: info.name, model: info.model, kind: "media", online, ip: info.host, via: "local", controls, readings, media,
+    // Its thermometer and hygrometer are nowhere in what it says to anybody but the Home app
+    report: { more: [...remote.more, ...info.said.left()], missed: info.model.includes("mini") || info.model.includes("2nd") ? [{ what: "Temperature and humidity", why: "Apple gives these only to its Home app" }] : [] },
     details: [
       { label: "Model", value: info.model },
       { label: "Address", value: info.host },

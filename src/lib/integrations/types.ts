@@ -12,6 +12,8 @@ export type Deviceless = AiProvider | "elevenlabs";
 export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || p === "elevenlabs";
 export interface AiModel { value: string; label: string; efforts?: string[] }   // efforts: how much it may think, of EFFORTS
 export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
+// Anthropic, OpenAI: the plan, and how much of each of its limits is used (0-100) until when
+export interface AiUsage { plan?: string; workspace?: string; credits?: string; limits: { label: string; used: number; resets?: string }[] }
 export interface AiChoice { id: number; provider: AiProvider; name: string; model: string; chosen: boolean }   // one that can be used now; chosen: picked to answer the chat
 export type IntegrationStatus = "pending" | "connected" | "error";
 
@@ -83,7 +85,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     key: "matter",
     label: "Matter",
-    description: "Matter devices of any maker, on Wi-Fi, a cable or Thread. Each is added with its pairing code and can stay in Apple Home too.",
+    description: "Matter devices of any maker, on Wi-Fi, a cable or Thread. Each is added to Apple Home first, then here with the code the Home app gives, and works in both.",
     group: "Devices",
     short: "Any maker, Thread too",
     methods: [
@@ -228,7 +230,7 @@ export function providerInfo(key: string): ProviderInfo | undefined {
 
 // ElevenLabs: the languages that can be chosen, all heard and spoken; "": found out from what is said
 export const SPOKEN = ["en", "ar", "bg", "zh", "hr", "cs", "da", "nl", "fil", "fi", "fr", "de", "el", "hi", "hu", "id", "it", "ja", "ko", "ms", "no", "pl", "pt", "ro", "ru", "sk", "es", "sv", "ta", "tr", "uk", "vi"] as const;
-export interface SpeechUsage { used: number; of: number; renews?: string }   // ElevenLabs: credits, and when they start again
+export interface SpeechUsage { used: number; of: number; renews?: string; plan?: string; problem?: string; voices?: { used: number; of: number } }   // ElevenLabs: credits and when they start again; voices: places for voices
 // What its page offers. ais: every model that can think, "4:opus"; thinks: the one that does now
 export interface Speech { voices: { value: string; label: string; sample: boolean }[]; usage: SpeechUsage | null; ais: { value: string; label: string }[]; thinks: string | null }
 
@@ -329,7 +331,8 @@ export interface PlayersInfo { removed: string[]; speakers: { ref: string; name:
 // The weather at Home. days: from today; date: YYYY-MM-DD at Home; rain: the chance of it (%)
 export interface Weather {
   now: { temperature: number; code: number; humidity: number; wind: number; day: boolean };
-  days: { date: string; code: number; max: number; min: number; rain: number | null }[];
+  hours: { at: string; code: number; temperature: number; rain: number | null; amount: number | null; day: boolean }[];   // from this hour on, a day
+  days: { date: string; code: number; max: number; min: number; rain: number | null; amount: number | null; uv: number | null }[];
 }
 
 export interface Device {
@@ -406,6 +409,7 @@ export interface IntegrationDevices {
   devices: Device[];
   error?: string;
   models?: AiModel[];         // Anthropic, OpenAI: what the account can use
+  usage?: AiUsage;            // and what of its plan is used
   answers?: AiChoice;         // and the AI that answers the chat of Flows, Scenes, Dashboards and Floorplans now
   speech?: Speech;            // ElevenLabs
   searching?: boolean;        // a search of the local network for its devices is running (Tuya)

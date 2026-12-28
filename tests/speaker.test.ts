@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { HOSTNAME, follow } from "@/lib/integrations/esphome-name";
 import { ALL_VOLUMES, MAX_VALUE, allTo, alsoKey, applyMedia, mediaControls, optionLabel, ticked, togetherOf } from "@/lib/integrations/media";
 import { grouped, isSpeaker, mostUsed, updateOf } from "@/lib/integrations/speaker";
+import { entitiesOf, resolve } from "@/lib/dashboards/entities";
+import { sliderOf } from "@/lib/dashboards/styles";
 import type { Device, DeviceControl } from "@/lib/integrations/types";
 
 const sw = (key: string, label: string) => ({ type: "switch", key, label, on: false }) as DeviceControl;
@@ -64,4 +66,17 @@ test("each speaker that plays along has its own volume", () => {
   const louder = applyMedia({ ...device([]), media }, "volume:7:echo", 45);
   assert.deepEqual([louder.media?.volume, louder.media?.also?.[0].volume], [20, 45]);
   assert.equal(applyMedia(louder, "source", "phone").media?.also, undefined);
+});
+
+test("a player's volume on a dashboard is that of every speaker it plays on", () => {
+  const media = { state: "playing", volume: 20, supports: ["volume"], source: "together:p+7:dot" } as unknown as NonNullable<Device["media"]>;
+  const card = (also?: typeof media.also) => {
+    const m = { ...media, also, speakers: { leads: [], others: [], how: "" } as never }, entry = { integration: { id: 3 }, device: { id: "player", name: "Spotify", kind: "media", online: true, media: m, controls: mediaControls(m), readings: [] } } as never;
+    const ref = { integrationId: 3, deviceId: "player" }, all = { "3:player": entry } as never;
+    return { of: resolve({ ...ref, control: "media:volume" }, all), whole: sliderOf(resolve(ref, all)), offered: entitiesOf(entry).filter(o => o.numeric).map(o => o.label) };
+  };
+  const both = card([{ ref: "7:dot", name: "Dot", volume: 40, there: true }]), one = card();
+  assert.deepEqual([both.of.control?.key, both.of.number, both.of.name, both.whole?.key], [ALL_VOLUMES, 40, "Spotify Volume", ALL_VOLUMES]);
+  assert.deepEqual([one.of.control?.key, one.of.number, one.whole?.key], ["media:volume", 20, "media:volume"]);
+  assert.deepEqual([both.offered, one.offered], [["Volume", "Volume of Dot"], ["Volume"]]);
 });

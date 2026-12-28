@@ -1,6 +1,8 @@
 import { shared } from "@/lib/shared";
 import type { ShellyLink } from "./links";
-import type { DeviceControl } from "./types";
+import { tracked } from "./coverage";
+import { problem } from "./shelly-added";
+import type { DeviceControl, DeviceReport } from "./types";
 import { fetchAgain } from "./again";
 
 // Shelly Wall Displays (XL, X2i, X1i, X2…): what they have besides a relay and sensors, only on their own API. Their
@@ -16,7 +18,7 @@ interface Ui {
   brightness?: { auto?: boolean; level?: number; min_level?: number };
 }
 type Option = { value: string; label: string };
-interface Known { methods: Set<string>; ui: Ui; locks: string[]; radios: Option[]; ringtones: Option[]; relay: string; at: number; button: string; swipe: number }
+interface Known { methods: Set<string>; ui: Ui; locks: string[]; radios: Option[]; ringtones: Option[]; relay: string; at: number; button: string; swipe: number; more: DeviceReport["more"] }
 const displays = shared("shelly displays", () => new Map<string, Known>());
 // Set while a display is connected (watchShelly): its settings aren't part of its status, so a change is told from here
 export const showDisplay = shared("shelly displays shown", () => new Map<string, () => void>());
@@ -35,29 +37,36 @@ async function call<T>(ip: string, method: string, params: Record<string, unknow
   return (json.result ?? null) as T;
 }
 
+// Asked, or said on its page why not
+const SCREEN = "The screen's settings";
+async function tell<T>(id: string, what: string, job: Promise<T>): Promise<T | null> {
+  try { const r = await job; problem(id, what); return r; }
+  catch (err) { problem(id, what, err); return null; }
+}
+
 // Its screen's settings are read each time; what it can do, its radio stations and its ringtones every 10 minutes
 const LISTS_AGE = 10 * 60_000;
 export async function readDisplay(d: ShellyLink) {
   const ip = d.ip!, was = displays.get(d.id);
   if (was && Date.now() - was.at < LISTS_AGE) {
-    was.ui = await call<Ui>(ip, "Ui.GetConfig", {}, 2500).catch(() => null) ?? was.ui;
+    was.ui = await tell(d.id, SCREEN, call<Ui>(ip, "Ui.GetConfig", {}, 2500)) ?? was.ui;
     return;
   }
-  const listed = await call<{ methods?: string[] }>(ip, "Shelly.ListMethods", {}, 2500).catch(() => null);
+  const listed = await tell(d.id, "What the display can do", call<{ methods?: string[] }>(ip, "Shelly.ListMethods", {}, 2500));
   if (!listed?.methods) return;
   const methods = new Set(listed.methods);
-  const ask = <T>(method: string, params?: Record<string, unknown>) => methods.has(method) ? call<T>(ip, method, params, 2500).catch(() => null) : null;
+  const ask = <T>(what: string, method: string, params?: Record<string, unknown>) => methods.has(method) ? tell(d.id, what, call<T>(ip, method, params, 2500)) : null;
   const [ui, can, radios, media, relay] = await Promise.all([
-    ask<Ui>("Ui.GetConfig"),
-    ask<{ lock_types?: unknown }>("Ui.ListAvailable"),
-    ask<{ list?: { id?: number; name?: string }[] }>("Media.Radio.ListFavourites"),
-    ask<{ list?: { id?: number; title?: string; filename?: string; type?: string }[] }>("Media.List", { type: "ringtone" }),
-    ask<{ name?: string | null }>("Switch.GetConfig", { id: 0 }),
+    ask<Ui>(SCREEN, "Ui.GetConfig"),
+    ask<{ lock_types?: unknown }>("The display's kinds of lock", "Ui.ListAvailable"),
+    ask<{ list?: { id?: number; name?: string }[] }>("The radio stations", "Media.Radio.ListFavourites"),
+    ask<{ list?: { id?: number; title?: string; filename?: string; type?: string }[] }>("The ringtones", "Media.List", { type: "ringtone" }),
+    ask<{ name?: string | null }>("The relay's name", "Switch.GetConfig", { id: 0 }),
   ]);
   const options = (list: { id?: number; name?: string }[] | undefined): Option[] =>
     Array.isArray(list) ? list.filter(x => typeof x.id === "number").slice(0, 100).map(x => ({ value: String(x.id), label: String(x.name || x.id).slice(0, 80) })) : [];
   displays.set(d.id, {
-    methods, ui: ui ?? was?.ui ?? {}, at: Date.now(), button: was?.button ?? "Not pressed", swipe: was?.swipe ?? 0,
+    methods, ui: ui ?? was?.ui ?? {}, at: Date.now(), button: was?.button ?? "Not pressed", swipe: was?.swipe ?? 0, more: was?.more ?? [],
     locks: Array.isArray(can?.lock_types) ? can.lock_types.filter((x): x is string => typeof x === "string") : [],
     relay: relay?.name || was?.relay || "Relay",
     radios: options(Array.isArray(radios?.list) ? radios.list : undefined),
@@ -71,7 +80,7 @@ const LOCKS: Record<string, string> = { none: "Not locked", home: "Home screen l
 export function displayControls(id: string, status: Record<string, unknown>): DeviceControl[] {
   const k = displays.get(id);
   if (!k) return [];
-  const { ui, methods } = k, can = (m: string) => methods.has(m);
+  const all = tracked(k.ui, { prefix: "Screen" }), ui = all.value, { methods } = k, can = (m: string) => methods.has(m);
   const c: DeviceControl[] = [];
   const button = (key: string, label: string, method: string) => { if (can(method)) c.push({ type: "button", key, label }); };
   const percent = (key: string, label: string, value: number, min: number, max: number, step = 1) => c.push({ type: "number", key, label, value, min, max, step, unit: "%" });
@@ -98,6 +107,7 @@ export function displayControls(id: string, status: Record<string, unknown>): De
   button("sound:next", "Next", "Media.MediaPlayer.Next");
   button("sound:end", "Stop", "Media.MediaPlayer.Stop");
   button("sys:app", "Restart app", "Sys.RestartApplication");
+  k.more = all.left();   // settings without a control
   return c;
 }
 

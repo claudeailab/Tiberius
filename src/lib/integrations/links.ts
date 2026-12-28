@@ -19,20 +19,23 @@ export interface TuyaLink {
   functions?: TuyaSpec[]; status?: TuyaSpec[];          // datapoints with their numbers (v1.1 specifications)
   full?: boolean;                                        // the device's own data model is merged in: every datapoint has its name
   native?: Record<string, string[]>;                    // option names the device itself uses, where the specification renames them
+  hub?: string;                                         // the device id of the hub it is behind; "": the cloud named none
+  names?: Record<string, string>;                       // the names people gave its datapoints in the app, by code
 }
 import type { RoborockLink } from "./roborock";
-import type { ShellyAdded } from "./shelly-added";
+import type { ShellyAdded, ShellyKnown } from "./shelly-added";
 import type { TuyaHub } from "./tuya-remotes";
 
 export interface LinkData {
   inventoryAt?: number;                                 // when the cloud inventory was last read
   shelly?: ShellyLink[];
   shellyAdded?: Record<string, ShellyAdded[]>;          // by device id: what people added to it (remotes, Bluetooth devices, virtual components)
+  shellyKnown?: Record<string, ShellyKnown>;            // by device id: the names of its channels, inputs and probes, and its software
   tuya?: TuyaLink[];
   tuyaHubs?: Record<string, TuyaHub>;                   // by infrared hub: its remotes and their buttons
   roborock?: RoborockLink[];
   roborockRooms?: Record<string, string>;               // Roborock: the home's room names by their cloud id
-  reolink?: { firmware?: string; avoid: ("settings" | "live" | "performance" | "events" | "extras")[] };   // what this firmware's web service can't be asked
+  reolink?: { firmware?: string; avoid: ("settings" | "live" | "performance" | "events" | "extras" | "moves" | "firmware")[] };   // what this firmware's web service can't be asked
   // Matter: its controller's own store (keys, pairings, the devices' last state; matter.ts), and by node number each
   // paired device's id here and the name given to it; names: of the devices behind a bridge, by their id
   matter?: { store?: string; nodes: Record<string, { id: string; name?: string }>; names?: Record<string, string> };

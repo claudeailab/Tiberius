@@ -1,7 +1,7 @@
 // Shared by the server and the pages: what a dashboard card's entity is now (its name, state in words, number, on/off),
 // whether it counts as an alert, and the entities a device offers to pick from.
 import { acText } from "@/lib/integrations/ac";
-import { optionLabel } from "@/lib/integrations/media";
+import { ALL_VOLUMES, mediaKey, optionLabel } from "@/lib/integrations/media";
 import { alerting, attentionOf, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
 import type { Device, DeviceControl, IntegrationSummary, Reading } from "@/lib/integrations/types";
 import { COLORS, PEOPLE, refKey, type Card, type EntityRef } from "./types";
@@ -58,13 +58,17 @@ function deviceState(d: Device): string {
   return r ? r.value : "Online";
 }
 
+// A player's volume on a dashboard is that of every speaker it plays on now, also on a card made when it was only one. A speaker's
+// own is a value of its own ("Volume of Echo Dot"), or of the speaker's own device
+const volumeOf = (d: Device, key: string) => key === mediaKey("volume") && d.media?.also?.length ? d.controls.find(c => c.key === ALL_VOLUMES) : undefined;
+
 export function resolve(ref: EntityRef | undefined, devices: DeviceMap): Resolved {
   const entry = ref ? devices[refKey(ref)] : undefined;
   if (!ref || !entry) return { name: ref ? "Not found" : "Choose a device", state: "—", number: null, unit: "", on: null, attention: null, online: false };
   const d = entry.device;
   const base = { entry, online: d.online };
   if (ref.control) {
-    const c = d.controls.find(x => x.key === ref.control);
+    const all = volumeOf(d, ref.control), c = all ? { ...all, label: "Volume" } : d.controls.find(x => x.key === ref.control);
     if (!c) return { ...base, name: d.name, state: "—", number: null, unit: "", on: null, attention: null };
     // A device's one on/off ("Power", "Light") is the device itself: "Kitchen Lights", not "Kitchen Lights Light". A phone's
     // "Allowed on the network" or a camera's "Siren" is not
@@ -122,7 +126,7 @@ export function entitiesOf(e: DeviceEntry): EntityOption[] {
   const base = { integrationId: e.integration.id, deviceId: e.device.id };
   return [
     { ref: base, label: "The device", kind: "device" as const, numeric: e.device.power !== undefined },
-    ...e.device.controls.map(c => ({ ref: { ...base, control: c.key }, label: c.label, kind: c.type, numeric: c.type === "number" })),
+    ...e.device.controls.filter(c => c.key !== ALL_VOLUMES).map(c => ({ ref: { ...base, control: c.key }, label: c.key === mediaKey("volume") ? "Volume" : c.label, kind: c.type, numeric: c.type === "number" })),
     ...e.device.readings.map(r => ({ ref: { ...base, reading: r.key }, label: r.label, kind: "reading" as const, numeric: parseNumber(r.value).number !== null })),
   ];
 }

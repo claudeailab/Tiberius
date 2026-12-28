@@ -46,12 +46,13 @@ export function AddMatterDevice({ integration: i, first, onAdded }: { integratio
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add a Matter device</DialogTitle>
-            <DialogDescription>It stays in Apple Home (or wherever it is now) and works here too.</DialogDescription>
+            <DialogDescription>Add it to Apple Home first. It stays there and works here too.</DialogDescription>
           </DialogHeader>
           <form onSubmit={e => { e.preventDefault(); if (valid && !busy) add(); }} className="flex min-w-0 flex-col gap-4">
             <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground marker:text-foreground">
-              <li>In the Home app, open the device&apos;s settings and tap <span className="font-medium text-foreground">Turn On Pairing Mode</span>.</li>
-              <li>Type the code it shows here. It works for a few minutes; the one printed on the device doesn&apos;t.</li>
+              <li>A new device: in the Home app, add it by scanning the QR code on it.</li>
+              <li>Still in the Home app, open the device&apos;s settings, scroll to the end and tap <span className="font-medium text-foreground">Turn On Pairing Mode</span>.</li>
+              <li>Type the new code it shows here, within a few minutes. The code printed on the device doesn&apos;t work.</li>
             </ol>
             <label className={label}>Pairing code<Input autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" value={code} maxLength={200} placeholder="1234-567-8901" onChange={e => setCode(e.target.value)} className="font-mono" /></label>
             <label className={label}>Name (optional)<Input autoComplete="off" value={name} maxLength={60} placeholder="Kitchen window" onChange={e => setName(e.target.value)} /></label>

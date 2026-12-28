@@ -1638,3 +1638,22 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - Shelly's list gives an air conditioner a code for every temperature, mode and fan speed. The stand-in had six codes, so the page looked fine here and was a wall of buttons at the user's. Give a stand-in as much as the real thing has.
 - After a code is sent the controller is asked for its status: whether it tells by itself isn't in Shelly's documentation.
+
+## A Dot's volume differed from Spotify's (v0.1.275)
+
+- The slider under Controls was the Dot's second volume, from 0 to 30, so 9 there was 30 in Spotify. The stand-in had only the player. Look at everything the real software lists (`Entities()` in its source) before saying two pages agree.
+
+## "No device on the network waits for this code" (v0.1.275)
+
+- One message stood for four causes, and the log didn't say which. matter.js looks for any device in pairing mode when it has an 11-digit code (`identifier` is empty: the short discriminator isn't used), so "No commissionable device" means that none was heard at all, never a wrong code. `listen()` counts what is heard during the search, and the message and the log name the cause.
+- Check with stand-ins: nothing there, a device in use, a device in pairing mode with the right and with another code, and an announcement without an address, packed by hand (compressed names) and not by matter.js.
+
+## A Spotify card on a dashboard moved only the HomePod (v0.1.275)
+
+- The player card sent `volume:all`, but a slider made from the value "Volume" (`media:volume`), or from the whole player, was the HomePod's alone. `resolve()` gives such a card the volume of all speakers while several play, and the picker offers "Volume" once. Flows and scenes keep both.
+
+## "Which other information are we missing?" (v0.1.275)
+
+- Every integration was compared with its API and with the projects that know it best. `tracked()` can only list what was asked for and what passes through it: HomePod, Spotify, the weather and RTSP didn't use it, long `ignore` lists hid real values (UniFi), and two faults hid more: a value that was read but null, and the rest of a list of which one item was read. For a new integration, compare the whole answer of the device with its page.
+- A HomePod's temperature and humidity are nowhere in AirPlay. Only an automation in Apple's Home app can send them.
+- A new Thread sensor can't be added here directly. The user had to add it to Apple Home first; every guide says so now, in the same order.

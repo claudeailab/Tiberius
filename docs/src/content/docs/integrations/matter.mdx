@@ -2,7 +2,7 @@
 title: Matter and Thread
 description: Devices with the Matter logo.
 ---
-import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
 import Settings from '../../../components/Settings.astro';
 import Example from '../../../components/Example.astro';
 
@@ -37,28 +37,35 @@ Then run `docker compose up -d`.
 
 ## Add a device
 
-<Tabs>
-<TabItem label="It is in Apple Home">
+A new device goes into Apple Home first, then into Tiberius. It works in both.
 
 <Steps>
 
-1. In the **Home** app, touch and hold the device and open its settings.
-2. Scroll to the end, tap **Turn On Pairing Mode** and copy the code. It works for a few minutes.
-3. In Tiberius, open the Matter integration, press **Add Device** and enter the code.
+1. In the **Home** app on your iPhone, tap **+**, then **Add Accessory**, and scan the QR code on the device. Skip this step if it is in Apple Home already.
+2. Still in the **Home** app, touch and hold the device and open its settings. Scroll to the end and tap **Turn On Pairing Mode**.
+3. Copy the code it shows. It works for a few minutes.
+4. In Tiberius, open the Matter integration, press **Add Device** and enter that code.
 
 </Steps>
 
-The code printed on the device doesn't work any more once it is paired.
+<Aside type="caution" title="Not the code on the device">The QR code and the number printed on the device work only once, for Apple Home. Tiberius needs the new code from **Turn On Pairing Mode**.</Aside>
 
-</TabItem>
-<TabItem label="It is new">
+A device on a network cable can also be added to Tiberius directly, with the code printed on it.
 
-A Wi-Fi or Thread device joins your network through a phone. Set it up in Apple Home first, then follow the other tab.
+### What its page shows
 
-A device on a network cable can be added directly, with the code printed on it.
+What the device measures and can do: also a washing machine's phase and time left, a filter's condition, and faults the device finds in itself. **Everything else it reports** lists the rest.
 
-</TabItem>
-</Tabs>
+### If it isn't added
+
+Tiberius says what it heard on the network while it looked:
+
+| Message | What to do |
+| --- | --- |
+| **No device is in pairing mode** | The network is fine. If the device is new, add it to the Home app first. Then turn on its pairing mode there and use the new code. |
+| **Tiberius hears no Matter device** | Put the server on the same network as the devices (not a guest network or another VLAN), and keep `network_mode: host` in `docker-compose.yml`. |
+| **It didn't accept this code** | Another device may be in pairing mode, or the code is an old one. Get a new code. |
+| **It can't be reached from this server** | For Thread devices, see [below](#tiberius-doesnt-find-a-thread-device). |
 
 ## Devices without Wi-Fi (Thread)
 
@@ -67,7 +74,7 @@ Many battery sensors, buttons and locks use **Thread**, a low-power wireless net
 - **A device that connects Thread to your home network:** a HomePod mini, a HomePod (2nd generation), or an Apple TV 4K with a network port.
 - **IPv6** turned on in your router and on the Tiberius server. Thread uses nothing else.
 
-Then add the device as above.
+Then add the device [as above](#add-a-device): Apple Home first, then Tiberius.
 
 ### Tiberius doesn't find a Thread device
 

@@ -76,10 +76,27 @@ export class Message {
 const T = {
   command: [1, 6], setState: [4, 9], deviceInfo: [15, 20], updatesConfig: [16, 21], volumeAvailable: [17, 22], keyboard: [24, 0], queueRequest: [32, 37],
   deviceInfoUpdate: [37, 20], connectionState: [38, 42], generic: [42, 0], getVolume: [49, 53], volumeIs: [50, 54], nowPlayingClient: [46, 50], nowPlayingPlayer: [47, 51], setVolume: [51, 55],
-  volumeChanged: [52, 56], removeClient: [53, 57], removePlayer: [54, 58], updateItem: [56, 60], volumeCapabilities: [64, 68], defaultCommands: [72, 75],
+  volumeChanged: [52, 56], outputs: [65, 69], removeClient: [53, 57], removePlayer: [54, 58], updateItem: [56, 60], volumeCapabilities: [64, 68], defaultCommands: [72, 75],
 } as const;
 export const CMD = { play: 1, pause: 2, toggle: 3, next: 5, previous: 6, seek: 45, repeat: 46, shuffle: 47 } as const;
 const STATE = { playing: 1, paused: 2 };
+// What else the speaker says of itself and of the song, by field number: only on its page, in the list of everything it reports
+type Said = [number, string, ("text" | "yes" | "number" | "real")?][];
+const OF_SPEAKER: Said = [[4, "System build"], [27, "Group name"], [29, "Leads its group", "yes"], [23, "Plays in step with its group", "yes"], [51, "Speakers in its set", "number"], [30, "AirPlay in use", "yes"], [12, "Music app"], [31, "Podcast app"], [43, "Books app"]];
+const OF_OUTPUT: Said = [[23, "firmware"], [63, "room"], [13, "battery level", "real"], [24, "volume", "real"], [36, "added to the Home app", "yes"]];
+const OF_SONG: Said = [
+  [2, "Subtitle"], [8, "Album artist"], [33, "Composer"], [36, "Genre"], [88, "Album year"], [43, "Track number", "number"], [42, "Tracks", "number"], [34, "Disc number", "number"], [41, "Discs", "number"], [9, "Director"], [63, "Series"],
+  [10, "Season", "number"], [11, "Episode", "number"], [40, "Chapters", "number"], [52, "Radio station"], [15, "Rating"], [16, "Explicit", "yes"], [48, "Liked", "yes"], [13, "Times played", "number"], [24, "Has lyrics", "yes"], [26, "Streamed", "yes"], [37, "Live", "yes"], [39, "Playing speed", "real"],
+];
+const SOUND = ["", "Low bandwidth stereo", "High quality stereo", "Lossless", "High-resolution lossless", "Spatial"], KIND: Record<number, string> = { 1: "Music", 4: "Podcast", 5: "Audiobook", 6: "iTunes U" };
+function rows(m: Message | undefined, list: Said, before = ""): { label: string; value: string }[] {
+  return list.flatMap(([n, label, as = "text"]) => {
+    if (!m?.has(n)) return [];
+    const v = as === "text" ? m.str(n) : as === "real" ? m.real(n) : m.int(n);
+    if (v === undefined || v === "") return [];
+    return [{ label: `${before}${label}`, value: as === "yes" ? v ? "Yes" : "No" : typeof v === "number" ? String(Math.round(v * 100) / 100) : String(v).slice(0, 120) }];
+  });
+}
 const AIRPLAY = "com.apple.tvairplayd";                    // the app that plays what comes over AirPlay
 const APPLE_EPOCH = 978_307_200;   // 2001-01-01, where Apple's timestamps start
 
@@ -127,6 +144,8 @@ export class HomePodRemote extends EventEmitter {
   private waiting = new Map<string, (m: Message) => void>();
   private clients = new Map<string, Client>();
   private activeClient: string | null = null;
+  private self?: Message;                                 // what the speaker says of itself
+  private outputs: Message[] = [];                        // it, and the ones that play with it
   private output = "";                                    // the id its volume goes by
   private art: { key: string; url: string } | null = null;
   private askedArt = "";
@@ -173,6 +192,8 @@ export class HomePodRemote extends EventEmitter {
     this.connected = this.known = false;
     this.error = reason;
     this.clients.clear();
+    this.self = undefined;
+    this.outputs = [];
     this.activeClient = null;
     this.waiting.clear();
     if (this.stopped) return;
@@ -266,7 +287,10 @@ export class HomePodRemote extends EventEmitter {
     } catch (err) { console.error(`[homepod] ${this.host}: a message wasn't understood: ${describeError(err)}`); }
   }
 
-  private learnOutput(info?: Message) { this.output = info?.str(35) || info?.str(19) || this.output; }
+  private learnOutput(info?: Message) {
+    if (info) { if (this.self) this.self.merge(info); else this.self = info; }
+    this.output = info?.str(35) || info?.str(19) || this.output;
+  }
   private client(m?: Message) {
     const id = m?.str(2) ?? "";
     const c = this.clients.get(id) ?? { players: new Map(), commands: [] } as Client;
@@ -311,6 +335,7 @@ export class HomePodRemote extends EventEmitter {
     else if ((x = at(T.removeClient))) { const id = x.sub(1)?.str(2) ?? ""; this.clients.delete(id); if (this.activeClient === id) this.activeClient = null; }
     else if ((x = at(T.removePlayer))) { const c = this.client(x.sub(1)?.sub(2)), id = x.sub(1)?.sub(3)?.str(1) ?? ""; c.players.delete(id); if (c.active === id) c.active = undefined; }
     else if ((x = at(T.deviceInfoUpdate))) this.learnOutput(x);
+    else if ((x = at(T.outputs))) this.outputs = x.has(3) ? x.subs(3) : x.subs(1);
     else if ((x = at(T.volumeChanged))) { const v = x.real(1); if (v !== undefined && (!x.str(3) || !this.output || x.str(3) === this.output)) this.volumeSaid(Math.round(v * 100)); }
     else return;
     this.wantArtwork();
@@ -337,6 +362,28 @@ export class HomePodRemote extends EventEmitter {
       // location, length, size (240 px is enough for a card; the picture travels with every update), return it to us
       try { this.send(T.queueRequest, [[1, this.current().p!.location], [2, 1], [4, { double: 240 }], [5, { double: 240 }], [13, true]]); } catch { /* not connected */ }
     }
+  }
+
+  // The other speakers in its stereo pair or group
+  get others(): string[] {
+    const own = this.self?.str(2), all = [...this.self?.subs(28) ?? [], ...this.self?.subs(44) ?? []].map(d => d.str(2));
+    return [...new Set(all.filter((n): n is string => !!n && n !== own))];
+  }
+
+  // The song after this one, where it tells it
+  get next(): string | undefined {
+    const { p } = this.current(), meta = p?.items[p.location + 1]?.sub(2), title = meta?.str(1), by = meta?.str(7);
+    return title && (by ? `${title} by ${by}` : title);
+  }
+
+  // Everything else it says, in words
+  get more(): { label: string; value: string }[] {
+    const { meta } = this.current(), idle = this.playing.state === "idle", format = idle ? undefined : meta?.sub(93);
+    return [
+      ...rows(this.self, OF_SPEAKER), ...this.outputs.flatMap(o => rows(o, OF_OUTPUT, `${o.str(1) ?? "Speaker"}: `)),
+      ...(idle ? [] : rows(meta, OF_SONG, "Song: ")), ...(!idle && KIND[meta?.int(65) ?? 0] ? [{ label: "Song: Kind", value: KIND[meta!.int(65)!] }] : []),
+      ...(SOUND[format?.int(1) ?? 0] ? [{ label: "Sound: Quality", value: SOUND[format!.int(1)!] }] : []), ...rows(format, [[2, "Bit rate", "number"], [3, "Sample rate", "number"], [4, "Bit depth", "number"], [6, "Spatial", "yes"], [9, "Channels"]], "Sound: "),
+    ];
   }
 
   get playing(): NowPlaying {

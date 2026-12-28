@@ -1,4 +1,6 @@
 import net from "net";
+import { DEFAULT_DATETIME, type DateTimePrefs } from "@/lib/datetime";
+import { getDateTimePrefs } from "@/lib/datetime-server";
 import { describeError } from "@/lib/errors";
 import { shared } from "@/lib/shared";
 import { satellite } from "@/lib/voice/satellite";
@@ -26,7 +28,7 @@ const MIC = 1, PLAYS = 2, OVER_API = 4, ANNOUNCES = 16;                  // what
 interface Link {
   key: string; device: EsphomeDevice; socket: net.Socket | null; wire: Wire; closed: boolean;
   ready: boolean; lost: number; problem: string | null; tries: number; heardAt: number;
-  info: Message | null; room: Message | null; entities: Entity[]; coming: Entity[]; unused: Map<string, number>; states: Map<string, State>;
+  info: Message | null; room: Message | null; entities: Entity[]; coming: Entity[]; unused: { what: string; why: string }[]; states: Map<string, State>;
   wake: { words: { id: string; name: string }[]; active: string[] };
   voice: ReturnType<typeof satellite> | null; voiceProblem: string | null; answered: string | null;
   settled: Promise<void>; settle: () => void;            // connected and read, or known not to be there
@@ -38,6 +40,8 @@ const listeners = shared("esphome listeners", () => new Map<number, PushEmit>())
 const hearing = shared("esphome hearing", (): { who: string | null } => ({ who: null }));   // the AI that answers, with its model, as of the last read; null: ElevenLabs or an AI is missing
 
 const renaming = shared("esphome renaming", () => new Map<string, { from: string; to: string; until: number; restarts: boolean }>());   // devices on their way to a new network name
+
+const clock = shared("esphome clock", (): { prefs: DateTimePrefs } => ({ prefs: DEFAULT_DATETIME }));   // how dates are shown, as of the last read
 
 const nameOf = (l: Link) => l.info?.text(2) ?? "";
 const flagsOf = (l: Link) => l.info?.num(17) ?? 0;
@@ -145,13 +149,13 @@ function take(l: Link, type: number, m: Message, end: (why: string) => void) {
     if (l.ready) tell(l);
     return;
   }
-  if (UNUSED[type]) { l.unused.set(UNUSED[type], (l.unused.get(UNUSED[type]) ?? 0) + 1); return; }
+  if (UNUSED[type]) { const { what, name, why } = UNUSED[type]; l.unused.push({ what: `${what}: ${m.text(name) || "no name"}`, why }); return; }
   switch (type) {
     case 2: if (m.num(1) > 1) end("This device's ESPHome is newer than Tiberius knows"); return;
     case 4: if (m.bool(1)) end("This device has an old ESPHome password. Give it an encryption key instead"); return;
     case 5: send(l, 6); end("The device closed the connection"); return;
     case 7: send(l, 8); return;
-    case 10: l.info = m; l.room = null; l.coming = []; l.unused.clear(); send(l, 11); return;
+    case 10: l.info = m; l.room = null; l.coming = []; l.unused = []; send(l, 11); return;
     case 19: {
       l.entities = l.coming;
       send(l, 20);
@@ -298,7 +302,7 @@ function asAsked(l: Link, built: ReturnType<typeof esphomeDevice>) {
 function deviceOf(l: Link) {
   const i = l.info, online = l.ready || (l.lost > 0 && Date.now() - l.lost < AWAY);
   const hears = !!(flagsOf(l) & MIC), over = !!(flagsOf(l) & OVER_API);
-  const built = esphomeDevice({ name: i?.text(13) || i?.text(2) || l.device.name, parts: new Map(i?.messages(20).map(p => [p.num(1), p.text(2)])), voice: hears }, l.entities, l.states);
+  const built = esphomeDevice({ name: i?.text(13) || i?.text(2) || l.device.name, parts: new Map(i?.messages(20).map(p => [p.num(1), p.text(2)])), voice: hears, prefs: clock.prefs }, l.entities, l.states);
   built.media = asAsked(l, built);
   const active = l.wake.words.find(w => w.id === l.wake.active[0]);
   if (hears && l.wake.words.length > 1) {
@@ -306,13 +310,16 @@ function deviceOf(l: Link) {
   }
   if (hears && over) built.controls.push({ type: "switch", key: "talks", label: "Conversation", on: !!l.device.talks });
   const voice = !hears ? "" : !over ? "Its software is too old to talk to Tiberius" : !hearing.who ? "Needs ElevenLabs, and Anthropic or OpenAI, in Integrations" : l.voiceProblem ? `The last question failed: ${l.voiceProblem}` : active ? `Ready: say “${active.name}”${l.device.talks ? ", then keep talking" : ""}` : "Ready";
-  const details = [["Address", l.device.host], ["Maker", i?.text(12)], ["Model", i?.text(6)], ["Software", [i?.text(8), i?.text(9)].filter(Boolean).join(" ")], ["ESPHome", i?.text(4)], ["Network name", nameOf(l) && `${nameOf(l)}${renaming.has(l.key) ? " (restarting…)" : ""}`], ["MAC address", i?.text(3)],
+  const details = [["Address", l.device.host], ["Maker", i?.text(12)], ["Model", i?.text(6)], ["Software", [i?.text(8), i?.text(9)].filter(Boolean).join(" ")], ["ESPHome", i?.text(4)], ["Network name", nameOf(l) && `${nameOf(l)}${renaming.has(l.key) ? " (restarting…)" : ""}`], ["MAC address", i?.text(3)], ["Sleeps", i?.bool(7) ? "Between readings, so it is often offline" : ""],
     ["Voice", voice], ["Who thinks", hears && over ? hearing.who : ""], ["Last answer", l.answered], ["Connection", l.problem && !l.ready ? l.problem : i ? `ESPHome, ${l.device.key ? "encrypted" : "not encrypted"}` : ""]] as const;
   const device: Device = {
     id: l.device.id, name: l.device.name, ...(i?.text(6) ? { model: i.text(6) } : {}), kind: built.kind, online, ip: hostOf(l.device.host).host, via: "local",
     controls: built.controls, readings: built.readings, ...(built.media ? { media: built.media } : {}), ...(built.power !== undefined ? { power: built.power } : {}), ...(built.energy !== undefined ? { energy: built.energy } : {}),
     details: details.flatMap(([label, value]) => value ? [{ label, value }] : []),
-    report: { more: built.more, missed: [...l.unused].map(([what, n]) => ({ what: `${what.charAt(0).toUpperCase()}${what.slice(1)}${n > 1 ? ` (${n})` : ""}`, why: "Tiberius has no use for it yet" })) },
+    report: {
+      more: [...built.more, ...(i?.text(16) ? [{ label: "Suggested area", value: i.text(16) }] : [])],
+      missed: [...built.missed, ...l.unused],
+    },
   };
   return { device, sends: built.sends };
 }
@@ -331,7 +338,7 @@ function connect(i: Integration, c: EsphomeConfig) {
     let settle = () => {};
     const settled = new Promise<void>(done => { settle = done; });
     const l: Link = {
-      key, device, socket: null, wire: new Wire(null), closed: false, ready: false, lost: 0, problem: null, tries: 0, heardAt: 0, info: null, room: null, entities: [], coming: [], unused: new Map(), states: new Map(),
+      key, device, socket: null, wire: new Wire(null), closed: false, ready: false, lost: 0, problem: null, tries: 0, heardAt: 0, info: null, room: null, entities: [], coming: [], unused: [], states: new Map(),
       wake: { words: [], active: [] }, voice: null, voiceProblem: null, answered: null, settled, settle, timers: new Set(),
     };
     links.set(key, l);
@@ -342,6 +349,7 @@ function connect(i: Integration, c: EsphomeConfig) {
 
 export async function listEsphome(i: Integration, c: EsphomeConfig): Promise<Device[]> {
   const mine = connect(i, c);
+  clock.prefs = await getDateTimePrefs().catch(() => clock.prefs);
   hearing.who = await findElevenLabs().then(async ears => ears ? (await thinker(ears))?.label ?? null : null).catch(() => null);
   await Promise.all(mine.map(l => l.settled));
   return mine.map(l => {
@@ -382,6 +390,10 @@ export async function esphomeAction(i: Integration, c: EsphomeConfig, deviceId: 
   const make = deviceOf(l).sends.get(key);
   if (!make) throw new Error("Unsupported action");
   const { type, body } = make(value);
-  if (key === mediaKey("volume")) l.asked = { volume: Math.round(Number(value)), at: Date.now() };
+  if (key === mediaKey("volume")) {
+    l.asked = { volume: Math.round(Number(value)), at: Date.now() };
+    // Its step is the same: it has nothing to say, but what it was set to is new
+    if (deviceOf(l).device.media?.volume === l.asked.volume) tell(l);
+  }
   send(l, type, body);
 }

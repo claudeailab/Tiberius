@@ -1,8 +1,10 @@
 import { shared } from "@/lib/shared";
 import { acControls, acKey, acNow, acOf, codeFor, isAcKey, type AcCode } from "./ac";
+import { tracked } from "./coverage";
 import { linkData, linkDataNow, saveLinkData, type ShellyLink } from "./links";
 import { shellyModel } from "./shelly-models";
-import type { Device, DeviceControl, Reading } from "./types";
+import type { Device, DeviceControl, DeviceReport, Reading } from "./types";
+import { DEFAULT_DATETIME, formatDateTime } from "@/lib/datetime";
 
 // What people add to a Shelly (its "dynamic components", ids 200 to 299; shelly-api-docs.shelly.cloud/gen2/DynamicComponents):
 // - the infrared remotes of an IR Controller (irdevice, with an ircode for each button), Bluetooth devices near it
@@ -28,10 +30,14 @@ export interface ShellyAdded {
   words?: [string, string];     // boolean: its own words for off and on
   fixed?: true;                 // only to be read
 }
+// names: by component ("switch:0"), only those people gave one
+export interface ShellyKnown { names: Record<string, string>; version?: string }
 type Status = Record<string, unknown>;
 type Component = { key?: unknown; config?: Record<string, unknown>; status?: Record<string, unknown>; attrs?: Record<string, unknown> };
 
-const MINE = /^(irdevice|ircode|bthomedevice|bthomesensor|blutrv|boolean|number|enum|text|button|group):(\d+)$/;
+const MINE = /^(irdevice|ircode|bthomedevice|bthomesensor|blutrv|boolean|number|enum|text|button|group|presencezone|camerazone|object):(\d+)$/;
+// Shown with the Shelly's own values, under the name given to it
+const ZONES = /^(presencezone|camerazone|object):/;
 const text = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : undefined;
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : undefined;
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
@@ -65,6 +71,7 @@ function addedOf(c: Component): ShellyAdded | null {
   if (["label", "progressbar"].includes(String(ui.view)) || (access && !/[*w]/.test(access))) a.fixed = true;
   const titles = ui.titles;
   if (m[1] === "boolean" && Array.isArray(titles) && titles.length === 2 && titles.every(text)) a.words = [String(titles[0]), String(titles[1])];
+  if (m[1] === "object") a.unit = text(ui.unit) ?? text(config.unit);
   if (m[1] === "number") Object.assign(a, { min: num(config.min), max: num(config.max), step: num(ui.step), unit: text(ui.unit) });
   if (m[1] === "enum" && Array.isArray(config.options)) a.options = config.options.map(String).map(value => ({ value, label: text(obj(titles)[value]) ?? title(value) }));
   return a;
@@ -105,21 +112,59 @@ const idHere = (integrationId: number, d: ShellyLink) => `${integrationId}:${d.i
 
 export const addedTo = (integrationId: number, d: ShellyLink): ShellyAdded[] => linkDataNow(integrationId).shellyAdded?.[d.id] ?? [];
 
-// Reads what is added to a device when that may have changed (always: something said it did). True: it did
+// What couldn't be asked of a device, by its id, with the reason: listed on its page until it can
+const problems = shared("shelly problems", () => new Map<string, Map<string, string>>());
+export function problem(id: string, what: string, err?: unknown) {
+  const mine = problems.get(id) ?? new Map<string, string>();
+  if (err === undefined) mine.delete(what); else mine.set(what, err instanceof Error ? err.message : String(err));
+  if (mine.size) problems.set(id, mine); else problems.delete(id);
+}
+export const problemsOf = (id: string): DeviceReport["missed"] => [...problems.get(id) ?? []].map(([what, why]) => ({ what, why }));
+
+// The names in a device's settings: Gen2+ has them by component, Gen1 in lists
+export function namesIn(settings: unknown, g1: boolean): Record<string, string> {
+  const all = obj(settings);
+  const list: [string, unknown][] = g1 ? [["switch", all.relays], ["light", all.lights]].flatMap(([kind, of]) => (Array.isArray(of) ? of : []).map((x, n): [string, unknown] => [`${kind}:${n}`, x]))
+    : Object.entries(all).filter(([k]) => /^[a-z0-9_]+:\d+$/.test(k));
+  return Object.fromEntries(list.flatMap(([k, v]) => { const name = text(obj(v).name); return name ? [[k, name]] : []; }));
+}
+
+async function knownOf(d: ShellyLink): Promise<ShellyKnown> {
+  if (d.gen === "G1") {
+    const res = await fetch(`http://${d.ip}/settings`, { signal: AbortSignal.timeout(5000), cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return { names: namesIn(await res.json(), true) };
+  }
+  const names = namesIn(await shellyRpc(d.ip!, "Shelly.GetConfig", {}), false);
+  return { names, version: text(obj(await shellyRpc(d.ip!, "Shelly.GetDeviceInfo", {})).ver) };
+}
+export const knownTo = (integrationId: number, d: ShellyLink): ShellyKnown | undefined => linkDataNow(integrationId).shellyKnown?.[d.id];
+
+// Software from before a method existed says so: then there is nothing to miss
+const unknown = (err: unknown) => /no handler|HTTP 404/i.test(err instanceof Error ? err.message : "");
+
+// Reads what is added to a device, and the names given to its parts, when that may have changed (always: something said it did). True: it did
 export async function readAdded(integrationId: number, d: ShellyLink, status: Status, always = false): Promise<boolean> {
-  if (!d.ip || d.gen === "G1") return false;
+  if (!d.ip) return false;
   const id = idHere(integrationId, d), keys = keysIn(status), last = reads.get(id);
   if (last?.running) {
     if (!always) return last.running;
     await last.running;
   } else if (!always && last && last.keys === keys && Date.now() - last.at < AGE) return false;
   const running = (async () => {
-    // Asleep most of the time, or software from before these existed: it has none, or says nothing new
-    const list = await componentsOf(d.ip!).catch(() => null);
-    if (!list) return false;
-    const data = await linkData(integrationId), all = data.shellyAdded ??= {};
-    if (JSON.stringify(all[d.id] ?? []) === JSON.stringify(list)) return false;
-    if (list.length) all[d.id] = list; else delete all[d.id];
+    // One after the other: a small device answers few at once. What fails keeps what was read before
+    const ask = async <T,>(what: string, job: Promise<T>) => {
+      try { const r = await job; problem(d.id, what); return r; }
+      catch (err) { problem(d.id, what, unknown(err) ? undefined : err); return null; }
+    };
+    const list = d.gen === "G1" ? null : await ask("What was added to it", componentsOf(d.ip!));
+    const known = await ask("The names of its parts", knownOf(d));
+    const data = await linkData(integrationId), all = data.shellyAdded ??= {}, about = data.shellyKnown ??= {};
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const news = [!!list && !same(all[d.id] ?? [], list), !!known && !same(about[d.id], known)];
+    if (!news.some(Boolean)) return false;
+    if (news[0]) { if (list!.length) all[d.id] = list!; else delete all[d.id]; }
+    if (news[1]) about[d.id] = known!;
     await saveLinkData(integrationId, data);
     return true;
   })();
@@ -127,30 +172,87 @@ export async function readAdded(integrationId: number, d: ShellyLink, status: St
   try { return await running; } finally { reads.set(id, { at: Date.now(), keys }); }
 }
 
+// ── Presses ──
+
+const EVENTS: Record<string, string> = {
+  single_push: "pressed", double_push: "pressed twice", triple_push: "pressed three times", long_push: "held", long_double_push: "pressed twice and held", long_triple_push: "pressed three times and held",
+  rotate_left: "turned left", rotate_right: "turned right",
+};
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const NOT_PRESSED = "Not pressed";
+export const PRESS_WORDS = [NOT_PRESSED, ...["single_push", "double_push", "triple_push", "long_push"].map(e => upper(EVENTS[e]))];
+const presses = shared("shelly presses", () => new Map<string, { text: string; at: number; end?: ReturnType<typeof setTimeout> }>());
+export const pressedAt = (at: string) => presses.get(at)?.text;
+export const pressedAddresses = () => [...presses.keys()].filter(k => k.startsWith("ble:")).map(k => k.slice(4));
+
+// A button without a state: told as it is pressed, "Not pressed" again 2 s later (as a display's side buttons).
+// at: the device and its input, or a Bluetooth address: several Shellys may hear that one, so the same within half a second is the same press
+export function press(at: string, event: unknown, button: number | undefined, show: () => void) {
+  const how = EVENTS[String(event)], was = presses.get(at);
+  if (!how) return;
+  const said = button ? `Button ${button} ${how}` : upper(how);
+  if (was?.text === said && at.startsWith("ble:") && Date.now() - was.at < 500) return;
+  clearTimeout(was?.end);
+  const say = (text: string, end?: ReturnType<typeof setTimeout>) => { presses.set(at, { text, at: Date.now(), end }); show(); };
+  if (was?.text === said) say(NOT_PRESSED);   // the same again is a new press
+  say(said, setTimeout(() => say(NOT_PRESSED), 2000).unref());
+}
+
+const BUTTONS = /^SB(BT|RC)-/, SEVERAL = /^SB(BT-\d04|RC-)/;
+export const isBleButton = (code?: string) => BUTTONS.test(code ?? "");
+
+// The Bluetooth address and the button behind an event of an added component; null: not one of those
+export function bleEvent(added: ShellyAdded[], e: { component?: unknown; idx?: unknown }): { addr: string; button?: number } | null {
+  const c = added.find(a => a.key === e.component);
+  if (!c?.addr || !/^bthome(device|sensor):/.test(c.key)) return null;
+  const model = added.find(a => kindOf(a) === "bthomedevice" && a.addr && bare(a.addr) === bare(c.addr!))?.model, n = num(e.idx) ?? 0;
+  return { addr: bare(c.addr), ...(n > 0 || SEVERAL.test(model ?? "") ? { button: n + 1 } : {}) };
+}
+
+// ── When it was heard ──
+
+// The date and time settings as last read: what a device says is made into text without waiting for them
+export const clock = shared("shelly clock", () => ({ prefs: DEFAULT_DATETIME }));
+// Seconds since 1970, or the cloud's "2026-01-31 12:00:00" (UTC)
+export function heardRow(at: unknown): DeviceReport["more"] {
+  const date = typeof at === "number" && at > 1e9 ? new Date(at * 1000) : typeof at === "string" && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(at) ? new Date(`${at.replace(" ", "T")}Z`) : null;
+  return date && !Number.isNaN(date.getTime()) ? [{ label: "Last heard", value: formatDateTime(date, clock.prefs) }] : [];
+}
+
 // ── The device's own controls ──
 
 // Without what is shown by name here, or as a device of its own
 export function withoutAdded<T extends Status>(status: T, added: ShellyAdded[]): T {
-  const known = new Set(added.map(a => a.key));
+  const known = new Set(added.filter(a => !ZONES.test(a.key)).map(a => a.key));
   return known.size ? Object.fromEntries(Object.entries(status).filter(([k]) => !known.has(k))) as T : status;
 }
 
+const empty = (v: unknown) => v === null || v === undefined || v === "";
+
 // Virtual components. Their keys start with "set:": a value people made up isn't what turns the device on and off
-export function virtualsOf(status: Status, added: ShellyAdded[], local: boolean): { controls: DeviceControl[]; readings: Reading[] } {
-  const controls: DeviceControl[] = [], readings: Reading[] = [];
+// more: those with nothing to show now, groups, and Bluetooth values of no device that was added
+export function virtualsOf(status: Status, added: ShellyAdded[], local: boolean): { controls: DeviceControl[]; readings: Reading[]; more: DeviceReport["more"] } {
+  const controls: DeviceControl[] = [], readings: Reading[] = [], more: DeviceReport["more"] = [];
+  const homes = new Set(added.filter(a => a.addr && /^(bthomedevice|blutrv)$/.test(kindOf(a))).map(a => bare(a.addr!)));
   for (const a of added) {
     const kind = kindOf(a), value = obj(status[a.key]).value, label = a.name ?? `${title(kind)} ${idOf(a.key)}`, key = `set:${a.key}`, set = local && !a.fixed;
     if (kind === "button") { if (set) controls.push({ type: "button", key, label }); continue; }
+    if (kind === "bthomesensor" && a.what !== "button" && a.of !== 58 && !(a.addr && homes.has(bare(a.addr)))) {
+      const what = a.name ?? title(a.what ?? "value");
+      if (empty(value)) more.push({ label: what, value: "—" }); else readings.push({ key: a.key, label: what, value: saidBy(a, value), group: "sensor", track: typeof value === "boolean" });
+    }
+    if (kind === "group" && Array.isArray(value)) more.push({ label, value: value.map(k => added.find(x => x.key === k)?.name ?? String(k)).join(", ") || "—" });
     if (!["boolean", "number", "enum", "text"].includes(kind) || !(a.key in status)) continue;
     if (set && kind === "boolean") controls.push({ type: "switch", key, label, on: value === true });
     else if (set && kind === "enum" && a.options?.length) controls.push({ type: "select", key, label, value: text(value) ?? "", options: a.options });
     else if (set && kind === "number" && a.min !== undefined && a.max !== undefined) controls.push({ type: "number", key, label, value: num(value) ?? null, min: a.min, max: a.max, step: a.step || 1, unit: a.unit });
-    else if (value !== null && value !== undefined && value !== "") {
+    else if (empty(value)) more.push({ label, value: "—" });
+    else {
       readings.push({ key: a.key, label, group: "sensor", track: kind === "boolean" || kind === "enum",
         value: kind === "boolean" ? (a.words ?? ["Off", "On"])[value ? 1 : 0] : kind === "enum" ? a.options?.find(o => o.value === value)?.label ?? String(value) : `${String(value)}${a.unit ? ` ${a.unit}` : ""}` });
     }
   }
-  return { controls, readings };
+  return { controls, readings, more };
 }
 
 // ── Devices of their own ──
@@ -188,7 +290,15 @@ function remote(id: string, r: ShellyAdded, added: ShellyAdded[], status: Status
 
 const OPENS = /^(door|garage_door|window|opening)$/, SEEN = /^(motion|occupancy|presence|smoke|gas|carbon_monoxide|moisture|vibration|tamper|sound|moving|problem|safety|cold|heat|light)$/;
 
-function bluetooth(id: string, b: ShellyAdded, added: ShellyAdded[], status: Status, local: boolean): ReturnType<typeof remote> {
+// A Bluetooth value in words
+const saidBy = (s: ShellyAdded, value: unknown) => {
+  const what = s.what ?? "value";
+  return typeof value === "boolean" ? OPENS.test(what) ? (value ? "Open" : "Closed") : SEEN.test(what) ? (value ? "Detected" : "Clear") : value ? "On" : "Off" : `${value}${s.unit ? ` ${s.unit}` : ""}`;
+};
+
+// more: its values that say nothing now, or are of a kind its page has already
+function bluetooth(id: string, b: ShellyAdded, added: ShellyAdded[], status: Status, local: boolean): ReturnType<typeof remote> & { more: DeviceReport["more"] } {
+  const more: DeviceReport["more"] = [], here = added.filter(s => kindOf(s) === "bthomesensor" && s.addr && bare(s.addr) === bare(b.addr!)), isButton = (s: ShellyAdded) => s.what === "button" || s.of === 58;
   const own = obj(status[b.key]), readings: Reading[] = [], controls: DeviceControl[] = [], valve = kindOf(b) === "blutrv";
   if (valve) {
     const target = num(own.target_C), now = num(own.current_C);
@@ -197,20 +307,26 @@ function bluetooth(id: string, b: ShellyAdded, added: ShellyAdded[], status: Sta
     if (now !== undefined) readings.push({ key: "temperature", label: "Temperature", value: `${now} °C`, group: "sensor" });
     if (num(own.pos) !== undefined) readings.push({ key: "position", label: "Valve open", value: `${own.pos} %`, group: "sensor" });
   }
-  const sensors = valve ? [] : added.filter(s => kindOf(s) === "bthomesensor" && s.addr && bare(s.addr) === bare(b.addr!) && s.what !== "button" && s.of !== 58);
+  const sensors = here.filter(s => !isButton(s));
   for (const s of sensors) {
     const value = obj(status[s.key]).value;
-    if (value === null || value === undefined || value === "") continue;
     const what = s.what ?? "value", same = sensors.filter(x => !x.name && x.what === s.what);
     const label = s.name ?? `${title(what)}${same.length > 1 ? ` ${same.indexOf(s) + 1}` : ""}`;
-    const said = typeof value === "boolean" ? OPENS.test(what) ? (value ? "Open" : "Closed") : SEEN.test(what) ? (value ? "Detected" : "Clear") : value ? "On" : "Off" : `${value}${s.unit ? ` ${s.unit}` : ""}`;
-    readings.push({ key: s.key, label, value: said, group: "sensor", track: typeof value === "boolean" });
+    if (valve || empty(value)) more.push({ label, value: empty(value) ? "—" : saidBy(s, value) });
+    else readings.push({ key: s.key, label, value: saidBy(s, value), group: "sensor", track: typeof value === "boolean" });
   }
+  const pressed = pressedAt(`ble:${bare(b.addr!)}`);
+  if (pressed || here.some(isButton) || isBleButton(b.model)) readings.push({ key: "press", label: "Last press", value: pressed ?? NOT_PRESSED, group: "sensor", track: true });
+  const errors = [own.errors].flat().filter((e): e is string => typeof e === "string");
+  if (errors.length) readings.push({ key: "errors", label: "Problem", value: errors.map(title).join(", "), group: "sensor", track: true });
   if (num(own.battery) !== undefined && !readings.some(r => r.label === "Battery")) readings.push({ key: "battery", label: "Battery", value: `${own.battery} %`, group: "sensor" });
   if (num(own.rssi) !== undefined) readings.push({ key: "rssi", label: "Bluetooth signal", value: `${own.rssi} dBm`, group: "diagnostic" });
   const model = b.model ? shellyModel(b.model) : valve ? "Shelly BLU TRV" : undefined;
-  return { id, name: b.name ?? model ?? "Bluetooth device", model, kind: valve ? "other" : readings.some(r => r.group === "sensor" && r.key !== "battery") ? "sensor" : "remote", radio: "bluetooth", controls, readings, about: [["Bluetooth address", b.addr!], ...(text(own.fw_ver) ? [["Firmware", own.fw_ver] as [string, string]] : [])] };
+  return { id, name: b.name ?? model ?? "Bluetooth device", model, kind: valve ? "other" : readings.some(r => r.group === "sensor" && !/^(battery|press|errors)$/.test(r.key)) ? "sensor" : "remote", radio: "bluetooth", controls, readings, about: [["Bluetooth address", b.addr!], ...(text(own.fw_ver) ? [["Firmware", own.fw_ver] as [string, string]] : [])], more: [...more, ...heardRow(own.last_updated_ts ?? own.last_update_ts)] };
 }
+
+// Left out of an added device's report: ids, counters, and what its page says in words
+const ADDED_NOISE = /^(id|uid|key|packet_id|rsv|last_updated?_ts|last_emitted|[a-z]+_rev)(\.|$)/;
 
 // The Bluetooth addresses of what is added to a device
 export const addressesOf = (added: ShellyAdded[]) => new Set(added.filter(a => a.addr).map(a => bare(a.addr!)));
@@ -222,12 +338,14 @@ export function addedDevices(d: ShellyLink, parent: Pick<Device, "name" | "onlin
     const kind = kindOf(a);
     const ir = kind === "irdevice", blue = !!a.addr && (kind === "blutrv" || (kind === "bthomedevice" && !valves.has(bare(a.addr))));
     if (!ir && (!blue || taken(bare(a.addr!)))) return [];
-    const { about, ...x } = ir ? remote(`${d.id}-${a.uid ?? idOf(a.key)}`, a, added, status) : bluetooth(`ble-${bare(a.addr!)}`, a, added, status, local);
+    const own = tracked(obj(status[a.key]), { ignore: ADDED_NOISE }), now = { ...status, ...(a.key in status ? { [a.key]: own.value } : {}) };
+    const { about, more, ...x } = ir ? { ...remote(`${d.id}-${a.uid ?? idOf(a.key)}`, a, added, now), more: [] } : bluetooth(`ble-${bare(a.addr!)}`, a, added, now, local);
+    const named = new Set([...x.readings, ...x.controls].map(r => r.label));
     const connection = ir ? `Infrared, sent by ${parent.name}` : `Bluetooth, heard by ${parent.name}`;
     return [{ ...x, online: local, through: { id: d.id, name: parent.name }, details: [
       ...(x.model ? [{ label: "Model", value: x.model }] : []), ...about.map(([label, value]) => ({ label, value })),
       { label: "Connection", value: local ? connection : `${connection}, which doesn't answer on the local network now` },
-    ] }];
+    ], report: { more: [...own.left().filter(r => !named.has(r.label)), ...more], missed: [] } }];
   });
 }
 

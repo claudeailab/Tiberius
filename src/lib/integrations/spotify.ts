@@ -13,6 +13,7 @@ import { expectChange } from "./history";
 import { ALL_VOLUMES, PLAY_FOUND, allTo, alsoKey, alsoRef, applyMedia, mediaControls, mediaReadings, parseMediaKey, togetherOf, withMedia } from "./media";
 import { keepTogether, leaveTogether, speakerSet, togetherNow } from "./together";
 import type { Device, MediaKey, MediaState, PlayersInfo, Song } from "./types";
+import { tracked } from "./coverage";
 import { fetchAgain } from "./again";
 
 // Spotify Web API (developer.spotify.com/documentation/web-api), with the owner's own Spotify app:
@@ -183,7 +184,7 @@ interface Playback {
   progress_ms?: number | null;
   is_playing?: boolean;
   currently_playing_type?: string;
-  context?: { uri?: string } | null;
+  context?: { type?: string; uri?: string } | null;
   item?: {
     uri?: string; name: string; duration_ms: number;
     artists?: { name: string }[]; album?: { name: string; images?: SpotifyImage[] };
@@ -247,21 +248,58 @@ function mediaOf(p: Playback | null, devices: ConnectDevice[], premium: boolean,
   };
 }
 
+// What comes next, and the name of the playlist: asked for again only with another song or after a minute, as every request
+// counts at Spotify. Playback doesn't depend on them
+interface Around { of: string; at: number; next?: string; from?: string; missed: { what: string; why: string }[] }
+const around = shared("spotify around", () => new Map<number, Around>());
+const FROM: Record<string, string> = { album: "Album", artist: "Artist", playlist: "Playlist", show: "Podcast", collection: "Liked songs" };
+
+async function readAround(i: Integration, p: Playback): Promise<Around> {
+  const uri = p.context?.uri ?? "", of = `${p.item?.uri ?? p.item?.name} ${uri}`, had = around.get(i.id);
+  if (had?.of === of && Date.now() - had.at < 60_000) return had;
+  const missed: Around["missed"] = [], failed = (what: string) => (err: unknown) => { missed.push({ what, why: describeError(err) }); return null; };
+  const kind = FROM[p.context?.type ?? ""], list = p.context?.type === "playlist" ? uri.split(":").pop() : undefined;
+  const sameList = had?.of.endsWith(` ${uri}`) && had.from;
+  const [queue, named] = await Promise.all([
+    (call(i, "GET", "/me/player/queue") as Promise<{ queue?: NonNullable<Playback["item"]>[] } | null>).catch(failed("What plays next")),
+    // Spotify's own playlists have no name for other apps
+    list && !sameList ? (call(i, "GET", `/playlists/${encodeURIComponent(list)}?fields=name`) as Promise<{ name?: string } | null>).catch(() => null) : null,
+  ]);
+  const next = queue?.queue?.[0], by = next?.artists?.map(a => a.name).join(", ") || next?.show?.name;
+  const now: Around = {
+    of, at: Date.now(), missed, next: next && (by ? `${next.name} by ${by}` : next.name),
+    from: sameList || kind && (named?.name ? `${kind}: ${named.name}` : p.context?.type === "album" && p.item?.album ? `${kind}: ${p.item.album.name}` : kind),
+  };
+  around.set(i.id, now);
+  return now;
+}
+
+// Every player Spotify lists, a line each
+const aboutPlayer = (d: ConnectDevice) => ({ label: d.name, value: [
+  d.type, typeof d.volume_percent === "number" ? `volume ${d.volume_percent} %` : "no volume told", ...(d.supports_volume === false ? ["its volume can't be set"] : []), ...(d.is_restricted ? ["can't be controlled from other apps"] : []), ...(d.is_active ? ["in use"] : []),
+].filter(Boolean).join(", ") });
+
+// Addresses and codes for programs
+const NOISE = /(^|\.)(id|uri|href|external_urls|external_ids|images|available_markets|preview_url|timestamp|is_local|linked_from|actions|html_description)(\.|$)/;
+
 // The account's player: one device, what plays now and on which Spotify Connect device
 export async function listSpotifyDevices(i: Integration): Promise<Device[]> {
   const c = i.config as SpotifyConfig;
-  const [playback, list] = await Promise.all([
+  const [player, others] = await Promise.all([
     call(i, "GET", "/me/player?additional_types=episode") as Promise<Playback | null>,
     call(i, "GET", "/me/player/devices") as Promise<{ devices?: ConnectDevice[] } | null>,
   ]);
+  const said = tracked(player, { ignore: NOISE }), playback = said.value, devices = others?.devices ?? [];
   const premium = c.product !== "free" && c.product !== "open";
   const output = playback?.device;
   // Moved in Spotify itself: that is the player from now on, unless it was taken out of the list (a phone)
   if (output?.id && output.is_active && !c.removed?.includes(output.name) && (output.id !== c.player?.id || output.name !== c.player.name)) await saveSpotify(i, { player: { id: output.id, name: output.name } });
-  const media = mediaOf(playback, list?.devices ?? [], premium, (i.config as SpotifyConfig).player);
+  const media = mediaOf(playback, devices, premium, (i.config as SpotifyConfig).player);
   const speaker = media.supports.includes("volume") ? homepodVolume(nameOf(media)) : null;
   if (speaker) media.volume = speaker.volume;
   await arrange(i, media);
+  void playback?.context?.type;   // "Playing from" says it
+  const near = player?.item ? await readAround(i, player) : null;
   const device: Device = {
     id: "player",
     name: c.account ? `Spotify · ${c.account}` : "Spotify",
@@ -273,14 +311,17 @@ export async function listSpotifyDevices(i: Integration): Promise<Device[]> {
     readings: [
       ...mediaReadings(media),
       ...output ? [{ key: "output", label: "Playing on", value: media.also ? media.on! : `${output.name} (${output.type})`, group: "sensor" as const }] : [],
+      ...near?.from ? [{ key: "from", label: "Playing from", value: near.from, group: "sensor" as const }] : [],
+      ...near?.next ? [{ key: "next", label: "Up next", value: near.next, group: "sensor" as const }] : [],
     ],
     details: [
       { label: "Account", value: c.account || "—" },
-      { label: "Plan", value: premium ? "Premium" : "Free: playback can be seen but not controlled" },
-      { label: "Spotify Connect devices", value: String(list?.devices?.length ?? 0) },
+      { label: "Plan", value: !c.product ? "Not reported by Spotify" : premium ? "Premium" : "Free: playback can be seen but not controlled" },
+      { label: "Spotify Connect devices", value: String(devices.length) },
       { label: "Sign in again by", value: formatDate(spotifySignInEnds(i)!, await getDateTimePrefs()) },
     ],
     media,
+    report: { more: [...said.left().map(r => ({ ...r, label: r.label.replace(/^Item /, "Song ") })), ...devices.map(aboutPlayer)], missed: near?.missed ?? [] },
     speakers: homepodSpotify().filter(s => s.state !== "ready"),
   };
   shown.set(i.id, device);
@@ -327,7 +368,7 @@ export function watchSpotify(i: Integration, emit: PushEmit) {
       if (JSON.stringify(also) !== JSON.stringify(was)) show(withMedia(d, { ...d.media, also }));
     }),
   ];
-  return () => { for (const off of offs) off(); shown.delete(i.id); };
+  return () => { for (const off of offs) off(); shown.delete(i.id); around.delete(i.id); };
 }
 
 // The player a command is for when nothing is active: the chosen one, never another speaker; without a choice, the

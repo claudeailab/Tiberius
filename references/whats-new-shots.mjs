@@ -324,7 +324,7 @@ function answerMedia(groups) {
     await page.route("**/api/management/integrations/*/devices/*", r => {
       const g = groups.find(x => r.request().url().includes(`/integrations/${x.integration.id}/`));
       const device = g?.devices.find(d => r.request().url().split("?")[0].endsWith(`/${d.id}`)) ?? null;
-      r.fulfill({ json: { integration: g?.integration, device, events: [], total: 0 } });
+      r.fulfill({ json: { integration: g?.integration, device, events: [], total: 0, behind: [] } });
     });
     await page.reload({ waitUntil: "load" });
     await page.waitForTimeout(1200);
@@ -1164,7 +1164,7 @@ const scenes = [
       await p.route("**/api/live", r => r.abort());
       await p.route("**/live?*", r => r.abort());
       await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-      await p.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0 } }));
+      await p.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
       await p.setViewportSize({ width: 1280, height: 720 });
       await p.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
       await p.locator("img[alt^=Live]").waitFor();
@@ -1192,7 +1192,7 @@ const scenes = [
         await page.route("**/api/live", r => r.abort());
         await page.route("**/live?*", r => r.abort());
         await page.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-        await page.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0 } }));
+        await page.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
         await page.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
         await page.locator("img[alt^=Live]").waitFor();
       };
@@ -1213,7 +1213,7 @@ const scenes = [
       await p.route("**/api/live", r => r.abort());
       await p.route("**/live?*", r => r.abort());
       await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-      await p.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0 } }));
+      await p.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
       await p.setViewportSize({ width: 1440, height: 900 });
       await p.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
       await p.locator("img[alt^=Live]").waitFor();
@@ -1232,7 +1232,7 @@ const scenes = [
       const device = { id: "player", name: "Spotify", model: "Spotify Connect", kind: "media", online: true, via: "cloud", changedAt: null, controls: [], media, details: [{ label: "Plan", value: "Premium" }],
         readings: [{ key: "media_state", label: "State", value: "Playing", group: "sensor" }, { key: "media_title", label: "Now playing", value: "Evening Tide · Paper Boats", group: "sensor" }, { key: "output", label: "Playing on", value: "Kitchen HomePod (Speaker)", group: "sensor" }] };
       await p.route("**/songs?*", r => r.fulfill({ json: { results } }));
-      await p.route("**/devices/player?*", r => r.fulfill({ json: { integration, device, events: [], total: 0 } }));
+      await p.route("**/devices/player?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
       await p.setViewportSize({ width: 1440, height: 900 });
       await p.goto(`${base}/devices/${num("integrations", this.id)}-player`, { waitUntil: "load" });
       await p.getByLabel("Search a song to play").fill("morning light");
@@ -1254,7 +1254,7 @@ const scenes = [
         details: [["Model", "Shelly Wall Display XL"], ["IP address", "192.0.2.59"]].map(([label, value]) => ({ label, value })) };
       await p.route("**/api/live", r => r.abort());
       await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: displayScreen() }));
-      await p.route("**/devices/wd?*", r => r.fulfill({ json: { integration, device, events: [], total: 0 } }));
+      await p.route("**/devices/wd?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
       await p.setViewportSize({ width: 1440, height: 900 });
       await p.goto(`${base}/devices/${num("integrations", this.ids.shelly)}-wd`, { waitUntil: "load" });
       await p.locator("img[alt^='Screen of']").waitFor();
@@ -1618,22 +1618,25 @@ const scenes = [
       }, { shot, dark });
       await p.waitForFunction(() => [...document.images].every(i => i.complete));
     } },
-  // The Weather integration's page, with a made-up forecast
-  { image: "weather", path: "/api/health", admin: true,
+  // The Weather integration's page, with a made-up forecast; and with everything else it reports
+  ...["weather", "everything"].map(image => ({ image, path: "/api/health", admin: true,
     before() { sql("INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('weather', 'Weather', 'x', 'connected', NOW())"); this.id = sql("SELECT id FROM webapp_integrations WHERE provider='weather'"); },
     after: () => sql("DELETE FROM webapp_integrations"),
     async run(p) {
-      const readings = [["Now", "Partly cloudy"], ["Temperature", "18.4 °C"], ["Feels like", "17.1 °C"], ["Humidity", "62 %"], ["Rain today", "20 %"], ["Rain amount", "0.4 mm"], ["Wind", "12 km/h"], ["Gusts", "25 km/h"],
-        ["UV index", "3"], ["Clouds", "41 %"], ["Pressure", "1021 hPa"], ["Sunrise", "07:52"], ["Sunset", "16:40"], ["Sun", "Up"]].map(([label, value]) => ({ key: label, label, value, group: "sensor" }));
-      const days = [[0, 19, 9, 20], [2, 18, 8, 10], [61, 15, 9, 80], [2, 16, 7, 30], [0, 18, 7, 0], [0, 19, 8, 0], [3, 17, 9, 15]].map(([code, max, min, rain], n) => ({ date: `2026-12-${24 + n}`, code, max, min, rain }));
-      const device = { id: "weather", name: "Weather", model: "Open-Meteo", kind: "sensor", online: true, via: "cloud", controls: [], readings, details: [{ label: "Source", value: "Open-Meteo, no account needed" }, { label: "Place", value: "Home (zone)" }],
-        weather: { now: { temperature: 18.4, code: 2, humidity: 62, wind: 12, day: true }, days } };
+      const readings = [["Now", "Partly cloudy"], ["Temperature", "18.4 °C"], ["Feels like", "17.1 °C"], ["Humidity", "62 %"], ["High today", "19 °C"], ["Low today", "9 °C"], ["Rain now", "0 mm"], ["Rain today", "20 %"], ["Rain amount", "0.4 mm"], ["Wind", "12 km/h"], ["Gusts", "25 km/h"],
+        ["Wind from", "West"], ["UV index", "3"], ["Dew point", "11 °C"], ["Visibility", "24.1 km"], ["Clouds", "41 %"], ["Pressure", "1021 hPa"], ["Sunrise", "07:52"], ["Sunset", "16:40"], ["Sun", "Up"]].map(([label, value]) => ({ key: label, label, value, group: "sensor" }));
+      const days = [[0, 19, 9, 20], [2, 18, 8, 10], [61, 15, 9, 80], [2, 16, 7, 30], [0, 18, 7, 0], [0, 19, 8, 0], [3, 17, 9, 15]].map(([code, max, min, rain], n) => ({ date: `2026-12-${24 + n}`, code, max, min, rain, amount: rain > 50 ? 4.2 : rain > 15 ? 0.4 : 0, uv: 3 }));
+      const hours = [2, 2, 0, 0, 2, 3, 61, 61, 3, 2, 0, 0].map((code, n) => ({ at: new Date(Date.UTC(2026, 11, 24, 9 + n)).toISOString(), code, temperature: [18, 18, 19, 19, 18, 17, 15, 14, 13, 12, 11, 10][n], rain: code === 61 ? 70 : 10, amount: 0, day: n < 8 }));
+      const report = { missed: [], more: days.map((d, n) => ({ label: ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][n], value: `sunrise 07:5${n}, sunset 16:4${n} · ${7 - n / 2} h of sunshine in 8.8 h of daylight · wind up to ${14 + n} km/h from the west, gusts ${26 + n} km/h` })) };
+      const device = { id: "weather", name: "Weather", model: "Open-Meteo", kind: "sensor", online: true, via: "cloud", controls: [], readings, report, details: [{ label: "Source", value: "Open-Meteo, no account needed" }, { label: "Place", value: "Home (zone)" }],
+        weather: { now: { temperature: 18.4, code: 2, humidity: 62, wind: 12, day: true }, hours, days } };
       await p.setViewportSize({ width: 1280, height: 800 });
       await p.route("**/api/live**", r => r.abort());
-      await p.route("**/devices/weather?*", r => r.fulfill({ json: { integration: { id: Number(this.id), provider: "weather", name: "Weather", method: "home", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() }, device, events: [], total: 0 } }));
+      await p.route("**/devices/weather?*", r => r.fulfill({ json: { integration: { id: Number(this.id), provider: "weather", name: "Weather", method: "home", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() }, device, events: [], total: 0, behind: [] } }));
       await p.goto(`${base}/devices/${num("integrations", this.id)}-weather`, { waitUntil: "load" });
       await p.getByText("Feels like").waitFor();
-    } },
+      if (image === "everything") await p.getByText(/^Everything else it reports/).first().click();
+    } })),
   { image: "add-integration", path: "/api/health", admin: true,
     before: () => { sampleRows(); },
     after: () => sql("DELETE FROM webapp_integrations"),

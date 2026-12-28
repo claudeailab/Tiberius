@@ -19,7 +19,7 @@ const TIMEOUT_OFFLINE = 3_000;   // a device already known to be offline doesn't
 const GRACE = 3 * 60_000;        // offline only after this long without an answer (as Home Assistant); until then its last state
 const SESSION_AGE = 60 * 60_000; // hello and auth again after this (picks up a new name)
 
-type Family = "sp2" | "sp4" | "sp4b" | "bg" | "rm" | "rm4";
+type Family = "sp2" | "sp4" | "sp4b" | "bg" | "rm" | "rm4" | "mp1" | "a1" | "a2";
 
 // Device types by family (python-broadlink SUPPORTED_TYPES): the label is the model name shown in the app
 const TYPES: Record<Family, Record<number, string>> = {
@@ -54,6 +54,9 @@ const TYPES: Record<Family, Record<number, string>> = {
   },
   // BG Electrical outlets: SP4B packets; each socket is its own pwr1, pwr2 (, pwr3)
   bg: { 0x51e3: "BG800/BG900", 0x6480: "EHC31" },
+  mp1: { 0x4eb5: "MP1-1K4S", 0x4f1b: "MP1-1K3S2U", 0x4f65: "MP1-1K3S2U", 0x4ef7: "MP1-1K4S" },   // power strips
+  a1: { 0x2714: "A1" },                                                                          // air sensors
+  a2: { 0x4f60: "A2" },
 };
 
 function classify(devtype: number): { family: Family; model: string } | null {
@@ -153,7 +156,7 @@ async function send(s: Session, command: number, payload: Buffer): Promise<Buffe
 async function connect(host: string): Promise<Session> {
   const h = await hello(host);
   const kind = classify(h.devtype);
-  if (!kind) throw new Error(`Broadlink: device type 0x${h.devtype.toString(16)} isn't supported (smart plugs SP, BG Electrical outlets and remotes RM are)`);
+  if (!kind) throw new Error(`Broadlink: device type 0x${h.devtype.toString(16)} isn't supported (smart plugs SP, power strips MP1, BG Electrical outlets, air sensors A1 and A2, and remotes RM are)`);
   if (h.locked) throw new Error("Broadlink: the device is locked. Unlock it in the Broadlink app (device settings → Lock device) to allow local control.");
   const s: Session = { host, devtype: h.devtype, mac: h.mac, id: 0, key: INIT_KEY, count: Math.floor(Math.random() * 0xffff), ...kind, name: h.name, at: Date.now() };
   const p = Buffer.alloc(0x50);
@@ -265,6 +268,61 @@ async function sp2Bits(s: Session): Promise<number> {
   return (await send(s, 0x6a, p))[4];
 }
 
+// ── Power strips (python-broadlink mp1, mp1s) ──
+
+// Which sockets are on: a bit each
+const MP1_READ = Buffer.from("0a00a5a55a5aaec00100000000000000", "hex");
+// Volts, amps, watts and kWh of the whole strip, only on the type that measures them
+const MP1_METER = Buffer.from("0e00a5a55a5ab2c00100040000000000", "hex");
+const MP1S = 0x4ef7;
+
+// Turns the sockets of the mask on or off
+export function mp1Packet(mask: number, on: boolean) {
+  const p = Buffer.from("0d00a5a55a5a00c00200030000000000", "hex");
+  p[6] = (0xb2 + (on ? mask << 1 : mask)) & 0xff;
+  p[0x0d] = mask;
+  p[0x0e] = on ? mask : 0;
+  return p;
+}
+
+export const mp1Controls = (r: Buffer): Device["controls"] => [1, 2, 3, 4].map(n => ({ type: "switch", key: `mp1:${n}`, label: `Socket ${n}`, on: !!(r[0x0e] & (1 << (n - 1))) }));
+
+// The digits are written as hex, two in a byte, the last byte first
+export function mp1Meter(r: Buffer): Pick<Device, "readings" | "power" | "energy"> {
+  const digits = (from: number, to: number) => Number(Buffer.from(r.subarray(from, to)).reverse().toString("hex"));
+  const [volts, amps, watts, kwh] = [digits(17, 19) / 10, digits(19, 22) / 10_000, digits(22, 25) / 100, digits(25, 29) / 100];
+  if (r.length < 29 || [volts, amps, watts, kwh].some(Number.isNaN)) throw new Error("The strip's meter gave no numbers");
+  const row = (key: string, label: string, value: string): Reading => ({ key, label, value, group: "sensor" });
+  return { power: watts, energy: kwh * 1000, readings: [row("current", "Current", `${amps} A`), row("volt", "Voltage", `${volts} V`), row("power", "Power", formatPower(watts)), row("totalconsum", "Energy total", `${kwh} kWh`)] };
+}
+
+// ── Air sensors (python-broadlink a1, a2) ──
+
+const A1_WORDS: [string, string, number, string[]][] = [["light", "Light", 0x08, ["Dark", "Dim", "Normal", "Bright"]], ["air_quality", "Air quality", 0x0a, ["Excellent", "Good", "Normal", "Bad"]], ["noise", "Noise", 0x0c, ["Quiet", "Normal", "Noisy"]]];
+export function a1Readings(r: Buffer): Reading[] {
+  if (r.length < 0x0d) throw new Error("The sensor's answer is too short");
+  return [
+    { key: "temperature", label: "Temperature", value: `${r[4] + r[5] / 10} °C`, group: "sensor" },
+    { key: "humidity", label: "Humidity", value: `${r[6] + r[7] / 10} %`, group: "sensor" },
+    ...A1_WORDS.map(([key, label, at, words]): Reading => ({ key, label, value: words[r[at]] ?? `Level ${r[at]}`, group: "sensor", track: true, quiet: true, words })),
+  ];
+}
+
+export function a2Packet() {
+  const p = Buffer.alloc(12);
+  Buffer.from("a5a55a5a", "hex").copy(p, 2);
+  p[8] = 1;                                       // read
+  p[9] = 0x0b;
+  p.writeUInt16LE(checksum(p), 6);
+  p.writeUInt16LE(p.length - 2, 0);
+  return p;
+}
+export function a2Readings(r: Buffer): Reading[] {
+  if (r.length < 0x17) throw new Error("The sensor's answer is too short");
+  return ([["temperature", "Temperature", 0x13, "°C"], ["humidity", "Humidity", 0x15, "%"], ["pm1", "PM1", 0x11, "µg/m³"], ["pm2_5", "PM2.5", 0x0f, "µg/m³"], ["pm10", "PM10", 0x0d, "µg/m³"]] as const)
+    .map(([key, label, at, unit]) => ({ key, label, value: `${r.readUInt16BE(at)} ${unit}`, group: "sensor" }));
+}
+
 // Temperature (RM pro) and temperature and humidity (RM4 with its sensor cable): the RM mini has none
 const NO_SENSOR = /mini|RM home/i;
 async function climate(s: Session): Promise<Reading[]> {
@@ -351,6 +409,13 @@ const readDevice = (c: BroadlinkConfig, host: string) => withSession(host, async
     return { ...base, kind: "plug", controls: bgControls(all.value), report: { more: all.left(), missed } };
   }
   if (s.family === "sp4" || s.family === "sp4b") return { ...base, kind: "plug", ...sp4Device(await sp4State(s, 1, {})) };
+  if (s.family === "a1") return { ...base, kind: "sensor", controls: [], readings: a1Readings(await send(s, 0x6a, Buffer.from([1]))), report: { more: [], missed } };
+  if (s.family === "a2") return { ...base, kind: "sensor", controls: [], readings: a2Readings(await send(s, 0x6a, a2Packet())), report: { more: [], missed } };
+  if (s.family === "mp1") {
+    const controls = mp1Controls(await send(s, 0x6a, MP1_READ));
+    const meter = s.devtype === MP1S ? await optional("Voltage, current, power and energy", send(s, 0x6a, MP1_METER).then(mp1Meter)) : undefined;
+    return { ...base, ...meter, kind: "plug", controls, report: { more: [], missed } };
+  }
   const bits = await sp2Bits(s);
   const power = await optional("Power now", meteredPower(s));
   return {
@@ -387,6 +452,7 @@ export async function listBroadlinkDevices(c: BroadlinkConfig): Promise<Device[]
   return results.map((r, n): Device => r.status === "fulfilled" ? r.value : {
     id: c.hosts[n], name: seen.get(c.hosts[n])?.device.name ?? c.hosts[n], model: seen.get(c.hosts[n])?.device.model, kind: seen.get(c.hosts[n])?.device.kind ?? "other", online: false, ip: c.hosts[n], controls: [], readings: [],
     details: [{ label: "Address", value: c.hosts[n] }, { label: "Problem", value: r.reason instanceof Error ? r.reason.message : String(r.reason) }],
+    report: { more: [], missed: [{ what: "Everything the device says", why: r.reason instanceof Error ? r.reason.message : String(r.reason) }] },
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -409,8 +475,10 @@ async function act(c: BroadlinkConfig, s: Session, host: string, key: string, va
     if (sp4[1] !== "ntlbrightness" && typeof value === "boolean") { await sp4State(s, 2, { [sp4[1]]: value ? 1 : 0 }); return; }
     throw new Error("Unsupported action");
   }
+  const socket = key.match(/^mp1:([1-4])$/);
+  if (socket && s.family === "mp1" && typeof value === "boolean") { await send(s, 0x6a, mp1Packet(1 << (Number(socket[1]) - 1), value)); return; }
   if (key === "nightlight" && typeof value === "boolean" && SP3.has(s.devtype)) return setBits(s, 2, value);
-  if (key === "power" && typeof value === "boolean" && s.family !== "rm" && s.family !== "rm4" && s.family !== "bg") return setPower(s, value);
+  if (key === "power" && typeof value === "boolean" && (s.family === "sp2" || s.family === "sp4" || s.family === "sp4b")) return setPower(s, value);
   const cmd = buttonsOf(c, host).find(b => buttonKey(b.id) === key);
   if (!cmd || (s.family !== "rm" && s.family !== "rm4")) throw new Error("Unsupported action");
   await rmCommand(s, 0x02, Buffer.from(cmd.code, "base64"));

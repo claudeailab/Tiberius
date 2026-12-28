@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { TabBody, TabCard } from "@/components/ui/tab-card";
 import { grouped, mostUsed, shortLabel, updateOf } from "@/lib/integrations/speaker";
+import { mediaKey } from "@/lib/integrations/media";
 import type { Device, DeviceControl } from "@/lib/integrations/types";
 import { useWide } from "@/lib/use-narrow";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
   const wide = useWide(), chat = useTalk(url, speaker), thinks = chat.talk?.thinks;
   const used = mostUsed(device), update = updateOf(device);
   const shown = new Set<DeviceControl>([...used.selects, ...used.toggles, ...used.buttons, ...(update ? [update.control] : [])]);
-  const rest = grouped(device.controls.filter(c => !shown.has(c) && !c.key.startsWith("media:") && !(settings.count && c.key.startsWith("set:"))));
+  const rest = grouped(device.controls.filter(c => !shown.has(c) && (!c.key.startsWith("media:") || c.key === mediaKey("volume")) && !(settings.count && c.key.startsWith("set:"))));
   const sensors = device.readings.filter(r => r.group !== "diagnostic"), diagnostics = device.readings.filter(r => r.group === "diagnostic");
   const voice = device.details.find(d => d.label === "Voice")?.value ?? "", wake = used.selects[0]?.options.find(o => o.value === used.selects[0].value)?.label;
   const card = "ui-card rounded-xl border border-edge bg-card p-4 shadow-xs";

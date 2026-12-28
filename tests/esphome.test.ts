@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
 import { LISTED, entityOf, esphomeDevice, type State } from "@/lib/integrations/esphome-entities";
+import { applyMedia } from "@/lib/integrations/media";
+import type { Device } from "@/lib/integrations/types";
 import { Handshake, Message, Wire, encode, keyOf, type Fields } from "@/lib/integrations/esphome-wire";
 import { buildEsphome } from "@/lib/integrations/input";
 import { STEP, isQuestion, level, satellite, withoutWakeWord } from "@/lib/voice/satellite";
@@ -72,7 +74,7 @@ test("what a device has becomes controls and readings", () => {
   const by = (label: string) => d.controls.find(c => c.label === label)!;
   assert.deepEqual(by("Microphone: Gain"), { type: "number", key: "set:number:50_2_3", label: "Microphone: Gain", value: 97, min: 0, max: 100, step: 1, scale: 2 });
   assert.deepEqual([(by("Brightness") as { value: number }).value, (by("Hue") as { value: number }).value], [50, 0]);
-  assert.deepEqual(d.readings.filter(r => !r.key.startsWith("media")).map(r => `${r.label}: ${r.value}`), ["Muted: On", "Temperature: 21.5 °C", "Firmware: Update available: 1.1"]);
+  assert.deepEqual(d.readings.filter(r => !r.key.startsWith("media")).map(r => `${r.label}: ${r.value}`), ["Muted: On", "Temperature: 21.5 °C", "Firmware: Update available: 1.1", "Firmware version: 1.0"]);
   assert.deepEqual(d.more, [{ label: "Secret detail", value: "abc" }]);
   const sent = (label: string, value?: unknown) => { const { type, body } = d.sends.get(by(label).key)!(value); return { type, m: new Message(encode(body)) }; };
   const gain = sent("Microphone: Gain", 50);
@@ -82,6 +84,16 @@ test("what a device has becomes controls and readings", () => {
   assert.deepEqual([sent("Update firmware").type, sent("Update firmware").m.num(2)], [118, 1]);
   assert.throws(() => sent("Effect", "Nope"), /Unsupported/);
   assert.throws(() => sent("Ring", "on"), /Unsupported/);
+});
+
+test("a speaker that says its volume twice has one", () => {
+  const twice: Parameters<typeof read>[0] = [[63, { 3: "Speaker" }, { 2: 1, 3: { float: 0.3 } }], [49, { 3: "Volume", 6: { float: 0 }, 7: { float: 30 }, 8: { float: 1 } }, { 2: { float: 9 } }], [17, { 3: "Night light" }, { 2: true }]];
+  const d = read(twice);
+  assert.deepEqual(d.controls.filter(c => /volume/i.test(c.label)).map(c => [c.key, c.label, (c as { value: number }).value]), [["media:volume", "Volume", 30]]);
+  assert.ok([...d.sends.keys()].some(k => k.startsWith("number:")), "a scene saved before still works");
+  assert.equal(read(twice.slice(1)).controls.length, 2, "without a player it is the only one");
+  const louder = applyMedia({ ...d, id: "x", name: "Dot" } as unknown as Device, "volume", 50);
+  assert.deepEqual([louder.media?.volume, louder.controls.some(c => c.label === "Night light")], [50, true]);
 });
 
 test("a cover, a lock and a press", () => {

@@ -1,13 +1,34 @@
 import { Environment, Interpreter, parse, tokenize } from "@huggingface/jinja";
+import { DEFAULT_DATETIME, calendarDateIn, clockIn, type DateTimePrefs } from "@/lib/datetime";
 import { shared } from "@/lib/shared";
 
 // The value and command templates of MQTT discovery are Jinja ("{{ value_json.temperature | round(1) }}"). The engine
 // (@huggingface/jinja) has Jinja's own filters for text and lists; the ones for numbers, and those Home Assistant adds,
 // are here: each "x | filter(y)" with one of these names is turned into a call of the function
 
-const num = (v: unknown, otherwise?: unknown) => {
+export const clock = shared("mqtt clock", (): { prefs: DateTimePrefs } => ({ prefs: DEFAULT_DATETIME }));   // how dates are shown, as of the last read
+
+// One given by its name, float(default=0), comes as a Map with the engine's own values in it
+const named = (given: unknown, name: string) => given instanceof Map ? (given.get(name) as { value?: unknown } | undefined)?.value : given;
+const two = (n: number) => String(n).padStart(2, "0");
+// A moment as a device tells it: seconds since 1970, or a date in words
+function moment(v: unknown): Date {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN, at = new Date(Number.isFinite(n) ? n * 1000 : String(v));
+  if (Number.isNaN(at.getTime())) throw new Error("not a time");
+  return at;
+}
+function strftime(v: unknown, form: unknown, local: unknown = true) {
+  const at = moment(v), zone = named(local, "local") === false ? "UTC" : clock.prefs.timezone, { y, m, d } = calendarDateIn(at, zone), { minutes } = clockIn(at, zone), h = Math.floor(minutes / 60);
+  const parts: Record<string, string> = { Y: String(y), y: two(y % 100), m: two(m), d: two(d), H: two(h), I: two(h % 12 || 12), M: two(minutes % 60), S: two(at.getUTCSeconds()), p: h < 12 ? "AM" : "PM", "%": "%" };
+  parts.F = `${parts.Y}-${parts.m}-${parts.d}`;
+  parts.T = `${parts.H}:${parts.M}:${parts.S}`;
+  return String(form).replace(/%(.)/g, (all, c: string) => parts[c] ?? all);
+}
+
+const num = (v: unknown, otherwise?: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "boolean" ? Number(v) : typeof v === "string" && v.trim() ? Number(v) : NaN;
   if (Number.isFinite(n)) return n;
+  if (otherwise instanceof Map) return num(named(otherwise, "default"));
   if (otherwise !== undefined) return otherwise as number;
   throw new Error("not a number");
 };
@@ -27,6 +48,8 @@ const FILTERS: Record<string, (...a: never[]) => unknown> = {
   from_json: (v: unknown) => JSON.parse(String(v)),
   regex_replace: (v: unknown, find: unknown = "", by: unknown = "") => String(v).replace(new RegExp(String(find), "g"), String(by).replace(/\\(\d)/g, "$$$1")),
   regex_findall_index: (v: unknown, find: unknown = "", at: unknown = 0) => { const m = [...String(v).matchAll(new RegExp(String(find), "g"))][Number(at)]; if (!m) throw new Error("not there"); return m[1] ?? m[0]; },
+  timestamp_custom: strftime, timestamp_local: (v: unknown) => moment(v).toISOString(), timestamp_utc: (v: unknown) => moment(v).toISOString(),
+  as_timestamp: (v: unknown) => moment(v).getTime() / 1000, as_datetime: (v: unknown) => moment(v).toISOString(), as_local: (v: unknown) => v,
   bool: (v: unknown) => v === true || /^(1|true|yes|on|enable)$/i.test(String(v)),
 };
 const CALLS = Object.keys(FILTERS).map(name => [`f_${name}`, FILTERS[name]] as const);

@@ -1,7 +1,7 @@
 // Shared by the editor and the cards: what an entity can have on a tile (a switch, slider, buttons, presets, graph), the
 // styles it can be shown in, and the card it starts as.
 import { firstButtons, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
-import { isMediaKey } from "@/lib/integrations/media";
+import { isMediaKey, mediaKey } from "@/lib/integrations/media";
 import type { Device, DeviceControl } from "@/lib/integrations/types";
 import { entitiesOf, numberShown, parseNumber, resolve, type DeviceEntry, type DeviceMap, type EntityOption, type Resolved } from "./entities";
 import { entityKey, refKey, startBands, type Card, type Draft, type EntityRef, type Part } from "./types";
@@ -23,7 +23,9 @@ export function switchOf(r: Resolved): SwitchDef | null {
 export function sliderOf(r: Resolved): NumberDef | null {
   if (r.control?.type === "number") return r.control;
   if (!whole(r)) return null;
-  const n = r.entry!.device.controls.filter((c): c is NumberDef => c.type === "number");
+  const { integration, device } = r.entry!, ref = { integrationId: integration.id, deviceId: device.id };
+  if (device.media) return sliderOf(resolve({ ...ref, control: mediaKey("volume") }, { [refKey(ref)]: r.entry! }));
+  const n = device.controls.filter((c): c is NumberDef => c.type === "number");
   return n.find(c => MAIN.test(c.key)) ?? n[0] ?? null;
 }
 export function buttonsOf(r: Resolved): DeviceControl[] {

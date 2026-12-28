@@ -33,11 +33,11 @@ const deviceKey = (c: ReolinkConfig) => `${c.https}:${c.host}`;
 const tokenKey = (c: ReolinkConfig) => `${c.https}:${c.host}:${c.username}`;
 
 // The request each device hasn't answered yet, and what it is no longer asked: "settings" (one read of a channel's
-// settings), "extras" (its other settings: doorbell, picture, encoder), "events" (doorbell presses), "performance" (its
-// CPU) and "live" (the video stream). Each is its own request, so losing one keeps the others. Kept with the
+// settings), "extras" (its other settings: doorbell, picture, encoder), "moves" (zoom, focus, guard position, patrols),
+// "events" (doorbell presses), "performance" (its CPU), "firmware" (is there a new one) and "live" (the video stream). Each is its own request, so losing one keeps the others. Kept with the
 // integration's link data for the firmware it happened on.
-type Risky = "settings" | "extras" | "events" | "performance" | "live";
-const RISKY: Record<Risky, string> = { settings: "Settings", extras: "Doorbell, picture and stream settings", events: "Doorbell presses", performance: "CPU usage", live: "Live stream" };
+type Risky = "settings" | "extras" | "moves" | "firmware" | "events" | "performance" | "live";
+const RISKY: Record<Risky, string> = { settings: "Settings", extras: "Doorbell, picture and stream settings", moves: "Zoom, focus, guard position and patrols", firmware: "New firmware", events: "Doorbell presses", performance: "CPU usage", live: "Live stream" };
 type Ask = { what: Risky | "other"; label: string };
 const last = shared("reolink last", () => new Map<string, Ask & { at: number }>());
 const avoided = shared("reolink avoided", () => new Map<string, Set<Risky>>());
@@ -96,7 +96,7 @@ function requestNow(c: ReolinkConfig, path: string, body?: unknown, ask?: Ask): 
 function rest(c: ReolinkConfig, err: unknown) { resting.set(deviceKey(c), { until: Date.now() + REST, message: err instanceof Error ? err.message : String(err) }); }
 
 type Cmd = { cmd: string; action?: number; param?: Record<string, unknown> };
-type CmdResult = { cmd: string; code: number; value?: Record<string, unknown>; range?: Record<string, unknown>; error?: { detail?: string; rspCode?: number } };
+export type CmdResult = { cmd: string; code: number; value?: Record<string, unknown>; range?: Record<string, unknown>; error?: { detail?: string; rspCode?: number } };
 class Http502 extends Error {
   constructor(status: number) { super(`Reolink: the device's web service isn't answering (HTTP ${status}). If it stays like this, restart the device.`); }
 }
@@ -202,7 +202,7 @@ export async function reolinkLogoutAll() {
 
 interface DevInfo { model?: string; name?: string; firmVer?: string; hardVer?: string; channelNum?: number; type?: string; serial?: string }
 type Ver = { ver?: number };
-interface Ability { abilityChn?: Record<string, Ver>[]; [key: string]: unknown }
+export interface Ability { abilityChn?: Record<string, Ver>[]; [key: string]: unknown }
 type Value = Record<string, unknown>;
 
 // Capability versions from GetAbility, as reolink_aio (github.com/starkillerOG/reolink_aio, MIT) reads them: 0 = not
@@ -238,6 +238,17 @@ function settingsOf(a: Ability, ch: number): Cmd[] {
   if ((has("alarmAudio") || has("supportAudioAlarm")) && !automations(a, ch)) versioned("GetAudioAlarm");
   cmds.push({ cmd: "GetMdAlarm", param: p });
   return cmds.map(c => ({ ...c, action: 0 }));
+}
+
+// Where a camera that moves is looking, gated as reolink_aio does. action 1: the lowest and highest too
+function movesOf(a: Ability, ch: number): Cmd[] {
+  const p = { channel: ch }, ptz = chnVer(a, ch, "ptzType"), cmds: Cmd[] = [];
+  if ([1, 2, 5].includes(ptz) || chnVer(a, ch, "supportDigitalZoom") > 0) {
+    cmds.push({ cmd: "GetZoomFocus", action: 1, param: p });
+    if (chnVer(a, ch, "disableAutoFocus") > 0) cmds.push({ cmd: "GetAutoFocus", action: 1, param: p });
+  }
+  if ([2, 3, 5, 6, 7].includes(ptz) && chnVer(a, ch, "ptzPreset") > 0) cmds.push({ cmd: "GetPtzPatrol", action: 0, param: p }, { cmd: "GetPtzGuard", action: 0, param: p });
+  return cmds;
 }
 
 // A doorbell: by its model, or by what only doorbells have
@@ -287,8 +298,14 @@ const IMAGE = [["bright", "ispBright", "Brightness"], ["contrast", "ispContrast"
 const PTZ = [["Left", "Left"], ["Right", "Right"], ["Up", "Up"], ["Down", "Down"], ["ZoomInc", "Zoom in"], ["ZoomDec", "Zoom out"]] as const;
 const CHARGE = ["Discharging", "Charging", "Charged"];
 
+// Older firmware has a sensitivity for each part of the day: shown as one, and set as one
+function average(sens: unknown): number | undefined {
+  const all = Array.isArray(sens) ? (sens as Value[]).flatMap(x => num(x.sensitivity) ?? []) : [];
+  return all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : undefined;
+}
+
 // One channel's controls and readings, from its answers
-function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<Device, "controls" | "readings"> {
+export function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<Device, "controls" | "readings"> {
   const controls: Device["controls"] = [];
   const readings: Device["readings"] = [];
   const md = pick(r, "GetMdState");
@@ -323,19 +340,21 @@ function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<Device, "
   const isp = pick(r, "GetIsp")?.Isp as Value | undefined;
   if (typeof isp?.dayNight === "string") controls.push({ type: "select", key: "daynight", label: "Day and night", value: isp.dayNight, options: DAY_NIGHT.map(v => ({ value: v, label: v === "Black&White" ? "Black and white" : v })) });
   for (const [field, label, options, ability] of ISP) {
-    const v = isp?.[field] as string | number | undefined;
-    // Firmware that doesn't list the HDR ability at all still has it when the camera reports it
+    // Firmware that doesn't list the HDR ability at all still has it when the camera reports it. One it can't change isn't
+    // read, so it is listed as it came
     const listed = ability && (field !== "hdr" || a.abilityChn?.[ch]?.[ability] !== undefined);
-    if (v === undefined || v === -1 || (listed && chnVer(a, ch, ability) <= 0)) continue;
+    if (listed && chnVer(a, ch, ability) <= 0) continue;
+    const v = isp?.[field] as string | number | undefined;
+    if (v === undefined || v === -1) continue;
     const all = options.some(([o]) => o === v) ? options : [...options, [v, String(v)] as [string | number, string]];
     controls.push({ type: "select", key: `isp:${field}`, label, value: String(v), options: all.map(([value, label]) => ({ value: String(value), label })) });
   }
   if (num(isp?.dayNightThreshold) !== undefined) controls.push({ type: "number", key: "isp:dayNightThreshold", label: "Day and night threshold", value: isp!.dayNightThreshold as number, min: 0, max: 100, step: 1 });
   const track = pick(r, "GetAiCfg");
   if (track && (num(track.bSmartTrack) !== undefined || num(track.aiTrack) !== undefined)) controls.push({ type: "switch", key: "track", label: "Auto tracking", on: (track.bSmartTrack ?? track.aiTrack) === 1 });
-  const sens = pick(r, "GetMdAlarm")?.MdAlarm as Value | undefined;
-  const sensDef = num((sens?.newSens as Value | undefined)?.sensDef);
-  if (sens?.useNewSens === 1 && sensDef !== undefined) controls.push({ type: "number", key: "mdsens", label: "Motion sensitivity", value: 51 - sensDef, min: 1, max: 50, step: 1 });
+  const sens = (pick(r, "GetMdAlarm")?.MdAlarm ?? pick(r, "GetAlarm")?.Alarm) as Value | undefined;
+  const sensDef = sens?.useNewSens === 1 ? num((sens.newSens as Value | undefined)?.sensDef) : average(sens?.sens);
+  if (sensDef !== undefined) controls.push({ type: "number", key: "mdsens", label: "Motion sensitivity", value: 51 - sensDef, min: 1, max: 50, step: 1 });
   const siren = (pick(r, "GetAudioAlarmV20") ?? pick(r, "GetAudioAlarm"))?.Audio as Value | undefined;
   const sirenOn = siren ? (num(siren.enable) ?? num((siren.schedule as Value | undefined)?.enable)) : undefined;
   if (sirenOn !== undefined) controls.push({ type: "switch", key: "siren", label: "Siren on alarm", on: sirenOn === 1 });
@@ -345,7 +364,7 @@ function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<Device, "
   }
   const image = pick(r, "GetImage")?.Image as Value | undefined;
   for (const [field, ability, label] of IMAGE) {
-    if (image && num(image[field]) !== undefined && chnVer(a, ch, ability) > 0) controls.push({ type: "number", key: `image:${field}`, label, value: image[field] as number, min: 0, max: 255, step: 1 });
+    if (image && chnVer(a, ch, ability) > 0 && num(image[field]) !== undefined) controls.push({ type: "number", key: `image:${field}`, label, value: image[field] as number, min: 0, max: 255, step: 1 });
   }
   // Pan / tilt / zoom (ptzType 1: zoom only; 2, 3, 5, 6, 7: pan and tilt), presets, siren
   const ptz = chnVer(a, ch, "ptzType");
@@ -356,8 +375,36 @@ function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<Device, "
   const presets = (pick(r, "GetPtzPreset")?.PtzPreset as { id: number; name: string; enable: number }[] | undefined) ?? [];
   for (const p of presets.filter(p => Number(p.enable) === 1)) controls.push({ type: "button", key: `preset:${p.id}`, label: `Go to ${p.name}` });
   if (chnVer(a, ch, "alarmAudio") > 0 || chnVer(a, ch, "supportAudioAlarm") > 0) controls.push({ type: "button", key: "siren:play", label: "Sound siren" });
+  moveEntities(r, controls);
   extraEntities(r, controls, readings);
   return { controls, readings };
+}
+
+// What the "moves" read adds: zoom and focus as positions, the place it goes back to, its patrols
+function moveEntities(r: CmdResult[], controls: Device["controls"]) {
+  const lens = r.find(x => x.cmd === "GetZoomFocus" && x.code === 0), at = lens?.value?.ZoomFocus as Record<string, Value | undefined> | undefined;
+  const range = lens?.range?.ZoomFocus as Record<string, { pos?: { min?: number; max?: number } } | undefined> | undefined;
+  for (const [field, label] of [["zoom", "Zoom"], ["focus", "Focus"]]) {
+    const { min, max } = range?.[field]?.pos ?? {};
+    if (min === undefined || max === undefined || max <= min) continue;   // without its limits it can't be set: listed as it came
+    const pos = num(at?.[field]?.pos);
+    if (pos !== undefined) controls.push({ type: "number", key: `lens:${field}`, label, value: pos, min, max, step: 1 });
+  }
+  const focus = pick(r, "GetAutoFocus")?.AutoFocus as Value | undefined;
+  if (num(focus?.disable) !== undefined) controls.push({ type: "switch", key: "autofocus", label: "Autofocus", on: focus!.disable === 0 });
+  const guard = pick(r, "GetPtzGuard")?.PtzGuard as Value | undefined;
+  if (guard) {
+    controls.push({ type: "button", key: "guard:set", label: "Save as guard position" });
+    if (guard.bexistPos === 1) {
+      controls.push({ type: "button", key: "guard:go", label: "Go to guard position" }, { type: "switch", key: "guard", label: "Return to guard position", on: guard.benable === 1 });
+      if (num(guard.timeout) !== undefined) controls.push({ type: "number", key: "guard:wait", label: "Return to guard position after", value: guard.timeout as number, min: 10, max: 300, step: 1, unit: "s" });
+    }
+  }
+  const patrols = pick(r, "GetPtzPatrol")?.PtzPatrol as { id: number; name?: string; enable: number }[] | undefined;
+  for (const x of Array.isArray(patrols) ? patrols.filter(x => Number(x.enable) === 1) : []) {
+    const name = x.name || `Patrol ${x.id}`;
+    controls.push({ type: "button", key: `patrol:${x.id}:start`, label: `Start ${name}` }, { type: "button", key: `patrol:${x.id}:stop`, label: `Stop ${name}` });
+  }
 }
 
 // What the "events" and "extras" reads add: a doorbell's button, light, replies and chimes, streams, masks, sensitivities
@@ -426,7 +473,7 @@ function extraEntities(r: CmdResult[], controls: Device["controls"], readings: D
 }
 
 // Device-wide readings: its CPU, Wi-Fi signal (cameras on Wi-Fi) and each disk's use
-function hostReadings(a: Ability, r: CmdResult[]): Device["readings"] {
+export function hostReadings(a: Ability, r: CmdResult[]): Device["readings"] {
   const readings: Device["readings"] = [];
   const cpu = num((pick(r, "GetPerformance")?.Performance as Value | undefined)?.cpuUsed);
   if (cpu !== undefined) readings.push({ key: "cpu", label: "CPU usage", value: `${cpu} %`, group: "diagnostic" });
@@ -437,9 +484,12 @@ function hostReadings(a: Ability, r: CmdResult[]): Device["readings"] {
     const name = `${d.storageType === 2 ? "SD card" : "Disk"}${disks.length > 1 ? ` ${n + 1}` : ""}`;
     const used = d.capacity ? Math.round(100 * (1 - (d.size ?? 0) / d.capacity)) : undefined;
     readings.push({ key: `hdd:${n}`, label: `${name} used`, value: d.mount === 0 ? "Not mounted" : d.format === 0 ? "Not formatted" : used === undefined ? "Unknown" : `${used} %`, group: "diagnostic" });
+    if (d.capacity && d.size !== undefined && used !== undefined) readings.push({ key: `hdd:${n}:free`, label: `${name} free`, value: `${gb(d.size)} of ${gb(d.capacity)}`, group: "diagnostic" });
   });
   return readings;
 }
+
+const gb = (mb: number) => mb >= 1e6 ? `${Math.round(mb / 1e5) / 10} TB` : `${Math.round(mb / 100) / 10} GB`;
 
 const restart = { type: "button" as const, key: "sys:restart", label: "Restart" };
 
@@ -470,7 +520,7 @@ const abilityOf = async (c: ReolinkConfig) => (check((await keep(c, "ability", 3
 // -8: it never answered.
 const REFUSED: Record<number, string> = { [-9]: "The camera doesn't have it", [-26]: "The camera doesn't have it, or this login may not use it", [-8]: "The camera didn't answer in time" };
 const refused = shared("reolink refused", () => new Map<string, Map<string, { code: number; at: number }>>());
-const nameOf = (x: Cmd) => [x.cmd, x.param?.channel, x.param?.ai_type].filter(v => v !== undefined).join(":");
+const nameOf = (x: Cmd) => [x.cmd, x.param?.channel ?? (x.param?.Alarm as Value | undefined)?.channel, x.param?.ai_type].filter(v => v !== undefined).join(":");
 function refusals(c: ReolinkConfig) {
   const all = refused.get(deviceKey(c)) ?? new Map<string, { code: number; at: number }>();
   refused.set(deviceKey(c), all);
@@ -504,7 +554,12 @@ async function channelResults(c: ReolinkConfig, a: Ability, ch: number, doorbell
   const events = doorbell ? await ask(c, [{ cmd: "GetEvents", action: 0, param: { channel: ch } }], "events") : [];
   return [
     ...states, ...events,
-    ...await keep(c, `settings:${ch}`, 55_000, () => ask(c, settings, "settings")),
+    ...await keep(c, `settings:${ch}`, 55_000, async () => {
+      const out = await ask(c, settings, "settings");
+      // Older firmware has the motion sensitivity in another place
+      if (!v20(a) && !pick(out, "GetMdAlarm")) out.push(...await ask(c, [{ cmd: "GetAlarm", action: 0, param: { Alarm: { channel: ch, type: "md" } } }], "settings"));
+      return out;
+    }),
     ...await keep(c, `extras:${ch}`, 5 * 60_000, async () => {
       const out = await ask(c, extras, "extras");
       const paired = ((pick(out, "GetDingDongList")?.DingDongList as Value | undefined)?.pairedlist as { deviceId: number; netState?: number }[] | undefined) ?? [];
@@ -514,14 +569,31 @@ async function channelResults(c: ReolinkConfig, a: Ability, ch: number, doorbell
       }
       return out;
     }),
+    ...await keep(c, `moves:${ch}`, 5 * 60_000, () => ask(c, movesOf(a, ch), "moves")),
   ];
+}
+
+// Whether there is newer firmware: the camera asks Reolink itself, which can take it long and holds up
+// everything else asked of it. So once a day, on its own, a while after the read that found it due
+const DAY = 86_400_000;
+const newer = shared("reolink newer firmware", () => new Map<string, { at: number; firmware?: string; found?: number }>());
+function newerFirmware(c: ReolinkConfig, a: Ability, firmware?: string): Device["readings"] {
+  if (hostVer(a, "upgrade") < 2) return [];
+  const key = deviceKey(c), kept = newer.get(key);
+  if (!kept || Date.now() - kept.at > DAY || kept.firmware !== firmware) {
+    const asked: { at: number; firmware?: string; found?: number } = { at: Date.now(), firmware, found: undefined };
+    newer.set(key, asked);
+    setTimeout(() => ask(c, [{ cmd: "CheckFirmware" }], "firmware").then(r => { asked.found = num(pick(r, "CheckFirmware")?.newFirmware); }, () => {}), 30_000).unref();   // no answer: asked again tomorrow
+  }
+  const found = newer.get(key)!.found;
+  return found === undefined ? [] : [{ key: "firmware", label: "Firmware", value: found ? "Update available" : "Up to date", group: "diagnostic", track: true }];
 }
 
 // The answers, read through tracked(): what no control or reading used is listed on the device's page. Left out: email
 // and FTP settings (accounts), and the hour-by-hour schedules.
 const PRIVATE = /^Get(Email|Ftp)/;
 const NOISE = /(^|\.)(channel|table|permit)(\.|$)/;
-function answers(results: CmdResult[]) {
+export function answers(results: CmdResult[]) {
   const all = results.filter(r => r.code === 0 && r.value).map(r => {
     // Most answers are one named object ({ Isp: … }); one with plain values is named after its command
     const plain = Object.values(r.value!).some(v => typeof v !== "object");
@@ -536,17 +608,27 @@ function answers(results: CmdResult[]) {
 
 // What couldn't be read, and the abilities the device lists that Tiberius never looked at. ch: a channel's, else the
 // device as a whole (a single camera is both)
+const HOST_RISKS = ["performance", "firmware"];
 function missedOf(c: ReolinkConfig, results: CmdResult[], unused: string[] = [], ch?: number): DeviceReport["missed"] {
   const mine = (name: string) => ch === undefined ? !/:\d/.test(name) : name.split(":")[1] === String(ch);
   const thing = (cmd: string) => labelOf("", [cmd.replace(/^Get/, "").replace(/V20$/, "")]);
-  const skipped = [...refusals(c)].filter(([name]) => mine(name));
-  const failed = results.filter(r => r.code !== 0 && !skipped.some(([name]) => name.split(":")[0] === r.cmd));
+  const old = !!pick(results, "GetAlarm");   // the sensitivity came the older way: nothing is missing
+  const skipped = [...refusals(c)].filter(([name]) => mine(name) && !(old && name.startsWith("GetMdAlarm:")));
+  const failed = results.filter(r => r.code !== 0 && !(old && r.cmd === "GetMdAlarm") && !skipped.some(([name]) => name.split(":")[0] === r.cmd));
   return [
     ...skipped.map(([name, r]) => ({ what: [thing(name.split(":")[0]), name.split(":")[2]].filter(Boolean).join(" "), why: REFUSED[r.code] })),
     ...failed.map(r => ({ what: thing(r.cmd), why: r.error?.detail ? `The camera answered: ${r.error.detail}` : "The camera didn't answer it" })),
-    ...[...(avoided.get(deviceKey(c)) ?? [])].filter(what => (what === "performance") === (ch === undefined)).map(what => ({ what: RISKY[what], why: "Not asked: this firmware's web service stopped after it" })),
+    ...[...(avoided.get(deviceKey(c)) ?? [])].filter(what => HOST_RISKS.includes(what) === (ch === undefined)).map(what => ({ what: RISKY[what], why: "Not asked: this firmware's web service stopped after it" })),
     ...unused.map(what => ({ what, why: "The camera has it, Tiberius doesn't use it yet" })),
   ];
+}
+
+// What this camera has and Tiberius leaves alone, with the reason
+export function leftOut(a: Ability, ch: number, results: CmdResult[]): DeviceReport["missed"] {
+  const missed: DeviceReport["missed"] = [];
+  if (automations(a, ch)) for (const what of ["Email alerts", "FTP upload", ...(chnVer(a, ch, "alarmAudio") > 0 || chnVer(a, ch, "supportAudioAlarm") > 0 ? ["Siren on alarm"] : [])]) missed.push({ what, why: "This camera has them in the automations of the Reolink app" });
+  else if (results.some(r => PRIVATE.test(r.cmd) && r.code === 0)) missed.push({ what: "Email and FTP settings", why: "They hold accounts and addresses, so only their on and off is shown" });
+  return missed;
 }
 
 // The abilities (version above 0) that nothing in this read looked at
@@ -589,8 +671,8 @@ export async function listReolinkDevices(i: Integration): Promise<Device[]> {
 const sharper = (r: CmdResult[]) => /264/.test(String(((pick(r, "GetEnc")?.Enc as Value | undefined)?.mainStream as Value | undefined)?.vType ?? "")) ? { liveLarge: true } : {};
 
 async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promise<void>): Promise<Device[]> {
-  const raw = await abilityOf(c);
-  const seenAbilities = tracked(raw);
+  const ability = await abilityOf(c);
+  const seenAbilities = tracked(ability);
   const a = seenAbilities.value;
   // Its CPU, alone and before anything else: answering other requests raises it (reolink_aio does the same)
   const cpu = hostVer(a, "performance") > 0 ? await keep(c, "performance", 55_000, () => ask(c, [{ cmd: "GetPerformance", action: 0, param: {} }], "performance")) : [];
@@ -615,7 +697,7 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
     ...(dev.hardVer ? [{ label: "Hardware", value: dev.hardVer }] : []),
     { label: "Address", value: c.host },
   ];
-  const readings = hostReadings(a, host);
+  const readings = [...hostReadings(a, host), ...newerFirmware(c, a, dev.firmVer)];
   const channels = dev.channelNum ?? 1;
   if (channels <= 1 || /ipc/i.test(dev.type ?? "")) {
     const results = await channelResults(c, a, 0, isDoorbell(a, 0, dev.model));
@@ -626,21 +708,27 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
       controls: [...e.controls, ...(canRestart ? [restart] : [])], readings: [...e.readings, ...readings], details, live: true, ...sharper(got.results),
       report: {
         more: [...own.left(), ...got.left()],
-        missed: [...missedOf(c, hostRead), ...missedOf(c, results, unusedAbilities(raw, seenAbilities, 0), 0)],
+        missed: [...missedOf(c, hostRead), ...missedOf(c, results, unusedAbilities(ability, seenAbilities, 0), 0), ...leftOut(a, 0, results)],
       },
     }];
   }
   // NVR / hub: the recorder itself (CPU, disks, restart), then one device per channel with a camera on it
   const [st] = await authed(c, [{ cmd: "GetChannelstatus", action: 0, param: {} }]);
-  const status = ((check(st) as { status?: { channel: number; name?: string; online?: number; typeInfo?: string }[] }).status ?? []);
-  const cameras = await Promise.all(status.map(async s => {
-    const failed: DeviceReport["missed"] = [];
+  const status = ((check(st) as { status?: { channel: number; name?: string; online?: number; typeInfo?: string; sleep?: number }[] }).status ?? []);
+  const cameras = await Promise.all(status.map(async raw => {
+    const told = tracked(raw), s = told.value;
+    const failed: DeviceReport["missed"] = s.online === 1 ? [] : [{ what: "Settings and detections", why: "The recorder has no connection to this camera now" }];
+    // What the camera itself is, as the recorder knows it: it changes with its firmware
+    const [type] = s.online === 1 ? await keep(c, `type:${s.channel}`, 3_600_000, () => ask(c, [{ cmd: "GetChnTypeInfo", action: 0, param: { channel: s.channel } }], "other")).catch(() => []) : [];
+    const about = type?.code === 0 && type.value ? tracked(type.value, { ignore: /^(channel|typeInfo)$/ }) : null, text = (v: unknown) => typeof v === "string" && v ? v : undefined;
+    const firmware = text(about?.value.firmVer), board = text(about?.value.boardInfo);
     const results = s.online === 1 ? await channelResults(c, a, s.channel, isDoorbell(a, s.channel, s.typeInfo)).catch((err: unknown) => {
       failed.push({ what: "Settings and detections", why: err instanceof Error ? err.message : String(err) });
       return [] as CmdResult[];
     }) : [];
     const got = answers(results);
     const e = s.online === 1 ? channelEntities(a, s.channel, got.results) : { controls: [], readings: [] };
+    if (num(s.sleep) !== undefined) e.readings.push({ key: "sleep", label: "Asleep", value: s.sleep === 1 ? "Yes" : "No", group: "diagnostic" });   // a battery camera, most of the day
     return {
       id: String(s.channel),
       name: s.name || `Channel ${s.channel + 1}`,
@@ -648,15 +736,15 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
       kind: "camera" as const,
       online: s.online === 1,
       ...e,
-      details: [{ label: "Recorder", value: dev.name || dev.model || c.host }, { label: "Channel", value: String(s.channel + 1) }, ...(s.typeInfo ? [{ label: "Model", value: s.typeInfo }] : [])],
+      details: [{ label: "Recorder", value: dev.name || dev.model || c.host }, { label: "Channel", value: String(s.channel + 1) }, ...(s.typeInfo ? [{ label: "Model", value: s.typeInfo }] : []), ...(firmware ? [{ label: "Firmware", value: firmware }] : []), ...(board ? [{ label: "Hardware", value: board }] : [])],
       live: true, ...sharper(got.results),
-      report: { more: got.left(), missed: [...failed, ...s.online === 1 ? missedOf(c, results, unusedAbilities(raw, seenAbilities, s.channel), s.channel) : []] },
+      report: { more: [...told.left(), ...about?.left() ?? [], ...got.left()], missed: [...failed, ...(s.online === 1 ? missedOf(c, results, unusedAbilities(ability, seenAbilities, s.channel), s.channel) : []), ...(s.online === 1 ? leftOut(a, s.channel, results) : [])] },
     };
   }));
   const recorder: Device = {
     id: "nvr", name: dev.name || dev.model || "Recorder", model: dev.model, kind: "other", online: true, ip: c.host.replace(/:\d+$/, ""),
     controls: canRestart ? [restart] : [], readings, details: [...details, { label: "Channels", value: String(channels) }],
-    report: { more: own.left(), missed: missedOf(c, hostRead, unusedAbilities(raw, seenAbilities)) },
+    report: { more: own.left(), missed: missedOf(c, hostRead, unusedAbilities(ability, seenAbilities)) },
   };
   return [recorder, ...cameras];
 }
@@ -694,10 +782,23 @@ export async function reolinkAction(c: ReolinkConfig, deviceId: string, key: str
       }
     }), r => r.some(x => x.error?.rspCode === -6));
     for (const r of out) check(r);
+    if (ptz[1].startsWith("Zoom")) kept.delete(`${deviceKey(c)}:moves:${ch}`);
     return;
   }
   const preset = key.match(/^preset:(\d{1,3})$/);
   if (preset) return send([{ cmd: "PtzCtrl", action: 0, param: { ...p, op: "ToPos", id: Number(preset[1]), speed: 32 } }]);
+  const lens = key.match(/^lens:(zoom|focus)$/);
+  if (lens) {
+    const [cur] = await authed(c, [{ cmd: "GetZoomFocus", action: 1, param: p }]);
+    check(cur);
+    const { min, max } = (cur.range?.ZoomFocus as Record<string, { pos?: { min?: number; max?: number } }> | undefined)?.[lens[1]]?.pos ?? {};
+    if (min === undefined || max === undefined) throw new Error("Unsupported action");
+    await send([{ cmd: "StartZoomFocus", action: 0, param: { ZoomFocus: { ...p, op: lens[1] === "zoom" ? "ZoomPos" : "FocusPos", pos: number(value, min, max) } } }]);
+    await new Promise(r => setTimeout(r, 3000));   // the lens takes its time: read before that, it is still on its way
+    return dropKept(c);
+  }
+  const patrol = key.match(/^patrol:(\d{1,3}):(start|stop)$/);
+  if (patrol) return send([{ cmd: "PtzCtrl", action: 0, param: { ...p, op: patrol[2] === "start" ? "StartPatrol" : "StopPatrol", id: Number(patrol[1]) } }]);
   const image = key.match(/^image:(bright|contrast|saturation|hue|sharpen)$/);
   if (image) return send([{ cmd: "SetImage", action: 0, param: { Image: { ...p, [image[1]]: number(value, 0, 255) } } }]);
   const say = key.match(/^say:(\d{1,6})$/);
@@ -751,7 +852,18 @@ export async function reolinkAction(c: ReolinkConfig, deviceId: string, key: str
       const [cur] = await authed(c, [{ cmd: "GetAiCfg", action: 0, param: p }]);
       return send([{ cmd: "SetAiCfg", action: 0, param: { ...p, ["bSmartTrack" in check(cur) ? "bSmartTrack" : "aiTrack"]: flag(value) } }]);
     }
-    case "mdsens": return send([{ cmd: "SetMdAlarm", action: 0, param: { MdAlarm: { ...p, useNewSens: 1, newSens: { sensDef: 51 - number(value, 1, 50) } } } }]);
+    case "autofocus": return send([{ cmd: "SetAutoFocus", action: 0, param: { AutoFocus: { ...p, disable: flag(value) ? 0 : 1 } } }]);
+    // "setPos" writes the guard's settings; only with bSaveCurrentPos does it move the position
+    case "guard": return send([{ cmd: "SetPtzGuard", action: 0, param: { PtzGuard: { ...p, cmdStr: "setPos", benable: flag(value) } } }]);
+    case "guard:wait": return send([{ cmd: "SetPtzGuard", action: 0, param: { PtzGuard: { ...p, cmdStr: "setPos", timeout: number(value, 10, 300) } } }]);
+    case "guard:set": return send([{ cmd: "SetPtzGuard", action: 0, param: { PtzGuard: { ...p, cmdStr: "setPos", bSaveCurrentPos: 1 } } }]);
+    case "guard:go": return send([{ cmd: "SetPtzGuard", action: 0, param: { PtzGuard: { ...p, cmdStr: "toPos" } } }]);
+    case "mdsens": if (refusals(c).has(`GetMdAlarm:${ch}`)) {
+      // Older firmware: its list of day parts is sent back, each with this sensitivity
+      const [cur] = await authed(c, [{ cmd: "GetAlarm", action: 0, param: { Alarm: { ...p, type: "md" } } }]), sensitivity = 51 - number(value, 1, 50);
+      const { sens } = check(cur).Alarm as { sens?: Value[] };
+      return send([{ cmd: "SetAlarm", action: 0, param: { Alarm: { ...p, type: "md", sens: (sens ?? []).map(x => ({ ...x, sensitivity })) } } }]);
+    } else return send([{ cmd: "SetMdAlarm", action: 0, param: { MdAlarm: { ...p, useNewSens: 1, newSens: { sensDef: 51 - number(value, 1, 50) } } } }]);
     case "siren": {
       return send([v20(a)
         ? { cmd: "SetAudioAlarmV20", action: 0, param: { Audio: { enable: flag(value), schedule: p } } }

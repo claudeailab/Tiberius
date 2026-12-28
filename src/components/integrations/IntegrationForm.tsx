@@ -446,7 +446,7 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
             )}
 
             {provider === "matter" && !editing && (
-              <p className="text-sm text-muted-foreground">Nothing to fill in. Next, you add each device with its pairing code.</p>
+              <p className="text-sm text-muted-foreground">Nothing to fill in. Next, you add each device: first to Apple Home, then here, with the pairing code the Home app gives.</p>
             )}
 
             {(provider === "openai" || provider === "anthropic") && !editing && (

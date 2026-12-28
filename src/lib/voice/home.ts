@@ -58,7 +58,7 @@ function line(ref: string, d: Device, area: string | undefined, all = false): st
   const readings = d.readings.filter(r => all || r.group !== "diagnostic").map(r => `${quoted(r.label)}: ${r.value}`);
   if (d.power !== undefined && !d.readings.some(r => r.key === "power")) readings.push(`"Power": ${d.power} W`);
   if (d.media?.title) readings.push(`"Playing": ${d.media.title}${d.media.artist ? ` by ${d.media.artist}` : ""}`);
-  const days = d.weather?.days.map(x => `${x.date} ${x.min} to ${x.max} °C, rain ${x.rain ?? "?"} %`);
+  const days = d.weather?.days.map(x => `${x.date} ${x.min} to ${x.max} °C, rain ${x.rain ?? "?"} %${x.amount ? ` ${x.amount} mm` : ""}${x.uv === null ? "" : `, UV ${Math.round(x.uv)}`}`);
   const apart = settingsOf(d), controls = settable(d).filter(c => all || !apart.includes(c)).map(control);
   if (apart.length && !all) readings.push(`and ${apart.length} settings of its own: look shows them`);
   return `${parts.join(" | ")} | ${[...controls, ...readings, ...(days ? [`"Next days": ${days.join("; ")}`] : [])].join("; ") || "nothing"}`;

@@ -4,7 +4,7 @@ import type { Keeper } from "./ai-program";
 import { BACKUP_ENDED, CLAUDE_ENDED, claudeAccount, claudeCode, claudeModels, endClaudeSignIn } from "./claude-code";
 import { codex, codexAccount, endCodexSignIn } from "./codex";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type AiSettings, type Integration, type IntegrationConfig } from "./store";
-import { isAi, type AiChoice, type AiModel, type AiProvider, type IntegrationDevices } from "./types";
+import { isAi, type AiChoice, type AiModel, type AiUsage, type AiProvider, type IntegrationDevices } from "./types";
 
 // The AI integrations (Claude, ChatGPT): no devices, only a sign-in, a model and its effort. What uses AI (the flow chat)
 // asks here for the connected ones; with none connected it isn't shown at all.
@@ -47,13 +47,13 @@ export const keeper = (i: Integration): Keeper => ({
 });
 
 // Asks the maker's program, which takes seconds to start: only for a check. What it said last is in the settings (models)
-export async function aiModels(i: AiIntegration): Promise<AiModel[]> {
+export async function aiModels(i: AiIntegration): Promise<{ models: AiModel[]; usage: AiUsage }> {
   if (!isSignedIn(i.config)) throw new SignInEnded(NOT_SIGNED_IN[i.config.provider]);
   const k = keeper(i);
   if (i.config.provider === "openai") {
-    const { account, models } = await codexAccount(k);
+    const { account, ...rest } = await codexAccount(k);
     if (account !== i.config.account) await saveAi(i, { account });
-    return models;
+    return rest;
   }
   if (!i.config.signIn) {                            // on the backup token, which doesn't say whose it is
     if (i.config.backup!.ends <= Date.now()) throw new SignInEnded(BACKUP_ENDED, true);
@@ -87,7 +87,7 @@ export const usedNow = (i: AiIntegration, model: AiModel) => i.config.signIn ? m
 
 // Its page as of the last check, without asking anything
 export const savedAi = async (i: AiIntegration): Promise<IntegrationDevices> =>
-  ({ integration: summarize(i), devices: [], models: i.config.models, answers: (await connectedAis())[0] });
+  ({ integration: summarize(i), devices: [], models: i.config.models, usage: i.config.usage, answers: (await connectedAis())[0] });
 
 const FIRST_CHOICE = "opus";
 
@@ -104,7 +104,7 @@ export async function loadAi(i: AiIntegration): Promise<IntegrationDevices> {
     return ended ? result("error", i.statusMessage!) : result("pending", NOT_SIGNED_IN[i.config.provider]);
   }
   try {
-    const models = await aiModels(i);
+    const { models, usage } = await aiModels(i);
     if (!models.length) throw new Error("No models are available to this account");
     i.config = await saved(i) ?? i.config;           // a model may have been chosen meanwhile
     let model = models.find(m => m.value === i.config.model);
@@ -114,6 +114,7 @@ export async function loadAi(i: AiIntegration): Promise<IntegrationDevices> {
       await saveAi(i, { model: model.value, modelLabel: model.label, effort: effortFor(model, i.config.effort) });
     }
     if (JSON.stringify(models) !== JSON.stringify(i.config.models)) await saveAi(i, { models });
+    if (JSON.stringify(usage) !== JSON.stringify(i.config.usage)) await saveAi(i, { usage });
     await setIntegrationStatus(i.id, "connected", usedNow(i, model));
     return result("connected", usedNow(i, model));
   } catch (err) {

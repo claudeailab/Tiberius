@@ -1,9 +1,11 @@
 import type { IClientOptions, MqttClient } from "mqtt";
+import { getDateTimePrefs } from "@/lib/datetime-server";
 import { describeError } from "@/lib/errors";
 import { shared } from "@/lib/shared";
 import type { PushEmit } from "./hub";
 import { deviceIdOf, identifiersOf, mqttDevice, nameOf, topicsOf, viaOf, type Entity, type Message, type Outgoing } from "./mqtt-entities";
 import { expand } from "./mqtt-names";
+import { clock } from "./mqtt-template";
 import type { Integration, MqttConfig } from "./store";
 import type { Device } from "./types";
 
@@ -201,6 +203,7 @@ export const forgetMqtt = (id: number) => { end(id); wanted.delete(id); };
 
 export async function listMqttDevices(i: Integration, c: MqttConfig): Promise<Device[]> {
   const conn = await connection(i.id, c);
+  clock.prefs = await getDateTimePrefs().catch(() => clock.prefs);
   await Promise.race([conn.settled, new Promise(r => setTimeout(r, 12_000))]);
   if (!conn.connected) {
     const why = conn.error;

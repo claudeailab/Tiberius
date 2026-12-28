@@ -2,8 +2,8 @@ import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
 import { SignInEnded, describeError } from "@/lib/errors";
-import { lines, program, programEnv, remove, saveNewSignIn, scratch, withSignIn, type AiEnd, type AiQuestion, type Keeper, type Program, type SignInFiles } from "./ai-program";
-import { EFFORTS, type AiModel } from "./types";
+import { lines, program, programEnv, remove, saveNewSignIn, scratch, planName, withSignIn, type AiEnd, type AiQuestion, type Keeper, type Program, type SignInFiles } from "./ai-program";
+import { EFFORTS, type AiModel, type AiUsage } from "./types";
 
 // ChatGPT through Codex, OpenAI's own program (open source, Apache-2.0), driven by its app-server
 // (learn.chatgpt.com/docs/app-server): it is made to be built into other apps.
@@ -148,16 +148,36 @@ export async function endCodexSignIn(k: Keeper) {
 
 const signedOut = (message: string) => /sign in again|log out|not logged in|\b401\b/i.test(message);
 
+interface Limit { limitName?: string | null; planType?: string | null; primary?: Window | null; secondary?: Window | null; credits?: { hasCredits: boolean; unlimited: boolean; balance?: string | null } | null }
+interface Window { usedPercent: number; windowDurationMins?: number | null; resetsAt?: number | null }
+interface Limits { rateLimits?: Limit | null; rateLimitsByLimitId?: Record<string, Limit | undefined> | null }
+
+const lasts = (minutes?: number | null) => !minutes ? "Limit" : minutes < 1440 ? `${Math.round(minutes / 60)} hours` : minutes === 10_080 ? "Week" : `${Math.round(minutes / 1440)} days`;
+
+export function codexUsage(l: Limits | null, plan?: string): AiUsage {
+  const by = Object.values(l?.rateLimitsByLimitId ?? {}).filter(x => !!x), all = by.length ? by : l?.rateLimits ? [l.rateLimits] : [];
+  const credits = l?.rateLimits?.credits, type = plan && plan !== "unknown" ? plan : l?.rateLimits?.planType;
+  return {
+    ...(type && type !== "unknown" ? { plan: planName(type) } : {}),
+    ...(credits?.unlimited ? { credits: "Unlimited" } : credits?.hasCredits && credits.balance ? { credits: credits.balance } : {}),
+    limits: all.flatMap(x => [x.primary, x.secondary].flatMap(w => w ? [{
+      label: `${lasts(w.windowDurationMins)}${x.limitName ? `, ${x.limitName}` : ""}`, used: w.usedPercent, ...(w.resetsAt ? { resets: new Date(w.resetsAt * 1000).toISOString() } : {}),
+    }] : [])),
+  };
+}
+
 // Who is signed in, and the models the account has, in OpenAI's own order
-export function codexAccount(k: Keeper): Promise<{ account?: string; models: AiModel[] }> {
+export function codexAccount(k: Keeper): Promise<{ account?: string; models: AiModel[]; usage: AiUsage }> {
   return withSignIn(k, FILES, async dir => {
     const s = await session(dir);
     try {
-      const who = await s.ask<{ account: { type: string; email?: string | null } | null }>("account/read").catch(err => { throw signedOut(describeError(err)) ? new SignInEnded(CHATGPT_ENDED) : err; });
+      const who = await s.ask<{ account: { type: string; email?: string | null; planType?: string; workspaceName?: string | null } | null }>("account/read").catch(err => { throw signedOut(describeError(err)) ? new SignInEnded(CHATGPT_ENDED) : err; });
       if (who.account?.type !== "chatgpt") throw new SignInEnded(CHATGPT_ENDED);
       const { data } = await s.ask<{ data: { model: string; displayName: string; supportedReasoningEfforts?: { reasoningEffort: string }[] }[] }>("model/list", { limit: 50 });
+      const limits = await s.ask<Limits>("account/rateLimits/read").catch(() => null);   // nothing depends on it
       return {
         account: who.account.email ?? undefined,
+        usage: { ...codexUsage(limits, who.account.planType), ...(who.account.workspaceName ? { workspace: who.account.workspaceName } : {}) },
         // Its "ultra" and "persistent" hand work to other agents, which a question here doesn't have
         models: data.map(m => ({ value: m.model, label: m.displayName, efforts: m.supportedReasoningEfforts?.map(e => e.reasoningEffort).filter(e => e in EFFORTS) })),
       };

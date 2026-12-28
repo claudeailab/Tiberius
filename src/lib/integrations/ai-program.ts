@@ -153,3 +153,6 @@ export async function* lines<T>(out: NodeJS.ReadableStream): AsyncGenerator<T> {
     for (const part of parts) if (part.startsWith("{")) yield JSON.parse(part) as T;
   }
 }
+
+// "max", "self_serve_business_prolite" → "Max", "Self serve business prolite"
+export const planName = (plan: string) => { const words = plan.replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };

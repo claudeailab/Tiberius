@@ -6,8 +6,8 @@ import type { AddressInfo } from "net";
 import path from "path";
 import { promisify } from "util";
 import { SignInEnded } from "@/lib/errors";
-import { lines, program, programEnv, remove, saveNewSignIn, scratch, withSignIn, type AiEnd, type AiQuestion, type Keeper, type Program, type SignInFiles } from "./ai-program";
-import { EFFORTS, type AiModel } from "./types";
+import { lines, program, programEnv, remove, saveNewSignIn, scratch, planName, withSignIn, type AiEnd, type AiQuestion, type Keeper, type Program, type SignInFiles } from "./ai-program";
+import { EFFORTS, type AiModel, type AiUsage } from "./types";
 
 // Claude through Claude Code, Anthropic's own program: the account's owner signs in to it with their Claude plan, and it
 // answers what Tiberius asks. No app and no key: its sign-in page shows a code, which is pasted here and handed to it.
@@ -175,26 +175,49 @@ export async function claudeAccount(k: Keeper): Promise<ClaudeAccount | null> {
 const SLOW = 10 * 60_000;   // ms a tool may take: by itself it gives up after one minute
 const COMMON = ["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"];
 
-// The models the plan has: names that follow the newest of each kind ("opus"), labelled with the present one
-export async function claudeModels(k: Keeper): Promise<AiModel[]> {
+interface Used { utilization?: number | null; resets_at?: string | null }
+interface PlanUsage { subscription_type?: string | null; rate_limits?: Record<string, unknown> | null }
+const WINDOWS: Record<string, string> = { five_hour: "5 hours", seven_day: "Week", seven_day_opus: "Week, Opus", seven_day_sonnet: "Week, Sonnet" };
+
+// Anthropic calls this answer experimental: whatever is missing from it is left out
+export function claudeUsage(u: PlanUsage | null, who?: { organization?: string; subscriptionType?: string }): AiUsage {
+  const plan = u?.subscription_type ?? who?.subscriptionType, r = u?.rate_limits ?? {};
+  const row = (label: string, w: Used | null | undefined) => typeof w?.utilization === "number" ? [{ label, used: w.utilization, ...(w.resets_at ? { resets: new Date(w.resets_at).toISOString() } : {}) }] : [];
+  const models = Array.isArray(r.model_scoped) ? r.model_scoped as (Used & { display_name?: string })[] : [];
+  return {
+    ...(plan ? { plan: planName(plan) } : {}), ...(who?.organization ? { workspace: who.organization } : {}),
+    limits: [...Object.entries(WINDOWS).flatMap(([key, label]) => row(label, r[key] as Used)), ...models.flatMap(m => row(`Week, ${m.display_name ?? "one model"}`, m)), ...row("Extra usage", r.extra_usage as Used)],
+  };
+}
+
+// The models the plan has, and what of it is used: names that follow the newest of each kind ("opus"), labelled with the present one
+export async function claudeModels(k: Keeper): Promise<{ models: AiModel[]; usage: AiUsage }> {
   const claude = await claudeCode();
   return asOwner(k, (dir, env) => readModels(claude, dir, env));
 }
 
-async function readModels(claude: string, dir: string, env: NodeJS.ProcessEnv): Promise<AiModel[]> {
+async function readModels(claude: string, dir: string, env: NodeJS.ProcessEnv): Promise<{ models: AiModel[]; usage: AiUsage }> {
   const child = spawn(claude, [...COMMON, "--tools", "", "--input-format", "stream-json"], { cwd: dir, env, stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
   child.once("error", () => child.stdout.destroy());
   child.stdin.on("error", () => {});
-  child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: "models", request: { subtype: "initialize" } })}\n`);
+  const ask = (id: string, request: object) => child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`);
+  ask("models", { subtype: "initialize" });
+  let models: AiModel[] | undefined, who: { organization?: string; subscriptionType?: string } | undefined, late: ReturnType<typeof setTimeout> | undefined;
   try {
-    for await (const e of lines<{ type: string; response?: { response?: { models?: { value: string; displayName: string; description?: string; supportedEffortLevels?: string[] }[] } } }>(child.stdout)) {
+    for await (const e of lines<{ type: string; response?: { request_id?: string; response?: PlanUsage & { account?: typeof who; models?: { value: string; displayName: string; description?: string; supportedEffortLevels?: string[] }[] } } }>(child.stdout)) {
       if (e.type !== "control_response") continue;
-      return (e.response?.response?.models ?? []).filter(m => m.value !== "default").map(m => {
+      const said = e.response?.response;
+      if (models) return { models, usage: claudeUsage(said ?? null, who) };
+      who = said?.account;
+      models = (said?.models ?? []).filter(m => m.value !== "default").map(m => {
         const now = m.description?.split(" · ")[0];
         return { value: m.value, label: now?.startsWith(m.displayName) && /\d/.test(now) ? now : m.displayName, efforts: m.supportedEffortLevels?.filter(l => l in EFFORTS) };
       });
+      ask("usage", { subtype: "get_usage", skip_behaviors: true });
+      late = setTimeout(() => child.kill("SIGKILL"), 10_000);   // the models are what matters
     }
-  } finally { child.kill("SIGKILL"); }
+    if (models) return { models, usage: claudeUsage(null, who) };
+  } finally { clearTimeout(late); child.kill("SIGKILL"); }
   throw new Error("Claude Code didn't answer");
 }
 

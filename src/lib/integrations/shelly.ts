@@ -1,13 +1,17 @@
 import { shared } from "@/lib/shared";
 import { getIntegration, updateIntegration, type Integration, type ShellyConfig } from "./store";
 import { isBluetooth, shellyModel } from "./shelly-models";
-import { ADDED_KEY, addedAction, addedDevices, addedTo, addressesOf, readAdded, virtualsOf, withoutAdded, type ShellyAdded } from "./shelly-added";
+import {
+  ADDED_KEY, NOT_PRESSED, PRESS_WORDS, addedAction, addedDevices, addedTo, addressesOf, bleEvent, clock, heardRow, isBleButton, knownTo, namesIn, press, pressedAddresses, pressedAt, problem, problemsOf, readAdded, virtualsOf, withoutAdded,
+  type ShellyAdded, type ShellyKnown,
+} from "./shelly-added";
+import { getDateTimePrefs } from "@/lib/datetime-server";
 import { DISPLAY_KEY, displayAction, displayButton, displayControls, displayOf, displayPicture, isDisplay, readDisplay, showDisplay, touchDisplay, touching, type Touch } from "./shelly-display";
 import { expectChange } from "./history";
 import { lastFromCloud, type PushEmit } from "./hub";
 import { keepSocket, type KeptSocket } from "./socket";
 import { linkData, localResult, saveLinkData, triedRecently, type ShellyLink } from "./links";
-import { tracked } from "./coverage";
+import { labelOf, tracked } from "./coverage";
 import { normalizeHost, type Device, type DeviceControl, type DeviceKind, type Reading, formatEnergy, formatPower } from "./types";
 import { fetchAgain } from "./again";
 
@@ -129,9 +133,17 @@ async function credentials(i: Integration): Promise<Creds> {
 interface DevInfo { id: string; gen?: string; code?: string; online?: boolean }
 type Status = Record<string, unknown> & { _dev_info?: DevInfo };
 
-function channelControls(s: Status, multiple: (kind: string) => boolean): DeviceControl[] {
+type Names = Record<string, string>;
+// Lights with colours or a colour temperature (RGBW PM, bulbs)
+const COLOR = /^(rgbw?|cct|rgbcct)$/;
+
+// One of several is called by the name people gave it, else by its number
+function channelControls(s: Status, multiple: (kind: string) => boolean, names: Names = {}): DeviceControl[] {
   const controls: DeviceControl[] = [];
-  const label = (kind: string, n: number, base: string) => multiple(kind) ? `${base} ${n + 1}` : base;
+  const label = (kind: string, n: number, base: string) => {
+    const name = names[`${kind}:${n}`];
+    return !multiple(kind) ? base : !name ? `${base} ${n + 1}` : base === "Power" || base === "Light" ? name : `${name} ${base.toLowerCase()}`;
+  };
   const percent = (key: string, name: string, value: unknown): DeviceControl =>
     ({ type: "number", key, label: name, value: typeof value === "number" ? value : null, min: 0, max: 100, step: 1, unit: "%" });
   if (s._dev_info?.gen === "G1") {
@@ -141,18 +153,18 @@ function channelControls(s: Status, multiple: (kind: string) => boolean): Device
       if (typeof l.brightness === "number") controls.push(percent(`light:${n}:brightness`, label("light", n, "Brightness"), l.brightness));
     });
     (s.rollers as { current_pos?: number; positioning?: boolean }[] | undefined)?.forEach((r, n) => {
-      coverButtons(controls, n, multiple("cover"));
+      coverButtons(controls, n, multiple("cover") ? ` ${n + 1}` : "");
       if (r.positioning && typeof r.current_pos === "number") controls.push(percent(`cover:${n}:position`, label("cover", n, "Position"), r.current_pos));
     });
     return controls;
   }
   for (const [k, v] of Object.entries(s)) {
-    const m = k.match(/^(switch|light|cover):(\d+)$/);
+    const m = k.match(/^(switch|light|cover|rgbw?|cct|rgbcct):(\d+)$/);
     if (!m || !v || typeof v !== "object") continue;
     const n = Number(m[2]);
     const x = v as { output?: boolean; brightness?: number; current_pos?: number; slat_pos?: number };
     if (m[1] === "cover") {
-      coverButtons(controls, n, multiple("cover"));
+      coverButtons(controls, n, multiple("cover") ? ` ${names[k] ?? n + 1}` : "");
       // Only a calibrated cover reports its position
       if (typeof x.current_pos === "number") controls.push(percent(`cover:${n}:position`, label("cover", n, "Position"), x.current_pos));
       if (typeof x.slat_pos === "number") controls.push(percent(`cover:${n}:slat`, label("cover", n, "Slat position"), x.slat_pos));
@@ -160,14 +172,13 @@ function channelControls(s: Status, multiple: (kind: string) => boolean): Device
       // A wall display's relay is not its power: it has the name given to it on the display
       const relay = isDisplay(s._dev_info?.code) && (displayOf(s._dev_info!.id)?.relay ?? "Relay");
       controls.push({ type: "switch", key: k, label: relay || label(m[1], n, m[1] === "switch" ? "Power" : "Light"), on: !!x.output });
-      if (m[1] === "light" && typeof x.brightness === "number") controls.push(percent(`light:${n}:brightness`, label("light", n, "Brightness"), x.brightness));
+      if (m[1] !== "switch" && typeof x.brightness === "number") controls.push(percent(`${k}:brightness`, label(m[1], n, "Brightness"), x.brightness));
     }
   }
   return controls;
 }
 
-function coverButtons(controls: DeviceControl[], n: number, multiple: boolean) {
-  const suffix = multiple ? ` ${n + 1}` : "";
+function coverButtons(controls: DeviceControl[], n: number, suffix: string) {
   controls.push(
     { type: "button", key: `cover:${n}:open`, label: `Open${suffix}` },
     { type: "button", key: `cover:${n}:stop`, label: `Stop${suffix}` },
@@ -188,7 +199,7 @@ const IR_CODE = /^S\dCC-/i;
 
 function kindOf(s: Status, controls: DeviceControl[], readings: Reading[]): DeviceKind {
   if (controls.some(c => c.key.startsWith("cover:"))) return "cover";
-  if (controls.some(c => c.key.startsWith("light:"))) return "light";
+  if (controls.some(c => /^(light|rgbw?|cct|rgbcct):/.test(c.key))) return "light";
   if (IR_CODE.test(s._dev_info?.code ?? "")) return "remote";
   if (!controls.length) return readings.some(r => r.group !== "diagnostic") ? "sensor" : "other";
   return PLUG_CODE.test(s._dev_info?.code ?? "") ? "plug" : "switch";
@@ -211,7 +222,7 @@ function metering(s: Status): { power?: number; energy?: number } {
     for (const [k, v] of Object.entries(s)) {
       if (!v || typeof v !== "object") continue;
       const m = v as Meter;
-      if (/^(switch|light|cover|pm1):\d+$/.test(k)) add(m.apower, m.aenergy?.total);
+      if (/^(switch|light|cover|pm1|rgbw?|cct|rgbcct):\d+$/.test(k)) add(m.apower, m.aenergy?.total);
       else if (/^em1:\d+$/.test(k)) add(m.act_power);
       else if (/^em:\d+$/.test(k)) add(m.total_act_power);
       else if (/^em1data:\d+$/.test(k)) add(undefined, m.total_act_energy);
@@ -233,11 +244,17 @@ function duration(seconds: number) {
 // and what is left of the known ones is listed in the device's report (toDevice)
 const KNOWN = new Set(["switch", "light", "cover", "pm1", "em", "em1", "emdata", "em1data", "input", "temperature", "humidity", "devicepower", "illuminance", "smoke", "flood", "script", "motion"]);
 
+// The unit of a value of such a component, by the name Shelly gives it everywhere
+const UNITS: Record<string, string> = { voltage: "V", current: "A", apower: "W", ct: "K", brightness: "%" };
+const TIMES = new Set(["last_updated_ts", "last_update_ts"]);
+
 const title = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).replace(/_/g, " ");
 
 // What the device reports, as readings (entities: sensors and diagnostics) and details (device info).
 // Gen1 and Gen2+ name things differently.
-function describe(s: Status, power?: number, energy?: number, button?: string) {
+// has: the names of its parts, its software, what was added to it, and the last press of an input (only when it is heard)
+interface Has { names?: Names; version?: string; button?: string; added?: ShellyAdded[]; pressed?: (input: string) => string }
+export function describe(s: Status, power?: number, energy?: number, { names = {}, version, button, added = [], pressed }: Has = {}) {
   const readings: Reading[] = [];
   const details: { label: string; value: string }[] = [];
   const read = (key: string, label: string, value: string | undefined, extra: Partial<Reading> = {}) => {
@@ -279,6 +296,13 @@ function describe(s: Status, power?: number, energy?: number, button?: string) {
     if (typeof sensor?.motion === "boolean") state("motion", "Motion", sensor.motion ? "Detected" : "Clear");
     if (typeof s.flood === "boolean") state("flood", "Flood", s.flood ? "Detected" : "Clear");
     if (typeof s.smoke === "boolean") state("smoke", "Smoke", s.smoke ? "Detected" : "Clear");
+    // Shelly Gas
+    const gas = obj("gas_sensor")?.alarm_state, ppm = obj("concentration");
+    if (typeof gas === "string") {
+      state("gas", "Gas", /^(mild|heavy)$/.test(gas) ? "Detected" : gas === "none" ? "Clear" : title(gas));
+      read("gas_leak", "Gas leak", title(gas));
+    }
+    if (ppm?.is_valid !== false) read("gas_level", "Gas level", unit(ppm?.ppm, "ppm", 0));
     const inputs = (s.inputs as { input?: number }[] | undefined) ?? [];
     inputs.forEach((x, n) => state(`input:${n}`, inputs.length > 1 ? `Input ${n + 1}` : "Input", x.input ? "On" : "Off"));
     for (const [name, label, field, u] of [["ext_temperature", "Temperature", "tC", "°C"], ["ext_humidity", "Humidity", "hum", "%"]]) {
@@ -312,20 +336,23 @@ function describe(s: Status, power?: number, energy?: number, button?: string) {
       if (!m || !v || typeof v !== "object") continue;
       const x = v as Record<string, unknown>;
       const n = Number(m[2]);
-      const suffix = many(m[1]) ? ` ${n + 1}` : "";
+      const suffix = many(m[1]) ? ` ${n + 1}` : "", name = names[k];
+      // "Temperature 2", or "Boiler temperature" with the name given to it
+      const called = (base: string, only = true) => !name || !(only || suffix) ? `${base}${suffix}` : name.toLowerCase().includes(base.toLowerCase()) ? name : `${name} ${base.toLowerCase()}`;
       if (["switch", "light", "cover", "pm1"].includes(m[1])) {
-        if (suffix) share(k, `Channel${suffix} `, x.apower, (x.aenergy as { total?: number } | undefined)?.total);
-        read(`${k}:voltage`, `Voltage${suffix}`, unit(x.voltage, "V", 0));
-        read(`${k}:current`, `Current${suffix}`, unit(x.current, "A", 2));
-        diag(`${k}:temperature`, `Device temperature${suffix}`, unit((x.temperature as { tC?: number } | undefined)?.tC, "°C"));
-        if (typeof x.source === "string") diag(`${k}:source`, `Last command source${suffix}`, x.source);
-        if (m[1] === "cover" && typeof x.state === "string") read(`${k}:state`, `State${suffix}`, title(x.state), { track: true, quiet: true, words: ["Open", "Closed", "Opening", "Closing", "Stopped", "Calibrating"] });
-        diag(`${k}:pf`, `Power factor${suffix}`, num(x.pf) === undefined ? undefined : round(num(x.pf)!, 2));
-        diag(`${k}:freq`, `Frequency${suffix}`, unit(x.freq, "Hz"));
-        returned(`${k}:returned`, `Energy returned${suffix}`, (x.ret_aenergy as { total?: number } | undefined)?.total);
+        if (suffix) share(k, name ? `${name} ` : `Channel${suffix} `, x.apower, (x.aenergy as { total?: number } | undefined)?.total);
+        read(`${k}:voltage`, called("Voltage", false), unit(x.voltage, "V", 0));
+        read(`${k}:current`, called("Current", false), unit(x.current, "A", 2));
+        diag(`${k}:temperature`, called("Device temperature", false), unit((x.temperature as { tC?: number } | undefined)?.tC, "°C"));
+        if (typeof x.source === "string") diag(`${k}:source`, called("Last command source", false), x.source);
+        if (m[1] === "cover" && typeof x.state === "string") read(`${k}:state`, called("State", false), title(x.state), { track: true, quiet: true, words: ["Open", "Closed", "Opening", "Closing", "Stopped", "Calibrating"] });
+        diag(`${k}:pf`, called("Power factor", false), num(x.pf) === undefined ? undefined : round(num(x.pf)!, 2));
+        diag(`${k}:freq`, called("Frequency", false), unit(x.freq, "Hz"));
+        returned(`${k}:returned`, called("Energy returned", false), (x.ret_aenergy as { total?: number } | undefined)?.total);
       } else if (m[1] === "em") {
         for (const p of ["a", "b", "c"]) meter(`${k}:${p}`, `Phase ${p.toUpperCase()}${suffix}`, x, `${p}_`);
         read(`${k}:total_current`, `Total current${suffix}`, unit(x.total_current, "A", 2));
+        read(`${k}:n:current`, `Neutral current${suffix}`, unit(x.n_current, "A", 2));
       } else if (m[1] === "em1") {
         meter(k, many("em1") ? `Meter ${n + 1}` : "Meter", x, "");
       } else if (m[1] === "emdata") {
@@ -335,38 +362,47 @@ function describe(s: Status, power?: number, energy?: number, button?: string) {
         if (suffix) share(k, `Meter${suffix} `, undefined, x.total_act_energy);
         returned(`${k}:returned`, `Energy returned${suffix}`, x.total_act_ret_energy);
       } else if (m[1] === "input") {
-        state(k, !display ? `Input${suffix}` : n ? `Side button ${n}` : "Wall switch", onOff(x.state));
-        read(`${k}:percent`, `Input${suffix} level`, unit(x.percent, "%"));
-        read(`${k}:counts`, `Input${suffix} count`, num((x.counts as { total?: number } | undefined)?.total)?.toString());
-        read(`${k}:freq`, `Input${suffix} frequency`, unit(x.freq, "Hz"));
+        // A button has no state (null), only presses
+        if (pressed && !display && "state" in x && (x.state === null || x.state === undefined)) read(`${k}:press`, name ?? `Button${suffix}`, pressed(k), { track: true, words: PRESS_WORDS });
+        state(k, name ? name : !display ? `Input${suffix}` : n ? `Side button ${n}` : "Wall switch", onOff(x.state));
+        read(`${k}:percent`, called("Input level"), unit(x.percent, "%"));
+        read(`${k}:counts`, called("Input count"), num((x.counts as { total?: number } | undefined)?.total)?.toString());
+        read(`${k}:freq`, called("Input frequency"), unit(x.freq, "Hz"));
       } else if (m[1] === "temperature") {
-        read(k, `Temperature${suffix}`, unit(x.tC, "°C"));
+        read(k, called("Temperature"), unit(x.tC, "°C"));
       } else if (m[1] === "humidity") {
-        read(k, `Humidity${suffix}`, unit(x.rh, "%", 0));
+        read(k, called("Humidity"), unit(x.rh, "%", 0));
       } else if (m[1] === "devicepower") {
         read(k, "Battery", unit((x.battery as { percent?: number } | undefined)?.percent, "%", 0));
         diag(`${k}:voltage`, "Battery voltage", unit((x.battery as { V?: number } | undefined)?.V, "V", 2));
         diag(`${k}:external`, "External power", yesNo((x.external as { present?: boolean } | undefined)?.present), true);
       } else if (m[1] === "illuminance") {
-        read(k, `Illuminance${suffix}`, unit(x.lux, "lx", 0));
+        read(k, called("Illuminance"), unit(x.lux, "lx", 0));
         if (typeof x.illumination === "string") read(`${k}:illumination`, `Room light${suffix}`, title(x.illumination), { track: true, quiet: true, words: ["Dark", "Twilight", "Bright"] });
       } else if (m[1] === "motion" && typeof x.motion === "boolean") {
         state(`${k}:motion`, `Motion${suffix}`, x.motion ? "Detected" : "Clear");
       } else if ((m[1] === "smoke" || m[1] === "flood") && typeof x.alarm === "boolean") {
         state(k, `${title(m[1])}${suffix}`, x.alarm ? "Detected" : "Clear");
       } else if (!KNOWN.has(m[1])) {
+        const part = added.find(a => a.key === k), label = part?.name ?? name ?? `${COLOR.test(m[1]) ? "Light" : title(m[1])}${suffix}`;
+        if (COLOR.test(m[1])) {
+          diag(`${k}:temperature`, `${label} temperature`, unit((x.temperature as { tC?: number } | undefined)?.tC, "°C"));
+          const wh = num((x.aenergy as { total?: number } | undefined)?.total);
+          if (suffix && wh !== undefined) read(`${k}:energy`, `${label} energy`, formatEnergy(wh));
+        }
         // Unknown to Tiberius: its plain values as they are, so nothing the device reports is hidden
         for (const [field, value] of Object.entries(x)) {
-          if (field === "id" || value === null || typeof value === "object") continue;
+          if (field === "id" || TIMES.has(field) || value === null || typeof value === "object") continue;
           // A door or window (BLU Door/Window: "window:0" with open)
-          if (field === "open" && typeof value === "boolean") { state(`${k}:open`, `${title(m[1])}${suffix}`, openClosed(value)); continue; }
-          const label = `${title(m[1])}${suffix} ${field.replace(/_/g, " ")}`;
-          if (typeof value === "boolean") state(`${k}:${field}`, label, onOff(value));
-          else read(`${k}:${field}`, label, String(value));
+          if (field === "open" && typeof value === "boolean") { state(`${k}:open`, label, openClosed(value)); continue; }
+          // The value of something with a name is what it is called
+          const what = part?.name && /^(value|motion)$/.test(field) ? label : `${label} ${field.replace(/_/g, " ")}`, u = field === "value" ? part?.unit : UNITS[field];
+          if (typeof value === "boolean") state(`${k}:${field}`, what, onOff(value));
+          else read(`${k}:${field}`, what, `${value}${u && typeof value === "number" ? ` ${u}` : ""}`);
         }
       }
       // What a component says is wrong with it (overheating, overpower, a meter out of range…)
-      if (KNOWN.has(m[1])) {
+      if (KNOWN.has(m[1]) || COLOR.test(m[1])) {
         const errors = [x.errors].flat().filter((e): e is string => typeof e === "string");
         if (errors.length) state(`${k}:errors`, `${title(m[1])}${suffix} problem`, errors.map(e => title(e)).join(", "));
       }
@@ -384,6 +420,7 @@ function describe(s: Status, power?: number, energy?: number, button?: string) {
     if (updates) diag("firmware", "Firmware", updates.stable?.version ? `Update available: ${updates.stable.version}` : "Up to date", true);
     diag("restart_required", "Restart required", yesNo(sys?.restart_required), true);
     diag("uptime", "Uptime", num(sys?.uptime) === undefined ? undefined : duration(num(sys?.uptime)!));
+    if (version) details.push({ label: "Firmware", value: version });
     if (typeof obj("wifi")?.ssid === "string") details.push({ label: "Wi-Fi", value: obj("wifi")!.ssid as string });
     if (typeof sys?.mac === "string") details.push({ label: "MAC", value: sys.mac });
   }
@@ -427,18 +464,38 @@ async function cloudStatus(c: Creds, withNames: boolean) {
 const INVENTORY_AGE = 10 * 60_000;
 const refreshing = shared("shelly refreshing", () => new Set<number>());
 
+// The names given to the parts of devices that don't answer locally (asleep, elsewhere), ten a call, asked once a day
+const namesAsked = shared("shelly names asked", () => new Map<string, number>());
+async function cloudNames(i: Integration, c: Creds, inventory: ShellyLink[]): Promise<Record<string, ShellyKnown>> {
+  const found: Record<string, ShellyKnown> = {}, at = (d: ShellyLink) => `${i.id}:${d.id}`;
+  const todo = inventory.filter(d => !isBluetooth(d) && (!d.ip || triedRecently(i.id, d.id)) && Date.now() - (namesAsked.get(at(d)) ?? 0) > 24 * 3600_000).slice(0, 50);
+  for (let n = 0; n < todo.length; n += 10) {
+    const some = todo.slice(n, n + 10);
+    for (const d of some) namesAsked.set(at(d), Date.now());
+    const list = await shellyFetch(c, "/v2/devices/api/get", { json: { ids: some.map(d => d.id), select: ["settings"] } }).catch(() => null) as unknown;
+    if (!Array.isArray(list)) break;
+    for (const x of list as { id?: string; settings?: unknown }[]) {
+      const d = some.find(d => d.id === x?.id);
+      if (d && x.settings) found[d.id] = { names: namesIn(x.settings, d.gen === "G1") };
+    }
+  }
+  return found;
+}
+
 async function refreshInventory(i: Integration) {
-  const { statuses, inventory: read } = await cloudStatus(await credentials(i), true);
+  const c = await credentials(i), { statuses, inventory: read } = await cloudStatus(c, true), named = await cloudNames(i, c, read);
   const data = await linkData(i.id);
   // The names are read separately: when that fails, the known ones stay
   const names = new Map((data.shelly ?? []).map(d => [d.id, d.name]));
   const inventory = read.map(d => d.name === d.id ? { ...d, name: names.get(d.id) ?? d.id } : d);
   const here = new Set(inventory.map(d => d.id));
   const shellyAdded = Object.fromEntries(Object.entries(data.shellyAdded ?? {}).filter(([id]) => here.has(id)));
-  await saveLinkData(i.id, { ...data, shelly: inventory, shellyAdded, inventoryAt: Date.now() });
+  const shellyKnown = Object.fromEntries([...Object.entries(data.shellyKnown ?? {}), ...Object.entries(named).map(([id, k]): [string, ShellyKnown] => [id, { ...data.shellyKnown?.[id], ...k }])].filter(([id]) => here.has(id)));
+  await saveLinkData(i.id, { ...data, shelly: inventory, shellyAdded, shellyKnown, inventoryAt: Date.now() });
   return { statuses, inventory };
 }
 
+const LOCKED = "What it says on the local network";
 // A device's own HTTP API: Gen1 /status, Gen2+ RPC Shelly.GetStatus (the same shapes the cloud relays). Not answering,
 // asking for a password (local authentication on), or another device at that address (its MAC doesn't match): null
 async function localStatus(d: ShellyLink): Promise<Status | null> {
@@ -446,6 +503,7 @@ async function localStatus(d: ShellyLink): Promise<Status | null> {
   const g1 = d.gen === "G1";
   try {
     const res = await fetch(`http://${d.ip}/${g1 ? "status" : "rpc/Shelly.GetStatus"}`, { signal: AbortSignal.timeout(2500), cache: "no-store" });
+    problem(d.id, LOCKED, res.status === 401 ? "It asks for a password there (local authentication is on), so only what the cloud passes on is shown" : undefined);
     if (!res.ok) return null;
     const s = await res.json() as Status;
     if (!sameDevice(d, s)) return null;
@@ -458,14 +516,18 @@ async function localStatus(d: ShellyLink): Promise<Status | null> {
 const generation = (d: ShellyLink) => shellyModel(d.code)?.match(/\bGen\d$/)?.[0].replace("Gen", "Gen ") ?? d.gen!.replace(/^GBLE$/, "BLU").replace(/^G(?=\d)/, "Gen ");
 
 // Left out of a device's report: ids, clocks, and per-minute history
-const NOISE = /^_dev_info|(^|\.)(id|by_minute|minute_ts|unixtime|time|timestamp|last_sync_ts|counters|_updated|serial|cfg_changed_cnt|cfg_rev|kvs_rev|schedule_rev|webhook_rev)(\.|$)|media_meta\.(position|thumb)$/;
+const NOISE = /^_dev_info|(^|\.)(id|by_minute|minute_ts|unixtime|time|timestamp|last_sync_ts|counters|_updated|last_updated?_ts|serial|cfg_changed_cnt|cfg_rev|kvs_rev|schedule_rev|webhook_rev)(\.|$)|media_meta\.(position|thumb)$/;
 
 // Which Shelly passes on what a Bluetooth device says, by the device's id or address
 const heardBy = shared("shelly heard by", () => new Map<string, { id: string; name: string }>());
 
+// What the cloud said last about a Bluetooth device: shown again when a Shelly near it hears a press
+const lastSaid = shared("shelly bluetooth said", () => new Map<string, Status>());
+
 // A device, and those added to it
 function devicesFrom(i: Integration, d: ShellyLink, status: Status | undefined, via: "local" | "cloud"): Device[] {
-  const added = addedTo(i.id, d), device = toDevice(d, status, via, added);
+  if (isBluetooth(d) && status) lastSaid.set(d.id, status);
+  const added = addedTo(i.id, d), device = toDevice(d, status, via, added, knownTo(i.id, d));
   return [device, ...addedDevices(d, device, status ?? {}, added, addr => (heardBy.get(`${i.id}:${addr}`)?.id ?? d.id) !== d.id)];
 }
 
@@ -482,15 +544,15 @@ function shareOut(i: Integration, inventory: ShellyLink[], answers: (d: ShellyLi
   }
 }
 
-function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "cloud", added: ShellyAdded[] = []): Device {
+export function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "cloud", added: ShellyAdded[] = [], known?: ShellyKnown): Device {
   const all = status && tracked(withoutAdded(status, added), { ignore: NOISE });
   const s = all?.value;
   const through = heardBy.get(d.id);
   const radio = isBluetooth(d) ? { radio: "bluetooth" as const, ...(through ? { through } : {}) } : {};
-  if (!s || !all) return { id: d.id, name: d.name, model: shellyModel(d.code), kind: "other", online: false, ip: d.ip, via: "cloud", ...radio, controls: [], readings: [], details: [{ label: "Device id", value: d.id }] };
-  const controls = channelControls(s, kind => countKind(s, kind) > 1);
+  if (!s || !all) return { id: d.id, name: d.name, model: shellyModel(d.code), kind: "other", online: false, ip: d.ip, via: "cloud", ...radio, controls: [], readings: [], details: [{ label: "Device id", value: d.id }], report: { more: [], missed: problemsOf(d.id) } };
+  const controls = channelControls(s, kind => countKind(s, kind) > 1, known?.names);
   const { power, energy } = metering(s);
-  const { readings, details: more } = describe(s, power, energy, via === "local" ? displayOf(d.id)?.button : undefined);
+  const { readings, details: more } = describe(s, power, energy, { ...known, added, ...(via === "local" ? { button: displayOf(d.id)?.button, pressed: input => pressedAt(`${d.id}/${input}`) ?? NOT_PRESSED } : {}) });
   const ip = ipOf(s) ?? d.ip;
   const g1 = d.gen === "G1";
   // Restart and firmware update exist only on the device's own API, so they are offered when it answers locally
@@ -505,6 +567,11 @@ function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "clo
   const virtual = virtualsOf(status, added, via === "local");
   controls.push(...virtual.controls);
   readings.push(...virtual.readings);
+  // A Bluetooth button of the account, pressed near a Shelly that has it too
+  if (isBluetooth(d)) {
+    const addr = pressedAddresses().find(a => hex(d.id).includes(a) || d.macs?.includes(a)), pressed = addr && pressedAt(`ble:${addr}`);
+    if (pressed || (through && isBleButton(d.code))) readings.push({ key: "press", label: "Last press", value: pressed || NOT_PRESSED, group: "sensor", track: true });
+  }
   const connection = via === "local" ? `Local network: ${ip}`
     : isBluetooth(d) ? "Bluetooth: a Shelly near it passes on what it says, through the Shelly cloud"
     : !d.ip ? "Cloud: the cloud gave no address for it"
@@ -517,11 +584,17 @@ function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "clo
     ...more,
     { label: "Connection", value: connection },
   ];
+  // A button's empty state: its presses are shown
+  const buttons = new Set(readings.filter(r => /^input:\d+:press$/.test(r.key)).map(r => labelOf("", [r.key.slice(0, -6), "state"])));
   const adds = IR_CODE.test(d.code ?? "") ? { adds: "Add a remote to it in the Shelly app or on its own web page: it shows here by itself, as a device with its buttons." } : {};
-  return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, ...adds, power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: { more: all.left(), missed: [] } };
+  return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, ...adds, power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: {
+    more: [...all.left().filter(r => !buttons.has(r.label)), ...virtual.more, ...(display && via === "local" ? displayOf(d.id)?.more ?? [] : []), ...(via === "cloud" ? heardRow(status?._updated) : [])],
+    missed: problemsOf(d.id),
+  } };
 }
 
 export async function listShellyDevices(i: Integration): Promise<Device[]> {
+  clock.prefs = await getDateTimePrefs();
   const data = await linkData(i.id);
   let inventory = data.shelly;
   let cloud: Promise<Map<string, Status>> | null = null;
@@ -600,6 +673,17 @@ export function watchShelly(i: Integration, emit: PushEmit) {
   const report = () => emit.covers(cloudOpen ? "all" : [...local].filter(([, l]) => l.status).flatMap(([id, l]) => [id, ...l.behind]));
   const linkOf = (id: string) => links.find(l => l.id === id);
 
+  // A press of a button: of an input, or of a Bluetooth device, which may be in the account by itself too
+  const pressed = (d: ShellyLink, e: { component?: unknown; event?: unknown; idx?: unknown }, show: () => void) => {
+    if (/^input:\d+$/.test(String(e.component))) { press(`${d.id}/${e.component}`, e.event, undefined, show); return; }
+    const from = bleEvent(addedTo(i.id, d), e);
+    if (from) press(`ble:${from.addr}`, e.event, from.button, () => {
+      show();
+      const own = links.find(l => isBluetooth(l) && (hex(l.id).includes(from.addr) || l.macs?.includes(from.addr))), said = own && lastSaid.get(own.id);
+      if (own && said) emit.devices(devicesFrom(i, own, said, "cloud"));
+    });
+  };
+
   const ask = (s: KeptSocket) => s.send({ id: 1, src, method: "Shelly.GetStatus" });
 
   const sync = (inventory: ShellyLink[]) => {
@@ -644,9 +728,9 @@ export function watchShelly(i: Integration, emit: PushEmit) {
             emit.changed();   // connected: read once (the integration's status)
             if (isDisplay(link.code)) readDisplay(link).then(show, () => {});
           } else if (m.method === "NotifyEvent") {
-            const events = Array.isArray(m.params?.events) ? m.params.events as { component?: unknown; event?: unknown }[] : [];
+            const events = Array.isArray(m.params?.events) ? m.params.events as { component?: unknown; event?: unknown; idx?: unknown }[] : [];
             if (events.some(e => ADDED_EVENT.test(String(e.event)))) look(true);
-            if (!isDisplay(link.code)) return;
+            if (!isDisplay(link.code)) { for (const e of events) pressed(link, e, show); return; }
             // A display's side buttons, and its screen's settings changed on the display itself
             for (const e of events) displayButton(id, e.component, e.event, show);
             if (events.some(e => e.event === "config_changed")) readDisplay(link).then(show, () => {});
@@ -751,9 +835,10 @@ function localCommand(d: ShellyLink, kind: string, channel: number, action: stri
     if (action === "slat" && percent !== undefined) return `/rpc/Cover.GoToPosition?id=${channel}&slat_pos=${percent}`;
     return action === "open" || action === "close" || action === "stop" ? `/rpc/Cover.${action[0].toUpperCase()}${action.slice(1)}?id=${channel}` : null;
   }
-  if (action === "brightness") return kind === "light" && percent !== undefined ? `/rpc/Light.Set?id=${channel}&on=true&brightness=${percent}` : null;
+  const light = { light: "Light", rgb: "RGB", rgbw: "RGBW", cct: "CCT", rgbcct: "RGBCCT" }[kind];
+  if (action === "brightness") return light && percent !== undefined ? `/rpc/${light}.Set?id=${channel}&on=true&brightness=${percent}` : null;
   if (action || typeof value !== "boolean") return null;
-  return `/rpc/${kind === "light" ? "Light" : "Switch"}.Set?id=${channel}&on=${value}`;
+  return `/rpc/${light ?? "Switch"}.Set?id=${channel}&on=${value}`;
 }
 
 // The address may have gone to another Shelly since: it is asked who it is before it is told to do something
@@ -788,7 +873,7 @@ export async function shellyAction(i: Integration, deviceId: string, key: string
     askAgain.get(`${i.id}:${by}`)?.();                    // what it says it sent last is what an air conditioner is on
     return;
   }
-  const m = key.match(/^(switch|light|cover):(\d+)(?::(open|stop|close|position|slat|brightness))?$/);
+  const m = key.match(/^(switch|light|cover|rgbw?|cct|rgbcct):(\d+)(?::(open|stop|close|position|slat|brightness))?$/);
   const sys = key.match(/^sys:(restart|update)$/);
   if (!m && !sys) throw new Error("Unsupported action");
   const kind = m ? m[1] : "sys";
@@ -815,12 +900,12 @@ export async function shellyAction(i: Integration, deviceId: string, key: string
     return;
   }
   if (action === "brightness") {
-    if (kind !== "light" || percent === undefined) throw new Error("Unsupported action");
+    if (kind === "switch" || percent === undefined) throw new Error("Unsupported action");
     await shellyFetch(c, "/v2/devices/api/set/light", { json: { id: deviceId, channel, on: true, brightness: percent } });
     return;
   }
   if (action || typeof value !== "boolean") throw new Error("Unsupported action");
-  await shellyFetch(c, `/v2/devices/api/set/${kind}`, { json: { id: deviceId, channel, on: value } });
+  await shellyFetch(c, `/v2/devices/api/set/${kind === "switch" ? "switch" : "light"}`, { json: { id: deviceId, channel, on: value } });
 }
 
 export function newShellyKeyConfig(host: string, authKey: string): ShellyConfig {

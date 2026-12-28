@@ -8,7 +8,7 @@ import { ffmpeg, started, TO_H264, type Run } from "./ffmpeg";
 import { splitter, typeOf } from "./fmp4";
 import { logProblem } from "./log";
 import type { Integration, RtspCamera, RtspConfig } from "./store";
-import type { Device } from "./types";
+import type { Device, DeviceReport } from "./types";
 
 // Any camera with an RTSP address, without a camera server in between. As little work as possible:
 // - The camera sends its video once, however many screens show it, and only while one does.
@@ -71,17 +71,85 @@ function describe(c: RtspCamera): Promise<Answer> {
   });
 }
 
-async function codecOf(c: RtspCamera): Promise<string> {
-  const { status, body } = await describe(c);
+// Everything the camera says about its stream (SDP, RFC 8866), without playing it
+export interface StreamAbout { codec: string; size?: string; fps?: string; sound?: string; more: DeviceReport["more"] }
+const SOUNDS: Record<string, string> = { "MPEG4-GENERIC": "AAC", "MP4A-LATM": "AAC", PCMA: "G.711 A-law", PCMU: "G.711 µ-law", OPUS: "Opus", MPA: "MP3" };
+const FIXED: Record<string, string> = { 0: "PCMU/8000", 8: "PCMA/8000", 14: "MPA/90000", 26: "JPEG/90000" };   // these may go without an rtpmap
+
+export function streamAbout(sdp: string, server?: string): StreamAbout | null {
+  const [head, ...parts] = sdp.split(/\r?\n(?=m=)/), map = (m: string) => m.match(/a=rtpmap:\d+\s+(\S+)/i)?.[1] ?? FIXED[m.match(/^m=\w+ \S+ \S+ (\d+)/)?.[1] ?? ""];
+  const video = parts.find(m => m.startsWith("m=video"));
+  if (!video) return null;
+  const codec = map(video)?.split("/")[0].toUpperCase() ?? "?", sps = video.match(codec === "H265" ? /sprop-sps=([^;,\s]+)/i : /sprop-parameter-sets=([^;,\s]+)/i)?.[1];
+  const said = video.match(/a=framesize:\d+\s+(\d+)-(\d+)/i) ?? video.match(/a=x-dimensions:\s*(\d+)\s*,\s*(\d+)/i), size = said ? { width: Number(said[1]), height: Number(said[2]) } : sps ? sizeOf(Buffer.from(sps, "base64"), codec) : null;
+  const rate = Number(video.match(/a=framerate:\s*([\d.]+)/i)?.[1] ?? video.match(/a=x-framerate:\s*([\d.]+)/i)?.[1]);
+  const sounds = parts.filter(m => m.startsWith("m=audio")).flatMap(m => { const [name, hz] = map(m)?.split("/") ?? []; return name ? `${SOUNDS[name.toUpperCase()] ?? name}${Number(hz) ? `, ${Number(hz) / 1000} kHz` : ""}` : []; });
+  const name = head.match(/^s=(.*)$/m)?.[1].trim();
+  const more = [["Stream name", name && name !== "-" ? name : undefined], ["Camera's server", server?.trim()], ["Also sends", parts.some(m => m.startsWith("m=application")) ? "Data about the picture (ONVIF metadata)" : undefined], ["Highest bit rate", Number(video.match(/b=AS:(\d+)/)?.[1]) ? `${video.match(/b=AS:(\d+)/)![1]} kbps` : undefined]]
+    .flatMap(([label, value]) => value && !/:\/\/[^/\s]*@/.test(value) ? [{ label: label!, value: shownAddress(value) }] : []);
+  return { codec, ...(size ? { size: `${size.width}×${size.height}` } : {}), ...(rate > 0 ? { fps: `${Math.round(rate * 100) / 100} fps` } : {}), ...(sounds.length ? { sound: [...new Set(sounds)].join("; ") } : {}), more };
+}
+
+// The picture's size from the stream's parameters (H.264 7.3.2.1.1, H.265 7.3.2.2.1)
+function sizeOf(nal: Buffer, codec: string): { width: number; height: number } | null {
+  const b: number[] = [];
+  for (let n = 0; n < nal.length; n++) if (!(nal[n] === 3 && n > 1 && !nal[n - 1] && !nal[n - 2])) b.push(nal[n]);   // a 3 after two zeros is only there to keep them apart
+  let at = (codec === "H265" ? 2 : 1) * 8;
+  const bit = () => { if (at >= b.length * 8) throw new Error("too short"); return b[at >> 3] >> 7 - (at++ & 7) & 1; };
+  const bits = (n: number) => { let v = 0; while (n--) v = v * 2 + bit(); return v; };
+  const ue = () => { let zeros = 0; while (!bit()) if (++zeros > 32) throw new Error("not a number"); return 2 ** zeros - 1 + bits(zeros); };
+  const se = () => { const v = ue(); return v % 2 ? (v + 1) / 2 : -v / 2; };
+  const cut = (width: number, height: number, x: number, y: number) => { const [l, r, t, d] = bit() ? [ue(), ue(), ue(), ue()] : [0, 0, 0, 0]; return { width: width - (l + r) * x, height: height - (t + d) * y }; };
+  const real = (s: { width: number; height: number }) => s.width >= 16 && s.height >= 16 && s.width <= 16384 && s.height <= 16384 ? s : null;
+  try {
+    if (codec === "H265") {
+      bits(4);
+      const layers = bits(3);
+      bits(1 + 96);
+      const has = Array.from({ length: layers }, () => [bit(), bit()]);
+      if (layers) bits(2 * (8 - layers));
+      for (const [profile, level] of has) bits(profile * 88 + level * 8);
+      ue();
+      const chroma = ue();
+      if (chroma === 3) bit();
+      const width = ue(), height = ue();
+      return real(cut(width, height, chroma === 1 || chroma === 2 ? 2 : 1, chroma === 1 ? 2 : 1));
+    }
+    if (codec !== "H264") return null;
+    const profile = bits(8);
+    bits(16);
+    ue();
+    let chroma = 1;
+    if ([100, 110, 122, 244, 44, 83, 86, 118, 128].includes(profile)) {
+      chroma = ue();
+      if (chroma === 3) bit();
+      ue(); ue(); bit();
+      if (bit()) for (let n = 0; n < (chroma === 3 ? 12 : 8); n++) if (bit()) for (let k = 0, next = 8, last = 8; k < (n < 6 ? 16 : 64) && next; k++) { next = (last + se() + 256) % 256; last = next || last; }
+    }
+    ue();
+    const order = ue();
+    if (order === 0) ue();
+    else if (order === 1) { bit(); se(); se(); for (let n = ue(); n > 0; n--) se(); }
+    ue(); bit();
+    const width = (ue() + 1) * 16, units = ue() + 1, frames = bit();
+    if (!frames) bit();
+    bit();
+    const y = 2 - frames;
+    return real(cut(width, units * 16 * y, chroma === 1 || chroma === 2 ? 2 : 1, (chroma === 1 ? 2 : 1) * y));
+  } catch { return null; }
+}
+
+async function aboutOf(c: RtspCamera): Promise<StreamAbout> {
+  const { status, headers, body } = await describe(c);
   if (status === 401 || status === 403) throw new Error(c.username || c.password ? "The camera refused the username or password" : "The camera wants a username and password");
   if (status === 404) throw new Error("The camera has no stream at this address: check the part after the IP address");
   if (status !== 200) throw new Error(`The camera refused the stream (RTSP ${status})`);
-  const video = body.split(/\r?\n(?=m=)/).find(m => m.startsWith("m=video"));
-  if (!video) throw new Error("This stream has no video");
-  return video.match(/a=rtpmap:\d+\s+([^/\s]+)/i)?.[1].toUpperCase() ?? (/^m=video \d+ \S+ 26\b/.test(video) ? "JPEG" : "?");
+  const about = streamAbout(body, headers.get("server"));
+  if (!about) throw new Error("This stream has no video");
+  return about;
 }
 
-const codecs = shared("rtsp codecs", () => new Map<string, string>());   // by stream key: what the camera sent last
+const abouts = shared("rtsp abouts", () => new Map<string, StreamAbout>());   // by stream key: what the camera said last
 const keyOf = (id: number, c: RtspCamera) => `${id}:${crypto.createHash("sha256").update(`${c.url}\n${c.username}\n${c.password}`).digest("base64url")}`;
 const WORDS: Record<string, string> = { H264: "H.264", H265: "H.265", JPEG: "MJPEG" };
 
@@ -100,20 +168,24 @@ export async function listRtsp(i: Integration, c: RtspConfig): Promise<Device[]>
     else {
       try {
         // One lost answer isn't a camera gone offline: asked once more before it is said
-        codecs.set(key, await codecOf(x).catch(async err => {
+        abouts.set(key, await aboutOf(x).catch(async err => {
           if (!(err instanceof Unreachable) || problems.has(at)) throw err;
           await new Promise(r => setTimeout(r, 2_000));
-          return codecOf(x);
+          return aboutOf(x);
         }));
         problems.delete(at);
       }
       catch (err) { problems.set(at, describeError(err)); }
     }
-    const codec = codecs.get(key), problem = problems.get(at);
+    const about = abouts.get(key), problem = problems.get(at);
     logProblem(`${at}:there`, `[integration:rtsp] ${x.name}`, problem ?? null);
     return {
       id: x.id, name: x.name, kind: "camera", online: !problem, via: "local", ip: new URL(x.url.replace(/^rtsp/, "http")).hostname, live: "mp4", controls: [], readings: [],
-      details: [{ label: "Stream", value: shownAddress(x.url) }, ...(codec ? [{ label: "Video", value: WORDS[codec] ?? codec }] : []), ...(problem ? [{ label: "Connection", value: problem }] : [])],
+      details: [{ label: "Stream", value: shownAddress(x.url) }, ...(about ? [{ label: "Video", value: WORDS[about.codec] ?? about.codec }] : []), ...([["Resolution", about?.size], ["Frame rate", about?.fps], ["Sound", about?.sound]] as const).flatMap(([label, value]) => value ? [{ label, value }] : []), ...(problem ? [{ label: "Connection", value: problem }] : [])],
+      report: { more: about?.more ?? [], missed: [
+        ...["Model and firmware", "Motion", "Pan, tilt and zoom"].map(what => ({ what, why: "Tiberius reads only the picture stream of a camera added by its address" })),
+        ...(about ? [["Resolution", about.size], ["Frame rate", about.fps]].filter(([, v]) => !v).map(([what]) => ({ what: what!, why: "The camera doesn't say it when asked about its stream" })) : []),
+      ] },
     };
   }));
 }
@@ -204,8 +276,8 @@ export const shownAddress = (url: string) => url.replace(/((?:user(?:name)?|usr|
 // The video as it comes; hevc: the browser plays H.265. One that doesn't gets it converted, once for all of those, from
 // the same connection to the camera
 export async function rtspLive(id: number, c: RtspCamera, signal: AbortSignal, hevc: boolean): Promise<{ type: string; stream: Readable }> {
-  const key = keyOf(id, c), codec = codecs.get(key) ?? await codecOf(c);
-  codecs.set(key, codec);
+  const key = keyOf(id, c), about = abouts.get(key) ?? await aboutOf(c), { codec } = about;
+  abouts.set(key, about);
   signal.throwIfAborted();
   const source = () => streams.get(key) ?? direct(key, c, codec);
   if (codec !== "H265" || hevc) return source().join(signal);
@@ -250,5 +322,5 @@ async function take(id: number, c: RtspCamera): Promise<Buffer> {
 
 export function forgetRtsp(id: number) {
   for (const [k, s] of streams) if (k.startsWith(`${id}:`)) s.stop();
-  for (const all of [codecs, pictures, problems]) for (const k of all.keys()) if (k.startsWith(`${id}:`)) all.delete(k);
+  for (const all of [abouts, pictures, problems]) for (const k of all.keys()) if (k.startsWith(`${id}:`)) all.delete(k);
 }

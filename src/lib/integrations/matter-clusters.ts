@@ -1,4 +1,5 @@
 import { tracked } from "./coverage";
+import { hsToRgb, rgbToHs, rgbToXy, xyToRgb } from "./mqtt-entities";
 import { formatEnergy, formatPower, type Device, type DeviceControl, type DeviceKind, type Reading } from "./types";
 
 // What a Matter device is and can do, from its clusters (Matter 1.5 Application Cluster and Device Library
@@ -11,11 +12,12 @@ export interface MatterEndpoint { number: number; clusters: string[]; state: (cl
 const n = (v: unknown) => typeof v === "number" ? v : typeof v === "bigint" ? Number(v) : undefined;
 const fixed = (v: number, digits = 1) => String(Math.round(v * 10 ** digits) / 10 ** digits);
 const list = (v: unknown) => Array.isArray(v) ? v as Struct[] : [];
+const has = (v: unknown, id: number) => Array.isArray(v) && v.some(x => n(x) === id);
 const words = (s: string) => { const t = s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 const typesOf = (e: MatterEndpoint) => list(e.state("descriptor")?.deviceTypeList).map(t => Number(t.deviceType));
-const LIGHTS = [0x100, 0x101, 0x10c, 0x10d], PLUGS = [0x10a, 0x10b], REMOTES = [0x0f, 0x103, 0x104, 0x105];
+const LIGHTS = [0x100, 0x101, 0x10c, 0x10d], PLUGS = [0x10a, 0x10b], DIMMED = [...LIGHTS, 0x10b, 0x110], REMOTES = [0x0f, 0x103, 0x104, 0x105];
 const SENSORS = [0x15, 0x2c, 0x41, 0x43, 0x44, 0x76, 0x106, 0x107, 0x302, 0x305, 0x306, 0x307, 0x510];
 function kindOf(types: number[]): DeviceKind {
   const has = (of: number[]) => types.some(t => of.includes(t));
@@ -28,7 +30,20 @@ const FAN_MODES: Record<number, string> = { 0: "Off", 1: "Low", 2: "Medium", 3: 
 const FAN_SEQUENCES = [[0, 1, 2, 3], [0, 1, 3], [0, 1, 2, 3, 5], [0, 1, 3, 5], [0, 3, 5], [0, 3]];
 const LOCK_STATES = ["Not fully locked", "Locked", "Unlocked", "Unlatched"];
 const BATTERY = ["Good", "Low", "Critical"], VALVE = ["Closed", "Open", "Moving"], LEVELS = ["Unknown", "Low", "Medium", "High", "Critical"];
-const OPERATION: Record<number, string> = { 0: "Stopped", 1: "Running", 2: "Paused", 3: "Error", 0x40: "Going to the dock", 0x41: "Charging", 0x42: "Docked" };
+const OPERATION: Record<number, string> = { 0: "Stopped", 1: "Running", 2: "Paused", 3: "Error", 0x40: "Going to the dock", 0x41: "Charging", 0x42: "Docked", 0x43: "Emptying the bin", 0x44: "Cleaning the mop", 0x45: "Filling the water tank", 0x46: "Updating the map" };
+const ERRORS: Record<number, string> = {
+  0: "None", 1: "Can't start or resume", 2: "Can't finish", 3: "Not possible now", 0x40: "Dock not found", 0x41: "Stuck", 0x42: "No dust bin", 0x43: "Dust bin full", 0x44: "Water tank empty", 0x45: "No water tank", 0x46: "Water tank open",
+  0x47: "No mop pad", 0x48: "Low battery", 0x49: "Can't reach the area", 0x4a: "Dirty water tank full", 0x4b: "No dirty water tank", 0x4c: "Wheels jammed", 0x4d: "Brush jammed", 0x4e: "Sensor covered",
+};
+const RUN = [["pause", "Pause"], ["stop", "Stop"], ["start", "Start"], ["resume", "Resume"]] as const;   // by their command number
+const WORN: Record<string, string> = { hepaFilterMonitoring: "HEPA filter", activatedCarbonFilterMonitoring: "Carbon filter", waterTankLevelMonitoring: "Water tank" };
+const WEAR = ["OK", "Replace soon", "Replace now"];
+const FAULTS: [string, string[]][] = [
+  ["activeHardwareFaults", ["Hardware", "Radio", "Sensor", "Too hot", "Too hot", "Power supply", "Display", "Sound", "Buttons", "Memory", "Opened by someone"]],
+  ["activeRadioFaults", ["Radio", "Wi-Fi", "Cellular", "Thread", "NFC", "Bluetooth", "Ethernet"]], ["activeNetworkFaults", ["Network", "Network hardware", "Network jammed", "Connection failed"]],
+];
+const BOOTS = ["Unknown", "Power came back", "Power dipped", "Software hung", "Hardware hung", "Software update", "Restarted by software"];
+const ROLES = ["Unknown", "Not connected", "Sleeping device", "End device", "End device that can be a router", "Router", "Leader"];
 const AIR = ["Unknown", "Good", "Fair", "Moderate", "Poor", "Very poor", "Extremely poor"];
 const UNITS = ["ppm", "ppb", "ppt", "mg/m³", "µg/m³", "ng/m³", "/m³", "Bq/m³"];
 const GASES: Record<string, string> = {
@@ -40,15 +55,17 @@ const GASES: Record<string, string> = {
 const PLUMBING = new Set(["accessControl", "administratorCommissioning", "basicInformation", "binding", "bridgedDeviceBasicInformation", "commissioning", "descriptor", "diagnosticLogs", "fixedLabel", "generalCommissioning",
   "generalDiagnostics", "groupKeyManagement", "groupcast", "groups", "icdManagement", "identify", "index", "localizationConfiguration", "network", "networkCommissioning", "operationalCredentials", "otaSoftwareUpdateRequestor", "otaSoftwareUpdateProvider", "parts",
   "powerSourceConfiguration", "powerTopology", "scenesManagement", "softwareDiagnostics", "subscriptions", "threadNetworkDiagnostics", "timeFormatLocalization", "timeSynchronization", "unitLocalization", "userLabel", "wiFiNetworkDiagnostics", "ethernetNetworkDiagnostics"]);
-const GLOBAL = /^(clusterRevision|featureMap|attributeList|acceptedCommandList|generatedCommandList|eventList)$|Setpoint(Limit|Hold)|^(min|max)MeasuredValue$|tolerance|accuracy|Reserved/;
+const GLOBAL = /^(clusterRevision|featureMap|attributeList|acceptedCommandList|generatedCommandList|eventList)$|SetpointLimit|^(min|max)MeasuredValue$|tolerance|accuracy|Reserved/;
 
-// A press of a button: an event, never a state. While a double press may still follow, the first press isn't told
-export function pressOf(cluster: string, event: string, payload?: Struct): string | null {
+// A press of a button: an event, never a state. While a double press may still follow, the first press isn't told. A button
+// that can't count presses tells one when it is let go (else a long one would be both), or if it can't either, when it goes down
+export function pressOf(cluster: string, event: string, payload?: Struct, can?: Struct): string | null {
   if (cluster !== "switch") return null;
   if (event === "MultiPressComplete") {
     const times = n(payload?.totalNumberOfPressesCounted) ?? 0;
     return times === 1 ? "Pressed" : times === 2 ? "Pressed twice" : times > 2 ? `Pressed ${times} times` : null;
   }
+  if (can && !can.momentarySwitchMultiPress && event === (can.momentarySwitchRelease ? "ShortRelease" : "InitialPress")) return "Pressed";
   return event === "LongPress" ? "Held" : null;
 }
 
@@ -102,8 +119,9 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
           controls.push({ type: "switch", key: key("switch"), label: `${light ? "Light" : "Power"}${suffix}`, on: s.onOff === true });
           break;
         case "levelControl": {
+          if (!types.some(t => DIMMED.includes(t))) break;
           const max = n(s.maxLevel) ?? 254, level = n(s.currentLevel);
-          if (light) number("brightness", "Brightness", level === undefined ? null : clamp(Math.round(level / max * 100), 1, 100), 1, 100, 1, "%");
+          number("brightness", "Brightness", level === undefined ? null : clamp(Math.round(level / max * 100), 1, 100), 1, 100, 1, "%");
           break;
         }
         case "colorControl": {
@@ -112,6 +130,11 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
           if (can?.colorTemperature && coldest && warmest) {
             const min = Math.ceil(1e6 / warmest / 50) * 50, max = Math.floor(1e6 / coldest / 50) * 50;
             number("color_temperature", "Color temperature", now ? clamp(Math.round(1e6 / now / 50) * 50, min, max) : null, min, max, 50, "K");
+          }
+          if (can?.xy && !can.hueSaturation) {
+            const x = n(s.currentX), y = n(s.currentY), [hue, saturation] = x === undefined || y === undefined ? [null, null] : rgbToHs(xyToRgb(x / 65536, y / 65536));
+            number("hue", "Hue", hue, 0, 360, 1, "°");
+            number("saturation", "Saturation", saturation, 0, 100, 1, "%");
           }
           if (can?.hueSaturation) {
             const hue = n(s.currentHue), saturation = n(s.currentSaturation);
@@ -149,16 +172,18 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         case "smokeCoAlarm":
           if (n(s.smokeState) !== undefined) state("smoke", "Smoke", s.smokeState ? "Detected" : "Clear");
           if (n(s.coState) !== undefined) state("co", "Carbon monoxide", s.coState ? "Detected" : "Clear");
+          for (const [f, name] of [["batteryAlert", "Battery problem"], ["hardwareFaultAlert", "Fault"], ["endOfServiceAlert", "End of service"]]) if (s[f] === 0 || s[f] === false) more.push({ label: `${name}${suffix}`, value: "No" });
           if (s.batteryAlert) state("battery_alert", "Battery problem", "Yes");
           if (s.hardwareFaultAlert === true) state("fault", "Fault", "Yes");
           if (n(s.endOfServiceAlert) === 1) state("end", "End of service", "Yes");
           controls.push({ type: "button", key: key("sys:test"), label: "Test the alarm" });
           break;
         case "powerSource": {
-          const percent = n(s.batPercentRemaining), volts = n(s.batVoltage), level = n(s.batChargeLevel);
+          const percent = n(s.batPercentRemaining), volts = n(s.batVoltage), level = percent === undefined ? n(s.batChargeLevel) : undefined;
           if (percent !== undefined) read("battery", "Battery", `${Math.round(percent / 2)} %`);
           else if (level !== undefined) state("battery_level", "Battery level", BATTERY[level], true, BATTERY);
           if (volts !== undefined) diag("battery_voltage", "Battery voltage", `${fixed(volts / 1000, 2)} V`);
+          if (s.batReplacementNeeded === false) more.push({ label: `Replace battery${suffix}`, value: "No" });
           if (s.batReplacementNeeded === true) state("battery_replace", "Replace battery", "Yes");
           if (typeof s.batReplacementDescription === "string" && s.batReplacementDescription) diag("battery_type", "Battery type", `${n(s.batQuantity) ? `${n(s.batQuantity)} × ` : ""}${s.batReplacementDescription}`);
           break;
@@ -209,17 +234,29 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         case "switch":
           if (o.pressed) state("button", "Button", o.pressed(e.number) ?? "Not pressed", true, ["Pressed", "Pressed twice", "Pressed 3 times", "Held", "Not pressed"]);
           break;
-        case "rvcOperationalState":
-          state("activity", "State", OPERATION[n(s.operationalState) ?? -1], true, Object.values(OPERATION));
-          for (const [v, label] of [["pause", "Pause"], ["resume", "Resume"], ["goHome", "Dock"]]) controls.push({ type: "button", key: key(v), label });
+        case "rvcOperationalState": case "operationalState": case "ovenCavityOperationalState": {
+          const vacuum = cluster === "rvcOperationalState", at = n(s.operationalState) ?? -1, own = list(s.operationalStateList).find(x => n(x.operationalStateId) === at)?.operationalStateLabel;
+          const error = s.operationalError as Struct | undefined, id = n(error?.errorStateId), phase = n(s.currentPhase), left = n(s.countdownTime);
+          state(vacuum ? "activity" : cluster, "State", OPERATION[at] ?? (typeof own === "string" && own ? own : undefined), true, Object.values(OPERATION));
+          if (id !== undefined) state(`${cluster}_error`, "Error", ERRORS[id] ?? (typeof error?.errorStateLabel === "string" && error.errorStateLabel ? error.errorStateLabel : `Error ${id}`), false, [...new Set(Object.values(ERRORS))]);
+          if (phase !== undefined && Array.isArray(s.phaseList)) read(`${cluster}_phase`, "Phase", String(s.phaseList[phase] ?? phase + 1));
+          if (left !== undefined) read(`${cluster}_left`, "Time left", `${Math.ceil(left / 60)} min`);
+          if (vacuum) for (const [v, label] of [["pause", "Pause"], ["resume", "Resume"], ["goHome", "Dock"]]) controls.push({ type: "button", key: key(v), label });
+          else RUN.forEach(([v, label], id) => { if (has(s.acceptedCommandList, id)) controls.push({ type: "button", key: key(`run|${cluster}|${v}`), label: `${label}${suffix}` }); });
           break;
+        }
         default: {
           if (GASES[cluster]) {
-            const v = n(s.measuredValue), level = n(s.levelValue);
+            const v = n(s.measuredValue), level = v === undefined ? n(s.levelValue) : undefined;
             if (v !== undefined) read("gas", GASES[cluster], `${fixed(v, v < 10 ? 2 : 0)} ${UNITS[n(s.measurementUnit) ?? 0] ?? ""}`.trim());
             else if (level) state("gas_level", GASES[cluster], LEVELS[level], true, LEVELS.slice(1));
             const last = readings.at(-1);
             if (last && (v !== undefined || level)) last.key = `${cluster}:${e.number}`;
+          } else if (WORN[cluster]) {
+            const now = n(s.condition), wear = n(s.changeIndication);
+            if (now !== undefined) read(cluster, WORN[cluster], `${now} %`);
+            if (wear !== undefined) state(`${cluster}_state`, `${WORN[cluster]} state`, WEAR[wear], true, WEAR);
+            if (has(s.acceptedCommandList, 0)) controls.push({ type: "button", key: key(`sys:reset|${cluster}`), label: `Reset ${WORN[cluster]}${suffix}` });
           } else if (Array.isArray(s.supportedModes) && n(s.currentMode) !== undefined) {
             // Any list of modes: a vacuum's, a washing machine's, a device's own
             controls.push({ type: "select", key: `mode|${cluster}:${e.number}`, label: typeof s.description === "string" && s.description ? s.description : words(cluster.replace(/Mode$/, " mode").replace(/^rvc/, "")), value: String(n(s.currentMode)),
@@ -236,6 +273,12 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
   const wifi = n(root?.state("wiFiNetworkDiagnostics")?.rssi), up = n(root?.state("generalDiagnostics")?.upTime);
   if (wifi !== undefined) readings.push({ key: "rssi", label: "Wi-Fi signal", value: `${wifi} dBm`, group: "diagnostic" });
   if (up !== undefined && up > 0) readings.push({ key: "uptime", label: "Uptime", value: up >= 86400 ? `${Math.floor(up / 86400)} d ${Math.floor(up % 86400 / 3600)} h` : `${Math.floor(up / 3600)} h ${Math.floor(up % 3600 / 60)} min`, group: "diagnostic" });
+  const health = root?.state("generalDiagnostics"), at = root?.state("threadNetworkDiagnostics"), role = n(at?.routingRole), channel = n(at?.channel) ?? n(root?.state("wiFiNetworkDiagnostics")?.channelNumber), boot = n(health?.bootReason);
+  const known = FAULTS.filter(([f]) => Array.isArray(health?.[f])), faults = [...new Set(known.flatMap(([f, names]) => (health![f] as unknown[]).map(x => names[n(x) ?? 0] ?? names[0])))];
+  if (faults.length) readings.push({ key: "faults", label: "Fault", value: faults.join(", "), group: "diagnostic", track: true });
+  for (const [label, value] of [["Faults", known.length && !faults.length ? "None" : undefined], ["Restarts", n(health?.rebootCount)], ["Last restart", boot === undefined ? undefined : BOOTS[boot]], ["Channel", channel], ["Role in the Thread network", role === undefined ? undefined : ROLES[role]]] as const) {
+    if (value !== undefined) more.push({ label, value: String(value) });
+  }
   const maker = text(info.vendorName), model = text(info.productName) ?? text(info.productLabel);
   const details = [["Maker", maker], ["Model", model], ["Name on the device", text(info.nodeLabel)], ["Firmware", text(info.softwareVersionString)], ["Hardware", info.hardwareVersionString === "0" ? "" : text(info.hardwareVersionString)], ["Serial number", text(info.serialNumber)], ["Connection", o.connection]]
     .filter((d): d is [string, string] => !!d[1]).map(([label, value]) => ({ label, value }));
@@ -257,6 +300,12 @@ export function matterCommand(endpoints: MatterEndpoint[], key: string, value: u
     if (what === "switch" && typeof value === "boolean") return at("onOff", value ? "on" : "off");
     if (what === "brightness" && percent !== null) return at("levelControl", "moveToLevelWithOnOff", { level: Math.max(1, Math.round(percent / 100 * (n(e.state("levelControl")?.maxLevel) ?? 254))), transitionTime: null, optionsMask: {}, optionsOverride: {} });
     if (what === "color_temperature" && number) return at("colorControl", "moveToColorTemperature", { colorTemperatureMireds: Math.round(1e6 / number), transitionTime: 0, ...options });
+    const lamp = e.state("colorControl"), can = lamp?.colorCapabilities as Struct | undefined;
+    if ((what === "hue" || what === "saturation") && number !== null && can?.xy && !can.hueSaturation) {
+      const [hue, saturation] = rgbToHs(xyToRgb((n(lamp?.currentX) ?? 0) / 65536, (n(lamp?.currentY) ?? 0) / 65536));
+      const [x, y] = rgbToXy(what === "hue" ? hsToRgb(clamp(number, 0, 360), saturation || 100) : hsToRgb(hue, clamp(number, 0, 100)));
+      return at("colorControl", "moveToColor", { colorX: Math.round(x * 65536), colorY: Math.round(y * 65536), transitionTime: 0, ...options });
+    }
     if (what === "hue" && number !== null) return at("colorControl", "moveToHue", { hue: Math.round(clamp(number, 0, 360) / 360 * 254), direction: 0, transitionTime: 0, ...options });
     if (what === "saturation" && percent !== null) return at("colorControl", "moveToSaturation", { saturation: Math.round(percent / 100 * 254), transitionTime: 0, ...options });
     if (what === "cover:open") return at("windowCovering", "upOrOpen");
@@ -274,6 +323,9 @@ export function matterCommand(endpoints: MatterEndpoint[], key: string, value: u
     if (what === "valve_open") return at("valveConfigurationAndControl", "open", {});
     if (what === "valve_close") return at("valveConfigurationAndControl", "close");
     if (["pause", "resume", "goHome"].includes(what)) return at("rvcOperationalState", what);
+    const [, cluster, order] = what.match(/^(?:run|sys:reset)\|(\w+)(?:\|(\w+))?$/) ?? [];
+    if (cluster && order && RUN.some(([v]) => v === order)) return at(cluster, order);
+    if (cluster && !order && WORN[cluster]) return at(cluster, "resetCondition");
     if (what === "sys:test") return at("smokeCoAlarm", "selfTestRequest");
     if (what === "sys:identify") return at("identify", "identify", { identifyTime: 10 });
     if (what.startsWith("mode|")) {

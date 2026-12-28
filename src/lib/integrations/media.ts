@@ -105,7 +105,7 @@ export function positionNow(m: MediaState, now = Date.now()) {
 }
 
 export const withMedia = (d: Device, m: MediaState): Device =>
-  ({ ...d, media: m, controls: mediaControls(m), readings: [...mediaReadings(m), ...d.readings.filter(r => !r.key.startsWith("media_"))] });
+  ({ ...d, media: m, controls: [...mediaControls(m), ...d.controls.filter(c => !isMediaKey(c.key))], readings: [...mediaReadings(m), ...d.readings.filter(r => !r.key.startsWith("media_"))] });
 
 // What a command changes, as shown before the player answers
 function changeOf(m: MediaState, key: MediaCommand, value: unknown): Partial<MediaState> {

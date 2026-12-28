@@ -2,6 +2,7 @@ import crypto from "crypto";
 import dgram from "dgram";
 import net from "net";
 import os from "os";
+import { shared } from "@/lib/shared";
 
 // Tuya's local protocol (TCP 6668), as tinytuya implements it (github.com/jasonacox/tinytuya, core/*.py):
 // - 3.3: 55AA frames with a CRC32; JSON encrypted AES-128-ECB with the device's local key; control frames carry a
@@ -14,7 +15,7 @@ import os from "os";
 export type TuyaVersion = "3.3" | "3.4" | "3.5";
 export const TUYA_VERSIONS: TuyaVersion[] = ["3.3", "3.4", "3.5"];
 
-const CMD = { NEG_START: 3, NEG_RESP: 4, NEG_FINISH: 5, CONTROL: 7, STATUS: 8, HEART_BEAT: 9, DP_QUERY: 10, CONTROL_NEW: 13, DP_QUERY_NEW: 16 } as const;
+const CMD = { NEG_START: 3, NEG_RESP: 4, NEG_FINISH: 5, CONTROL: 7, STATUS: 8, HEART_BEAT: 9, DP_QUERY: 10, CONTROL_NEW: 13, DP_QUERY_NEW: 16, UPDATE_DPS: 18 } as const;
 const NO_HEADER = new Set<number>([CMD.DP_QUERY, CMD.DP_QUERY_NEW, CMD.NEG_START, CMD.NEG_RESP, CMD.NEG_FINISH, 9, 18, 64]);
 const P55 = 0x000055aa, S55 = 0x0000aa55, P66 = 0x00006699, S66 = 0x00009966;
 
@@ -234,8 +235,8 @@ function dpsOf(payload: Buffer): Record<string, unknown> | null {
   } catch { return null; }
 }
 
-// dps: the device's datapoint numbers, for devices that only answer a query naming them ("device22" below)
-export interface TuyaTarget { id: string; ip: string; key: string; version: TuyaVersion; dps?: string[] }
+// measured: datapoints it measures again only when asked (REFRESH). dps: the device's datapoint numbers, for devices that only answer a query naming them ("device22" below)
+export interface TuyaTarget { id: string; ip: string; key: string; version: TuyaVersion; dps?: string[]; measured?: number[] }
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -287,6 +288,12 @@ export async function tuyaLocalControl(t: TuyaTarget, dps: Record<string, unknow
 // most devices accept only one or two connections at a time.
 const HEARTBEAT = 10_000;
 const SILENT = 30_000;
+// Many sockets measure their power again only when asked (UPDATE_DPS: tinytuya's updatedps, localtuya's update_dps). Only
+// for the numbers both know to be safe. A device that refuses it, or whose connection ends before it said anything
+// more, isn't asked again.
+const REFRESH = 60_000;
+export const REFRESHED = [18, 19, 20];
+const refuses = shared("tuya refuses refresh", () => new Set<string>());
 
 export class TuyaLive {
   dps: Record<string, unknown> | null = null;
@@ -295,7 +302,7 @@ export class TuyaLive {
   private wait = 5000;
   private acks: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
-  constructor(readonly target: TuyaTarget, private onDps: (dps: Record<string, unknown>) => void, private onState: (open: boolean) => void) {}
+  constructor(readonly target: TuyaTarget, private onDps: (dps: Record<string, unknown>) => void, private onState: (open: boolean) => void, private refresh = REFRESH) {}
 
   get open() { return !!this.session && !!this.dps; }
 
@@ -310,7 +317,8 @@ export class TuyaLive {
     while (!this.stopped) {
       const t = this.target;
       let s: Session | null = null;
-      let beat: ReturnType<typeof setInterval> | undefined;
+      let beat: ReturnType<typeof setInterval> | undefined, measure: ReturnType<typeof setInterval> | undefined, asked = false;
+      const refused = () => { refuses.add(t.id); clearInterval(measure); asked = false; };
       try {
         s = await Session.open(t.ip, t.key, t.version, 3000);
         if (this.stopped) { s.close(); return; }
@@ -323,10 +331,16 @@ export class TuyaLive {
         beat = setInterval(() => {
           try { session.send(CMD.HEART_BEAT, Buffer.from(JSON.stringify(t.version === "3.3" ? { gwId: t.id, devId: t.id } : {}))); } catch { /* closed */ }
         }, HEARTBEAT);
+        if (t.measured?.length && !refuses.has(t.id)) measure = setInterval(() => {
+          if (!this.dps) return;
+          try { session.send(CMD.UPDATE_DPS, Buffer.from(JSON.stringify({ dpId: t.measured }))); asked = true; } catch { /* closed */ }
+        }, this.refresh);
         let asked22 = false;
         for (;;) {
           const f = await s.next(SILENT);
           if (f.cmd === CMD.CONTROL || f.cmd === CMD.CONTROL_NEW) this.acks.shift()?.resolve();
+          if (asked && f.payload.includes("data unvalid")) { refused(); continue; }
+          asked = false;
           if (f.payload.includes("data unvalid") && !asked22) {
             asked22 = true;
             const dps = Object.fromEntries((t.dps?.length ? t.dps : ["1"]).map(d => [d, null]));
@@ -342,7 +356,9 @@ export class TuyaLive {
           this.onDps(this.dps);
         }
       } catch { /* closed, silent or refused: opened again below */ }
+      if (asked && !this.stopped) refused();
       clearInterval(beat);
+      clearInterval(measure);
       s?.close();
       const was = this.open;
       this.session = null;

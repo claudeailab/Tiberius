@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SignInEnded, describeError } from "@/lib/errors";
 import { connectedAis } from "./ai";
+import { planName } from "./ai-program";
 import { logProblem } from "./log";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration } from "./store";
 import { SPOKEN, type AiChoice, type IntegrationDevices, type SpeechUsage } from "./types";
@@ -106,8 +107,9 @@ async function mayBoth(key: string) {
 
 // null: the key may not read it, which nothing depends on
 const readUsage = (key: string): Promise<SpeechUsage | null> => call(key, "usage", "/v1/user/subscription").then(r => r.json()).then(
-  (s: { character_count: number; character_limit: number; next_character_count_reset_unix?: number | null }) =>
-    ({ used: s.character_count, of: s.character_limit, ...(s.next_character_count_reset_unix ? { renews: new Date(s.next_character_count_reset_unix * 1000).toISOString() } : {}) }), () => null);
+  (s: { character_count: number; character_limit: number; next_character_count_reset_unix?: number | null; tier?: string; status?: string; voice_slots_used?: number; voice_limit?: number }) =>
+    ({ ...(s.tier ? { plan: planName(s.tier) } : {}), ...(s.status && !/^(active|free|trialing)$/.test(s.status) ? { problem: planName(s.status).toLowerCase() } : {}),
+      ...(s.voice_limit ? { voices: { used: s.voice_slots_used ?? 0, of: s.voice_limit } } : {}), used: s.character_count, of: s.character_limit, ...(s.next_character_count_reset_unix ? { renews: new Date(s.next_character_count_reset_unix * 1000).toISOString() } : {}) }), () => null);
 
 // Its page as of the last check, without asking anything
 export async function savedElevenLabs(i: ElevenLabs): Promise<IntegrationDevices> {
