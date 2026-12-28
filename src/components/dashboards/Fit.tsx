@@ -36,11 +36,25 @@ function largest(from: number, to: number, set: (size: number) => void, cut: () 
   return !cut();
 }
 
+// Names on cards of one size, all as large as the longest of them can be. One that is much too long is smaller by itself
+const EVEN = 0.8;
+function evenOut(text: HTMLElement, full: number) {
+  const own = parseFloat(getComputedStyle(text).fontSize) / full, card = text.closest<HTMLElement>(".ui-card");
+  text.dataset.own = String(own);
+  if (!card || own < EVEN) return;
+  const same = [...text.closest("[data-cards]")?.querySelectorAll<HTMLElement>("[data-own]") ?? []].filter(t => {
+    const c = t.closest<HTMLElement>(".ui-card");
+    return Number(t.dataset.own) >= EVEN && c?.offsetWidth === card.offsetWidth && c.offsetHeight === card.offsetHeight;
+  });
+  const size = `${Math.min(own, ...same.map(t => Number(t.dataset.own)))}em`;
+  for (const t of [text, ...same]) if (t.style.fontSize !== size) t.style.fontSize = size;
+}
+
 const READABLE = 11, SMALLEST = 9;   // px: one line down to the first, then more lines down to the second
 
 // Text on a dashboard card, whose size the user sets: it shrinks to fit its line, and takes two lines (three at the
-// smallest size) when one would be too small to read.
-export function Fit({ children, className }: { children: React.ReactNode; className?: string }) {
+// smallest size) when one would be too small to read. even: as large as on the other cards of this size on the page
+export function Fit({ children, className, even }: { children: React.ReactNode; className?: string; even?: boolean }) {
   const outer = useRef<HTMLSpanElement>(null), inner = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const box = outer.current, text = inner.current;
@@ -53,12 +67,13 @@ export function Fit({ children, className }: { children: React.ReactNode; classN
       const shrink = (from: number, to: number) => largest(from, to, size => { text.style.fontSize = `${size / full}em`; }, cut);
       // On an enlarged card (Scaled) a smaller size is as readable
       const readable = READABLE / Math.max(1, (text as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
-      if (!text.clientWidth || shrink(full, Math.min(readable, full))) return;
+      if (!text.clientWidth || shrink(full, Math.min(readable, full))) { if (even) evenOut(text, full); return; }
+      delete text.dataset.own;
       // Two lines together no taller than the one line was, unless that is too small to read
       text.dataset.lines = "2";
       if (!shrink(Math.min(full, Math.max(full * 0.55, readable)), Math.min(SMALLEST, full))) text.dataset.lines = "3";
     }, box, box.parentElement ?? box);
-  }, [children]);
+  }, [children, even]);
   return (
     <span ref={outer} className={cn("block min-w-0 max-w-full", className)}>
       <span ref={inner} className="block truncate data-lines:whitespace-normal data-lines:leading-tight data-lines:wrap-break-word data-[lines=2]:line-clamp-2 data-[lines=3]:line-clamp-3">{children}</span>
@@ -88,7 +103,7 @@ export function FitList({ children, className, fontSize }: { children: React.Rea
 
 // Buttons side by side, their words (`data-text`) in one size: smaller until every one fits its button, and without the
 // words (data-tight: only the icons) when that would be too small to read
-export function FitRow({ children, className }: { children: React.ReactNode; className?: string }) {
+export function FitRow({ children, className, label }: { children: React.ReactNode; className?: string; label?: string }) {
   const row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = row.current;
@@ -102,7 +117,7 @@ export function FitRow({ children, className }: { children: React.ReactNode; cla
       if (!largest(full, Math.min(READABLE, full), size => box.style.setProperty("--fit", `${size}px`), () => words.some(tooWide))) box.dataset.tight = "";
     }, box);
   }, [children]);
-  return <div ref={row} className={cn("group/fit", className)}>{children}</div>;
+  return <div ref={row} {...(label ? { role: "group", "aria-label": label } : {})} className={cn("group/fit", className)}>{children}</div>;
 }
 
 const NATURAL = 19.5, LARGEST = 1.5, HALF = 1.25;   // rem: the width a device card is made for, and how much a big card enlarges it

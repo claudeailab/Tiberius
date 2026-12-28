@@ -176,7 +176,7 @@ function TileCard({ card, dash }: { card: Card; dash: Dash }) {
           <div className={cn("flex min-w-0 items-center gap-[0.6em]", extra && "[@container(max-height:3.25rem)]:max-w-1/2 [@container(max-height:3.25rem)]:shrink-0", center && "justify-center [@container(max-aspect-ratio:3/2)]:flex-col [@container(max-aspect-ratio:3/2)]:gap-[0.35em] [@container(max-aspect-ratio:3/2)]:text-center")}>
             <IconBubble card={card} r={r} color={color} onPress={toggle} label={sw ? `${name}: ${sw.label}` : undefined} />
             <span className={cn("min-w-0 max-w-full leading-tight", extra && "[@container(max-height:3.25rem)_and_(max-width:12rem)]:hidden", "[@container(max-width:4.5rem)]:hidden [@container(max-height:1.75rem)]:hidden", !center && "flex-1", center && "[@container(max-aspect-ratio:3/2)_and_(max-height:4rem)]:hidden")}>
-              <Fit className="font-semibold">{name}</Fit>
+              <Fit even className="font-semibold">{name}</Fit>
               <Fit className={cn("text-[0.85em] text-muted-foreground", stateClass)}>{state}</Fit>
             </span>
             {switchControl}
@@ -534,8 +534,7 @@ function MediaCard({ card, dash }: { card: Card; dash: Dash }) {
       <div className={cn("relative flex min-h-0 flex-1 flex-col justify-center gap-[clamp(0.125rem,3cqh,0.75rem)]", pad, center && "items-center text-center")}>
         <div className={cn("flex max-w-full shrink-0 items-center gap-1.5 text-[clamp(0.625rem,min(4cqi,8cqh),1.125rem)] [@container(max-height:7rem)]:hidden", (tools || !center) && "w-full", art ? "text-white/80" : "text-muted-foreground")}>
           <CardIcon icon={card.icon} resolved={r} className="h-[1.1em] w-[1.1em] shrink-0" />
-          <Fit>{card.name || d.name}</Fit>
-          <span className="shrink-0">· {m ? mediaStateText(m) : "Offline"}</span>
+          <Fit>{`${(card.name || d.name).trim()} · ${m ? mediaStateText(m) : "Offline"}`}</Fit>
           {tools && <span className="ml-auto flex min-w-0 shrink-0 items-center gap-[0.4em] pl-[0.4em]">{search(TOOL)}{player(TOOL)}</span>}
         </div>
         <div className="flex min-h-0 w-full flex-1 flex-col justify-center [@container(max-height:3.5rem)]:hidden">

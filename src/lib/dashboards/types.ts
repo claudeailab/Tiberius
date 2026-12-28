@@ -126,7 +126,8 @@ export function readLayout(stored: unknown): Layout | null {
 export const EMPTY_LAYOUT: Layout = { pages: [{ id: "home", name: "Home", cards: [] }] };
 
 // Centred unless chosen otherwise; a heading starts at the left, like the titles of a page
-export const alignOf = (c: Card) => c.align ?? (c.type === "text" && c.size !== "text" ? "left" : "center");
+// A tile wider than tall has its name beside its icon: from the left, so that the icons of tiles under each other are in line
+export const alignOf = (c: Card) => c.align ?? ((c.type === "text" && c.size !== "text") || (c.type === "tile" && !c.look && c.w > c.h) ? "left" : "center");
 
 // A gauge's colour at a value: red, yellow or green
 export type Bands = NonNullable<Card["bands"]>;

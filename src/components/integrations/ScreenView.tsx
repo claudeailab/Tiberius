@@ -56,6 +56,14 @@ function useScreen(src: string) {
   return { picture, error, touched };
 }
 
+// Whether a picture shows nothing: a screen that is off, or a black screen saver
+function isDark(img: HTMLImageElement) {
+  const c = document.createElement("canvas"), w = c.width = 96, h = c.height = 60, g = c.getContext("2d", { willReadFrequently: true });
+  if (!g) return false;
+  g.drawImage(img, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data.every((v, n) => n % 4 === 3 || v < 16);
+}
+
 const ARROWS: Record<string, [Point, Point]> = {
   ArrowRight: [{ x: 0.8, y: 0.5 }, { x: 0.2, y: 0.5 }], ArrowLeft: [{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }],
   ArrowDown: [{ x: 0.5, y: 0.8 }, { x: 0.5, y: 0.2 }], ArrowUp: [{ x: 0.5, y: 0.2 }, { x: 0.5, y: 0.8 }],
@@ -73,6 +81,7 @@ export function ScreenView({ name, picture: src, touch, power, onPower, buttons,
   const img = useRef<HTMLImageElement>(null);
   const [open, setOpen] = useState(false);
   const [shape, setShape] = useState(16 / 10);   // the picture's own, once it is there
+  const [dark, setDark] = useState(false);
   const [finger, setFinger] = useState<(Point & { up?: boolean }) | null>(null);
   const from = useRef<Point | null>(null), queue = useRef<Promise<void>>(Promise.resolve()), waiting = useRef(0);
 
@@ -94,6 +103,7 @@ export function ScreenView({ name, picture: src, touch, power, onPower, buttons,
     });
   }, [touch, touched]);
 
+  const turnOn = power.find(c => c.key === "ui:on");
   const box = useLargeView(open, { close, key: e => { const way = ARROWS[e.key]; if (way) send(...way); return !!way; } });
 
   const at = (e: React.PointerEvent): Point => { const r = e.currentTarget.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
@@ -121,7 +131,7 @@ export function ScreenView({ name, picture: src, touch, power, onPower, buttons,
             <div className={cn("relative w-full", open ? "overflow-hidden bg-black" : "h-full", className && "bg-black")} style={open ? { aspectRatio: shape } : undefined}>
               {/* A display's screen through Tiberius; not a logo or icon, so no BrandMark */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {picture && <img ref={img} src={picture} alt={`Screen of ${name}`} draggable={false} onLoad={e => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) setShape(w / h); }} className={cn("h-full w-full object-contain", !open && !className && "rounded-lg")} />}
+              {picture && <img ref={img} src={picture} alt={`Screen of ${name}`} draggable={false} onLoad={e => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { setShape(w / h); setDark(isDark(e.currentTarget)); } }} className={cn("h-full w-full object-contain", !open && !className && "rounded-lg")} />}
               {(error || !picture) && <div className={cn("absolute inset-0 flex items-center justify-center p-3 text-center text-sm", open ? "bg-black/70 text-white" : "bg-muted text-muted-foreground", !open && !className && "rounded-lg")}>{error}</div>}
               {picture && (
                 <div className="absolute inset-0 flex items-center justify-center [container-type:size]">
@@ -143,6 +153,13 @@ export function ScreenView({ name, picture: src, touch, power, onPower, buttons,
                 >
                   {finger && <span aria-hidden className={cn("pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-white/30 shadow", finger.up && "opacity-0 transition-opacity duration-500")} style={{ left: `${finger.x * 100}%`, top: `${finger.y * 100}%` }} />}
                 </div>
+                {/* Under it a touch still reaches the display, which also wakes it */}
+                {dark && !error && (
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-white/80">
+                    Its screen is dark
+                    {turnOn && !open && !buttons && <button type="button" onClick={() => run(turnOn)} className="pointer-events-auto flex h-9 items-center gap-1.5 rounded-full bg-white/15 px-4 font-medium text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40">{icon(turnOn, "h-4 w-4")}{label(turnOn)}</button>}
+                  </div>
+                )}
                 </div>
               )}
             </div>

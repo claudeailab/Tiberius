@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Droplets, Fan, Flame, Minus, Plus, Power, RefreshCw, Snowflake } from "lucide-react";
+import { FitRow } from "@/components/dashboards/Fit";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { acKey, acParts, isAcKey, nearest, wordOf } from "@/lib/integrations/ac";
 import { COLORS } from "@/lib/dashboards/types";
@@ -68,7 +69,7 @@ export function AcRemote({ device: d, disabled, set, press, busy, fill, title }:
   const chip = (pressed: boolean) => cn(choice(pressed), "min-h-9 flex-auto border-edge px-3 text-sm", !pressed && "text-foreground hover:bg-accent");
   // Two places of its flaps are a button; more are a list, not a button each
   const flaps = [swing, side].filter(c => c !== undefined), onOff = (c: NonNullable<typeof swing>) => c.options.length === 2 && ["on", "off"].every(v => c.options.some(o => o.value === v));
-  const row = "flex w-full gap-1 rounded-xl bg-muted/50 p-1";
+  const row = "flex w-full gap-1 rounded-xl bg-muted/50 p-1 [@container(max-width:16rem)]:gap-0.5", words = "max-w-full truncate text-[length:var(--fit,0.75rem)]";
 
   return (
     <div className={cn("flex w-full flex-col items-center", fill ? "min-h-0 flex-1 justify-center gap-[clamp(0.25rem,2cqh,0.75rem)]" : "gap-3")}>
@@ -110,19 +111,19 @@ export function AcRemote({ device: d, disabled, set, press, busy, fill, title }:
       </div>
 
       {mode && mode.options.length > 1 && (
-        <div role="group" aria-label={mode.label} className={cn(row, "shrink-0", fill && "hidden [@container(min-height:15rem)]:flex")}>
+        <FitRow label={mode.label} className={cn(row, "shrink-0", fill && "hidden [@container(min-height:15rem)]:flex")}>
           {mode.options.map(o => { const l = lookOf(o.label), chosen = o.value === mode.value; return (
-            <button key={o.value} type="button" aria-pressed={chosen} aria-label={o.label} title={o.label} disabled={disabled} onClick={() => set(mode.key, o.value)} style={chosenLook(chosen, l.color)} className={cn(choice(chosen), "flex-col gap-0.5 px-1 py-1.5 text-xs")}>
-              <l.Icon aria-hidden className="h-5 w-5" style={chosen ? { color: l.color } : undefined} />{short(o.label)}
+            <button key={o.value} type="button" aria-pressed={chosen} aria-label={o.label} title={o.label} disabled={disabled} onClick={() => set(mode.key, o.value)} style={chosenLook(chosen, l.color)} className={cn(choice(chosen), "flex-col gap-0.5 px-1 py-1.5 [@container(max-width:16rem)]:px-0.5")}>
+              <l.Icon aria-hidden className="h-5 w-5" style={chosen ? { color: l.color } : undefined} /><span data-text className={cn(words, "group-data-tight/fit:hidden")}>{short(o.label)}</span>
             </button>
           ); })}
-        </div>
+        </FitRow>
       )}
       {winds.length > 1 && (
-        <div role="group" aria-label={wind!.label} className={cn(row, "shrink-0 items-center", fill && "hidden [@container(min-height:20rem)]:flex")}>
-          <Fan aria-hidden className="mx-1.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          {winds.map(o => { const chosen = o.value === wind!.value; return <button key={o.value} type="button" aria-pressed={chosen} aria-label={`${wind!.label}: ${o.label}`} disabled={disabled} onClick={() => set(wind!.key, o.value)} style={chosenLook(chosen, color)} className={cn(choice(chosen), "min-h-8 px-1 text-xs")}>{short(o.label)}</button>; })}
-        </div>
+        <FitRow label={wind!.label} className={cn(row, "shrink-0 items-center data-tight:flex-wrap", fill && "hidden [@container(min-height:20rem)]:flex")}>
+          <Fan aria-hidden className="mx-1.5 h-4 w-4 shrink-0 text-muted-foreground [@container(max-width:16rem)]:hidden" />
+          {winds.map(o => { const chosen = o.value === wind!.value; return <button key={o.value} type="button" aria-pressed={chosen} aria-label={`${wind!.label}: ${o.label}`} disabled={disabled} onClick={() => set(wind!.key, o.value)} style={chosenLook(chosen, color)} className={cn(choice(chosen), "min-h-8 flex-auto px-1.5 group-data-tight/fit:basis-2/5")}><span data-text className={words}>{short(o.label)}</span></button>; })}
+        </FitRow>
       )}
       {(others.length > 0 || flaps.length > 0 || extras.length > 0) && !fill && (
         <div className="flex w-full flex-wrap gap-2">

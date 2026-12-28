@@ -1700,3 +1700,10 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - Claude Code never asked for it: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops that too. Its answer then has `rate_limits_available: true` and `rate_limits: null`. Found, and tested, with the real program behind `HTTPS_PROXY` against a pretend api.anthropic.com (`NODE_EXTRA_CA_CERTS`) and an invented sign-in.
 - A token of `claude setup-token` has no right to read it (`rate_limits_available: false`): the page says to sign in.
+
+## Empty space beside a tall card on a phone, words running together (v0.1.283, from the user's screenshots)
+
+- A CSS grid gives a tall card a row of its own, so only one small card stood beside it, dense or not. Now packed by `phoneBands()`; its test draws random pages and fails on any empty place.
+- Buttons of equal width cut the longest word ("LowMediumHigh"): the AC's rows are `FitRow`s, the fan speeds as wide as their words, in two lines where they don't fit.
+- A state beside a fitted name kept its own size ("Idle" larger than "Spotify"): put both in one `Fit`.
+- The test browser leaves `core.*` files (13 GB): `ulimit -c 0` before a scan.

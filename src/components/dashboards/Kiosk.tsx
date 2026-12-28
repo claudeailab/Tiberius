@@ -15,7 +15,8 @@ import type { Device } from "@/lib/integrations/types";
 import { DashContext, type Dash } from "./context";
 import { DashCard } from "./cards";
 import { PageBar } from "./PageBar";
-import { DRAWN, PHONE, floatingBar, gridMetrics, phoneHeight, phoneSpan, readingOrder, rowsOf, useRem } from "./grid";
+import { GAP, phoneBands } from "@/lib/dashboards/phone";
+import { DRAWN, PHONE, floatingBar, gridMetrics, rowsOf, useRem } from "./grid";
 import { DateTimeProvider } from "@/components/DateTimeProvider";
 import type { DateTimePrefs } from "@/lib/datetime";
 import { appendSamples, type LiveSamples } from "@/lib/live-client";
@@ -278,12 +279,18 @@ export function Kiosk({ token, initial, embedded }: { token: string; initial: Ki
       <div className={embedded ? "flex flex-1 flex-col" : "ui-kiosk fixed inset-0 flex flex-col gap-[clamp(0.5rem,1.5vh,1rem)] bg-background p-[clamp(0.5rem,1.5vw,1.25rem)] pb-[max(env(safe-area-inset-bottom),clamp(0.5rem,1.5vh,1rem))]"}>
         <div ref={area} {...swipe} className={embedded ? "flex-1" : cn(AREA, (phone || scrolls) && "overflow-y-auto")}>
           {box && (phone ? (
-            <div className="grid grid-flow-dense grid-cols-4 items-start" style={{ gap }}>
-              {readingOrder(page.cards).map(c => <div key={c.id} style={{ gridColumn: `span ${phoneSpan(c)}`, height: phoneHeight(c) && `${phoneHeight(c)}rem` }}><DashCard card={c} natural /></div>)}
+            <div data-cards className="flex flex-col" style={{ gap: `${GAP}rem` }}>
+              {phoneBands(page.cards).map(band => "card" in band ? <DashCard key={band.card.id} card={band.card} natural /> : (
+                <div key={band.cards[0].card.id} className="relative" style={{ height: `${band.height}rem` }}>
+                  {band.cards.map(({ card, col, span, y, h }) => (
+                    <div key={card.id} className="absolute" style={{ left: `calc((100% + ${GAP}rem) * ${col / 4})`, width: `calc((100% + ${GAP}rem) * ${span / 4} - ${GAP}rem)`, top: `${y}rem`, height: `${h}rem` }}><DashCard card={card} natural /></div>
+                  ))}
+                </div>
+              ))}
             </div>
           ) : (
             <div className="mx-auto" style={{ width: rem * DRAWN * scale, height: height * scale }}>
-              <div className="grid origin-top-left" style={{ width: rem * DRAWN, transform: `scale(${scale})`, gap, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, ${(height + gap) / rows - gap}px)` }}>
+              <div data-cards className="grid origin-top-left" style={{ width: rem * DRAWN, transform: `scale(${scale})`, gap, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, ${(height + gap) / rows - gap}px)` }}>
                 {page.cards.map(c => (
                   <div key={c.id} className="min-h-0 min-w-0" style={{ gridColumn: `${c.x + 1} / span ${c.w}`, gridRow: `${c.y + 1} / span ${c.h}` }}><DashCard card={c} /></div>
                 ))}
