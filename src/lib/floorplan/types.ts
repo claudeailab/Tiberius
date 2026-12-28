@@ -5,7 +5,7 @@ import { isLight, powerSwitchesOf } from "@/lib/integrations/state";
 import type { Resolved } from "@/lib/dashboards/entities";
 import { switchOf } from "@/lib/dashboards/styles";
 import { entityRef, type EntityRef } from "@/lib/dashboards/types";
-import { home } from "./home";
+import { home, type HomePart } from "./home";
 
 export const MAX_PLACED = 200;
 const percent = z.number().min(0).max(100), id = z.number().int().positive();
@@ -33,8 +33,8 @@ export const floorplan = z.object({ imageId: id.nullable(), ratio: z.number().mi
 export type Floorplan = z.infer<typeof floorplan>;
 export const planName = z.string().trim().min(1).max(100);
 // number: its place in the list, which is its page's address
-// drawn: told to a wall screen instead of the home itself
-export type SavedPlan = Floorplan & { id: number; number: number; name: string; drawn?: boolean };
+// drawn: told to a wall screen instead of the home itself: where on its picture the home is
+export type SavedPlan = Floorplan & { id: number; number: number; name: string; drawn?: HomePart };
 export const EMPTY_PLAN: Floorplan = { imageId: null, ratio: 1.5, items: [] };
 
 export const planImages = (p: Floorplan) => [p.imageId, p.sketch, ...p.items.flatMap(i => [i.light, i.drawn])].filter(x => typeof x === "number");

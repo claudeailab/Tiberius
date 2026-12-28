@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { areaInput } from "@/lib/location/area-types";
 import { zoneInput } from "@/lib/location/zone-types";
-import { flowInput, type FlowGraph } from "@/lib/automations/flow-types";
+import { flowInput, type FlowGraph, type TextValue } from "@/lib/automations/flow-types";
 import { sceneInput } from "@/lib/automations/scene-input";
 import type { SceneAction } from "@/lib/automations/scene-types";
 import { floorplan, planName, type Floorplan } from "@/lib/floorplan/types";
@@ -81,6 +81,7 @@ function rewriteCard(c: Card, to: To): Card {
 function rewriteParams(p: Record<string, unknown>, to: To) {
   const next = { ...p };
   if (typeof p.device === "string") next.device = key(p.device, to);
+  if (Array.isArray(p.values)) next.values = (p.values as TextValue[]).map(v => v.device ? { ...v, device: key(v.device, to) } : v);
   if (typeof p.broker === "number") next.broker = to.integration(p.broker);
   if (p.person) next.person = to.person(Number(p.person));   // 0: anyone
   if (p.zone) next.zone = to.zone(Number(p.zone));

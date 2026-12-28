@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
-import { GRID, buildFlow, copied, copyName, tidied } from "@/lib/automations/flow-build";
-import { compare, deviceValues, wordsOf, type Catalog, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
+import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
+import { PARAMS, compare, deviceValues, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
 import type { Device, Reading } from "@/lib/integrations/types";
 
 const device = (kind: Device["kind"], readings: Reading[], controls: Device["controls"] = []): Device => ({ id: "1", name: "Thing", model: "", kind, online: true, controls, readings, details: [] }) as unknown as Device;
@@ -59,9 +59,80 @@ test("what the AI wrote becomes a notification's text", () => {
 });
 
 test("the AI can put a card that writes a notification, with an AI that is there", () => {
-  const catalog: Catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], brokers: [], ais: [{ id: 4, name: "Claude" }], home: false, unread: [] };
+  const catalog: Catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], brokers: [], ais: [{ id: 4, name: "Claude" }], home: false, unread: [], variables: [] };
   const flow = (ai: number) => buildFlow({ name: "Summary", cards: [{ id: "a", type: "time", params: { at: 480, days: [] } }, { id: "b", type: "ai_notify", params: { title: "", instructions: "Sum up the night", ai } }], wires: [{ from: "a", to: "b" }] }, catalog);
   assert.equal(flow(0).ok, true);
   assert.equal(flow(4).ok, true);
   assert.equal(flow(9).ok, false);
 });
+
+const HOME: Catalog = {
+  devices: [
+    { ref: "1:door", name: "Front door", integration: "Home", kind: "sensor", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Closed", options: [{ value: "Open", label: "Open" }, { value: "Closed", label: "Closed" }] }] },
+    { ref: "1:temp", name: "Kitchen", integration: "Home", kind: "sensor", online: true, values: [{ key: "t", label: "Temperature", kind: "number", value: 21, unit: "°C" }] },
+  ],
+  scenes: [], areas: [], flows: [], zones: [], people: [], brokers: [], ais: [], home: false, unread: [], variables: [],
+};
+const built = (cards: object[], wires: object[]) => buildFlow({ name: "x", cards, wires }, HOME);
+const START = { id: "s", type: "manual", params: {} }, NOTE = { id: "n", type: "notify", params: { title: "", message: "Hello" } };
+const errors = (r: ReturnType<typeof built>) => r.ok ? "" : r.errors.join("\n");
+
+test("Wait until has a second output only with a time limit, and one that is left out is its only one", () => {
+  const wait = (limit?: number) => ({ id: "w", type: "wait_until", params: { what: "device", device: "1:door", key: "state", op: "is", value: "Closed", ...(limit ? { limit } : {}) } });
+  const open = built([START, wait(), NOTE], [{ from: "s", to: "w" }, { from: "w", to: "n" }]);
+  assert.ok(open.ok, errors(open));
+  assert.deepEqual(open.graph.wires[1], { from: "w", to: "n", branch: "yes" });
+  assert.match(errors(built([START, wait(), NOTE], [{ from: "s", to: "w" }, { from: "w", to: "n", branch: "no" }])), /only with a limit/);
+  // "Remind me every 10 minutes until the door is closed": its No leads back
+  const reminder = built([START, NOTE, wait(600)], [{ from: "s", to: "n" }, { from: "n", to: "w" }, { from: "w", to: "n", branch: "no" }]);
+  assert.ok(reminder.ok, errors(reminder));
+  assert.ok(graphSchema.safeParse(reminder.graph).success);
+  assert.match(errors(built([START, { ...wait(), params: { ...wait().params, device: "1:gone" } }], [{ from: "s", to: "w" }])), /no device/);
+});
+
+test("Choose by value has an output for each case, from top to bottom, and nothing covers the higher card", () => {
+  const cases = ["Morning", "Day", "Evening", "Night"].map((value, i) => ({ id: "abcd"[i], op: "is", value }));
+  const notes = [...cases.map(c => c.id), "else"].map(id => ({ ...NOTE, id: `n-${id}` }));
+  const r = built([START, { id: "c", type: "choose", params: { name: "Mode", cases } }, ...notes], [{ from: "s", to: "c" }, ...notes.map(n => ({ from: "c", to: n.id, branch: n.id.slice(2) })).reverse()]);
+  assert.ok(r.ok, errors(r));
+  const y = notes.map(n => r.graph.cards.find(c => c.id === n.id)!.y);
+  assert.deepEqual(y, [...y].sort((a, b) => a - b));
+  assert.equal(rowsOf(r.graph.cards.find(c => c.id === "c")!), 2);
+  assert.match(errors(built([START, { id: "c", type: "choose", params: { name: "Mode", cases } }, NOTE], [{ from: "s", to: "c" }, { from: "c", to: "n", branch: "yes" }])), /branch must be "a" \(Morning\)/);
+  assert.ok(!PARAMS.choose.safeParse({ name: "Mode", cases: [cases[0], cases[0]] }).success);
+});
+
+test("flows saved before there were other outputs than Yes and No stay as they are", () => {
+  const old = { cards: [{ id: "a", type: "manual", params: {}, x: 0, y: 0 }, { id: "b", type: "days", params: { days: [] }, x: 300, y: 0 }, { id: "c", type: "delay", params: { seconds: 5 }, x: 600, y: 0 }], wires: [{ from: "a", to: "b" }, { from: "b", to: "c", branch: "no" }] };
+  assert.ok(graphSchema.safeParse(old).success);
+  assert.ok(!graphSchema.safeParse({ ...old, wires: [{ from: "b", to: "c" }] }).success);
+  assert.ok(!graphSchema.safeParse({ ...old, wires: [{ from: "a", to: "b", branch: "yes" }] }).success);
+});
+
+test("a variable never set is off, and 0; every flow's variables are known by the cards that name them", () => {
+  assert.ok(compare(variableNow("Guests", undefined), "is", "off"));
+  assert.ok(compare(variableNow("Guests", undefined), "below", "1"));
+  assert.ok(compare(variableNow("Guests", "3"), "above", "2"));
+  assert.ok(!compare(variableNow("Guests", ""), "is", "off"));
+  assert.deepEqual(variablesIn([
+    { type: "variable_set", params: { name: "Mode", how: "set", value: "Night" } }, { type: "choose", params: { name: "mode", cases: [{ id: "a", op: "is", value: "Day" }] } },
+    { type: "notify", params: { message: "{Visitors}", values: [{ name: "Visitors", variable: "Visitors" }] } },
+  ]), [{ name: "Mode", words: ["Night", "Day"] }, { name: "Visitors", words: [] }]);
+});
+
+test("a text names values, and what isn't one stays", () => {
+  assert.equal(fillText('{Kitchen: Temperature} {other} {"on": true}', new Map([["Kitchen: Temperature", "21 °C"]])), '21 °C {other} {"on": true}');
+  assert.match(errors(built([START, { ...NOTE, params: { title: "", message: "It is {Kitchen: Temperature}" } }], [{ from: "s", to: "n" }])), /isn't in values/);
+  const ok = built([START, { ...NOTE, params: { title: "", message: "It is {Kitchen: Temperature} at {Time}", values: [{ name: "Kitchen: Temperature", device: "1:temp", key: "t" }] } }], [{ from: "s", to: "n" }]);
+  assert.ok(ok.ok, errors(ok));
+});
+
+test("a web address gets a secret of its own, also when its card is copied", () => {
+  const r = built([{ id: "h", type: "webhook", params: {} }, NOTE], [{ from: "h", to: "n" }]);
+  assert.ok(r.ok, errors(r));
+  const key = r.graph.cards[0].params.key as string;
+  assert.match(key, /^[0-9a-f]{32}$/);
+  assert.notEqual(copied(r.graph, [], () => String(Math.random())).cards[0].params.key, key);
+});
+
+test("a time in words", () => assert.deepEqual([45, 90, 3600, 5400, 86_400, 180_000].map(spanText), ["45 s", "1 min 30 s", "1 h", "1 h 30 min", "1 day", "2 days 2 h"]));

@@ -2,6 +2,7 @@
 // webapp_dashboards.layout. Cards follow Home Assistant's: each shows one entity (a device's control or reading) or
 // several, with a name, icon and colour of its own when wanted.
 import { z } from "zod";
+import { homeOn } from "@/lib/floorplan/home";
 import type { Floorplan, SavedPlan } from "@/lib/floorplan/types";
 import { ALERT_RULES, type AlertRule } from "@/lib/integrations/state";
 
@@ -160,7 +161,7 @@ export const layoutRefs = (l: Layout, plans: SavedPlan[] | null | undefined) => 
 export const plansShown = (l: Layout, plans: SavedPlan[]) => {
   const cards = l.pages.flatMap(p => p.cards).filter(c => c.type === "floorplan");
   // What the AI made them from isn't sent to a screen
-  return plans.filter(p => cards.some(c => planOf(c, plans) === p)).map(p => ({ ...p, home: undefined, sketch: undefined, drawn: !!p.home }));
+  return plans.filter(p => cards.some(c => planOf(c, plans) === p)).map(p => ({ ...p, home: undefined, sketch: undefined, drawn: p.home && homeOn(p.home) }));
 };
 export const showsPlan = (l: Layout) => l.pages.some(p => p.cards.some(c => c.type === "floorplan"));
 

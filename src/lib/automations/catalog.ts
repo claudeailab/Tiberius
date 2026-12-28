@@ -4,8 +4,9 @@ import { clientState, isNetworkClient } from "@/lib/integrations/state";
 import { listAreas } from "@/lib/location/areas";
 import { listPeople } from "@/lib/location/people";
 import { listZones } from "@/lib/location/zones";
-import { deviceValues, type Catalog } from "./flow-types";
+import { deviceValues, variablesIn, type Catalog } from "./flow-types";
 import { listFlows } from "./flows";
+import { variable } from "./memory";
 import { listScenes } from "./scenes";
 
 // Everything a flow can use, for the editor and for the AI that builds flows
@@ -24,6 +25,7 @@ export async function flowCatalog(): Promise<Catalog> {
     people: people.map(p => ({ id: p.id, name: p.name })),
     brokers: groups.filter(g => g.integration.provider === "mqtt").map(g => ({ id: g.integration.id, name: g.integration.name })),
     ais: ais.map(a => ({ id: a.id, name: a.name })),
+    variables: await Promise.all(variablesIn(flows.flatMap(f => f.graph.cards)).map(async v => ({ ...v, value: await variable(v.name) ?? "" }))),
     home: zones.some(z => z.home),
     unread: groups.filter(g => g.error).map(g => g.integration.id),
   };

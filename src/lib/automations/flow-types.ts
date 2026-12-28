@@ -8,33 +8,47 @@ import type { Device, DeviceKind } from "@/lib/integrations/types";
 
 export type CardKind = "when" | "and" | "then";
 
-// What each card does (its params are checked by its own schema below)
+// What each card does (its params are checked by its own schema below), in the order they are offered. words: it is found
+// by these too, among them what Node-RED calls it
 export const CARD_TYPES = {
   // When
-  device_changes: { kind: "when", label: "A device changes", hint: "A switch turns on or off, a value changes or crosses a number, a device goes offline" },
-  time: { kind: "when", label: "At a time", hint: "Every day, or on chosen days" },
-  interval: { kind: "when", label: "Every few minutes", hint: "Repeats while the flow is on" },
-  sun: { kind: "when", label: "Sunrise or sunset", hint: "With minutes before or after, at Home's location" },
-  person_moves: { kind: "when", label: "Someone arrives or leaves", hint: "A person's phone enters or leaves a zone" },
-  mqtt_message: { kind: "when", label: "An MQTT message arrives", hint: "On a topic of your broker" },
-  manual: { kind: "when", label: "This flow is started", hint: "By Test or by another flow" },
+  device_changes: { kind: "when", label: "A device changes", hint: "Turns on, crosses a number, goes offline", words: "sensor motion door button state trigger event stays for" },
+  time: { kind: "when", label: "At a time", hint: "Every day, or on chosen days", words: "clock schedule daily inject cron" },
+  interval: { kind: "when", label: "Every few minutes", hint: "Repeats while the flow is on", words: "repeat inject cron hourly" },
+  sun: { kind: "when", label: "Sunrise or sunset", hint: "Or some minutes before or after", words: "dawn dusk evening morning" },
+  person_moves: { kind: "when", label: "Someone arrives or leaves", hint: "A phone enters or leaves a zone", words: "presence location home away zone" },
+  variable_changes: { kind: "when", label: "A variable changes", hint: "A value your flows keep: Guest mode", words: "context mode helper change" },
+  manual: { kind: "when", label: "This flow is started", hint: "By Test, voice or another flow", words: "test button link in" },
+  flow_fails: { kind: "when", label: "A flow fails", hint: "A device didn't answer, for example", words: "catch error problem" },
+  starts: { kind: "when", label: "Tiberius starts", hint: "After an update or a power cut", words: "boot restart once inject" },
+  webhook: { kind: "when", label: "A web address is opened", hint: "For other systems and shortcuts", words: "webhook http in url api" },
+  mqtt_message: { kind: "when", label: "An MQTT message arrives", hint: "On a topic of your broker", words: "mqtt in" },
   // And
-  device_is: { kind: "and", label: "A device is", hint: "On or off, a value, above or below a number, online" },
-  time_between: { kind: "and", label: "The time is between", hint: "Two times of day (across midnight too)" },
-  days: { kind: "and", label: "Today is", hint: "Chosen days of the week" },
-  sun_is: { kind: "and", label: "The sun is", hint: "Up or down at Home's location" },
-  person_is: { kind: "and", label: "Someone is there", hint: "A person, anyone or nobody is in a zone" },
+  device_is: { kind: "and", label: "A device is", hint: "On, open, above or below a number", words: "sensor state switch current" },
+  choose: { kind: "and", label: "Choose by value", hint: "A way of its own for each value", words: "switch case branch router otherwise" },
+  time_between: { kind: "and", label: "The time is between", hint: "Two times of day (across midnight too)", words: "clock range night" },
+  days: { kind: "and", label: "Today is", hint: "Chosen days of the week", words: "weekday weekend" },
+  sun_is: { kind: "and", label: "The sun is", hint: "Up or down at Home's location", words: "dark light day night" },
+  person_is: { kind: "and", label: "Someone is there", hint: "A person, anyone or nobody is in a zone", words: "presence location home away" },
+  variable_is: { kind: "and", label: "A variable is", hint: "A value your flows keep: Guest mode", words: "context mode helper" },
+  limit: { kind: "and", label: "Not too often", hint: "Only so many times an hour or a day", words: "limit rate once throttle delay filter rbe" },
   // Then
-  device_set: { kind: "then", label: "Control a device", hint: "Turn on or off, set a value, pick an option, press a button" },
-  area_power: { kind: "then", label: "Turn an area on or off", hint: "All lights, or all switches and plugs, in a room" },
-  scene: { kind: "then", label: "Set a scene", hint: "Every device in the scene at once" },
-  delay: { kind: "then", label: "Wait", hint: "Then carry on" },
-  flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one" },
-  flow_run: { kind: "then", label: "Start a flow", hint: "Its 'This flow is started' cards" },
-  mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker" },
-  notify: { kind: "then", label: "Send a notification", hint: "To every iPhone with notifications on, in the iPhone app" },
-  ai_notify: { kind: "then", label: "AI writes a notification", hint: "You say what it should tell you, the AI writes it each time. Needs Anthropic or OpenAI" },
-} as const satisfies Record<string, { kind: CardKind; label: string; hint: string }>;
+  device_set: { kind: "then", label: "Control a device", hint: "Turn on or off, set, choose, press", words: "light switch action call service" },
+  area_power: { kind: "then", label: "Turn an area on or off", hint: "All lights or plugs in a room", words: "room lights" },
+  scene: { kind: "then", label: "Set a scene", hint: "Every device in the scene at once", words: "" },
+  delay: { kind: "then", label: "Wait", hint: "A set or a random time", words: "delay pause timer trigger random" },
+  wait_until: { kind: "then", label: "Wait until", hint: "A door is closed, it is 07:00…", words: "wait for trigger timeout" },
+  repeat: { kind: "then", label: "Repeat", hint: "What follows, several times", words: "loop times blink" },
+  join: { kind: "then", label: "Wait for all", hint: "Goes on when every way here is done", words: "join combine merge parallel" },
+  variable_set: { kind: "then", label: "Set a variable", hint: "Keep a value for later, or count", words: "context change counter mode helper" },
+  flow_run: { kind: "then", label: "Start a flow", hint: "Its 'This flow is started' cards", words: "link call run" },
+  flow_stop: { kind: "then", label: "Stop a flow", hint: "Ends what it is doing. It stays on", words: "reset cancel" },
+  flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one", words: "enable disable" },
+  notify: { kind: "then", label: "Send a notification", hint: "To the iPhones with the iPhone app", words: "message push alert" },
+  ai_notify: { kind: "then", label: "AI writes a notification", hint: "New words each time. Needs Anthropic or OpenAI", words: "claude chatgpt message push" },
+  web_request: { kind: "then", label: "Send a web request", hint: "To another system's address", words: "http request webhook url api get post" },
+  mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker", words: "mqtt out publish" },
+} as const satisfies Record<string, { kind: CardKind; label: string; hint: string; words: string }>;
 export type CardType = keyof typeof CARD_TYPES;
 
 const deviceRef = z.string().regex(/^\d+:.{1,100}$/);   // "integrationId:deviceId"
@@ -45,36 +59,86 @@ const text = z.string().max(MAX_VALUE);
 
 // A device's value is compared as on/off (switch, "online"), a word (option, state) or a number (with unit)
 export const COMPARE = ["is", "is_not", "above", "below"] as const;
+export const MAX_CASES = 8;
 export const CHANGE = ["becomes", "changes", "above", "below"] as const;
 
+export const WEEK = 604_800;
+const stays = z.number().int().min(1).max(86_400).optional();   // seconds it must stay so
+const again = z.enum(["each", "restart", "ignore"]).optional();  // the flow gets to a card that is waiting: both wait (the default), the new wait takes its place, or the first goes on alone
+const limit = z.number().int().min(1).max(WEEK).optional();      // seconds; none: as long as it takes
+const variable = z.string().trim().min(1).max(50).regex(/^[^{}]+$/);
+const until = { limit, again };
+// What stands for {name} in a text: a device's value or a variable, as it is when the card runs
+const values = z.array(z.object({ name: z.string().min(1).max(200), device: deviceRef.optional(), key: key.optional(), variable: variable.optional() })
+  .refine(v => v.variable ? !v.device : v.device && v.key, "a device and its key, or a variable")).max(20).optional();
+
 export const PARAMS = {
-  device_changes: z.object({ device: deviceRef, key, op: z.enum(CHANGE), value: text.optional() }),
+  device_changes: z.object({ device: deviceRef, key, op: z.enum(CHANGE), value: text.optional(), by: z.number().positive().optional(), stays }),   // by: "changes" of a number, by at least so much. stays: not with "changes"
   time: z.object({ at: minutes, days }),
   interval: z.object({ minutes: z.number().int().min(1).max(1440) }),
   sun: z.object({ event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720) }),
   person_moves: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), event: z.enum(["arrives", "leaves"]) }),   // person 0: anyone
-  mqtt_message: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^([^+#]|(^|\/)\+(?=\/|$)|(^|\/)#$)+$/), payload: z.string().max(1000).optional() }),   // payload: only this text (empty: any)
+  variable_changes: z.object({ name: variable, op: z.enum(CHANGE), value: text.optional() }),
   manual: z.object({}),
+  flow_fails: z.object({ flow: z.number().int().nonnegative() }),   // 0: any other flow
+  starts: z.object({}),
+  webhook: z.object({ key: z.string().regex(/^[0-9a-f]{32}$/) }),
+  mqtt_message: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^([^+#]|(^|\/)\+(?=\/|$)|(^|\/)#$)+$/), payload: z.string().max(1000).optional() }),   // payload: only this text (empty: any)
   device_is: z.object({ device: deviceRef, key, op: z.enum(COMPARE), value: text }),
+  // The first case that is so; each has its output, named by its id
+  choose: z.object({ device: deviceRef.optional(), key: key.optional(), name: variable.optional(), cases: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,8}$/).refine(x => x !== "else"), op: z.enum(COMPARE), value: text.min(1) })).min(1).max(MAX_CASES) })
+    .refine(p => p.name ? !p.device : p.device && p.key, "a device and its key, or a variable's name").refine(p => new Set(p.cases.map(c => c.id)).size === p.cases.length, "each case needs its own id"),
   time_between: z.object({ from: minutes, to: minutes }),
   days: z.object({ days }),
   sun_is: z.object({ is: z.enum(["up", "down"]) }),
   person_is: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]) }),   // person 0: in = anyone, out = nobody
+  variable_is: z.object({ name: variable, op: z.enum(COMPARE), value: text }),
+  limit: z.object({ times: z.number().int().min(1).max(100), seconds: z.number().int().min(0).max(WEEK) }),   // seconds 0: a calendar day
   device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional() }),
   area_power: z.object({ area: z.number().int().positive(), what: z.enum(["lights", "switches", "all"]), on: z.boolean() }),
   scene: z.object({ scene: z.number().int().positive() }),
-  delay: z.object({ seconds: z.number().int().min(1).max(86_400) }),
+  delay: z.object({ seconds: z.number().int().min(1).max(86_400), upTo: z.number().int().min(1).max(86_400).optional(), again }),   // upTo: a random time between the two
+  wait_until: z.discriminatedUnion("what", [
+    z.object({ what: z.literal("device"), device: deviceRef, key, op: z.enum(COMPARE), value: text, stays, ...until }),
+    z.object({ what: z.literal("variable"), name: variable, op: z.enum(COMPARE), value: text, stays, ...until }),
+    z.object({ what: z.literal("time"), at: minutes, ...until }),
+    z.object({ what: z.literal("sun"), event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720), ...until }),
+    z.object({ what: z.literal("person"), person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]), stays, ...until }),
+  ]),
+  repeat: z.object({ times: z.number().int().min(2).max(100) }),
+  join: z.object({}),
+  variable_set: z.object({ name: variable, how: z.enum(["set", "add", "toggle"]), value: z.string().max(255).optional() })   // toggle: on or off
+    .refine(p => p.how === "toggle" || (p.how === "add" ? numberOf(p.value) !== null : !!p.value?.trim()), "value: what to set, or the number to add"),
+  flow_run: z.object({ flow: z.number().int().positive(), wait: z.boolean().optional() }),   // wait: goes on when that flow is done
+  flow_stop: z.object({ flow: z.number().int().nonnegative() }),      // 0: this flow, but not the run that says so
   flow_enable: z.object({ flow: z.number().int().nonnegative(), enabled: z.boolean() }),   // 0: this flow
-  flow_run: z.object({ flow: z.number().int().positive() }),
-  mqtt_send: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^[^+#]+$/), payload: z.string().max(5000), retain: z.boolean().optional() }),
-  notify: z.object({ title: z.string().max(100), message: z.string().min(1).max(500) }),
+  notify: z.object({ title: z.string().max(100), message: z.string().min(1).max(500), values }),
   ai_notify: z.object({ title: z.string().max(100), instructions: z.string().trim().min(1).max(2000), ai: z.number().int().nonnegative() }),   // ai 0: the one that answers the chats
+  web_request: z.object({ method: z.enum(["GET", "POST", "PUT", "DELETE"]), url: z.string().trim().max(2000).regex(/^https?:\/\/[^\s/]+/i), body: z.string().max(5000).optional(), values }),
+  mqtt_send: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^[^+#]+$/), payload: z.string().max(5000), retain: z.boolean().optional(), values }),
 } satisfies Record<CardType, z.ZodType>;
 
 export interface FlowCard { id: string; type: CardType; params: Record<string, unknown>; x: number; y: number }
-// From an And card the wire leaves its Yes or No output; from When and Then cards there is one output
-export interface Wire { from: string; to: string; branch?: "yes" | "no" }
+// branch: which of the card's outputs it leaves from (outputsOf); none for a card with a single one
+export interface Wire { from: string; to: string; branch?: string }
+export const BRANCH = z.string().regex(/^[a-z0-9]{1,8}$/);
 export interface FlowGraph { cards: FlowCard[]; wires: Wire[] }
+
+// A card's outputs, from top to bottom; none: the single one every card has. The card may be unfinished
+export interface Output { id: string; label: string; tone: "yes" | "no" | "other" }
+export function outputsOf({ type, params: p }: Pick<FlowCard, "type" | "params">): Output[] {
+  if (type === "choose") return [
+    ...(Array.isArray(p.cases) ? p.cases as { id: string; op: string; value: string }[] : []).map(c => ({ id: String(c.id), label: c.op === "is" ? c.value : `${c.op === "is_not" ? "not" : c.op} ${c.value}`, tone: "yes" as const })),
+    { id: "else", label: "Otherwise", tone: "no" },
+  ];
+  if (type === "repeat") return [{ id: "each", label: "Each time", tone: "other" }, { id: "done", label: "Afterwards", tone: "yes" }];
+  if (type === "wait_until") return [{ id: "yes", label: "In time", tone: "yes" }, ...(p.limit ? [{ id: "no", label: `After ${spanText(Number(p.limit))}`, tone: "no" as const }] : [])];
+  return CARD_TYPES[type].kind === "and" ? [{ id: "yes", label: "Yes", tone: "yes" }, { id: "no", label: "No", tone: "no" }] : [];
+}
+export const hasOutput = (c: Pick<FlowCard, "type" | "params">, branch: string | undefined) => { const outs = outputsOf(c); return outs.length ? outs.some(o => o.id === branch) : !branch; };
+
+// The secret in a web address that starts a flow
+export const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
 
 const cardSchema = z.object({
   id: z.string().min(1).max(40),
@@ -89,14 +153,14 @@ const cardSchema = z.object({
 
 export const graphSchema = z.object({
   cards: z.array(cardSchema).max(200),
-  wires: z.array(z.object({ from: z.string(), to: z.string(), branch: z.enum(["yes", "no"]).optional() })).max(500),
+  wires: z.array(z.object({ from: z.string(), to: z.string(), branch: BRANCH.optional() })).max(500),
 }).superRefine((g, ctx) => {
-  const kinds = new Map(g.cards.map(c => [c.id, CARD_TYPES[c.type].kind]));
+  const cards = new Map(g.cards.map(c => [c.id, c]));
   for (const w of g.wires) {
-    const from = kinds.get(w.from), to = kinds.get(w.to);
+    const from = cards.get(w.from), to = cards.get(w.to);
     if (!from || !to) ctx.addIssue({ code: "custom", message: "A wire joins a card that isn't there" });
-    else if (to === "when") ctx.addIssue({ code: "custom", message: "Nothing can lead into a When card" });
-    else if ((from === "and") !== !!w.branch) ctx.addIssue({ code: "custom", message: "Only And cards have Yes and No outputs" });
+    else if (CARD_TYPES[to.type].kind === "when") ctx.addIssue({ code: "custom", message: "Nothing can lead into a When card" });
+    else if (!hasOutput(from, w.branch)) ctx.addIssue({ code: "custom", message: `${CARD_TYPES[from.type].label}: a wire leaves an output it doesn't have` });
   }
 });
 
@@ -126,9 +190,50 @@ export interface Catalog {
   people: { id: number; name: string }[];
   brokers: { id: number; name: string }[];   // MQTT integrations
   ais: { id: number; name: string }[];       // Anthropic and OpenAI, the one that answers the chats first
+  variables: { name: string; value: string; words: string[] }[];   // words: what the flows set them to and look for. value "": never set
   home: boolean;
   unread: number[];   // integrations that don't answer now: their devices may be missing here
 }
+
+// A time in words: "5 min", "1 h 30 min"
+export function spanText(seconds: number): string {
+  const parts = ([[86_400, "days"], [3600, "h"], [60, "min"], [1, "s"]] as const).flatMap(([size, unit], i, all) => {
+    const n = Math.floor((i ? seconds % all[i - 1][0] : seconds) / size);
+    return n ? [`${n} ${unit === "days" && n === 1 ? "day" : unit}`] : [];
+  });
+  return parts.join(" ") || "0 s";
+}
+
+// ── Variables: values the flows keep ──────────────────────────────────────────
+
+// Known by their names in the cards, whatever the capitals: nothing else lists them. A variable no flow names is forgotten
+export const variableKey = (name: string) => name.trim().toLowerCase();
+export const variableNow = (name: string, stored: string | undefined): DeviceValue => ({ key: name, label: name, kind: "text", value: stored ?? "", ...(stored === undefined ? { unset: true as const } : {}) });
+
+// Every variable some cards name, with the words they are set to and compared with
+export function variablesIn(cards: Pick<FlowCard, "type" | "params">[]): { name: string; words: string[] }[] {
+  const found = new Map<string, { name: string; words: Set<string> }>();
+  const add = (name: unknown, ...words: unknown[]) => {
+    if (typeof name !== "string" || !name.trim()) return;
+    const id = variableKey(name), v = found.get(id) ?? { name: name.trim(), words: new Set<string>() };
+    found.set(id, v);
+    for (const w of words) if (typeof w === "string" && w.trim()) v.words.add(w.trim());
+  };
+  for (const { type, params: p } of cards) {
+    const exact = p.op === "is" || p.op === "is_not" || p.op === "becomes" || p.how === "set";
+    if (type === "choose") add(p.name, ...(Array.isArray(p.cases) ? p.cases as { op: string; value: string }[] : []).filter(c => c.op === "is" || c.op === "is_not").map(c => c.value));
+    else if (type === "variable_changes" || type === "variable_is" || type === "variable_set" || (type === "wait_until" && p.what === "variable")) add(p.name, exact ? p.value : undefined, ...(p.how === "toggle" ? ["on", "off"] : []));
+    if (Array.isArray(p.values)) for (const v of p.values as { variable?: string }[]) add(v.variable);
+  }
+  return [...found.values()].map(v => ({ name: v.name, words: [...v.words] }));
+}
+
+// ── Values in a text: "It is {Kitchen: Temperature}" ──────────────────────────
+
+export interface TextValue { name: string; device?: string; key?: string; variable?: string }
+export const TEXT_FACTS = ["What started it", "Time", "Date"] as const;   // always there
+export const fillText = (text: string, known: ReadonlyMap<string, string>, as = (x: string) => x) => text.replace(/\{([^{}]{1,200})\}/g, (all, name: string) => { const v = known.get(name); return v === undefined ? all : as(v); });
+export const textUses = (text: string, name: string) => text.includes(`{${name}}`);
 
 // ── A device's values, as flows see them ──────────────────────────────────────
 
@@ -139,6 +244,7 @@ export interface DeviceValue {
   options?: { value: string; label: string }[];
   speakers?: SpeakerSet;   // options that can be chosen together
   unit?: string; min?: number; max?: number; step?: number; scale?: number;
+  unset?: true;   // a variable never set: off, and 0
   main?: true;   // what the device is mostly about (its power, a vacuum's or a door's state): chosen with the device
 }
 
@@ -201,11 +307,11 @@ const MEANS: Record<string, string> = { detected: "on", clear: "off", open: "on"
 // Does a value match "is / is not / above / below" a wanted one (wanted as typed in the card)?
 export function compare(v: DeviceValue, op: (typeof COMPARE)[number], wanted: string): boolean {
   if (op === "above" || op === "below") {
-    const n = numberOf(v.value), w = numberOf(wanted);
+    const n = v.unset ? 0 : numberOf(v.value), w = numberOf(wanted);
     if (n === null || w === null) return false;
     return op === "above" ? n > w : n < w;
   }
-  const now = v.kind === "switch" ? (v.value ? "on" : "off") : v.kind === "online" ? (v.value ? "online" : "offline") : String(v.value ?? "");
+  const now = v.unset ? "off" : v.kind === "switch" ? (v.value ? "on" : "off") : v.kind === "online" ? (v.value ? "online" : "offline") : String(v.value ?? "");
   const same = now.toLowerCase() === wanted.toLowerCase() || MEANS[now.toLowerCase()] === wanted.toLowerCase() || (v.kind === "option" && valueText(v, v.value).toLowerCase() === wanted.toLowerCase());
   return op === "is" ? same : !same;
 }

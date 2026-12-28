@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/api-auth";
 import { answer, question } from "@/lib/ai-chat/answer";
 import { deleteTalk } from "@/lib/ai-chat/talks";
 import { assist, type FlowNow } from "@/lib/automations/assistant";
-import { CARD_TYPES, type CardType } from "@/lib/automations/flow-types";
+import { BRANCH, CARD_TYPES, type CardType } from "@/lib/automations/flow-types";
 import { getFlow } from "@/lib/automations/flows";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ const body = question.extend({
   name: z.string().max(100),
   graph: z.object({
     cards: z.array(z.object({ id: z.string().max(40), type: z.enum(Object.keys(CARD_TYPES) as [CardType, ...CardType[]]), params: z.record(z.string(), z.unknown()), x: z.number(), y: z.number() })).max(200),
-    wires: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), branch: z.enum(["yes", "no"]).optional() })).max(500),
+    wires: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), branch: BRANCH.optional() })).max(500),
   }),
 });
 

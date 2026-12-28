@@ -12,9 +12,12 @@ import { COLORS } from "@/lib/dashboards/types";
 import { resolve, type Resolved } from "@/lib/dashboards/entities";
 import { switchOf } from "@/lib/dashboards/styles";
 import { isLamp, isLit, pressOf, type Placed, type SavedPlan } from "@/lib/floorplan/types";
+import { homeOn } from "@/lib/floorplan/home";
 import { useNarrow } from "@/lib/use-narrow";
 import { cn } from "@/lib/utils";
 
+const WHOLE = { left: 0, top: 0, right: 100, bottom: 100 };
+export const AROUND = "bg-[#12151b]";   // what is around a home in 3D: draw-home.ts
 const HOLD_MS = 500, MOVED = 5;   // pixels a finger may tremble
 const round = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 100) / 100;
 
@@ -49,6 +52,8 @@ const showsValue = (r: Resolved) => r.online && r.attention === null && (!!r.rea
 
 // A floorplan: its picture with rooms lit where a light is on, and an icon for everything placed on it. A picture wider
 // than tall is turned upright where that shows it larger (a phone); the icons stay upright.
+// A home in 3D fills the room there is with the home itself, not with the empty border of its picture (not while editing: a
+// device may be put beside the home).
 // fit: inside a box, or as wide as there is room. open: whose panel shows, beside its icon (a sheet on a phone).
 // edit: icons are dragged and a press opens their panel instead of switching them
 export function Plan({ plan, dash, fit, hidden, open, onOpen, panel, edit, stage: given, className }: {
@@ -67,12 +72,30 @@ export function Plan({ plan, dash, fit, hidden, open, onOpen, panel, edit, stage
     return () => seen.disconnect();
   }, []);
   const ratio = plan.ratio;
+  const { home, drawn, items: placed } = plan;
+  // The home and everything placed, with the room an icon takes
+  const part = useMemo(() => {
+    const of = edit ? undefined : home ? homeOn(home) : drawn;
+    if (!of) return WHOLE;
+    const w = 2, h = w * ratio, cut = (n: number) => Math.min(100, Math.max(0, n));
+    return {
+      left: cut(Math.min(of.left - 0.5, ...placed.map(i => i.x - w))), right: cut(Math.max(of.right + 0.5, ...placed.map(i => i.x + w))),
+      top: cut(Math.min(of.top - ratio / 2, ...placed.map(i => i.y - h))), bottom: cut(Math.max(of.bottom + ratio / 2, ...placed.map(i => i.y + h))),
+    };
+  }, [edit, home, drawn, placed, ratio]);
+  const filled = part !== WHOLE, across = (part.right - part.left) / 100, down = (part.bottom - part.top) / 100, seen = ratio * across / down;
   // How much of the box a picture of these proportions fills
   const size = (r: number) => { const w = Math.min(box!.w, fit === "width" ? Infinity : box!.h * r); return w * w / r; };
-  const turned = !!box && box.w < rem * 40 && ratio > 1.2 && size(1 / ratio) > size(ratio) * 1.2;
-  const shape = turned ? 1 / ratio : ratio;
+  const turned = !!box && box.w < rem * 40 && Math.max(ratio, seen) > 1.2 && size(1 / seen) > size(seen) * 1.2;
+  const shape = turned ? 1 / seen : seen;
+  // The whole picture behind that part
+  const [w, h, x, y] = turned ? [down, across, 1 - part.bottom / 100, part.left / 100] : [across, down, part.left / 100, part.top / 100];
   const spot = (i: Placed) => turned ? { x: 100 - i.y, y: i.x } : { x: i.x, y: i.y };
-  const at = (i: Placed): React.CSSProperties => { const p = spot(i); return { left: `clamp(1.1em, ${p.x}%, 100% - 1.1em)`, top: `clamp(1.1em, ${p.y}%, 100% - 1.1em)` }; };
+  // Whole within the part that is seen. room: half its width, more with a value beside the icon
+  const at = (i: Placed, room = 1.1): React.CSSProperties => {
+    const p = spot(i), within = (v: number, from: number, size: number, room: number) => `clamp(${from * 100}% + ${room}em, ${v}%, ${(from + size) * 100}% - ${room}em)`;
+    return { left: within(p.x, x, w, room), top: within(p.y, y, h, 1.1) };
+  };
   const picture = cn("absolute", turned ? "top-1/2 left-1/2 max-w-none -translate-1/2 rotate-90" : "inset-0 h-full w-full");
   const area = turned ? { width: `${ratio * 100}%`, height: `${100 / ratio}%` } : undefined;
 
@@ -94,11 +117,12 @@ export function Plan({ plan, dash, fit, hidden, open, onOpen, panel, edit, stage
 
   const title = now && nameOf(now.item, now.r, dash.scenes);
   return (
-    <div ref={frame} className={cn("relative flex w-full items-center justify-center", fit === "box" && "h-full", className)}>
+    <div ref={frame} className={cn("relative flex w-full items-center justify-center", fit === "box" && "h-full", className, filled && "overflow-hidden md:items-center", filled && AROUND)}>
       {box && (
-        <div ref={stage} data-plan data-turned={turned ? "" : undefined} className="relative isolate shrink-0 rounded-[inherit] [container-type:size]"
-          style={{ aspectRatio: shape, width: fit === "width" ? "100%" : `min(100%, ${box.h * shape}px)`, "--icon": `clamp(${dash.still ? "0.2rem" : "0.8rem"}, ${turned ? "1.08cqh" : "1.08cqw"}, 1.5rem)` } as React.CSSProperties}>
-          <div className={cn("absolute inset-0 overflow-hidden bg-muted", fit === "width" || edit ? "rounded-xl" : "rounded-[inherit]")}>
+        <div className="relative shrink-0 rounded-[inherit]" style={{ aspectRatio: shape, width: fit === "width" ? "100%" : `min(100%, ${box.h * shape}px)` }}>
+        <div ref={stage} data-plan data-turned={turned ? "" : undefined} className="absolute isolate rounded-[inherit] [container-type:size]"
+          style={{ width: `${100 / w}%`, height: `${100 / h}%`, left: `${-x / w * 100}%`, top: `${-y / h * 100}%`, "--icon": `clamp(${dash.still ? "0.2rem" : "0.8rem"}, ${turned ? "1.08cqh" : "1.08cqw"}, 1.5rem)` } as React.CSSProperties}>
+          <div className={cn("absolute inset-0 overflow-hidden bg-muted", filled ? "" : fit === "width" || edit ? "rounded-xl" : "rounded-[inherit]")}>
             {/* An uploaded picture; not a logo or icon, so no BrandMark */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {plan.imageId && <img src={dash.planImage(plan.id, plan.imageId)} alt={plan.name} draggable={false} className={picture} style={area} />}
@@ -112,7 +136,7 @@ export function Plan({ plan, dash, fit, hidden, open, onOpen, panel, edit, stage
             })}
           </div>
           {shown.map(({ item, r }) => (
-            <Spot key={item.id} item={item} r={r} name={nameOf(item, r, dash.scenes)} style={at(item)} chosen={open === item.id} hold={!edit && !item.sceneId}
+            <Spot key={item.id} item={item} r={r} name={nameOf(item, r, dash.scenes)} style={at(item, showsValue(r) ? 2.6 : undefined)} chosen={open === item.id} hold={!edit && !item.sceneId}
               onPress={() => press(item, r)} onHold={() => onOpen(item.id)}
               edit={edit && {
                 move: (x, y, done) => {
@@ -151,6 +175,7 @@ export function Plan({ plan, dash, fit, hidden, open, onOpen, panel, edit, stage
               </DialogContent>
             </Dialog>
           )}
+        </div>
         </div>
       )}
     </div>

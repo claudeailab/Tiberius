@@ -424,7 +424,7 @@ async function draw3d(items, { home = HOME_3D, on = ON_PLAN, name = "Ground Floo
   try {
     const p = await (await gl.newContext({ viewport: { width: 1280, height: 800 }, storageState: adminState, serviceWorkers: "block" })).newPage();
     await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: [planGroup(on)] } }));
-    await p.route("**/floorplans/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "result", result: { home } }) + "\n" }));
+    await p.route("**/floorplans/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "result", result: { home: { objects: [], ...home } } }) + "\n" }));
     await p.goto(`${base}/floorplans/${num("floorplans", id)}`, { waitUntil: "networkidle" });
     await p.getByRole("button", { name: "AI", exact: true }).click();
     await p.getByLabel("Message to the AI").fill("My home"); await p.keyboard.press("Enter");
@@ -625,10 +625,39 @@ const scenes = [
     async run(p) {
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], ais: [], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], variables: [], ais: [], unread: [], home: true,
       } }));
       await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
     } },
+  // A flow that reminds until the window is closed; then the window with every card
+  ...["wait-until", "add-card"].map(image => ({ image, path: "/api/health", admin: true,
+    async before() {
+      const card = (id, type, x, y, params) => ({ id, type, x, y, params });
+      const graph = {
+        cards: [card("s", "device_changes", 0, 0, { device: "1:w", key: "window", op: "becomes", value: "Open", stays: 600 }),
+          card("n", "notify", 300, 0, { title: "", message: "The bedroom window is still open. It is {Bedroom: Temperature}.", values: [{ name: "Bedroom: Temperature", device: "1:t", key: "t" }] }),
+          card("w", "wait_until", 600, 0, { what: "device", device: "1:w", key: "window", op: "is", value: "Closed", limit: 600, again: "restart" }),
+          card("h", "device_set", 900, 0, { device: "1:h", key: "power", value: true })],
+        wires: [{ from: "s", to: "n" }, { from: "n", to: "w" }, { from: "w", to: "h", branch: "yes" }, { from: "w", to: "n", branch: "no" }],
+      };
+      this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Window reminder", enabled: true, graph } })).json()).id;
+    },
+    after: () => sql("DELETE FROM webapp_flows"),
+    async run(p) {
+      const say = (ref, name, kind, v) => ({ ref, name, integration: "Home", kind, online: true, values: [{ main: true, ...v }] }), some = [{ id: 1, name: "Home" }];
+      await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
+        devices: [say("1:w", "Bedroom window", "sensor", { key: "window", label: "Window", kind: "text", value: "Closed", options: ["Open", "Closed"].map(w => ({ value: w, label: w })) }),
+          say("1:t", "Bedroom", "sensor", { key: "t", label: "Temperature", kind: "number", value: 18.5, unit: "°C" }), say("1:h", "Bedroom heating", "switch", { key: "power", label: "Power", kind: "switch", value: false })],
+        scenes: some, areas: some, flows: [{ id: this.id, name: "Window reminder" }], zones: some, people: some, brokers: some, variables: [], ais: some, unread: [], home: true,
+      } }));
+      await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
+      if (image === "add-card") await p.setViewportSize({ width: 1360, height: 850 });   // every card is seen
+      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
+      if (image === "wait-until") return;
+      await p.getByRole("button", { name: "Add Card" }).click();
+      await p.getByRole("dialog").waitFor();
+      await p.evaluate(() => document.activeElement?.blur());
+    } })),
   // A vacuum's states in the card's list; the devices' list; then the card whose notification an AI writes. All answers are given here
   ...["flow-values", "flow-lists", "ai-notification"].map(image => ({ image, path: "/api/health", admin: true,
     async before() {
@@ -643,7 +672,7 @@ const scenes = [
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:v", name: "Kitchen Vacuum", integration: "Roborock", kind: "vacuum", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Charged", main: true, options: words.map(w => ({ value: w, label: w })) }] },
           ...Object.entries({ Shelly: ["Bedroom Lamp", "Garden Lights", "Hallway Light", "Kitchen Lights"], Tuya: ["Air Purifier", "Desk Lamp", "Fan"], Sonos: ["Bathroom Speaker", "Living Room Speaker"] }).flatMap(([integration, names]) => names.map((name, n) => ({ ref: `${integration}:${n}`, name, integration, kind: "light", online: true, values: [{ key: "power", label: "Power", kind: "switch", value: true, main: true }] })))],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Kitchen done" }], zones: [], people: [], brokers: [], ais: [{ id: 1, name: "Anthropic" }], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Kitchen done" }], zones: [], people: [], brokers: [], variables: [], ais: [{ id: 1, name: "Anthropic" }], unread: [], home: true,
       } }));
       await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
       await p.route("**/api/automations/flows/write", r => r.fulfill({ json: { text: "Your kitchen sparkles again! It took 32 minutes, and the bin still has room. Nothing for you to do." } }));
@@ -902,7 +931,7 @@ const scenes = [
       };
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], ais: [], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], variables: [], ais: [], unread: [], home: true,
       } }));
       const answer = [{ type: "result", result: { name: "Evening lights", graph } }, { type: "text", text: "At sunset the kitchen lights turn on and you get a notification. Check it and press Save." }];
       await p.route("**/api/automations/flows/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: answer.map(e => JSON.stringify(e) + "\n").join("") }));

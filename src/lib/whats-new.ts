@@ -618,4 +618,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Bitfocus Companion now connects to Tiberius: its buttons turn on lights, move blinds, set the air conditioner and start scenes and flows, and light up with what is really on. Add it under Integrations, then use Companion's own Home Assistant connection. Nothing else to install.",
     image: "companion",
   },
+  {
+    date: "2026-12-28",
+    title: "Flows can wait until something is so",
+    description: "Wait until a door is closed, until sunset or until nobody is home, with a time limit and what to do then. Also new: choose by value, repeat, variables, limits, web addresses, and values in your notifications. All cards are now in one window, with a search.",
+    image: "wait-until",
+  },
 ];

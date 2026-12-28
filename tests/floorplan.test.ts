@@ -10,7 +10,7 @@ import { planOf, plansShown, refsOf } from "@/lib/dashboards/types";
 import { defaultIcon } from "@/lib/dashboards/default-icon";
 import { DRAWING, drawnImages, floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
 import { changed, type Changes } from "@/lib/floorplan/assistant";
-import { bounds, check, home, moved, swing, view, type Home, type Point } from "@/lib/floorplan/home";
+import { homeOn, bounds, check, home, moved, swing, view, type Home, type Point } from "@/lib/floorplan/home";
 import type { Device, DeviceControl, IntegrationSummary } from "@/lib/integrations/types";
 
 const sw = (key: string, on = false): DeviceControl => ({ type: "switch", key, label: key, on });
@@ -191,5 +191,14 @@ test("an exported home leaves out what is drawn from it, not what somebody uploa
 test("a change to the drawing of homes gives it a new number", () => {
   const code = ["src/lib/floorplan/draw-home.ts", "src/lib/floorplan/home.ts", "node_modules/three/package.json"].map(f => readFileSync(f, "utf8"));
   const three = (JSON.parse(code.pop()!) as { version: string }).version, now = createHash("sha256").update([...code, three].join("\n")).digest("hex").slice(0, 12);
-  assert.equal(`${DRAWING} ${now}`, "1 d8782d3d34f4", "Can a home look different now? Then DRAWING (types.ts) is one more. Write the new line here either way");
+  assert.equal(`${DRAWING} ${now}`, "1 a8780bae853e", "Can a home look different now? Then DRAWING (types.ts) is one more. Write the new line here either way");
+});
+
+test("a screen is filled with the home, not with the border of its picture", () => {
+  const h = flat(), p = homeOn(h), { onPicture } = view(h);
+  assert.ok(p.left > 1 && p.right < 99 && p.top > 1 && p.bottom < 99, JSON.stringify(p));
+  for (const w of h.walls) for (const [x, z] of [w.from, w.to]) for (const y of [0, w.height ?? 1.25]) {
+    const at = onPicture(x, y, z);
+    assert.ok(at.x > p.left && at.x < p.right && at.y > p.top && at.y < p.bottom);
+  }
 });

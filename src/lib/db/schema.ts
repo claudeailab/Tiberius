@@ -288,6 +288,12 @@ export const flow_runs = mysqlTable("webapp_flow_runs", {
   detail: text("detail").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, t => [index("webapp_flow_runs_flow").on(t.flowId, t.createdAt)]);
+// What flows keep between runs (memory.ts): variables (flow 0), and when a "Not too often" card last said Yes
+export const flow_values = mysqlTable("webapp_flow_values", {
+  flowId: int("flow_id").notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  value: text("value").notNull(),
+}, t => [primaryKey({ columns: [t.flowId, t.name] })]);
 
 // Dashboards' graphs: numeric values (power, number controls, readings) from the device hub, saved on the minute when
 // changed and every 15 min when steady, kept 7 days. Each value's device and name are written once, in sample_series; the

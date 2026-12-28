@@ -1707,3 +1707,16 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Buttons of equal width cut the longest word ("LowMediumHigh"): the AC's rows are `FitRow`s, the fan speeds as wide as their words, in two lines where they don't fit.
 - A state beside a fitted name kept its own size ("Idle" larger than "Spotify"): put both in one `Fit`.
 - The test browser leaves `core.*` files (13 GB): `ulimit -c 0` before a scan.
+
+## "The floorplan is not taking advantage of the whole screen" (v0.1.284)
+
+- The picture of a home in 3D has an empty border of 4 to 10 % on each side, and it was fitted whole. Now the home is fitted (`homeOn()`, checked against the pixels of two drawn homes: within 1 %). Nothing is drawn again. What stays empty is the difference between the home's shape and the screen's.
+- `node --test` on one file hangs without `--test-force-exit`.
+- `HOME_3D` in `whats-new-shots.mjs` is given to the page without the server's defaults: it needs `objects: []`.
+
+## "We don't have a wait until option. Check out Node-RED" (v0.1.284)
+
+- Read from Node-RED's own help texts (5.0) and the Home Assistant nodes' documentation. Taken over: wait until, switch, trigger's extend and reset, rate limit, filter, join, link call, catch, inject at the start, http in and request, template, context. Left out: function, exec, split, sort, batch, range.
+- Tested with real flows on a built Tiberius and a pretend MQTT home, not only in unit tests: every card, several runs at once, and a restart.
+- A time in a test must be in the server's timezone (`TZ`), not UTC.
+- A made-up catalog in the picture scripts needs `variables: []`.

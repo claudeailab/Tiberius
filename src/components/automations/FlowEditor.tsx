@@ -4,8 +4,8 @@ import "@xyflow/react/dist/style.css";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Background, BackgroundVariant, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, SelectionMode, addEdge, useReactFlow, useReactFlowStoreApi,
-  type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type NodeProps,
+  Background, BackgroundVariant, BaseEdge, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, SelectionMode, addEdge, getBezierPath, useReactFlow, useUpdateNodeInternals, useReactFlowStoreApi,
+  type Connection, type Edge, type EdgeChangeset, type EdgeProps, type Node, type NodeChangeset, type NodeProps,
 } from "@xyflow/react";
 import { ArrowLeft, Check, Copy, History, LayoutGrid, Play, Plus, Save, Sparkles, SquareDashedMousePointer, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -17,16 +17,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useDateTime } from "@/components/DateTimeProvider";
 import { pagePanel } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
+import { CARD_TYPES, outputsOf, variablesIn, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
 import { FLOW_HINT, CARD_ICONS, KIND_STYLE, defaultParams, describe, isComplete } from "@/components/automations/flow-ui";
 import type { AiChoice } from "@/lib/integrations/types";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
 import type { Said } from "@/lib/ai-chat/types";
 import { Pagination } from "@/components/ui/pagination";
 import { leaveAnyway, useUnsaved } from "@/lib/use-unsaved";
+import { AddCard } from "@/components/automations/AddCard";
 import { CardSettings } from "@/components/automations/CardSettings";
 import { duplicateFlow } from "@/components/automations/flow-create";
-import { COLUMN, GRID, ROW, copied, onGrid, tidied } from "@/lib/automations/flow-build";
+import { COLUMN, GRID, ROW, copied, covers, onGrid, rowsOf, tidied } from "@/lib/automations/flow-build";
 
 type CardData = { type: CardType; params: Record<string, unknown> };
 type CardNode = Node<CardData, "card">;
@@ -53,7 +54,8 @@ const elsewhere = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.("i
 const CatalogContext = createContext<Catalog | null>(null);
 const EditingContext = createContext<string | null>(null);
 
-// One card on the canvas: its kind as a coloured badge, what it does in one sentence. And cards have a Yes and a No output.
+// One card on the canvas: its kind as a coloured badge, what it does in one sentence. Yes and No are marks beside their
+// outputs; other outputs have a row each, with their name.
 const CardNodeView = memo(function CardNodeView({ id, data, selected: picked }: NodeProps<CardNode>) {
   const selected = useContext(EditingContext) === id || picked;
   const { prefs } = useDateTime();
@@ -62,6 +64,10 @@ const CardNodeView = memo(function CardNodeView({ id, data, selected: picked }: 
   const style = KIND_STYLE[kind];
   const Icon = CARD_ICONS[data.type];
   const complete = isComplete(data, catalog);
+  const outs = outputsOf(data), marks = outs.length === 2 && outs[0].label === "Yes", rows = !marks && outs.length > 1;
+  // React Flow measures the outputs once: again when there are others
+  const measure = useUpdateNodeInternals(), ids = outs.map(o => o.id).join();
+  useEffect(() => { measure(id); }, [measure, id, ids]);
   return (
     <div className={cn("w-[15rem] rounded-xl border-2 bg-card text-card-foreground shadow-sm transition-shadow", style.ring, selected && "shadow-lg ring-2 ring-ring", !complete && "border-dashed border-destructive/70")}>
       {kind !== "when" && <Handle type="target" position={Position.Left} className={cn("!h-3 !w-3 !border-2 !border-card", style.dot)} />}
@@ -71,21 +77,39 @@ const CardNodeView = memo(function CardNodeView({ id, data, selected: picked }: 
         <span className="min-w-0 truncate text-xs text-muted-foreground">{CARD_TYPES[data.type].label}</span>
       </div>
       <p className={cn("px-3 pt-1 pb-2.5 text-sm font-medium leading-snug", !complete && "text-destructive")}>{describe(data, catalog, prefs)}</p>
-      {kind === "and" ? (
+      {marks ? (
         <>
           <Handle id="yes" type="source" position={Position.Right} style={{ top: "35%" }} className="!h-3 !w-3 !border-2 !border-card !bg-emerald-600" />
           <Handle id="no" type="source" position={Position.Right} style={{ top: "75%" }} className="!h-3 !w-3 !border-2 !border-card !bg-destructive" />
           <span aria-hidden className="pointer-events-none absolute -right-5 top-[35%] -translate-y-1/2 text-emerald-600"><Check className="h-3 w-3" /></span>
           <span aria-hidden className="pointer-events-none absolute -right-5 top-[75%] -translate-y-1/2 text-destructive"><X className="h-3 w-3" /></span>
         </>
-      ) : <Handle type="source" position={Position.Right} className={cn("!h-3 !w-3 !border-2 !border-card", style.dot)} />}
+      ) : rows ? (
+        <ul className="border-t border-edge py-1">
+          {outs.map(o => (
+            <li key={o.id} className="relative py-0.5 pl-3 pr-4 text-right text-xs leading-snug text-muted-foreground">
+              <span className="block truncate">{o.label || "…"}</span>
+              <Handle id={o.id} type="source" position={Position.Right} className={cn("!h-3 !w-3 !border-2 !border-card", o.tone === "no" ? "!bg-destructive" : o.tone === "other" ? "!bg-sky-600" : "!bg-emerald-600")} />
+            </li>
+          ))}
+        </ul>
+      ) : <Handle id={outs[0]?.id} type="source" position={Position.Right} className={cn("!h-3 !w-3 !border-2 !border-card", style.dot)} />}
     </div>
   );
 });
 const NODE_TYPES = { card: CardNodeView };
 
-const edgeStyle = (branch?: "yes" | "no") => ({
-  stroke: branch === "yes" ? "var(--color-success, #059669)" : branch === "no" ? "var(--color-destructive)" : "var(--color-muted-foreground)",
+// A wire that leads back goes below the cards instead of across them
+const WireView = memo(function WireView({ sourceX: x, sourceY: y, targetX: tx, targetY: ty, style, markerEnd, ...of }: EdgeProps) {
+  const back = tx < x, r = GRID / 2, out = x + GRID, into = tx - GRID, low = Math.max(y, ty) + 4 * GRID;
+  const [path] = getBezierPath({ sourceX: x, sourceY: y, targetX: tx, targetY: ty, sourcePosition: of.sourcePosition, targetPosition: of.targetPosition });
+  const around = `M${x},${y} H${out - r} Q${out},${y} ${out},${y + r} V${low - r} Q${out},${low} ${out - r},${low} H${into + r} Q${into},${low} ${into},${low - r} V${ty + r} Q${into},${ty} ${into + r},${ty} H${tx}`;
+  return <BaseEdge path={back ? around : path} style={style} markerEnd={markerEnd} />;
+});
+const EDGE_TYPES = { default: WireView };
+
+const edgeStyle = (branch?: string | null) => ({
+  stroke: !branch ? "var(--color-muted-foreground)" : branch === "no" || branch === "else" ? "var(--color-destructive)" : "var(--color-success, #059669)",
   strokeWidth: 2,
 });
 const toEdge = (w: Wire): Edge => ({ id: `${w.from}-${w.branch ?? "out"}-${w.to}`, source: w.from, target: w.to, sourceHandle: w.branch ?? null, style: edgeStyle(w.branch) });
@@ -204,7 +228,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   const unpick = () => { setSelecting(false); updateNodes(list => list.map(n => n.selected ? { ...n, selected: false } : n)); };
 
   const onConnect = useCallback((c: Connection) => {
-    const next = addEdge({ ...c, id: `${c.source}-${c.sourceHandle ?? "out"}-${c.target}`, style: edgeStyle((c.sourceHandle as "yes" | "no" | null) ?? undefined) }, latest.current.edges);
+    const next = addEdge({ ...c, id: `${c.source}-${c.sourceHandle ?? "out"}-${c.target}`, style: edgeStyle(c.sourceHandle) }, latest.current.edges);
     latest.current.edges = next;
     setEdges(next);
     edited();
@@ -216,6 +240,9 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     return !!target && c.source !== c.target && kindOf(target.data.type) !== "when";
   }, [nodes]);
 
+  // Where the next card is joined: the first output nothing leaves from yet
+  const wayOut = (from: CardNode) => { const outs = outputsOf(from.data); return outs.find(o => !edges.some(e => e.source === from.id && e.sourceHandle === o.id)) ?? outs[0]; };
+
   function add(type: CardType) {
     setPicking(false);
     const rect = canvas.current?.getBoundingClientRect();
@@ -225,20 +252,20 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
       ? { x: from.position.x + COLUMN, y: from.position.y }
       : flow.screenToFlowPosition({ x: (rect?.left ?? 0) + (rect?.width ?? 0) / 2 - 7 * 16, y: (rect?.top ?? 0) + (rect?.height ?? 0) / 3 });
     const card = { type, params: defaultParams(type), x: onGrid(position.x), y: onGrid(position.y) };
-    while (nodes.some(n => Math.abs(n.position.x - card.x) < COLUMN - GRID && Math.abs(n.position.y - card.y) < ROW - GRID)) card.y += ROW;
+    while (nodes.some(n => covers({ ...n.position, rows: rowsOf(n.data) }, card))) card.y += ROW;
     const id = newId();
     updateNodes(list => [...list.map(n => n.selected ? { ...n, selected: false } : n), toNode({ ...card, id }, true)]);
     select(id);
-    // Joined to the selected card (an And card's Yes output) when that makes sense
-    if (from && kindOf(type) !== "when") {
-      const branch = kindOf(from.data.type) === "and" ? "yes" as const : undefined;
-      updateEdges(list => [...list, toEdge({ from: from.id, to: id, branch })]);
-    }
+    // Joined to the selected card when that makes sense
+    if (from && kindOf(type) !== "when") updateEdges(list => [...list, toEdge({ from: from.id, to: id, branch: wayOut(from)?.id })]);
     edited();
   }
 
   function updateParams(id: string, params: Record<string, unknown>) {
     updateNodes(list => list.map(n => n.id === id ? { ...n, data: { ...n.data, params } } : n));
+    // Wires from an output the card no longer has
+    const node = latest.current.nodes.find(n => n.id === id), outs = node ? outputsOf(node.data).map(o => o.id) : [];
+    if (outs.length) updateEdges(list => list.filter(e => e.source !== id || outs.includes(e.sourceHandle ?? "")));
     edited();
   }
 
@@ -252,7 +279,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   function graph(): FlowGraph {
     return {
       cards: nodes.map(n => ({ id: n.id, type: n.data.type, params: n.data.params, x: Math.round(n.position.x), y: Math.round(n.position.y) })),
-      wires: edges.map(e => ({ from: e.source, to: e.target, ...(e.sourceHandle === "yes" || e.sourceHandle === "no" ? { branch: e.sourceHandle } : {}) })),
+      wires: edges.map(e => ({ from: e.source, to: e.target, ...(e.sourceHandle ? { branch: e.sourceHandle } : {}) })),
     };
   }
 
@@ -260,7 +287,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   function put(from: FlowGraph) {
     const there = latest.current.nodes;
     if (there.length + from.cards.length > MAX_CARDS) { failed(`A flow takes ${MAX_CARDS} cards`); return; }
-    const copy = copied(from, there.map(n => n.position), newId);
+    const copy = copied(from, there.map(n => ({ ...n.position, rows: rowsOf(n.data) })), newId);
     updateNodes(list => [...list.map(n => n.selected ? { ...n, selected: false } : n), ...copy.cards.map(c => toNode(c, true))]);
     updateEdges(list => [...list, ...copy.wires.map(toEdge)]);
     setSelecting(false);
@@ -397,14 +424,15 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     router.push("/flows");
   };
 
+  // The variables this flow's own cards name can be chosen before it is saved
+  const offered = useMemo(() => catalog && { ...catalog, variables: [...catalog.variables, ...variablesIn(nodes.filter(n => n.id !== editing).map(n => n.data)).filter(v => !catalog.variables.some(x => x.name.toLowerCase() === v.name.toLowerCase())).map(v => ({ ...v, value: "" }))] }, [catalog, nodes, editing]);
   const settings = selected && (
-    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={catalog} flowId={initial.id} flowName={name}
+    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={offered} flowId={initial.id} flowName={name}
       onChange={p => updateParams(selected.id, p)} onDuplicate={() => duplicate([selected.id])} onDelete={() => remove([selected.id])} />
   );
   // Six actions beside the name: icons where the page (narrower beside the chat) hasn't the width for their names
   const headerIcon = "@max-[62rem]:h-9 @max-[62rem]:w-9 @max-[62rem]:px-0 max-md:h-9 max-md:w-9 max-md:px-0";   // max-md too: Button has its own sizes there
   const headerWord = "@max-[62rem]:hidden", beside = "h-4 w-4 @min-[62rem]:mr-1.5";
-  const pickerGroups = useMemo(() => (["when", "and", "then"] as CardKind[]).map(kind => ({ kind, types: (Object.keys(CARD_TYPES) as CardType[]).filter(t => CARD_TYPES[t].kind === kind && (catalog?.brokers.length || !t.startsWith("mqtt_"))) })), [catalog]);
 
   return (
     <CatalogContext.Provider value={catalog}>
@@ -442,7 +470,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
           // Its own background is black in dark mode: the panel stays the same behind it. No frame over the cards picked: each
           // of them can still be pressed
           className="[--xy-background-color:transparent] [&_.react-flow__nodesselection]:hidden"
-          nodes={nodes} edges={edges} nodeTypes={NODE_TYPES}
+          nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
           onNodeClick={(e, n) => { if (selecting || e.ctrlKey || e.metaKey || e.shiftKey) deselect(); else select(n.id); }}
           snapToGrid snapGrid={SNAP}
@@ -501,37 +529,8 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
         </DialogContent>
       </Dialog>
 
-      <Dialog open={picking} onOpenChange={setPicking}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add Card</DialogTitle>
-            <DialogDescription>{selected ? `Joined after “${CARD_TYPES[selected.data.type].label}”.` : "When starts a flow, And checks, Then acts."}</DialogDescription>
-          </DialogHeader>
-          <div className="flex max-h-[60dvh] flex-col gap-4 overflow-y-auto">
-            {pickerGroups.map(g => (
-              <div key={g.kind}>
-                <p className="mb-1.5 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <span className={cn("rounded px-1.5 py-0.5 text-[0.625rem] font-bold", KIND_STYLE[g.kind].badge)}>{KIND_STYLE[g.kind].title}</span>
-                </p>
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {g.types.map(t => {
-                    const Icon = CARD_ICONS[t];
-                    return (
-                      <button key={t} type="button" onClick={() => add(t)} className="flex min-w-0 items-start gap-2.5 rounded-lg border border-edge p-2.5 text-left transition-colors hover:bg-accent">
-                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium">{CARD_TYPES[t].label}</span>
-                          <span className="block text-xs text-muted-foreground">{CARD_TYPES[t].hint}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {picking && <AddCard catalog={catalog} first={nodes.some(n => kindOf(n.data.type) === "when") ? "then" : "when"} onAdd={add} onClose={() => setPicking(false)}
+        joined={selected ? `Joined after “${CARD_TYPES[selected.data.type].label}”${wayOut(selected)?.label ? `, from “${wayOut(selected)!.label}”` : ""}. A When card stands on its own.` : null} />}
 
       <Dialog open={runsOpen} onOpenChange={setRunsOpen}>
         <DialogContent>

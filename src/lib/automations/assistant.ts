@@ -13,16 +13,17 @@ export interface FlowNow { name: string; graph: FlowGraph }
 
 const cardHelp = (Object.keys(CARD_TYPES) as CardType[]).map(type => {
   const { kind, label, hint } = CARD_TYPES[type];
-  const { properties, required } = z.toJSONSchema(PARAMS[type]) as { properties?: unknown; required?: unknown };
-  return `- ${type} (${kind}): ${label}. ${hint}. params: ${JSON.stringify({ properties, required })}`;
+  const { properties, required, oneOf } = z.toJSONSchema(PARAMS[type]) as { properties?: unknown; required?: unknown; oneOf?: unknown };
+  return `- ${type} (${kind}): ${label}. ${hint}. params: ${JSON.stringify({ properties, required, oneOf })}`;
 }).join("\n");
 
 const RULES = `You build smart-home flows inside Tiberius, in a small chat beside the flow's canvas. The user says what should happen; you put the finished flow on the canvas with set_flow.
 
 A flow is cards joined by wires, run from left to right:
 - When cards start it. Several When cards mean any of them starts it. Nothing leads into them.
-- And cards check something when the flow reaches them and have two outputs, "yes" and "no". Chain them for "and"; use the "no" output for "otherwise".
-- Then cards act, one after another along the wires. Several wires from one card run at the same time.
+- And cards check something when the flow reaches them and have two outputs, "yes" and "no". Chain them for "and"; use the "no" output for "otherwise". choose has one output for each case, named by the case's id, and "else".
+- Then cards act, one after another along the wires. Several wires from one card run at the same time; join makes them one again, once all are done.
+- repeat has the outputs "each" (what is repeated, one turn after the other) and "done". wait_until has "yes" (it is so) and, only with a limit, "no" (it took too long). A wire may lead back to an earlier card: "remind me every 10 minutes until the door is closed" is notify, wait_until (limit 600), and its "no" back to notify.
 
 Cards:
 ${cardHelp}
@@ -31,9 +32,15 @@ Details:
 - Times are minutes after midnight (07:30 is 450), in the household's own timezone. Days are numbers: ${DAY_NAMES.map((d, n) => `${n} ${d}`).join(", ")}; an empty list means every day.
 - device is a device's ref. key is one of its values: look them up with read_devices before using a device, never guess them.
 - In device_changes and device_is, value is always text: "on"/"off" for a switch, "online"/"offline", an option's value, a word a reading shows, or a number. In device_set it is true, false or "toggle" for a switch, an option's value, a number, or left out for a button.
-- "becomes", "above" and "below" in device_changes fire once, at the moment it happens. To act only after something has lasted a while: device_changes, delay, then device_is to check it is still so.
-- A delay isn't restarted when the When card fires again: each start runs on its own.
-- flow 0 in flow_enable means this flow.
+- "becomes", "above" and "below" in device_changes fire once, at the moment it happens. To act only after something has lasted a while, give device_changes "stays" (seconds). "changes" with "by" starts only once a number has moved by at least that much.
+- delay and wait_until: "again" says what happens when the flow gets there while it is waiting there already. "restart": the new wait takes its place (lights off 5 minutes after the last movement: device_changes, device_set on, delay with again "restart", device_set off). "ignore": the first goes on alone. Without it each waits on its own.
+- wait_until goes on at once when it is so already. With "time" it waits for the next time it is that time. Give it a limit whenever something should happen if it never comes.
+- A wait ends when its flow is turned off, and when Tiberius restarts: for something hours away a time or sun card that starts a flow is safer.
+- Variables are values the flows keep, known by their name (Guest mode, Visitors today). variable_set makes one by naming it. One never set is off, and 0. Use an existing one's exact name.
+- limit says Yes at most "times" times in "seconds"; seconds 0 means per day.
+- values, in notify, web_request and mqtt_send: what stands for {name} in the texts, a device's value or a variable. {What started it}, {Time} and {Date} are always there. Example: message "It is {Kitchen: Temperature}", values [{"name": "Kitchen: Temperature", "device": …, "key": …}].
+- webhook: leave out key in a new card, one is made. The card shows its address.
+- flow 0 means this flow in flow_enable, its other runs in flow_stop, and any other flow in flow_fails. flow_run with wait goes on once that flow is done.
 - notify sends the same words every time. ai_notify asks an AI to write them when the flow runs: it sees what started the flow, what was done before it, every device's state and history, and the time. Use it when the text should say something that changes ("which windows are open", "how the cleaning went", a summary of the day) or when the user asks for the AI. In instructions write clearly, in the user's language, what the notification should say, its tone and length. ai is 0 unless the user names one of the AIs. Its answer takes some seconds, so what mustn't wait goes on a wire of its own.
 - A value that shows words lists those it can have in options; use one of them exactly.
 - person 0 in person_moves means anyone. In person_is, person 0 with "in" means at least one person is there, and with "out" that nobody is. "When everyone has left": person_moves (0, leaves), then person_is (0, out).
@@ -61,6 +68,7 @@ Zones: ${c.zones.map(z => `${z.id} ${z.name}`).join("; ") || "none (added in Loc
 People: ${c.people.map(p => `${p.id} ${p.name}`).join("; ") || "none"}
 MQTT brokers (for mqtt_message and mqtt_send): ${c.brokers.map(b => `${b.id} ${b.name}`).join("; ") || "none"}
 AIs (for ai_notify): ${c.ais.map(a => `${a.id} ${a.name}`).join("; ") || "none"}
+Variables: ${c.variables.map(v => v.name).join("; ") || "none yet"}
 Home's location: ${c.home ? "set" : "not set (sunrise and sunset can't be used)"}`;
 
 const TOOLS = [
@@ -88,7 +96,7 @@ const TOOLS = [
           type: "array",
           items: {
             type: "object",
-            properties: { from: { type: "string" }, to: { type: "string" }, branch: { type: "string", enum: ["yes", "no"], description: "Only from an And card" } },
+            properties: { from: { type: "string" }, to: { type: "string" }, branch: { type: "string", description: "The output it leaves from: yes or no from an And card, a case's id or else, each or done" } },
             required: ["from", "to"],
           },
         },

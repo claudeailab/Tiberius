@@ -188,10 +188,12 @@ export function view(h: Home) {
   let left = Math.min(...all.map(p => p.x)), right = Math.max(...all.map(p => p.x)), low = Math.min(...all.map(p => p.y)), high = Math.max(...all.map(p => p.y));
   const edge = Math.max(right - left, high - low) * EDGE;
   left -= edge; right += edge; low -= edge; high += edge;
+  const onPicture = (x: number, y: number, z: number) => { const p = seen(x, y, z); return { x: (p.x - left) / (right - left) * 100, y: (high - p.y) / (high - low) * 100 }; };
   return {
+    onPicture,
     eye, at: [cx, 0, cz] as [number, number, number], frame: { left, right, low, high }, away, ratio: (right - left) / (high - low),
     // On the picture (percent) for a place in the home, and back
-    toPicture: ([x, z]: Point) => { const p = seen(x, ICON, z); return { x: (p.x - left) / (right - left) * 100, y: (high - p.y) / (high - low) * 100 }; },
+    toPicture: ([x, z]: Point) => onPicture(x, ICON, z),
     toHome: (p: { x: number; y: number }): Point => {
       const sx = left + p.x / 100 * (right - left), sy = high - p.y / 100 * (high - low);
       // The line from the eye through that point, down to the height of an icon
@@ -199,6 +201,25 @@ export function view(h: Home) {
       return [eye[0] + sx * t, eye[2] + forth * t];
     },
   };
+}
+
+// The part of its picture (percent) the home itself takes, without the empty border around it: what a screen is filled with
+export interface HomePart { left: number; top: number; right: number; bottom: number }
+export function homeOn(h: Home): HomePart {
+  const { onPicture } = view(h), at: { x: number; y: number }[] = [];
+  const box = ([x, z]: Point, around: number, low: number, high: number) => { for (const dx of [-around, around]) for (const dz of [-around, around]) for (const y of [low, high]) at.push(onPicture(x + dx, y, z + dz)); };
+  for (const w of h.walls) for (const p of [w.from, w.to]) box(p, w.outer ? 0.25 : (w.thick ?? 0.12) / 2, w.outer ? -0.2 : 0, w.height ?? WALL);
+  for (const r of h.rooms) for (const p of r.polygon) box(p, 0, Math.min(0, r.level ?? 0) - 0.2, r.level ?? 0);
+  // What stands outside its rooms or higher than its walls: a pool, a tree
+  const indoors = (p: Point) => h.rooms.some(r => inside(p, r.polygon));
+  for (const f of h.furniture) if (!indoors(f.at)) box(f.at, Math.hypot(...f.size) / 2, 0, WALL);
+  for (const o of h.objects) for (const p of o.parts) {
+    const long = Math.max(p.turn ? Math.hypot(...p.size) : Math.hypot(p.size[0], p.size[1]), ...(p.points ?? []).map(q => 2 * Math.hypot(q[0], q[1])));
+    const top = levelAt(h, o.at) + p.at[2] + (p.turn ? long : p.size[2]), reach = Math.hypot(p.at[0], p.at[1]) + long / 2;
+    if (!indoors(o.at) || top > WALL) box(o.at, reach, Math.min(0, p.at[2]), top);
+  }
+  const xs = at.map(p => p.x), ys = at.map(p => p.y), cut = (n: number) => Math.min(100, Math.max(0, n));
+  return { left: cut(Math.min(...xs)), top: cut(Math.min(...ys)), right: cut(Math.max(...xs)), bottom: cut(Math.max(...ys)) };
 }
 
 // The same places in the home on its new picture. was: the home the picture before was drawn from; without one that was the

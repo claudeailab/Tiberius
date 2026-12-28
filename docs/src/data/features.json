@@ -104,7 +104,7 @@
 			},
 			{
 				"name": "Starts with",
-				"text": "A device change, a time, an interval, sunrise or sunset, a person arriving or leaving, an MQTT message, or another flow."
+				"text": "A device change, a time, an interval, sunrise or sunset, a person arriving or leaving, a web address, an MQTT message, or another flow, also when it fails."
 			},
 			{
 				"name": "Stream Deck",
@@ -112,7 +112,7 @@
 			},
 			{
 				"name": "Can do",
-				"text": "Control a device or a whole room, set a scene, wait, notify, send an MQTT message, start or switch another flow."
+				"text": "Control a device or a whole room, set a scene, wait until something is so, repeat, notify, keep a variable, send a web request or an MQTT message, start, stop or switch another flow."
 			},
 			{
 				"name": "Easy to build",
