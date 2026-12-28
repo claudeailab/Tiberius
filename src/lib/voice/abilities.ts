@@ -192,7 +192,7 @@ export async function manage(a: Asker, m: z.infer<typeof managing>): Promise<{ w
     if (what === "flow") { const f = await getFlow(it.id); if (!f) throw gone(what); await saveFlow(it.id, { name, graph: f.graph }); await reloadFlows(); }
     else if (what === "scene") { const s = await getScene(it.id); if (!s) throw gone(what); await saveScene(it.id, { ...s, name }); }
     else if (what === "dashboard") await saveDashboard(it.id, { name });
-    else if (what === "floorplan") { const f = await getFloorplan(it.id); if (!f) throw gone(what); const { imageId, ratio, items, home, sketch, undrawn } = f; await saveFloorplan(it.id, name, { imageId, ratio, items, home, sketch, undrawn }); }
+    else if (what === "floorplan") { const f = await getFloorplan(it.id); if (!f) throw gone(what); const { imageId, ratio, items, home, sketch, undrawn, drawing } = f; await saveFloorplan(it.id, name, { imageId, ratio, items, home, sketch, undrawn, drawing }); }
     else if (what === "area") await updateArea(it.id, { name });
     else { const z = (await listZones()).find(x => x.id === it.id); if (!z) throw gone(what); await saveZone(it.id, zoneInput.parse({ ...z, name })); await learnZone(it.id); }
     it.name = name;

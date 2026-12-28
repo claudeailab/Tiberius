@@ -9,7 +9,7 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { WALL, inside, levelAt, onWall, swing, view, wallOf, type Home, type Part, type Point, type Tiles } from "./home";
 
 const LONG = 1920;
-const HOME = { most: 64, least: 16, ms: 6000 }, LIGHT = { most: 40, least: 10, ms: 2500 };   // how many pictures make one: a slow computer takes fewer
+const HOME = 64, LIGHT = 40;   // how many pictures make one: never fewer on a slow computer, or a home drawn again wouldn't look the same
 const CEILING = 2.5, LAMP = 2;   // walls are drawn cut, but stop a lamp's light up to the ceiling
 
 // The same "random" numbers every time
@@ -479,9 +479,8 @@ export function drawHome(h: Home): HomeDrawing {
   let closed = false;
   const lit = (night: boolean) => { sun.visible = sky.visible = fill.visible = !night; lamp.visible = bounce.visible = upper.visible = night; };
   // Many quick pictures into one
-  async function average(into: T.WebGLRenderTarget, of: typeof HOME, set: (i: number) => void) {
-    const start = performance.now();
-    for (let i = 0; i < of.most && (i < of.least || performance.now() - start < of.ms); i++) {
+  async function average(into: T.WebGLRenderTarget, of: number, set: (i: number) => void) {
+    for (let i = 0; i < of; i++) {
       if (closed) throw new Error("Closed");
       aim(even(i, 2) - .5, even(i, 3) - .5);
       set(i);

@@ -188,7 +188,7 @@ export async function importFile(file: FileRead, take: Taken): Promise<Imported>
       const images = await addImages(planImagesOf(id), i => i.dashboard === 0 && mine.includes(i.id));
       const plan = floorplan.parse(rewrite("floorplans", p, { ...to, image: x => images.get(x) }));
       const lamps = plan.home ? p.items.filter((i, n) => i.drawn && !plan.items[n].drawn).map(i => i.id) : [];
-      if (plan.home && (!plan.imageId || lamps.length)) { plan.undrawn = true; undrawn.push({ id, name: p.name, version: planVersion(p.name, plan), plan, lamps }); }
+      if (plan.home && (plan.undrawn || !plan.imageId || lamps.length)) { plan.undrawn = true; undrawn.push({ id, name: p.name, version: planVersion(p.name, plan), plan, lamps }); }
       await tx.update(floorplans).set({ name: p.name, plan: JSON.stringify(plan), updatedAt: now() }).where(eq(floorplans.id, id));
     }
   });

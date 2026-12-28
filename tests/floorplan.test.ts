@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { kioskAllows, kioskDevice, scenesOf } from "@/lib/dashboards/allowed";
 import type { Dashboard } from "@/lib/dashboards/store";
@@ -6,7 +8,7 @@ import type { DeviceMap } from "@/lib/dashboards/entities";
 import { resolve } from "@/lib/dashboards/entities";
 import { planOf, plansShown, refsOf } from "@/lib/dashboards/types";
 import { defaultIcon } from "@/lib/dashboards/default-icon";
-import { drawnImages, floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
+import { DRAWING, drawnImages, floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
 import { changed, type Changes } from "@/lib/floorplan/assistant";
 import { bounds, check, home, moved, swing, view, type Home, type Point } from "@/lib/floorplan/home";
 import type { Device, DeviceControl, IntegrationSummary } from "@/lib/integrations/types";
@@ -180,6 +182,14 @@ test("a change touches only what is named", () => {
 
 test("an exported home leaves out what is drawn from it, not what somebody uploaded", () => {
   const items = [{ id: "a", sceneId: 1, x: 1, y: 1, drawn: 7 }, { id: "b", sceneId: 1, x: 2, y: 2, light: 8 }], plan = { imageId: 5, ratio: 1, items, sketch: 6 };
-  assert.deepEqual(drawnImages({ ...plan, home: {} as Home }), [5, 7]);
+  assert.deepEqual(drawnImages({ ...plan, home: {} as Home, drawing: DRAWING }), [5, 7]);
+  assert.deepEqual(drawnImages({ ...plan, home: {} as Home }), [], "drawn by an older Tiberius: it would look different now");
+  assert.deepEqual(drawnImages({ ...plan, home: {} as Home, undrawn: true }), [5, 7], "of the home before it was changed");
   assert.deepEqual(drawnImages(plan), [], "an uploaded picture can't be drawn again");
+});
+
+test("a change to the drawing of homes gives it a new number", () => {
+  const code = ["src/lib/floorplan/draw-home.ts", "src/lib/floorplan/home.ts", "node_modules/three/package.json"].map(f => readFileSync(f, "utf8"));
+  const three = (JSON.parse(code.pop()!) as { version: string }).version, now = createHash("sha256").update([...code, three].join("\n")).digest("hex").slice(0, 12);
+  assert.equal(`${DRAWING} ${now}`, "1 d8782d3d34f4", "Can a home look different now? Then DRAWING (types.ts) is one more. Write the new line here either way");
 });

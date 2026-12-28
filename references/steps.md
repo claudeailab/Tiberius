@@ -1604,3 +1604,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## Zones from variables, floorplans exported as code (v0.1.270)
 
 - The user asked whether AI floorplans could be code instead of pictures, to be backed up. They were code already, and in the exported file, but so was every picture drawn from it. A plan made by voice and never opened lost its `undrawn` in an export and stayed empty: the import now sets it from the home itself.
+
+## A home drawn again looks the same (v0.1.271)
+
+- The user wanted the drawing from code to be exactly the original. Found by drawing the same home again and again: the passes were limited by time, and older versions drew some things differently (the pool's water). A file from v0.1.264 with 5 pictures was imported: every one byte for byte.
+- Drawing outside the app: serve `draw-home.ts` with `stripTypeScriptTypes` and an import map to `node_modules`; `LONG` can be made smaller for speed.

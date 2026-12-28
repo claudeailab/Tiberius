@@ -21,7 +21,7 @@ import { resolve, type Resolved } from "@/lib/dashboards/entities";
 import type { HomeNow } from "@/lib/floorplan/assistant";
 import { moved, type Home } from "@/lib/floorplan/home";
 import { PICTURES, asPicture, forAi, sendPicture } from "@/lib/floorplan/pictures";
-import { MAX_PLACED, isLamp, isLit, type Floorplan, type Placed, type SavedPlan } from "@/lib/floorplan/types";
+import { DRAWING, MAX_PLACED, isLamp, isLit, type Floorplan, type Placed, type SavedPlan } from "@/lib/floorplan/types";
 import { useLive } from "@/lib/live-client";
 import { pageTitle, pageWrapper } from "@/lib/ui-conventions";
 import { useNarrow } from "@/lib/use-narrow";
@@ -79,7 +79,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const { devices, setDevices, context, areas } = useHome();
   const { id: planId, number } = initial.plan, url = `/api/management/floorplans/${planId}`;
   const [name, setName] = useState(initial.plan.name);
-  const [plan, setPlan] = useState<Floorplan>(() => { const { imageId, ratio, items, home, sketch } = initial.plan; return { imageId, ratio, items, home, sketch }; });
+  const [plan, setPlan] = useState<Floorplan>(() => { const { imageId, ratio, items, home, sketch, drawing } = initial.plan; return { imageId, ratio, items, home, sketch, drawing }; });
   const [before, setBefore] = useState<Floorplan[]>([]);   // for Undo
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -157,7 +157,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const drawing = useHomeDrawing({ url, plan, active: editing || chatOpen || chatSheet || !!initial.plan.undrawn, setPlan, isLamp: i => isLamp(resolve(i.entity, devices), i.icon) });
   const drawIt = (home: Home, made?: boolean) => void drawing.draw(home).then(drawn => {
     if (drawn) change(p => ({
-      ...drawn, home, sketch: made ? sent.current ?? p.sketch : p.sketch ?? sent.current,
+      ...drawn, home, drawing: DRAWING, sketch: made ? sent.current ?? p.sketch : p.sketch ?? sent.current,
       // A picture with a light on was of the picture before
       items: moved(p.items, p.home, home).map(i => ({ ...i, drawn: undefined, ...(p.home ? {} : typeof i.light === "number" ? { light: undefined } : {}) })),
     }));
