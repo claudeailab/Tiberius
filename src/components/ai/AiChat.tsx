@@ -227,13 +227,13 @@ export function AiChat({ chat, intro, pictures, className }: { chat: Chat; intro
   );
 }
 
-// Who answers, with ChatGPT that its plan is used. Its menu: another AI when several are connected, ChatGPT's usage, Clear chat
+// Who answers, with ChatGPT that its plan is used. Its menu: another AI when several are connected, the plan's usage, Clear chat
+const USAGE = { openai: ["ChatGPT", "https://chatgpt.com/settings/usage"], anthropic: ["Claude", "https://claude.ai/settings/usage"] } as const;
 function AiMenu({ ais, ai, choose, clear }: Answering & { clear?: () => void }) {
   if (!ai) return null;
-  const openai = ai.provider === "openai";
+  const openai = ai.provider === "openai", [plan, usage] = USAGE[ai.provider];
   const label = <span className="min-w-0 wrap-break-word">{ai.model} · {openai ? "ChatGPT plan" : ai.name}</span>;
   const line = "flex min-h-8 max-w-full items-center gap-1 rounded-lg px-1.5 text-left text-xs text-muted-foreground";
-  if (ais.length < 2 && !openai && !clear) return <span className={line}>{label}</span>;
   return (
     <DropdownMenuPrimitive.Root modal={false}>
       <DropdownMenuPrimitive.Trigger aria-label={`Who answers: ${ai.name} · ${ai.model}`} className={cn(line, "outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=open]:bg-accent")}>
@@ -251,8 +251,8 @@ function AiMenu({ ais, ai, choose, clear }: Answering & { clear?: () => void }) 
               ))}
             </DropdownMenuPrimitive.RadioGroup>
           )}
-          {ais.length > 1 && (openai || clear) && <DropdownMenuPrimitive.Separator className="my-1 h-px bg-border" />}
-          {openai && <DropdownMenuPrimitive.Item asChild className={cn(menuItem, "justify-between")}><a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage ChatGPT usage<ExternalLink className="h-4 w-4 text-muted-foreground" /></a></DropdownMenuPrimitive.Item>}
+          {ais.length > 1 && <DropdownMenuPrimitive.Separator className="my-1 h-px bg-border" />}
+          <DropdownMenuPrimitive.Item asChild className={cn(menuItem, "justify-between")}><a href={usage} target="_blank" rel="noopener noreferrer">Manage {plan} usage<ExternalLink className="h-4 w-4 text-muted-foreground" /></a></DropdownMenuPrimitive.Item>
           {clear && <DropdownMenuPrimitive.Item onSelect={clear} className={menuItem}>Clear chat</DropdownMenuPrimitive.Item>}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>

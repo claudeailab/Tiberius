@@ -171,7 +171,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
         </div>
       </div>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
-      {i.backup?.used && !again && <p className="mb-3 text-sm text-warning">The Claude sign-in has ended. Claude goes on with its backup token: press Sign In Again.</p>}
+      {i.backup?.used && !again && <p className="mb-3 text-sm text-warning">Claude runs on its backup token, which can&apos;t show how much of your plan is used: press Sign In Again.</p>}
 
       <div className="ui-card flex max-w-xl flex-col gap-3 rounded-xl border border-edge bg-card p-4 shadow-xs">
         {signing ? (

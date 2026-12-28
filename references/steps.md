@@ -1695,3 +1695,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## "It's not clear how I create the access token" (v0.1.281)
 
 - With `TIBERIUS_COMPANION_TOKEN` the integration's page shows that token to copy; without it, the button Generate access token.
+
+## "Why is the usage shown for OpenAI but not for Anthropic?" (v0.1.282)
+
+- Claude Code never asked for it: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops that too. Its answer then has `rate_limits_available: true` and `rate_limits: null`. Found, and tested, with the real program behind `HTTPS_PROXY` against a pretend api.anthropic.com (`NODE_EXTRA_CA_CERTS`) and an invented sign-in.
+- A token of `claude setup-token` has no right to read it (`rate_limits_available: false`): the page says to sign in.

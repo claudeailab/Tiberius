@@ -190,6 +190,10 @@ export function claudeUsage(u: PlanUsage | null, who?: { organization?: string; 
   };
 }
 
+// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC also stops it from reading what is used of the plan: here only the rest of it is off
+const withUsage = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  ({ ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: undefined, DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_FEEDBACK_COMMAND: "1" });
+
 // The models the plan has, and what of it is used: names that follow the newest of each kind ("opus"), labelled with the present one
 export async function claudeModels(k: Keeper): Promise<{ models: AiModel[]; usage: AiUsage }> {
   const claude = await claudeCode();
@@ -197,7 +201,7 @@ export async function claudeModels(k: Keeper): Promise<{ models: AiModel[]; usag
 }
 
 async function readModels(claude: string, dir: string, env: NodeJS.ProcessEnv): Promise<{ models: AiModel[]; usage: AiUsage }> {
-  const child = spawn(claude, [...COMMON, "--tools", "", "--input-format", "stream-json"], { cwd: dir, env, stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
+  const child = spawn(claude, [...COMMON, "--tools", "", "--input-format", "stream-json"], { cwd: dir, env: withUsage(env), stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
   child.once("error", () => child.stdout.destroy());
   child.stdin.on("error", () => {});
   const ask = (id: string, request: object) => child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`);
