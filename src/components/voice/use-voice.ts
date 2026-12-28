@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Said } from "@/lib/ai-chat/types";
 import type { Did, VoiceEvent } from "@/lib/voice/types";
 import { chime, micProblem, play, record, soundOver, type Recording } from "./record";
 
@@ -11,14 +10,12 @@ export interface VoiceNow {
   did?: Did;
   confirm?: { id: string; what: string[] };
 }
-const REMEMBERED = 5 * 60_000;   // "and the other one too": what was said before counts for this long
 
 // Pressing the button listens at once: a browser gives sound and the microphone only to a press
 export function useVoice() {
   const [now, setNow] = useState<VoiceNow>({ phase: "off" });
   const context = useRef<AudioContext | null>(null), recording = useRef<Recording | null>(null), asking = useRef<AbortController | null>(null), silence = useRef<(() => void) | null>(null);
   const round = useRef(0);                              // each press is a new one: what comes from the one before is dropped
-  const said = useRef<{ talk: Said[]; at: number }>({ talk: [], at: 0 });
   const orb = useRef<HTMLButtonElement | null>(null);   // the loudness goes straight to it, without drawing the page again
 
   const quit = useCallback(() => {
@@ -50,14 +47,13 @@ export function useVoice() {
 
     set({ phase: "working", status: "Writing down what you said…" });
     const mineOnly = asking.current = new AbortController();
-    if (Date.now() - said.current.at > REMEMBERED) said.current.talk = [];
-    let heard = "", reply = "", did: Did = { done: [], failed: [] };
+    let did: Did = { done: [], failed: [] };
     const take = async (e: VoiceEvent) => {
-      if (e.type === "heard") { heard = e.text; set({ heard, status: "Thinking…" }); }
+      if (e.type === "heard") { set({ heard: e.text, status: "Thinking…" }); }
       else if (e.type === "status") set({ status: e.text });
-      else if (e.type === "confirm") { reply = `Asked to confirm: ${e.what.join(", ")}`; set({ confirm: e }); chime(sound, "ask"); }
-      else if (e.type === "did") { reply = [reply, ...e.done, ...e.failed].filter(Boolean).join(". "); did = { done: [...did.done, ...e.done], failed: [...did.failed, ...e.failed] }; set({ did }); chime(sound, e.failed.length ? "failed" : "done"); }
-      else if (e.type === "answer") { reply = [reply, e.text].filter(Boolean).join(". "); set({ answer: e.text, status: undefined }); }
+      else if (e.type === "confirm") { set({ confirm: e }); chime(sound, "ask"); }
+      else if (e.type === "did") { did = { done: [...did.done, ...e.done], failed: [...did.failed, ...e.failed] }; set({ did }); chime(sound, e.failed.length ? "failed" : "done"); }
+      else if (e.type === "answer") { set({ answer: e.text, status: undefined }); }
       else if (e.type === "sound") { const stop = await play(sound, e.mp3).catch(() => null); if (current()) silence.current = stop; else stop?.(); }
       else if (e.type === "note") set({ note: e.text });
       else { set({ error: e.error }); chime(sound, "failed"); }
@@ -65,7 +61,6 @@ export function useVoice() {
     try {
       const form = new FormData();
       form.set("sound", blob);
-      form.set("before", JSON.stringify(said.current.talk));
       const res = await fetch("/api/voice", { method: "POST", body: form, signal: mineOnly.signal });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Tiberius didn't answer");
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -81,7 +76,6 @@ export function useVoice() {
     }
     if (!current()) return;
     asking.current = null;
-    if (heard && reply) said.current = { talk: [...said.current.talk, { role: "user", text: heard } as Said, { role: "assistant", text: reply.slice(0, 2000) } as Said].slice(-6), at: Date.now() };
     set({ phase: "over", status: undefined });
   }, [quit]);
 

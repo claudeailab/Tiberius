@@ -1,9 +1,7 @@
-import type { Said } from "@/lib/ai-chat/types";
 import { SignInEnded, describeError } from "@/lib/errors";
 import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenlabs";
 import { setIntegrationStatus } from "@/lib/integrations/store";
 import { isRateLimited } from "@/lib/rate-limit";
-import { shared } from "@/lib/shared";
 import type { sayLater } from "./assistant";
 import { namesOf, readHome } from "./home";
 import { listener } from "./listener";
@@ -18,7 +16,7 @@ const assistant = () => import("./assistant");
 
 export const STEP = { error: 0, begin: 1, over: 2, listen: 3, heard: 4, think: 5, thought: 6, say: 7, sound: 8, quiet: 12, streamBegins: 98, streamEnds: 99 } as const;
 export interface Speaker {
-  id: string;                                                             // for the limit, and what was said
+  id: string;                                                             // for the limit, and what it remembers (memory.ts)
   name: string;                                                           // who it was, in the history
   step: (event: number, data?: Record<string, string>) => void;
   stream: ((pcm: Buffer) => void) | null;                                 // it takes the sound itself (16 kHz); null: it fetches it
@@ -32,8 +30,7 @@ const RATE = 16_000, WINDOW = RATE / 20 * 2;                              // 50 
 const FAINT = 0.002;                                                      // quieter than any voice
 const LONGEST = 20_000;                                                   // ms of one question
 const SLOWEST = 80_000;                                                   // ms to an answer: a speaker stops waiting after 90 s
-const REMEMBERED = 10 * 60_000, MOST = 20, FOLLOWS = 60_000;             // what was said: for how long, and how many messages
-const talks = shared("speaker talks", () => new Map<string, { said: Said[]; at: number }>());   // not with the connection: a speaker that was away goes on where it was
+const FOLLOWS = 60_000;                                                   // ms in which it was told to listen on
 const NOTHING = "stt-no-text-recognized";                                 // what a speaker knows as "nobody said anything"
 
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -64,12 +61,10 @@ export function satellite(s: Speaker) {
     const [type, file] = say && !pieces ? ["audio/mpeg", sound] : ["audio/wav", wav(sound, rate)];
     return { sound, url: () => `${s.address()}/api/voice/sound/${keepSound(type, file)}` };
   }
-  const remember = (more: Said[]) => talks.set(s.id, { at: Date.now(), said: [...(talks.get(s.id)?.said ?? []), ...more].slice(-MOST) });
 
   // Something is ready that nobody waited for: said once nobody is speaking
-  async function later(ears: Parameters<typeof sounded>[0], who: Parameters<typeof sayLater>[0], said: string, text: string) {
-    const words = await (await assistant()).sayLater(who, said, text), listen = isQuestion(words);
-    remember([{ role: "assistant", text: words }]);
+  async function later(ears: Parameters<typeof sounded>[0], who: Parameters<typeof sayLater>[1], said: string, text: string) {
+    const words = await (await assistant()).sayLater(s.id, who, said, text), listen = isQuestion(words);
     if (!s.announce) { console.log(`[voice] ${s.name} can't speak by itself: ${words}`); return; }
     const { url } = await sounded(ears, words, false, AbortSignal.timeout(60_000));
     for (let n = 0; turn && n < 120; n++) await new Promise(r => setTimeout(r, 500));
@@ -143,18 +138,16 @@ export function satellite(s: Speaker) {
     s.step(STEP.heard, { text });
     s.step(STEP.think);
 
-    for (const [id, t] of talks) if (Date.now() - t.at > REMEMBERED) talks.delete(id);
-    const before = talks.get(s.id)?.said ?? [], goesOn = s.talks();
+    const goesOn = s.talks();
     let done = "", wrong = "", ended = false;
     const { words, asks } = await (await assistant()).answerVoice({
-      said: text, before, home, who, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
+      said: text, home, who, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
       send: e => { if (e.type === "did") done = [done, ...e.done, ...e.failed].filter(Boolean).join(", "); else if (e.type === "error") wrong = e.error; },
     });
     here();
     if (ended) { s.told(null); s.step(STEP.thought); return s.step(STEP.over); }
     const say = words || wrong, back = !wrong && (goesOn || asks || isQuestion(words));
     if (!say && !done) throw new Error("The AI didn't answer");
-    if (!wrong) remember([{ role: "user", text }, { role: "assistant", text: [done && `Done: ${done}`, words].filter(Boolean).join(". ").slice(0, 2000) }]);
     s.step(STEP.thought, back ? { continue_conversation: "1" } : {});
     s.step(STEP.say, { text: say });
     // Fetched: as good as it gets; streamed: as the speaker takes it

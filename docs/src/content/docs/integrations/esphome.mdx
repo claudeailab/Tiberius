@@ -66,7 +66,7 @@ Say the wake word, then what you want:
 - "Every evening at eight, close the blinds"
 - "Will it rain tomorrow?"
 
-It can do everything the microphone button can: see [what you can ask for](../elevenlabs/#what-you-can-ask-for). What it does ends with a short sound; a question gets a spoken answer. When Tiberius asks something back, answer without the wake word. It remembers what you both said for 10 minutes.
+It can do everything the microphone button can: see [what you can ask for](../elevenlabs/#what-you-can-ask-for). What it does ends with a short sound; a question gets a spoken answer. When Tiberius asks something back, answer without the wake word. It also [remembers](../elevenlabs/#what-it-remembers) what you said.
 
 Something that takes longer than about half a minute, such as a large flow, goes on by itself. The speaker tells you when it is ready.
 
@@ -108,7 +108,7 @@ Its name in Tiberius, area, history and Conversation switch don't move along. If
 | It hears the wake word, then nothing happens | Its page says why, under **Device info → Voice** |
 | It does what you say, but stays silent | The Dot fetches the sound from Tiberius: allow it to reach the server on port 8028 (or your `PORT`), and keep `network_mode: host` |
 | It answers, but **Last answer** doesn't change | The answer isn't from Tiberius. On TECHO5's setup page, under **Voice → Realtime voice**, untick your wake word, and disconnect the Dot from Home Assistant |
-| It forgets what you said before | The same: look whether **Last answer** changes |
+| It forgets what you said before, or repeats a joke | Look whether **Last answer** changes: if not, something else answered. If it does, say what you want: "stop telling me that joke" |
 | It answers only sometimes | Connect it to Tiberius only, not to Home Assistant too: voice goes to one program at a time |
 
-<p class="checked">Checked December 2026: <a href="https://github.com/HuskerMinion/techo5-dot">TECHO5 Dot</a>, <a href="https://esphome.io/components/api/">ESPHome: native API</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#realtime-voice">TECHO5: Realtime voice</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#another-wi-fi-on-an-echo-dot">another Wi-Fi</a>. Tested with a simulated Echo Dot, not yet with a real one.</p>
+<p class="checked">Checked December 2026: <a href="https://github.com/HuskerMinion/techo5-dot">TECHO5 Dot</a>, <a href="https://esphome.io/components/api/">ESPHome: native API</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#realtime-voice">TECHO5: Realtime voice</a>, <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#another-wi-fi-on-an-echo-dot">another Wi-Fi</a>. Works on a real Echo Dot 2 with TECHO5 1.0.117.</p>

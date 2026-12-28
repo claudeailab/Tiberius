@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/ui/segmented";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { formatTimeOfDay, parseTimeOfDay } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { CARD_TYPES, DAY_NAMES, valueText, wordsOf, type CardType, type Catalog, type DeviceValue } from "@/lib/automations/flow-types";
 import { DevicePick } from "@/components/automations/DevicePick";
+import { PickMenu } from "@/components/automations/PickMenu";
 import { AI_NEEDED, CARD_ICONS, KIND_STYLE, canSet } from "@/components/automations/flow-ui";
 
 type Params = Record<string, unknown>;
@@ -98,20 +98,7 @@ function Days({ value, onChange }: { value: number[]; onChange: (d: number[]) =>
   );
 }
 
-function Pick<T extends string | number>({ value, options, onChange, placeholder, label }: {
-  value: T | undefined; options: { value: T; label: string }[]; onChange: (v: T) => void; placeholder: string; label: string;
-}) {
-  return (
-    <Select value={value === undefined ? "" : String(value)} onValueChange={v => { const o = options.find(x => String(x.value) === v); if (o) onChange(o.value); }}>
-      <SelectTrigger aria-label={label} className="w-full"><SelectValue placeholder={placeholder} /></SelectTrigger>
-      <SelectContent>{options.map(o => <SelectItem key={String(o.value)} value={String(o.value)}>{o.label}</SelectItem>)}</SelectContent>
-    </Select>
-  );
-}
-
-const OTHER = "\u0000other";
-
-// A word the value can be, from a list: what the device was seen to say, then the rest it can say. Any other is typed
+// A word the value can be, from a list: what the device was seen to say, and the rest it can say. Any other is typed
 function WordInput({ words, value, now, onChange }: { words: string[]; value: string; now: string; onChange: (x: string) => void }) {
   const known = words.find(w => w.toLowerCase() === value.toLowerCase());
   const [typing, setTyping] = useState(!words.length);
@@ -129,13 +116,9 @@ function WordInput({ words, value, now, onChange }: { words: string[]; value: st
     </span>
   );
   return (
-    <Select value={known ?? value} onValueChange={x => { if (x === OTHER) setTyping(true); else if (x) onChange(x); }}>
-      <SelectTrigger aria-label="Value" className="w-full"><SelectValue placeholder="Choose" /></SelectTrigger>
-      <SelectContent>
-        {list.map(w => <SelectItem key={w} value={w}>{w === now ? `${w} · now` : w}</SelectItem>)}
-        <SelectItem value={OTHER} className="text-muted-foreground">Type another value…</SelectItem>
-      </SelectContent>
-    </Select>
+    <PickMenu label="Value" value={known ?? (value || undefined)} onChange={onChange} placeholder="Choose"
+      items={list.map(w => ({ value: w, label: w, note: w === now ? "now" : undefined }))}
+      other={{ label: "Type another value…", onChoose: typed => { if (typed) onChange(typed); else setTyping(true); } }} />
   );
 }
 
@@ -151,7 +134,7 @@ function ValueInput({ v, op, value, said, onChange }: { v: DeviceValue; op: stri
   }
   if (v.kind === "switch") return <Segmented value={(value as string) || "on"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={onChange} />;
   if (v.kind === "online") return <Segmented value={(value as string) || "online"} options={[{ value: "online", label: "Online" }, { value: "offline", label: "Offline" }]} onChange={onChange} />;
-  if (v.kind === "option") return <Pick label="Option" value={value as string | undefined} options={v.options ?? []} onChange={onChange} placeholder="Choose" />;
+  if (v.kind === "option") return <PickMenu label="Option" value={value as string | undefined} items={v.options ?? []} onChange={onChange} placeholder="Choose" />;
   return <WordInput words={wordsOf(v, said)} value={String(value ?? "")} now={String(v.value ?? "")} onChange={onChange} />;
 }
 
@@ -237,13 +220,13 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
           <Field label="Device"><DevicePick devices={devices} value={params.device} onChange={pickDevice} filter={type === "device_set" ? d => d.values.some(canSet) : undefined} /></Field>
           {device && (
             <Field label={type === "device_set" ? "Control" : "What"}>
-              <Pick label="What" value={params.key as string | undefined} placeholder="Choose" onChange={pickValue}
-                options={valueChoices.map(v => ({ value: v.key, label: v.kind === "button" ? `${v.label} (button)` : `${v.label}${v.value !== null && v.kind !== "switch" && v.kind !== "online" ? ` · now ${valueText(v, v.value)}` : ""}` }))} />
+              <PickMenu label="What" value={params.key as string | undefined} placeholder="Choose" onChange={pickValue}
+                items={valueChoices.map(v => ({ value: v.key, label: v.label, note: v.kind === "button" ? "button" : v.value !== null && v.kind !== "switch" && v.kind !== "online" ? `now ${valueText(v, v.value)}` : undefined }))} />
             </Field>
           )}
           {value && type !== "device_set" && (
             <>
-              <Field label="Condition"><Pick label="Condition" value={params.op as string} options={ops} onChange={op => set({ op, ...(op !== "changes" && !params.value ? { value: firstWanted(value) } : {}) })} placeholder="Choose" /></Field>
+              <Field label="Condition"><PickMenu label="Condition" value={params.op as string} items={ops} onChange={op => set({ op, ...(op !== "changes" && !params.value ? { value: firstWanted(value) } : {}) })} placeholder="Choose" /></Field>
               {params.op !== "changes" && <Field label="Value"><ValueInput key={`${params.device} ${params.key} ${said?.device}`} v={value} op={String(params.op)} value={params.value} said={said?.device === params.device ? said?.words ?? {} : {}} onChange={x => set({ value: x })} /></Field>}
             </>
           )}
@@ -251,7 +234,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
             <Field label="Turn"><Segmented value={params.value === "toggle" ? "toggle" : params.value ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }, { value: "toggle", label: "Toggle" }]} onChange={x => set({ value: x === "toggle" ? "toggle" : x === "on" })} /></Field>
           )}
           {value && type === "device_set" && value.kind === "option" && (
-            <Field label="Option"><Pick label="Option" value={params.value as string | undefined} options={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" /></Field>
+            <Field label="Option"><PickMenu label="Option" value={params.value as string | undefined} items={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" /></Field>
           )}
           {value && type === "device_set" && value.kind === "number" && (
             <Field label="Value" hint={value.min !== undefined ? `From ${value.min} to ${value.max}${value.unit ? ` ${value.unit}` : ""}` : undefined}>
@@ -286,10 +269,10 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       {(type === "person_moves" || type === "person_is") && (
         <>
           <Field label="Who">
-            <Pick label="Who" value={params.person as number | undefined} options={[{ value: 0, label: "Anyone" }, ...(catalog?.people ?? []).map(x => ({ value: x.id, label: x.name }))]} onChange={person => set({ person })} placeholder="Choose" />
+            <PickMenu label="Who" value={params.person as number | undefined} items={[{ value: 0, label: "Anyone", first: true }, ...(catalog?.people ?? []).map(x => ({ value: x.id, label: x.name }))]} onChange={person => set({ person })} placeholder="Choose" />
           </Field>
           <Field label="Zone" hint={catalog && !catalog.zones.length ? "No zones yet: add them in Location → Zones." : "Those who use Tiberius on their phone: Location → People."}>
-            <Pick label="Zone" value={params.zone as number | undefined} options={(catalog?.zones ?? []).map(z => ({ value: z.id, label: z.name }))} onChange={zone => set({ zone })} placeholder="Choose a zone" />
+            <PickMenu label="Zone" value={params.zone as number | undefined} items={(catalog?.zones ?? []).map(z => ({ value: z.id, label: z.name }))} onChange={zone => set({ zone })} placeholder="Choose a zone" />
           </Field>
           {type === "person_moves"
             ? <Field label="When"><Segmented value={(params.event as string) ?? "arrives"} options={[{ value: "arrives", label: "Arrives" }, { value: "leaves", label: "Leaves" }]} onChange={event => set({ event })} /></Field>
@@ -300,7 +283,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
         <>
           {catalog && catalog.brokers.length !== 1 && (
             <Field label="Broker" hint={catalog.brokers.length ? undefined : "No broker yet: add MQTT in Integrations."}>
-              <Pick label="Broker" value={params.broker as number | undefined} options={catalog.brokers.map(b => ({ value: b.id, label: b.name }))} onChange={broker => set({ broker })} placeholder="Choose a broker" />
+              <PickMenu label="Broker" value={params.broker as number | undefined} items={catalog.brokers.map(b => ({ value: b.id, label: b.name }))} onChange={broker => set({ broker })} placeholder="Choose a broker" />
             </Field>
           )}
           <Field label="Topic" hint={type === "mqtt_message" ? "+ stands for any one part, # at the end for all that follow." : undefined}>
@@ -328,7 +311,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       {type === "area_power" && (
         <>
           <Field label="Area" hint={catalog && !catalog.areas.length ? "No areas yet: add them in Location → Areas." : undefined}>
-            <Pick label="Area" value={params.area as number | undefined} options={(catalog?.areas ?? []).map(a => ({ value: a.id, label: a.name }))} onChange={area => set({ area })} placeholder="Choose an area" />
+            <PickMenu label="Area" value={params.area as number | undefined} items={(catalog?.areas ?? []).map(a => ({ value: a.id, label: a.name }))} onChange={area => set({ area })} placeholder="Choose an area" />
           </Field>
           <Field label="Which"><Segmented value={(params.what as string) ?? "lights"} options={[{ value: "lights", label: "Lights" }, { value: "switches", label: "Switches" }, { value: "all", label: "All" }]} onChange={what => set({ what })} /></Field>
           <Field label="Turn"><Segmented value={params.on ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ on: x === "on" })} /></Field>
@@ -336,7 +319,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       )}
       {type === "scene" && (
         <Field label="Scene" hint={catalog && !catalog.scenes.length ? "No scenes yet: add them in Automations → Scenes." : undefined}>
-          <Pick label="Scene" value={params.scene as number | undefined} options={(catalog?.scenes ?? []).map(s => ({ value: s.id, label: s.name }))} onChange={scene => set({ scene })} placeholder="Choose a scene" />
+          <PickMenu label="Scene" value={params.scene as number | undefined} items={(catalog?.scenes ?? []).map(s => ({ value: s.id, label: s.name }))} onChange={scene => set({ scene })} placeholder="Choose a scene" />
         </Field>
       )}
       {type === "delay" && (
@@ -346,8 +329,8 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       )}
       {(type === "flow_enable" || type === "flow_run") && (
         <Field label="Flow">
-          <Pick label="Flow" value={params.flow as number | undefined} placeholder="Choose a flow" onChange={flow => set({ flow })}
-            options={[...(type === "flow_enable" ? [{ value: 0, label: "This flow" }] : []), ...(catalog?.flows ?? []).filter(f => f.id !== flowId).map(f => ({ value: f.id, label: f.name }))]} />
+          <PickMenu label="Flow" value={params.flow as number | undefined} placeholder="Choose a flow" onChange={flow => set({ flow })}
+            items={[...(type === "flow_enable" ? [{ value: 0, label: "This flow", first: true }] : []), ...(catalog?.flows ?? []).filter(f => f.id !== flowId).map(f => ({ value: f.id, label: f.name }))]} />
         </Field>
       )}
       {type === "flow_enable" && <Field label="Turn"><Segmented value={params.enabled ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ enabled: x === "on" })} /></Field>}
@@ -364,7 +347,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
           </Field>
           <Field label="Title" hint="Empty: the app's name."><Input aria-label="Title" value={String(params.title ?? "")} maxLength={100} onChange={e => set({ title: e.target.value })} /></Field>
           {catalog && (catalog.ais.length > 1 || (!!params.ai && !catalog.ais.some(a => a.id === params.ai))) && (
-            <Field label="Who writes it"><Pick label="Who writes it" value={params.ai as number} options={[{ value: 0, label: "The AI of the chats" }, ...catalog.ais.map(a => ({ value: a.id, label: a.name }))]} onChange={ai => set({ ai })} placeholder="Choose an AI" /></Field>
+            <Field label="Who writes it"><PickMenu label="Who writes it" value={params.ai as number} items={[{ value: 0, label: "The AI of the chats", first: true }, ...catalog.ais.map(a => ({ value: a.id, label: a.name }))]} onChange={ai => set({ ai })} placeholder="Choose an AI" /></Field>
           )}
           {!!catalog?.ais.length && <TryIt params={params} flowName={flowName} />}
         </>

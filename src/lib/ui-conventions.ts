@@ -33,10 +33,11 @@ export const tabActions = "flex min-h-12 grow flex-wrap items-center justify-end
 
 export const formFooter = "flex flex-col-reverse gap-2 pt-4 border-t sm:flex-row sm:justify-end";
 
-// The title of a group inside a list, a menu or a dialog: a band across it, so that it can't be taken for a row. Solid in
-// every theme, the glass ones too: rows scroll under it where it stays on top (sticky)
+// The title of a group inside a list, a menu or a dialog: a band across it in the brand's colour and in capitals, so that it
+// can't be taken for a row (in a menu the rows are also indented: PickMenu). Solid in every theme, the glass ones too: rows
+// scroll under it where it stays on top (sticky)
 const titleBand = "flex items-center bg-[color-mix(in_oklab,var(--color-foreground)_14%,var(--color-background))] px-3 font-semibold";
-export const listTitle = `${titleBand} gap-2 py-1.5 text-xs`;
+export const listTitle = `${titleBand} gap-2 border-l-4 border-primary py-1.5 pl-2 text-xs uppercase tracking-wider text-brand`;
 
 // The groups of a Settings page: cards one under the other on a phone, from md columns of the page's own card (data-plain="md")
 export const groupColumns = "flex flex-col gap-3 md:block md:columns-[16rem] md:gap-10 md:px-5 md:pt-3 md:pb-2 md:[column-rule:1px_solid_var(--color-border)] md:*:mb-3 md:*:break-inside-avoid";

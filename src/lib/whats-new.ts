@@ -534,4 +534,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Add the card AI writes a notification to a flow and say what it should tell you. Each time the flow runs, the AI writes it from what happened and how your home is at that moment. Show an Example lets you read one first. It needs Anthropic or OpenAI in Integrations, and the iPhone app.",
     image: "ai-notification",
   },
+  {
+    date: "2026-12-28",
+    title: "Voice remembers",
+    description: "Your speaker and the microphone button now remember what you said, also after a restart. Say “call me Captain” or “stop telling me that joke”, and it stays that way. Jokes and stories are new each time. Say “forget everything” to start afresh. Voice needs ElevenLabs, and Anthropic or OpenAI.",
+    image: "voice-memory",
+  },
+  {
+    date: "2026-12-28",
+    title: "Lists in flows are easier to search",
+    description: "Every list in a flow's card now goes from A to Z, has a search and shows more at once. The titles in it stand out from what you can choose.",
+    image: "flow-lists",
+  },
 ];

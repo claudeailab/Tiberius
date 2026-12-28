@@ -1594,3 +1594,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - The user had to type a vacuum's state by hand: only three pairs of words were ever offered, for every integration. Each integration now lists its words (`Reading.words`), and what the device said before is added from its history.
 - React Flow 13: the store hook is `useReactFlowStoreApi()` (several stores in one), and touch pans while `panOnDrag` is a list of mouse buttons, so a frame is drawn only with a mouse.
 - `tests/flows.test.ts` covers the words, copies, tidying and the AI card.
+
+## Voice remembers, and lists in flows (v0.1.269)
+
+- The user: "it always tells me the same joke", also after being told to stop. Each question goes to an AI that starts from nothing, and what was said was kept for 10 minutes, in memory. See conventions → What voice remembers. Checked with a simulated speaker across a restart, and the real prompt with two real models.
+- The user asked for the speaker to use a real Claude or ChatGPT chat. Neither company offers a way into its normal chats. Claude Code's Remote Control only lists Claude Code sessions, and refuses `setup-token` sign-ins. Tiberius already asks Claude Code or Codex with the user's own plan; the memory was what was missing.
+- A stand-in AI must leave `<remembered>` and `<earlier>` out when it looks for what was said.

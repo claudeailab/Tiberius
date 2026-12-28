@@ -616,8 +616,8 @@ const scenes = [
       } }));
       await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
     } },
-  // A vacuum's states in the card's list; then the card whose notification an AI writes. Both answers are given here
-  ...["flow-values", "ai-notification"].map(image => ({ image, path: "/api/health", admin: true,
+  // A vacuum's states in the card's list; the devices' list; then the card whose notification an AI writes. All answers are given here
+  ...["flow-values", "flow-lists", "ai-notification"].map(image => ({ image, path: "/api/health", admin: true,
     async before() {
       this.ais = addAis();
       const card = (id, type, x, y, params) => ({ id, type, x, y, params });
@@ -626,17 +626,18 @@ const scenes = [
     },
     after: () => { sql("DELETE FROM webapp_flows"); removeAis(); },
     async run(p) {
-      const words = ["Cleaning", "Returning to the dock", "Charging", "Charged", "Paused", "Idle", "Error"];
+      const words = ["Cleaning", "Returning to the dock", "Charging", "Charged", "Paused", "Idle", "Error", "Emptying the bin", "Mapping", "Washing the mop", "Drying the mop", "Updating"];
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
-        devices: [{ ref: "1:v", name: "Kitchen Vacuum", integration: "Roborock", kind: "vacuum", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Charged", main: true, options: words.map(w => ({ value: w, label: w })) }] }],
+        devices: [{ ref: "1:v", name: "Kitchen Vacuum", integration: "Roborock", kind: "vacuum", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Charged", main: true, options: words.map(w => ({ value: w, label: w })) }] },
+          ...Object.entries({ Shelly: ["Bedroom Lamp", "Garden Lights", "Hallway Light", "Kitchen Lights"], Tuya: ["Air Purifier", "Desk Lamp", "Fan"], Sonos: ["Bathroom Speaker", "Living Room Speaker"] }).flatMap(([integration, names]) => names.map((name, n) => ({ ref: `${integration}:${n}`, name, integration, kind: "light", online: true, values: [{ key: "power", label: "Power", kind: "switch", value: true, main: true }] })))],
         scenes: [], areas: [], flows: [{ id: this.id, name: "Kitchen done" }], zones: [], people: [], brokers: [], ais: [{ id: 1, name: "Anthropic" }], unread: [], home: true,
       } }));
       await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
       await p.route("**/api/automations/flows/write", r => r.fulfill({ json: { text: "Your kitchen sparkles again! It took 32 minutes, and the bin still has room. Nothing for you to do." } }));
       await p.setViewportSize({ width: 1100, height: 688 });
       await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
-      await p.locator(".react-flow__node").nth(image === "flow-values" ? 0 : 1).click();
-      if (image === "flow-values") { await p.getByRole("combobox", { name: "Value" }).click(); return; }
+      await p.locator(".react-flow__node").nth(image === "ai-notification" ? 1 : 0).click();
+      if (image !== "ai-notification") { await p.getByRole("combobox", { name: image === "flow-values" ? "Value" : "Device" }).click(); return; }
       await p.getByRole("button", { name: "Show an Example" }).click();
       await p.getByRole("status").filter({ hasText: "sparkles" }).waitFor();
     } })),
@@ -1730,6 +1731,15 @@ const scenes = [
       talk([{ type: "heard", text: "When it gets dark, turn on the garden lights." }, { type: "did", done: ["Flow Garden lights at dusk made"], failed: [] }, { type: "answer", text: "Done. They turn on at sunset, every day." }]),
       talk([{ type: "heard", text: "Will it rain in Rome tomorrow?" }, { type: "answer", text: "Yes, light rain in the afternoon, and about 14 degrees." }]),
       talk([{ type: "heard", text: "Delete the party scene." }, { type: "confirm", id: "shot", what: ["Delete the scene Party"] }]),
+    ]) },
+  // Voice remembers: a wish, a joke and another one
+  { image: "voice-memory", path: "/api/health", admin: true,
+    before: withVoice,
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run: p => phones(p, [
+      talk([{ type: "heard", text: "Tell me a joke." }, { type: "answer", text: "Why did the scarecrow win an award? He was outstanding in his field." }]),
+      talk([{ type: "heard", text: "Stop telling me that one, and call me Captain." }, { type: "answer", text: "Aye aye, Captain. You won't hear it again." }]),
+      talk([{ type: "heard", text: "Tell me a joke." }, { type: "answer", text: "Captain, why did the robot vacuum resign? It was tired of being pushed around." }]),
     ]) },
   // A speaker in the room: its form, its page, and what was said to it on the light's page
   { image: "speaker", path: "/api/health", admin: true,

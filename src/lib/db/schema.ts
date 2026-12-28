@@ -169,6 +169,13 @@ export const ai_talks = mysqlTable("webapp_ai_talks", {
   messages: mediumtext("messages").notNull(),
 }, t => [primaryKey({ columns: [t.kind, t.targetId] })]);
 
+// What was said to a speaker ("integration:device") or by a user to the microphone button ("user:1"): see voice/memory.ts
+export const voice_memory = mysqlTable("webapp_voice_memory", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  userId: int("user_id").references(() => users.id, { onDelete: "cascade" }),
+  memory: mediumtext("memory").notNull(),
+});
+
 // A dashboard's number, for its address (/kiosk/1)
 export const dashboard_numbers = mysqlTable("webapp_dashboard_numbers", {
   dashboardId: int("dashboard_id").primaryKey(),

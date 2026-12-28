@@ -4,6 +4,7 @@ import { hints, problemOf, readAloud } from "@/lib/integrations/elevenlabs";
 import { answered, manage, managing, wait, type Asker } from "@/lib/voice/abilities";
 import { described, everything, flowAsks, letsIn, namesOf, planOf, toConfirm, type HomeNow } from "@/lib/voice/home";
 import { listener } from "@/lib/voice/listener";
+import { inWords, kept, noted, type Memory } from "@/lib/voice/memory";
 import type { FlowCard } from "@/lib/automations/flow-types";
 import type { Device } from "@/lib/integrations/types";
 
@@ -108,4 +109,22 @@ test("removing asks first, renaming doesn't, and what isn't there is said", asyn
   assert.equal((await on("delete", 3)).sure, true);
   assert.equal((await on("rename", 3)).sure, false);
   await assert.rejects(on("delete", 9), /no scene with this number/);
+});
+
+test("what was said is remembered after the conversation, what was only done isn't, and wishes stay", () => {
+  const now = Date.UTC(2026, 11, 28, 12), ago = (min: number, role: "user" | "assistant", text: string) => ({ role, text, at: now - min * 60_000 });
+  const memory: Memory = {
+    notes: noted(noted([], { remember: "Never tell the joke about the scarecrow" }), { remember: "Call me Captain" }),
+    said: [ago(3000, "user", "Tell me a joke"), ago(3000, "assistant", "Why did the scarecrow win an award?"), ago(60, "user", "Light on"), ago(60, "assistant", "Done: Kitchen light on"), ago(14, "user", "Is it cold?"), ago(14, "assistant", "It is 9 degrees."), ago(6, "user", "And inside?"), ago(6, "assistant", "It is 21 degrees.")],
+  };
+  const { talk, earlier } = kept(memory, now);
+  assert.deepEqual(talk.map(s => s.text), ["Is it cold?", "It is 9 degrees.", "And inside?", "It is 21 degrees."], "it goes on while nobody is quiet for ten minutes");
+  assert.deepEqual(earlier.map(s => s.text), ["Tell me a joke", "Why did the scarecrow win an award?"]);
+  assert.deepEqual(kept(memory, now + 11 * 60_000).talk, []);
+  assert.equal(kept(memory, now + 11 * 60_000).earlier.length, 6);
+  const words = inWords(memory, now, { timezone: "UTC", dateFormat: "DD/MM/YYYY", timeFormat: "24h" });
+  assert.match(words, /<remembered>\n1\. Never tell the joke about the scarecrow\n2\. Call me Captain\n<\/remembered>/);
+  assert.match(words, /26\/12\/2026 10:00 You: Why did the scarecrow/);
+  assert.deepEqual(noted(memory.notes, { forget: [1] }), ["Call me Captain"]);
+  assert.equal(inWords({ said: [], notes: [] }, now, { timezone: "UTC", dateFormat: "DD/MM/YYYY", timeFormat: "24h" }), "");
 });

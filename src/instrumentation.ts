@@ -215,6 +215,13 @@ export async function register() {
         \`messages\` mediumtext NOT NULL,
         PRIMARY KEY (\`kind\`, \`target_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_voice_memory\` (
+        \`id\` varchar(100) NOT NULL,
+        \`user_id\` int NULL,
+        \`memory\` mediumtext NOT NULL,
+        PRIMARY KEY (\`id\`),
+        CONSTRAINT \`webapp_voice_memory_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_user_homes\` (
         \`user_id\` int NOT NULL,
         \`dashboard_id\` int NOT NULL,

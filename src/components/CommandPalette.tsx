@@ -100,7 +100,7 @@ export function CommandPalette({ open, onOpenChange, pages }: { open: boolean; o
               const header = i === 0 || results[i - 1].group !== item.group ? item.group : null;
               return (
                 <div key={item.group + item.label}>
-                  {header && <p className={cn(listTitle, "-mx-1.5 my-1 first:-mt-1.5")}>{header}</p>}
+                  {header && <p className={cn(listTitle, "-mx-1.5 mb-1", i ? "mt-1" : "-mt-1.5")}>{header}</p>}
                   <button
                     type="button"
                     role="option"

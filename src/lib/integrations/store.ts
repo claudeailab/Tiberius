@@ -164,6 +164,7 @@ export async function deleteIntegration(id: number) {
   if (gone?.config.provider === "esphome") (await import("./esphome")).forgetEsphome(id);
   await db.delete(integrations).where(eq(integrations.id, id));
   await forgetIntegration(id);
+  await (await import("@/lib/voice/memory")).forgetSpeakers(id);
   await forgetLinks(id);
   await forgetIntegrationAreas([id]);
   forgetHomePods(id, true);

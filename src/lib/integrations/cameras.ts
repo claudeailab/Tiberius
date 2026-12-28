@@ -63,6 +63,7 @@ export async function removeCamera(i: Integration, cameraId: string) {
 export async function removeEsphome(i: Integration, deviceId: string) {
   await changeEsphome(i.id, deviceId, () => null);
   await forgetDevice(i.id, deviceId);
+  await (await import("@/lib/voice/memory")).forgetSpeakers(i.id, deviceId);
 }
 
 // ── Until v0.1.220 each camera was an integration of its own, with one device "camera" ──
