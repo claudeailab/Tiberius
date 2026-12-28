@@ -546,4 +546,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Every list in a flow's card now goes from A to Z, has a search and shows more at once. The titles in it stand out from what you can choose.",
     image: "flow-lists",
   },
+  {
+    date: "2026-12-28",
+    title: "Floorplans by AI are exported as code",
+    description: "A floorplan made by AI goes into the exported file as code: its walls, rooms and furniture, without the pictures drawn from them. The file is much smaller, and the floorplan and the light of its lamps are drawn again when you import it. Find it under Configuration, Settings, Backup.",
+    image: "floorplan-code",
+  },
+  {
+    date: "2026-12-28",
+    title: "Zones from docker-compose.yml",
+    description: "Not only Home: set as many zones as you like with variables, such as TIBERIUS_ZONE_1_NAME, and a new installation starts with all of them. What you change in Tiberius afterwards stays.",
+    image: "zone-variables",
+  },
 ];

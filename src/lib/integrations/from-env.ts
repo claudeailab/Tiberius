@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { logAudit } from "@/lib/audit";
 import { getSetting, setSetting } from "@/lib/encryption";
 import { describeError } from "@/lib/errors";
-import { getHome, saveZone } from "@/lib/location/zones";
+import { getHome, listZones, saveZone } from "@/lib/location/zones";
 import { zoneInput } from "@/lib/location/zone-types";
 import { addCamera, addEsphome, changeCamera, changeEsphome } from "./cameras";
 import { accountOf, buildCamera, buildConfig, buildEsphome, cameraInput, esphomeInput, integrationInput } from "./input";
@@ -43,7 +43,7 @@ const KINDS: Kind[] = [
   { provider: "elevenlabs", prefix: "ELEVENLABS", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
 ];
 
-// What was applied last from each set of variables: its fingerprint, and the integration (or camera, or ESPHome device) it became
+// What was applied last from each set of variables: its fingerprint, and the integration (or camera, ESPHome device or zone) it became
 type Applied = Record<string, { hash: string; id: number; camera?: string; device?: string }>;
 const APPLIED = "env_integrations";
 const readApplied = async (): Promise<Applied> => { try { return JSON.parse(await getSetting(APPLIED) ?? "{}"); } catch { return {}; } };
@@ -158,11 +158,29 @@ async function applyHome() {
   console.log(`[variables] ${zone.data.name}: added`);
 }
 
+// The other zones: TIBERIUS_ZONE_1_LATITUDE…
+async function applyZone(n: number, applied: Applied) {
+  const slot = `ZONE_${n}`, v = reader(slot);
+  if (!["NAME", "LATITUDE", "LONGITUDE"].every(k => v(k))) return say(`TIBERIUS_${slot}`, "needs NAME, LATITUDE and LONGITUDE");
+  const fields = { name: v("NAME"), latitude: Number(v("LATITUDE")), longitude: Number(v("LONGITUDE")), radius: Number(v("RADIUS") || 100) }, hash = createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+  if (applied[slot]?.hash === hash) return;
+  const zone = zoneInput.safeParse({ ...fields, home: false });
+  if (!zone.success) return say(`TIBERIUS_${slot}_${String(zone.error.issues[0].path[0] ?? "").toUpperCase()}`, zone.error.issues[0].message);
+  const all = await listZones(), was = all.find(z => z.id === applied[slot]?.id) ?? all.find(z => !z.home && z.name.toLowerCase() === zone.data.name.toLowerCase());
+  const id = await saveZone(was?.id ?? null, { ...zone.data, home: was?.home ?? false });   // made Home in Tiberius: it stays Home
+  await (await import("@/lib/location/people")).learnZone(id);
+  applied[slot] = { hash, id };
+  await setSetting(APPLIED, JSON.stringify(applied));
+  await logAudit({ action: was ? "update" : "create", resource: "zone", detail: `${zone.data.name}, from the environment variables` });
+  console.log(`[variables] ${zone.data.name}: ${was ? "updated" : "added"}`);
+}
+
 // Never in the way of the start: what is wrong is said in the log, and tried again at the next start
 export async function applyVariables() {
   const safely = async (what: string, job: () => Promise<unknown>) => { try { await job(); } catch (err) { say(what, describeError(err)); } };
   const applied = await readApplied();
   await safely("TIBERIUS_HOME", applyHome);                    // before the weather, which needs it
+  for (const n of numbersOf("ZONE")) await safely(`TIBERIUS_ZONE_${n}`, () => applyZone(n, applied));
   for (const kind of KINDS) {
     const slots = [kind.prefix, ...(kind.one ? [] : numbersOf(kind.prefix).map(n => `${kind.prefix}_${n}`))];
     for (const slot of slots) await safely(`TIBERIUS_${slot}`, () => applyOne(kind, slot, applied));

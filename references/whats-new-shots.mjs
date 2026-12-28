@@ -1321,6 +1321,24 @@ const scenes = [
         { path: "/zones", run: async q => { await type(q); await q.getByRole("option").first().click(); await q.waitForTimeout(2500); } },
       ]);
     } },
+  // Zones as variables add them; and a file with a home drawn by AI, about to be imported
+  { image: "zone-variables", path: "/api/health", admin: true,
+    async before() { for (const [name, latitude, longitude, radius] of [["Home", 40.0000, -30.0000, 120], ["Office", 40.0026, -29.9950, 200], ["School", 39.9978, -29.9942, 150]]) await auth.request.post(base + "/api/location/zones", { data: { name, latitude, longitude, radius, home: name === "Home" } }); },
+    after: () => sql("DELETE FROM webapp_zones"),
+    async run(p) {
+      await p.setViewportSize({ width: 1280, height: 800 });
+      await p.goto(`${base}/zones`, { waitUntil: "networkidle" });
+    } },
+  { image: "floorplan-code", path: "/api/health", admin: true,
+    async run(p) {
+      await p.setViewportSize({ width: 1280, height: 800 });
+      await p.goto(`${base}/settings/backup`, { waitUntil: "networkidle" });
+      const import_ = p.getByRole("button", { name: "Import", exact: true });
+      if (await import_.count()) await import_.first().click();
+      const file = { format: "tiberius", version: 1, exported: "2026-12-28T09:00:00.000Z", zones: [{ id: 1, name: "Home", latitude: 40, longitude: -30, radius: 120, home: true }, { id: 2, name: "Office", latitude: 40.0026, longitude: -29.995, radius: 200, home: false }], floorplans: [{ id: 1, name: "Villa", imageId: null, ratio: 1.5, items: [], home: VILLA("day") }, { id: 2, name: "Garden", imageId: null, ratio: 1.5, items: [] }] };
+      await p.locator("input[type=file]").setInputFiles({ name: "tiberius.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+      await p.getByText("Villa").waitFor();
+    } },
   // Two people on the map, one at Home, with what their phones tell
   { image: "people", path: "/api/health", admin: true,
     async before() {

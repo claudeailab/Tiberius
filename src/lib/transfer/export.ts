@@ -6,6 +6,7 @@ import { dashboard_images, users } from "@/lib/db/schema";
 import { listDashboards } from "@/lib/dashboards/store";
 import { COLS } from "@/lib/dashboards/types";
 import { listFloorplans } from "@/lib/floorplan/store";
+import { drawnImages } from "@/lib/floorplan/types";
 import { loadAllDevices } from "@/lib/integrations";
 import { listAreas } from "@/lib/location/areas";
 import { listZones } from "@/lib/location/zones";
@@ -42,6 +43,7 @@ export async function exportFile(take: Taken) {
     integration: note(used.integrations), person: note(used.people), zone: note(used.zones), area: note(used.areas), scene: note(used.scenes), flow: note(used.flows), plan: note(used.floorplans), image: note(used.images),
   };
   for (const k of KINDS) for (const item of items[k]) (REWRITE[k] as (x: unknown, to: To) => unknown)(item, to);
+  for (const id of items.floorplans.flatMap(drawnImages)) used.images.delete(id);   // the home itself is in the file
 
   const names = (k: "zones" | "areas" | "scenes" | "flows" | "floorplans") => all[k].filter(x => used[k].has(x.id)).map(({ id, name }) => ({ id, name }));
   const [who, images] = await Promise.all([

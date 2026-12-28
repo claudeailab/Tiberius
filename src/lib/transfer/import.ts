@@ -7,12 +7,12 @@ import { areas, dashboard_images, dashboards, device_areas, floorplans, flows, p
 import { IMAGE_MAX, imageType, newToken, stored } from "@/lib/dashboards/store";
 import { loadAllDevices } from "@/lib/integrations";
 import { providerInfo, type IntegrationDevices } from "@/lib/integrations/types";
-import { planImagesOf } from "@/lib/floorplan/store";
+import { planImagesOf, planVersion } from "@/lib/floorplan/store";
 import { EMPTY_PLAN, floorplan, planImages } from "@/lib/floorplan/types";
 import { dashboardChanged, floorplanChanged } from "@/lib/live";
 import { learnZone, peopleChanged } from "@/lib/location/people";
 import { everything, signInName } from "./export";
-import { ITEMS, KINDS, REWRITE, VERSION, fileSchema, type Item, type Kind, type Preview, type PreviewItem, type Taken, type To, type Uses } from "./file";
+import { ITEMS, KINDS, REWRITE, VERSION, fileSchema, type Imported, type Item, type Kind, type Preview, type PreviewItem, type Taken, type To, type Uses } from "./file";
 
 type Items = { [K in Kind]: Item[K][] };
 export interface FileRead { items: Items; uses: Uses; images: z.infer<typeof fileSchema>["images"]; exported?: string; bad: string[] }
@@ -117,11 +117,11 @@ export async function preview(file: FileRead): Promise<Preview> {
 }
 
 // Imports what was chosen: what is here already by that name is replaced, everything else is added. All of it or nothing
-export async function importFile(file: FileRead, take: Taken) {
+export async function importFile(file: FileRead, take: Taken): Promise<Imported> {
   const w = await world(), pairs = matchItems(file, w.here);
   const items = Object.fromEntries(KINDS.map(k => [k, (file.items[k] as { id: number }[]).filter(x => take[k].includes(x.id))])) as unknown as Items;
   const ids = Object.fromEntries(KINDS.map(k => [k, new Map<number, number>()])) as Record<Kind, Map<number, number>>;
-  const off: string[] = [], now = () => new Date();
+  const off: string[] = [], undrawn: Imported["undrawn"] = [], now = () => new Date();
   let replaced = 0;
   const was = (k: Kind, id: number) => { const own = pairs[k].get(id); if (own) replaced++; return own; };
 
@@ -187,6 +187,8 @@ export async function importFile(file: FileRead, take: Taken) {
       const id = ids.floorplans.get(p.id)!, mine = planImages(p);
       const images = await addImages(planImagesOf(id), i => i.dashboard === 0 && mine.includes(i.id));
       const plan = floorplan.parse(rewrite("floorplans", p, { ...to, image: x => images.get(x) }));
+      const lamps = plan.home ? p.items.filter((i, n) => i.drawn && !plan.items[n].drawn).map(i => i.id) : [];
+      if (plan.home && (!plan.imageId || lamps.length)) { plan.undrawn = true; undrawn.push({ id, name: p.name, version: planVersion(p.name, plan), plan, lamps }); }
       await tx.update(floorplans).set({ name: p.name, plan: JSON.stringify(plan), updatedAt: now() }).where(eq(floorplans.id, id));
     }
   });
@@ -197,5 +199,5 @@ export async function importFile(file: FileRead, take: Taken) {
   if (ids.zones.size) peopleChanged();
   for (const id of ids.dashboards.values()) dashboardChanged(id);
   if (items.floorplans.length) floorplanChanged();
-  return { imported: KINDS.reduce((n, k) => n + items[k].length, 0), replaced, off };
+  return { imported: KINDS.reduce((n, k) => n + items[k].length, 0), replaced, off, undrawn };
 }

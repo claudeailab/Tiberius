@@ -154,7 +154,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const placed = plan.items.map(i => { const r = resolve(i.entity, devices); return { i, r, layer: layerOf(i, r) }; });
   // The home in 3D: the AI says what it is, this page draws it, and then the light of each lamp on it
   const sent = useRef<number>(undefined);   // the picture that went with the last question
-  const drawing = useHomeDrawing({ url, plan, active: editing || chatOpen || chatSheet, setPlan, isLamp: i => isLamp(resolve(i.entity, devices), i.icon) });
+  const drawing = useHomeDrawing({ url, plan, active: editing || chatOpen || chatSheet || !!initial.plan.undrawn, setPlan, isLamp: i => isLamp(resolve(i.entity, devices), i.icon) });
   const drawIt = (home: Home, made?: boolean) => void drawing.draw(home).then(drawn => {
     if (drawn) change(p => ({
       ...drawn, home, sketch: made ? sent.current ?? p.sketch : p.sketch ?? sent.current,

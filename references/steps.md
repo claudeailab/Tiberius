@@ -1600,3 +1600,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - The user: "it always tells me the same joke", also after being told to stop. Each question goes to an AI that starts from nothing, and what was said was kept for 10 minutes, in memory. See conventions → What voice remembers. Checked with a simulated speaker across a restart, and the real prompt with two real models.
 - The user asked for the speaker to use a real Claude or ChatGPT chat. Neither company offers a way into its normal chats. Claude Code's Remote Control only lists Claude Code sessions, and refuses `setup-token` sign-ins. Tiberius already asks Claude Code or Codex with the user's own plan; the memory was what was missing.
 - A stand-in AI must leave `<remembered>` and `<earlier>` out when it looks for what was said.
+
+## Zones from variables, floorplans exported as code (v0.1.270)
+
+- The user asked whether AI floorplans could be code instead of pictures, to be backed up. They were code already, and in the exported file, but so was every picture drawn from it. A plan made by voice and never opened lost its `undrawn` in an export and stayed empty: the import now sets it from the home itself.

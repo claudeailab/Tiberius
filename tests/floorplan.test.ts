@@ -6,9 +6,9 @@ import type { DeviceMap } from "@/lib/dashboards/entities";
 import { resolve } from "@/lib/dashboards/entities";
 import { planOf, plansShown, refsOf } from "@/lib/dashboards/types";
 import { defaultIcon } from "@/lib/dashboards/default-icon";
-import { floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
+import { drawnImages, floorplan, isLamp, placesOf, planImages, pressOf, type Placed } from "@/lib/floorplan/types";
 import { changed, type Changes } from "@/lib/floorplan/assistant";
-import { bounds, check, home, moved, swing, view, type Point } from "@/lib/floorplan/home";
+import { bounds, check, home, moved, swing, view, type Home, type Point } from "@/lib/floorplan/home";
 import type { Device, DeviceControl, IntegrationSummary } from "@/lib/integrations/types";
 
 const sw = (key: string, on = false): DeviceControl => ({ type: "switch", key, label: key, on });
@@ -176,4 +176,10 @@ test("a change touches only what is named", () => {
   assert.equal(home.parse((changed(one, { changes: [{ in: "rooms", number: 1, value: { color: null } }] }) as { home: unknown }).home).rooms[1].color, undefined);
   assert.ok("wrong" in changed(was, { changes: [{ in: "walls", number: 99, remove: true }] }));
   assert.ok("wrong" in changed(was, { changes: [{ in: "ceilings", value: {} }] }));
+});
+
+test("an exported home leaves out what is drawn from it, not what somebody uploaded", () => {
+  const items = [{ id: "a", sceneId: 1, x: 1, y: 1, drawn: 7 }, { id: "b", sceneId: 1, x: 2, y: 2, light: 8 }], plan = { imageId: 5, ratio: 1, items, sketch: 6 };
+  assert.deepEqual(drawnImages({ ...plan, home: {} as Home }), [5, 7]);
+  assert.deepEqual(drawnImages(plan), [], "an uploaded picture can't be drawn again");
 });

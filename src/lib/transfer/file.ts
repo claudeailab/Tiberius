@@ -7,7 +7,7 @@ import { zoneInput } from "@/lib/location/zone-types";
 import { flowInput, type FlowGraph } from "@/lib/automations/flow-types";
 import { sceneInput } from "@/lib/automations/scene-input";
 import type { SceneAction } from "@/lib/automations/scene-types";
-import { floorplan, planName } from "@/lib/floorplan/types";
+import { floorplan, planName, type Floorplan } from "@/lib/floorplan/types";
 import { PEOPLE, gridLayout, type Card, type EntityRef } from "@/lib/dashboards/types";
 
 export const KINDS = ["zones", "areas", "scenes", "flows", "dashboards", "floorplans"] as const;   // in the order they are imported
@@ -40,7 +40,7 @@ export const fileSchema = z.object({
   format: z.literal("tiberius"), version: z.number().int().positive(), exported: z.string().max(40).optional(),
   uses: usesSchema.prefault({}),
   zones: list, areas: list, scenes: list, flows: list, dashboards: list, floorplans: list,
-  images: z.array(z.object({ id, dashboard: z.number().int().nonnegative(), data: z.string().max(8_000_000) })).max(500).default([]),   // the pictures on dashboards (base64); dashboard 0: on a floorplan
+  images: z.array(z.object({ id, dashboard: z.number().int().nonnegative(), data: z.string().max(8_000_000) })).max(500).default([]),   // the pictures on dashboards (base64); dashboard 0: on a floorplan, but not what is drawn from its home (drawnImages)
 });
 export const VERSION = 1;
 
@@ -102,6 +102,9 @@ export const REWRITE: { [K in Kind]: (item: Item[K], to: To) => Item[K] } = {
     items: p.items.map(i => ({ ...i, ...(i.entity ? { entity: entity(i.entity, to) } : {}), ...(i.sceneId ? { sceneId: to.scene(i.sceneId) } : {}), ...(typeof i.light === "number" ? { light: to.image(i.light) } : {}), ...(i.drawn ? { drawn: to.image(i.drawn) } : {}) })),
   }),
 };
+
+// What an import did. off: flows turned off, as something they use isn't here. undrawn: homes whose pictures the page draws now, with the lamps that had one
+export interface Imported { imported: number; replaced: number; off: string[]; undrawn: { id: number; name: string; version: string; plan: Floorplan; lamps: string[] }[] }
 
 // What the page shows before an import. there: one with that name is here already; lost: things it uses that aren't here
 export interface PreviewItem { id: number; name: string; there: boolean; lost: string[] }

@@ -10,7 +10,8 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Segmented } from "@/components/ui/segmented";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { KINDS, KIND_NAMES, type Kind, type Preview, type PreviewItem, type Taken } from "@/lib/transfer/file";
+import { redraw } from "@/lib/floorplan/redraw";
+import { KINDS, KIND_NAMES, type Imported, type Kind, type Preview, type PreviewItem, type Taken } from "@/lib/transfer/file";
 import { groupColumns, groupTitle, rowCard } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
@@ -66,11 +67,16 @@ export function BackupSettings({ items: here, admin }: { items: Lists; admin: bo
   async function run() {
     if (!file || !taking) return;
     setBusy(true);
-    const done = await send({ file: file.content, take: taking }) as { imported: number; replaced: number; off: string[] } | null;
-    setBusy(false);
-    if (!done) return;
+    const done = await send({ file: file.content, take: taking }) as Imported | null;
+    if (!done) { setBusy(false); return; }
     toast.success(`${items(done.imported)} imported${done.replaced ? `, ${done.replaced} replaced` : ""}`);
     if (done.off.length) toast.warning(`Turned off, as something they use isn't here: ${done.off.join(", ")}`, { duration: 30000, closeButton: true });
+    // One after the other: each takes the graphics card for some seconds
+    const wait = done.undrawn.length ? toast.loading(done.undrawn.length === 1 ? `Drawing ${done.undrawn[0].name}…` : `Drawing ${done.undrawn.length} floorplans…`) : undefined, late: string[] = [];
+    for (const p of done.undrawn) await redraw(p).catch(() => late.push(p.name));
+    toast.dismiss(wait);
+    if (late.length) toast.warning(`Drawn when you open it in a browser that can draw in 3D: ${late.join(", ")}`, { duration: 15000, closeButton: true });
+    setBusy(false);
     setFile(null);
     router.refresh();
   }

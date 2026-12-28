@@ -1,6 +1,6 @@
 ---
 title: General
-description: The timezone, the first accounts, the database and your home.
+description: The timezone, the first accounts, the database, your home and your zones.
 ---
 import Settings from '../../../components/Settings.astro';
 import Example from '../../../components/Example.astro';
@@ -22,3 +22,13 @@ import Example from '../../../components/Example.astro';
 <Example of="home" />
 
 <Settings of="home" />
+
+## Zones
+
+Other places, for [flows that start when someone arrives or leaves](../../guides/arrive-and-leave/). For a second one use `TIBERIUS_ZONE_2_…`, for a third `TIBERIUS_ZONE_3_…`, and so on. The example `docker-compose.yml` has lines for two: copy them for more.
+
+<Example of="zones" />
+
+<Settings of="zones" />
+
+They are added when Tiberius starts. A zone you change or remove in **Location → Zones** stays that way until you change its variables. Removing the variables doesn't remove the zone.

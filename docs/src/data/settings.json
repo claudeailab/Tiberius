@@ -89,6 +89,31 @@
       }
     ]
   },
+  "zones": {
+    "title": "Zones",
+    "rows": [
+      {
+        "name": "TIBERIUS_ZONE_1_NAME",
+        "what": "What the place is called.",
+        "enter": "Such as `Office`."
+      },
+      {
+        "name": "TIBERIUS_ZONE_1_LATITUDE",
+        "what": "Where it is.",
+        "enter": "The first number you get by right-clicking the place in Google Maps."
+      },
+      {
+        "name": "TIBERIUS_ZONE_1_LONGITUDE",
+        "what": "The other half of the same place.",
+        "enter": "The second number."
+      },
+      {
+        "name": "TIBERIUS_ZONE_1_RADIUS",
+        "what": "How near counts as there, in metres.",
+        "enter": "`100` if empty. From `20` to `50000`."
+      }
+    ]
+  },
   "smtp": {
     "title": "Email",
     "page": "setup/email",
