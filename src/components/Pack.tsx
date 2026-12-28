@@ -89,10 +89,12 @@ export function Pack({ cards, steady = false, className }: { cards: PackCard[]; 
             const hero = what.reduce((sum, c, k) => sum + (c.hero ? width(all, gap, columns, spans[k]) : 0), 0);
             // How far down (and, a little, how far right) things begin, the first cards (what is used most) counting most
             const down = placed.reduce((sum, p) => sum + (p.top + p.at * width(all, gap, columns, 1) / 5) * (els.length - p.card), 0) / (els.length * (els.length + 1) / 2);
-            // It fits (or nearly as well as anything); then a large picture; then what matters high up; then as few wide
-            // cards and columns, as near the given order, as possible
+            // It fits (or nearly as well as anything); then a large picture; then a low page of low cards with what matters
+            // high up: a card gets the width it can use, rather than a short one a column of its own; then as few wide cards
+            // and columns, as near the given order, as possible
+            const used = 2 * down + tall + els.reduce((sum, _, k) => sum + size(k), 0) / 2;
             const extra = spans.reduce((a, b) => a + b, 0) - spans.length;
-            const s = steady ? [Math.round(over / 8), Math.round(tall / 24), extra] : [Math.ceil(over / 48), -Math.round(hero / 40), Math.round(down / 16), extra, columns, n, tall];
+            const s = steady ? [Math.round(over / 8), Math.round(tall / 24), extra] : [Math.ceil(over / 48), -Math.round(hero / 40), Math.round(used / 24), extra, columns, n, tall];
             const d = score.length ? s.findIndex((v, k) => v !== score[k]) : 0;
             if (!found || (d >= 0 && s[d] < score[d])) { found = { columns, placed, over }; score = s; better = true; }
           }

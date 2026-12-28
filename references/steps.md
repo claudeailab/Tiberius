@@ -1671,3 +1671,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## A test that fails only in CI (v0.1.277)
 
 - GitHub's runner has no FFmpeg. A video that ended failed its last picture at another moment, and cleared a timer of the next test's mocked clock. Try tests that start FFmpeg without it too: `PATH` with only node.
+
+## "Do we have to cramp the sensors card?" and full screen (v0.1.278)
+
+- `Pack` only asked whether everything fits, then for cards as high as possible: a closed one-line card got a column and Sensors was narrow. The score now adds the page's height and the cards' heights. After a change to it, look at the pictures of all device pages (`scan-pages.mjs 1280,1680 '^device ' shots`), not only at its numbers.
+- `scan-pages.mjs` gives every sample device a report: without it the page has a card less than a real one.

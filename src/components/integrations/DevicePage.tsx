@@ -292,7 +292,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
               </span>
             </label>
           ) : c.type === "select" ? (
-            <div key={c.key} className={cn(tile, "basis-36")}>
+            <div key={c.key} className={cn(tile, "basis-40")}>
               <span className={label}>{c.label}</span>
               <Select value={c.value} onValueChange={v => choose(c, v)} disabled={disabled}>
                 <SelectTrigger aria-label={c.label} className="mt-auto h-8 w-full bg-card"><SelectValue placeholder="Choose" /></SelectTrigger>

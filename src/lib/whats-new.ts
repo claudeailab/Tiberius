@@ -600,4 +600,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Tiberius keeps the video of a dashboard's cameras open, so it is there when you look. To open one only when someone looks, press its card, then Loading. Works with Reolink cameras that aren't on a battery, and any camera with an RTSP address.",
     image: "camera-ready",
   },
+  {
+    date: "2026-12-28",
+    title: "Dashboards open full screen with one press",
+    description: "Press the full screen button at the top of a dashboard, or on it in the list, and it fills the screen at once. Esc brings you back. A dashboard opened by its link stays a normal page.",
+    image: "full-screen",
+  },
 ];
