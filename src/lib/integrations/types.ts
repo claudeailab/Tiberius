@@ -4,13 +4,13 @@
 import type { AcAbout } from "./ac";
 import type { AirSetup } from "./infrared/types";
 
-export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "elevenlabs" | AiProvider;
+export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "elevenlabs" | "companion" | AiProvider;
 // AI services: a sign-in and a model, no devices (ai.ts)
 export type AiProvider = "anthropic" | "openai";
 export const isAi = (p: ProviderKey): p is AiProvider => p === "anthropic" || p === "openai";
-// No devices to list, poll or keep: an AI, or its ears and voice
-export type Deviceless = AiProvider | "elevenlabs";
-export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || p === "elevenlabs";
+// No devices to list, poll or keep: an AI, its ears and voice, or buttons that control the others'
+export type Deviceless = AiProvider | "elevenlabs" | "companion";
+export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || p === "elevenlabs" || p === "companion";
 export interface AiModel { value: string; label: string; efforts?: string[] }   // efforts: how much it may think, of EFFORTS
 export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
 // Anthropic, OpenAI: the plan, and how much of each of its limits is used (0-100) until when
@@ -51,6 +51,16 @@ export const PROVIDERS: ProviderInfo[] = [
     short: "Smart Life devices",
     methods: [
       { key: "api", label: "Cloud project" },
+    ],
+  },
+  {
+    key: "companion",
+    label: "Bitfocus Companion",
+    description: "Stream Deck buttons for your devices, scenes and flows, which light up with their state.",
+    group: "Devices",
+    short: "Stream Deck buttons",
+    methods: [
+      { key: "token", label: "Access token" },
     ],
   },
   {
@@ -399,6 +409,7 @@ export interface IntegrationSummary {
   voice?: string;             // ElevenLabs: "" answers on the screen only
   language?: string;          // ElevenLabs: one of SPOKEN, or ""
   answers?: string;           // ElevenLabs: who thinks, one of Speech.ais; "": the AI that answers the chats
+  token?: boolean;            // Bitfocus Companion: it has an access token
   signInEnds?: string;        // Spotify, Anthropic: when the sign-in ends (ISO), and the email before that
   reminderEmail?: string;
   reminderDays?: number;

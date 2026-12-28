@@ -91,6 +91,7 @@ for (const [p, n] of [["shelly", "Home"], ["tuya", "Smart Life"], ["reolink", "F
 for (const d of [{ provider: "spotify", name: "Spotify", clientId: "0123456789abcdef0123456789abcdef" }]) await auth.request.post(base + "/api/management/integrations", { data: d });
 sql("INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('homepod', 'Apple HomePod', 'x', 'connected')");
 addAis(); sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "v1", language: "en", voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }] })}', 'connected')`);   // with these the microphone button is there
+sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('companion', 'Bitfocus Companion', '${encrypt({ provider: "companion", method: "token", hash: "" })}', 'pending')`);
 sql("UPDATE webapp_integrations SET status='connected', checked_at=NOW(), status_message='1 device'");
 const ids = Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t")));
 const answer = sampleDevices(ids), G = answer.groups, ago = m => new Date(Date.now() - m * 6e4).toISOString();

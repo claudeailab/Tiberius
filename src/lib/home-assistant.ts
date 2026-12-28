@@ -1,13 +1,16 @@
 import crypto from "crypto";
 import http from "http";
 import type { AddressInfo } from "net";
+import type { Duplex } from "stream";
+import { describeError } from "./errors";
 import { shared } from "./shared";
 
 // A Shelly Wall Display opens only the address of a Home Assistant: it asks a few questions first (who signs people in
 // here, a sign-in form) and then shows the address in its browser. These answers let it show a Tiberius dashboard. They
 // say what any Home Assistant says to a stranger and hold nothing of this home; nobody is signed in to Tiberius by them:
 // the codes are random, kept nowhere and open nothing.
-const VERSION = "2026.12.0", HANDLER = ["homeassistant", null];
+export const HOME_ASSISTANT = "2026.12.0";   // the version it says it is, here and to Bitfocus Companion (companion/server.ts)
+const HANDLER = ["homeassistant", null];
 const code = () => crypto.randomBytes(16).toString("hex");
 
 const MANIFEST = {   // what it knows a Home Assistant by; Tiberius' own is /manifest.webmanifest (app/manifest.ts)
@@ -17,7 +20,7 @@ const MANIFEST = {   // what it knows a Home Assistant by; Tiberius' own is /man
 };
 const CONFIG = {
   components: ["api", "auth", "config", "frontend", "http", "lovelace", "websocket_api"], config_dir: "/config", config_source: "storage", location_name: "Tiberius",
-  latitude: 0, longitude: 0, elevation: 0, time_zone: "UTC", language: "en", state: "RUNNING", safe_mode: false, recovery_mode: false, version: VERSION,
+  latitude: 0, longitude: 0, elevation: 0, time_zone: "UTC", language: "en", state: "RUNNING", safe_mode: false, recovery_mode: false, version: HOME_ASSISTANT,
 };
 
 // Asked at the address itself or below it (http://…/kiosk/1/auth/providers)
@@ -27,7 +30,6 @@ const questionOf = (url: string) => url.split("?")[0].replace(/^\/kiosk\/[^/]+\/
 function answerTo(method: string, path: string): object | null | undefined {
   if (path === "/manifest.json") return method === "GET" ? MANIFEST : null;
   if (path === "/api/config") return method === "GET" ? CONFIG : null;
-  if (path === "/api/websocket") return null;
   if (!path.startsWith("/auth/")) return undefined;
   if (method === "GET" && path === "/auth/providers") return { providers: [{ name: "Home Assistant Local", id: null, type: "homeassistant" }], preselect_remember_me: true };
   if (method !== "POST") return null;
@@ -61,7 +63,15 @@ export function answerDisplays() {
   const emit = server.emit as (event: string, ...args: unknown[]) => boolean;
   server.emit = function (this: http.Server, event: string, ...args: unknown[]) {
     if ((event === "request" || event === "upgrade") && (this.address() as AddressInfo | null)?.port === Number(process.env.PORT ?? 3000)) {
-      const req = args[0] as http.IncomingMessage, path = questionOf(req.url ?? ""), body = answerTo(req.method ?? "", path);
+      const req = args[0] as http.IncomingMessage, path = questionOf(req.url ?? "");
+      // Bitfocus Companion's buttons, and nobody without its token
+      if (event === "upgrade" && path === "/api/websocket") {
+        const socket = args[1] as Duplex, head = args[2] as Buffer;
+        socket.on("error", () => socket.destroy());
+        import("./companion/server").then(m => m.accept(req, socket, head)).catch(err => { console.error(`[companion] ${describeError(err)}`); socket.destroy(); });
+        return true;
+      }
+      const body = answerTo(req.method ?? "", path);
       if (body !== undefined) note(req, path, !!body);
       if (body !== undefined && event === "request") {
         const res = args[1] as http.ServerResponse, text = JSON.stringify(body ?? { message: "Not found" });

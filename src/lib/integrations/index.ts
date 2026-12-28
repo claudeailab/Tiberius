@@ -51,7 +51,7 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
     case "mqtt": return listMqttDevices(i, c);
     case "unifi": return listUnifiDevices(i, c);
     case "weather": return listWeather(i, search);
-    case "anthropic": case "openai": case "elevenlabs": return [];   // loadAi, loadElevenLabs
+    case "anthropic": case "openai": case "elevenlabs": case "companion": return [];   // loadAi, loadElevenLabs, loadCompanion
   }
 }
 
@@ -60,6 +60,7 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
 export async function loadDevices(i: Integration, search = false): Promise<IntegrationDevices> {
   if (isAiIntegration(i)) return loadAi(i);
   if (isElevenLabs(i)) return loadElevenLabs(i);
+  if (i.config.provider === "companion") return (await import("@/lib/companion/server")).loadCompanion(i);
   const since = Date.now();
   try {
     const devices = keepReports(i.id, await devicesOf(i, search));
@@ -130,6 +131,6 @@ async function sendAction(i: Integration, deviceId: string, key: string, value: 
     case "esphome": return esphomeAction(i, c, deviceId, key, value);
     case "rtsp": throw new Error("This camera has nothing to control");
     case "weather": throw new Error("The weather can't be controlled");
-    case "anthropic": case "openai": case "elevenlabs": throw new Error("It has no devices");
+    case "anthropic": case "openai": case "elevenlabs": case "companion": throw new Error("It has no devices");
   }
 }

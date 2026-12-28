@@ -102,6 +102,13 @@ export const integrations = mysqlTable("webapp_integrations", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// The name each device, scene, flow and area has in Bitfocus Companion (light.kitchen), and what it stands for. It stays when the
+// device is renamed: buttons are made with it (lib/companion/ids.ts)
+export const companion_entities = mysqlTable("webapp_companion_entities", {
+  entityId: varchar("entity_id", { length: 100 }).primaryKey(),
+  ref: varchar("ref", { length: 255 }).notNull().unique(),
+});
+
 // What Tiberius learned about an integration's devices to reach them on the local network (cloud inventory, addresses,
 // Tuya local keys and datapoint numbers) as encrypted JSON, and how many devices answered locally on the last read
 export const integration_links = mysqlTable("webapp_integration_links", {

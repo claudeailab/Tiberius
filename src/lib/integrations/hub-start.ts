@@ -21,6 +21,8 @@ import { watchMqtt } from "./mqtt";
 import { watchUnifi } from "./unifi";
 import { watchWeather } from "./weather";
 import { keepCamerasReady } from "./camera-ready";
+import { startCompanion } from "@/lib/companion/server";
+import { isDeviceless } from "./types";
 
 // Started once from instrumentation: the device hub with each platform's push connections, and what listens to it
 
@@ -29,7 +31,7 @@ async function sourcesFor(id: number): Promise<{ provider: DeviceProvider; sourc
   const i = await getIntegration(id);
   if (!i) return null;
   const c = i.config;
-  if (c.provider === "anthropic" || c.provider === "openai" || c.provider === "elevenlabs") return null;   // no devices
+  if (isDeviceless(c.provider)) return null;   // no devices
   const sources: [string, PushStart][] = [];
   switch (c.provider) {
     case "shelly": sources.push(["shelly", emit => watchShelly(i, emit)]); break;
@@ -95,4 +97,5 @@ export async function startDeviceHub() {
   watchPeople();
   await startHub((await listIntegrations()).map(i => i.id));
   keepCamerasReady();
+  await startCompanion().catch(err => console.error(`[companion] ${describeError(err)}`));
 }

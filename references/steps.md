@@ -1685,3 +1685,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - The recorded signals in the library's tests are of 61 protocols; Daikin176, Kelon, Kelvinator, Mitsubishi Heavy 88 and Trotec have none. Only Kelon168 (from 18°) was confirmed on a real air conditioner: on, off and the temperature shown.
 - Not built: following the original remote (`raw_receive`). It needs a real controller to know how well it hears.
 - Headless browsers and `timeout` leave dead processes in a container whose first process doesn't collect them; at the limit nothing starts any more ("fork: Resource temporarily unavailable"). Run them under a parent that waits for them.
+
+## Stream Deck through Bitfocus Companion (v0.1.280)
+
+- Asked: the same as with Home Assistant. Companion's Home Assistant module works unchanged, so nothing is installed. Tested with the module's own code (2.0.3), every kind of action and feedback; not with a real Stream Deck.
+- Found by that test: a button pressed in the first seconds after a restart failed, as the devices come back one integration after the other. A known entity is waited for (8 s).
+- A power reading goes from W to kW by itself: Companion gets W always, or a button's text would jump from 950 to 1.2.

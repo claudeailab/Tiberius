@@ -5,6 +5,7 @@ import { signInAgain } from "./unifi";
 import { NO_HOME } from "./weather";
 import { getHome } from "@/lib/location/zones";
 import { keyOf } from "./esphome-wire";
+import { hashOf } from "@/lib/companion/token";
 import type { EsphomeDevice, IntegrationConfig, RtspCamera } from "./store";
 import { SOLOIST_KEY, SPOKEN, TUYA_REGIONS, cleanKey, normalizeHost, splitStream } from "./types";
 
@@ -32,6 +33,8 @@ export const integrationInput = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("unifi"), name, host, username: z.string().trim().max(200), password: secret, site: z.string().trim().max(50).regex(/^[A-Za-z0-9_-]*$/, "The site is a short name, such as default").optional() }),
   z.object({ provider: z.literal("weather"), name }),
   z.object({ provider: z.literal("elevenlabs"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,300}$/.test(k), "That isn't an ElevenLabs API key: copy it again when you create it").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
+  // Bitfocus Companion: its token is made on its page, or given as a variable
+  z.object({ provider: z.literal("companion"), name, token: z.string().trim().max(200).refine(t => !t || /^[!-~]{24,}$/.test(t), "The token needs at least 24 letters, digits or signs").optional() }),
   // Signed in on their own page afterwards
   z.object({ provider: z.enum(["anthropic", "openai"]), name }),
 ]);
@@ -148,6 +151,8 @@ export async function buildConfig(input: IntegrationInput, prev?: IntegrationCon
       if (!apiKey) return "Enter the API key";
       return { ...p, provider: "elevenlabs", method: "key", apiKey, language: input.language ?? p?.language ?? "en" };
     }
+    case "companion":
+      return { provider: "companion", method: "token", hash: input.token ? hashOf(input.token) : same?.provider === "companion" ? same.hash : "" };
     case "anthropic": case "openai":
       return same?.provider === input.provider ? same : { provider: input.provider, method: "oauth" };
     case "broadlink": {

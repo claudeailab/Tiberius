@@ -64,6 +64,7 @@ export type IntegrationConfig =
   | ({ provider: "homepod" } & HomePodConfig)
   | { provider: "weather"; method: "home" }   // nothing to keep: it is for the Home zone
   | ({ provider: "elevenlabs" } & ElevenLabsSettings)
+  | { provider: "companion"; method: "token"; hash: string }   // of the access token; "": none yet
   | ({ provider: "anthropic" | "openai" } & AiSettings);
 
 export type Integration = {
@@ -164,6 +165,7 @@ export async function deleteIntegration(id: number) {
   if (gone?.config.provider === "esphome") (await import("./esphome")).forgetEsphome(id);
   { const v = await import("./video"); v.forgetVideos(id); v.forgetStills(id); }
   await db.delete(integrations).where(eq(integrations.id, id));
+  await (await import("@/lib/companion/server")).forgetInCompanion(id);
   await forgetIntegration(id);
   await (await import("@/lib/voice/memory")).forgetSpeakers(id);
   await forgetLinks(id);
@@ -211,6 +213,7 @@ export function summarize(i: Integration): IntegrationSummary {
     ...(c.provider === "homepod" ? { address: c.hosts.length ? `${c.discover ? "Network and " : ""}${c.hosts.length === 1 ? c.hosts[0] : `${c.hosts.length} addresses`}` : c.discover ? "Found on the network" : "No address", hosts: c.hosts, discover: c.discover } : {}),
     ...(c.provider === "anthropic" || c.provider === "openai" ? { account: c.account, signedIn: !!(c.signIn || c.backup), model: c.model, effort: c.effort, ...(c.signIn && c.signInEnds ? { signInEnds: new Date(c.signInEnds).toISOString() } : {}), ...(c.backup ? { backup: { ends: new Date(c.backup.ends).toISOString(), used: !c.signIn } } : {}) } : {}),
     ...(c.provider === "elevenlabs" ? { voice: c.voice, language: c.language ?? "", answers: c.answers ?? "" } : {}),
+    ...(c.provider === "companion" ? { token: !!c.hash } : {}),
     ...(i.link && i.link.total ? { link: i.link } : {}),
   };
 }

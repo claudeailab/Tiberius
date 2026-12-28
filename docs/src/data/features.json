@@ -107,6 +107,10 @@
 				"text": "A device change, a time, an interval, sunrise or sunset, a person arriving or leaving, an MQTT message, or another flow."
 			},
 			{
+				"name": "Stream Deck",
+				"text": "Buttons for devices, scenes and flows through Bitfocus Companion, lit by their real state."
+			},
+			{
 				"name": "Can do",
 				"text": "Control a device or a whole room, set a scene, wait, notify, send an MQTT message, start or switch another flow."
 			},

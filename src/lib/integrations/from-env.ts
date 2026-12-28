@@ -41,6 +41,7 @@ const KINDS: Kind[] = [
   { provider: "anthropic", prefix: "ANTHROPIC", one: true, fields: () => ({}) },
   { provider: "openai", prefix: "OPENAI", one: true, fields: () => ({}) },
   { provider: "elevenlabs", prefix: "ELEVENLABS", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
+  { provider: "companion", prefix: "COMPANION", one: true, fields: v => ({ token: v("TOKEN") }) },
 ];
 
 // What was applied last from each set of variables: its fingerprint, and the integration (or camera, ESPHome device or zone) it became

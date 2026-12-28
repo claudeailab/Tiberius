@@ -1,0 +1,85 @@
+---
+title: Bitfocus Companion (Stream Deck)
+description: Stream Deck buttons for your devices, scenes and flows.
+---
+import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import Settings from '../../../components/Settings.astro';
+import Example from '../../../components/Example.astro';
+import Shot from '../../../components/Shot.astro';
+
+[Bitfocus Companion](https://bitfocus.io/companion) makes buttons on a Stream Deck do things. Its **Home Assistant** connection works with Tiberius too: Tiberius answers it in the same way. You install nothing else, and you don't need Home Assistant.
+
+## Connect it
+
+<Tabs syncKey="way">
+<TabItem label="In Tiberius">
+
+<Steps>
+
+1. Open **Management → Integrations**, press **Add Integration** and choose **Bitfocus Companion**.
+2. On its page, press **Create token** and copy the token. It is shown once.
+3. In Companion, open **Connections** and add **Home Assistant: Server**.
+4. Paste the **Home Assistant Url** and the **Access Token** from Tiberius, and save.
+
+</Steps>
+
+</TabItem>
+<TabItem label="In Docker">
+
+Add to `.env`:
+
+<Example of="companion" />
+
+<Settings of="companion" />
+
+Then run `docker compose up -d`, and in Companion add the connection **Home Assistant: Server** with your Tiberius address, such as `http://192.0.2.10:8028`, and this token.
+
+</TabItem>
+</Tabs>
+
+<Shot name="companion" alt="The page of Bitfocus Companion with the address and the token to copy" />
+
+Tiberius then says **Connected**, with the address of your Companion.
+
+## Make a button
+
+The quickest way: open **Buttons → Presets** in Companion, choose your connection, and drag a device onto a button. It switches the device and lights up while it is on.
+
+For anything else, add an action to a button, and a feedback to change its look:
+
+| In Tiberius | Companion's action | Companion's feedback |
+|:--|:--|:--|
+| Light, or a relay named after one | Set light on/off state, Set or Adjust light brightness | Light on state |
+| Plug, switch, relay | Set switch state | Switch state |
+| The lights of an area | Set group on/off state | Group on state |
+| Blind, curtain, gate, garage door | Cover: Open, Close, Stop, Toggle, Set position | Cover open/closed state |
+| Air conditioner, thermostat | Climate: on/off, HVAC mode, target temperature | Climate HVAC mode, HVAC action |
+| Lock | Set lock state | Lock state |
+| Remote and other buttons | Press button | |
+| List, such as a washer's program | Input Select: Next, Previous, Select | Input select state |
+| Scene | Activate scene | |
+| Flow with a **This flow is started** card | Execute script | |
+| Flow, on or off | Set input_boolean state | Input_boolean state |
+| Door, window, motion, online | | Binary sensor state |
+| Music player | Call Service: `media_player.media_play_pause`, `media_next_track`, `volume_up`… | |
+| Any other number | Call Service: `number.set_value` with `{"value": 40}` | |
+
+Every value is also a variable for a button's text, such as `$(homeassistant-server:entity.sensor.kitchen_temperature.value)`. The first word is the name of your connection in Companion.
+
+<Aside type="tip">A button shows changes as fast as Tiberius knows them: at once for most devices, within a minute for those that don't tell their changes, such as Broadlink.</Aside>
+
+## Moving from Home Assistant
+
+Keep both connections while you move. On each button choose the Tiberius connection and pick the device again, as it can have another name here. A device renamed later in Tiberius keeps its buttons.
+
+## If something is wrong
+
+| You see | Do this |
+|:--|:--|
+| `ERR_INVALID_AUTH` in Companion | Press **New token** in Tiberius and paste it in Companion |
+| `ERR_CANNOT_CONNECT` | Use Tiberius' address on your own network, with its port. A public address may ask for a sign-in first |
+| A device is missing | Restarts and firmware updates are left out, and so are phones and computers on your network. Everything else is there once its integration answers |
+
+Who has the token can control your home. What the buttons do is in **Configuration → Audit**, under the integration's name.
+
+<p class="checked">Checked December 2026: <a href="https://github.com/bitfocus/companion-module-homeassistant-server">Companion's Home Assistant module</a>, version 2.0.3</p>

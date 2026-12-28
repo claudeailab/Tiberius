@@ -53,7 +53,7 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
       const { id, r } = results[0];
       if (!r) failed(`${name(id)}: couldn't check the connection`);
       else if (r.error) failed(`${name(id)}: ${r.error}`);
-      else toast.success(`${name(id)}: ${r.integration.status === "pending" ? "not signed in yet" : isDeviceless(r.integration.provider) ? "connected" : `connected · ${countOf(r.devices)}`}`);
+      else toast.success(`${name(id)}: ${r.integration.status === "pending" ? r.integration.provider === "companion" ? "Companion isn't connected" : "not signed in yet" : isDeviceless(r.integration.provider) ? "connected" : `connected · ${countOf(r.devices)}`}`);
       return;
     }
     const bad = results.filter(x => !x.r || x.r.error || x.r.integration.status !== "connected");
@@ -90,7 +90,7 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
             const info = providerInfo(i.provider);
             const Icon = PROVIDER_ICONS[i.provider];
             const busy = checking.has(i.id);
-            const found = i.status === "pending" ? "Sign in to connect" : i.statusMessage;
+            const found = i.status === "pending" ? i.provider === "companion" ? "Waiting for Companion" : "Sign in to connect" : i.statusMessage;
             return (
               <div key={i.id} className="ui-card relative flex min-w-0 flex-col rounded-xl border border-edge bg-card p-3 shadow-xs transition-colors hover:bg-accent/40 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
@@ -121,7 +121,7 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
           })}
         </div>
       ) : (
-        <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic or OpenAI to build flows, scenes and dashboards by asking, and ElevenLabs to talk to Tiberius." action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
+        <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic or OpenAI to build flows, scenes and dashboards by asking, ElevenLabs to talk to Tiberius, and Bitfocus Companion for Stream Deck buttons." action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
       )}
       <IntegrationForm open={adding} onOpenChange={setAdding} added={new Set(integrations.map(i => i.provider))} />
     </>

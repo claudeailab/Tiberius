@@ -612,4 +612,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Learn a single button of your air conditioner's remote on a Shelly IR Controller, and Tiberius knows the rest: every temperature, mode and fan speed, swing and extras, for 80 brands. Nothing more is stored on the Shelly. Lost the remote? Choose the brand and try it.",
     image: "air-protocol",
   },
+  {
+    date: "2026-12-28",
+    title: "Stream Deck buttons",
+    description: "Bitfocus Companion now connects to Tiberius: its buttons turn on lights, move blinds, set the air conditioner and start scenes and flows, and light up with what is really on. Add it under Integrations, then use Companion's own Home Assistant connection. Nothing else to install.",
+    image: "companion",
+  },
 ];

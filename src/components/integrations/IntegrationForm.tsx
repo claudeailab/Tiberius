@@ -161,7 +161,7 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
     : provider === "mqtt" ? !!form.host.trim() && !!form.prefix.trim()
     : provider === "unifi" ? !!form.host.trim() && (form.username.trim() ? form.password !== "" || (editingSame && !!editing?.account) : editingSame && !editing?.account)
     : provider === "elevenlabs" ? needs(form.apiKey.trim())
-    : provider === "openai" || provider === "anthropic" || provider === "weather" || provider === "matter" ? true
+    : provider === "openai" || provider === "anthropic" || provider === "weather" || provider === "matter" || provider === "companion" ? true
     : false);
 
   // Roborock: emails the sign-in code; the server that sent it checks it
@@ -207,7 +207,8 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
     }
     if (json.signIn) { window.location.href = json.signIn; return; }
     setBusy(false);
-    if (provider === "anthropic" || provider === "openai") toast.success(editing ? "Saved" : "Added. Now sign in.");
+    if (provider === "companion") toast.success(editing ? "Saved" : "Added. Now connect Companion.");
+    else if (provider === "anthropic" || provider === "openai") toast.success(editing ? "Saved" : "Added. Now sign in.");
     else if (addsByAddress(provider) && !editing) deviceSaved(json.error, `Added ${form.name.trim()}`);
     else if (json.error) toast.error(`Saved, but the connection failed: ${json.error}`, { duration: 15000, closeButton: true });
     else if (provider === "matter") toast.success(editing ? "Saved" : "Added. Now add its devices.");
@@ -443,6 +444,10 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
                   <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
                 </Field>
               </>
+            )}
+
+            {provider === "companion" && !editing && (
+              <p className="text-sm text-muted-foreground">Next, you get the address and the token to paste into Companion.</p>
             )}
 
             {provider === "matter" && !editing && (

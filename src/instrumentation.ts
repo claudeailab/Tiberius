@@ -164,6 +164,12 @@ export async function register() {
         \`updated_at\` timestamp NULL,
         PRIMARY KEY (\`integration_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_companion_entities\` (
+        \`entity_id\` varchar(100) NOT NULL,
+        \`ref\` varchar(255) NOT NULL,
+        PRIMARY KEY (\`entity_id\`),
+        UNIQUE KEY \`webapp_companion_entities_ref\` (\`ref\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
       `CREATE TABLE IF NOT EXISTS \`webapp_homepod_spotify\` (
         \`integration_id\` int NOT NULL,
         \`device_id\` varchar(100) NOT NULL,

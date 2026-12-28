@@ -636,6 +636,27 @@
       }
     ]
   },
+  "companion": {
+    "title": "Bitfocus Companion",
+    "page": "integrations/companion",
+    "rows": [
+      {
+        "name": "TIBERIUS_COMPANION_ENABLED",
+        "what": "Adds the integration when Tiberius starts.",
+        "enter": "`true`"
+      },
+      {
+        "name": "TIBERIUS_COMPANION_NAME",
+        "what": "What it is called in Tiberius.",
+        "enter": "Your choice. Optional."
+      },
+      {
+        "name": "TIBERIUS_COMPANION_TOKEN",
+        "what": "Lets Companion control your home.",
+        "enter": "The output of `openssl rand -hex 32`. Empty: create one on its page."
+      }
+    ]
+  },
   "elevenlabs": {
     "title": "ElevenLabs",
     "page": "integrations/elevenlabs",

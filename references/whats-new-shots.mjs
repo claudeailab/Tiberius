@@ -1889,6 +1889,22 @@ const scenes = [
       const low = remote("Bedroom", "cool", 24, "auto", false);   // its card is below the dial
       return phones(p, [remote("Living room", "cool", 22, "low", true), { ...low, run: async q => { await low.run(q); await q.getByText("Air conditioner protocol").evaluate(e => e.closest("section").scrollIntoView({ block: "center" })); } }]);
     } },
+  // Bitfocus Companion: its page with the address and a token. The real address of this server is never in the picture. Goes to docs/src/assets too
+  { image: "companion", path: "/api/health", admin: true,
+    before() {
+      sql("DELETE FROM webapp_integrations");
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('companion', 'Bitfocus Companion', '${encrypt({ provider: "companion", method: "token", hash: "" })}', 'pending')`);
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    async run(p) {
+      const integration = { id: Number(sql("SELECT MAX(id) FROM webapp_integrations")), number: 1, provider: "companion", name: "Bitfocus Companion", method: "token", status: "connected", statusMessage: "Connected from 192.0.2.40", checkedAt: null, token: true };
+      await p.route("**/token", r => r.fulfill({ json: { token: `tiberius_${"Sample0Token".repeat(4).slice(0, 43)}`, integration, devices: [] } }));
+      await p.goto(base + "/integrations/1", { waitUntil: "load" });
+      await p.getByRole("button", { name: "Create token" }).click();
+      await p.getByText("isn't shown again").waitFor();
+      await p.waitForTimeout(800);
+      await p.getByText("Home Assistant Url").locator("xpath=ancestor::li").locator("code").evaluate(e => { e.textContent = "http://192.0.2.10:8028"; });
+    } },
   // Spotify on a HomePod and an Echo Dot at once: the speakers ticked, and a player removed
   { image: "together", path: "/api/health", admin: true,
     before() {
