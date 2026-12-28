@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import { ffmpeg, started, TO_H264 } from "./ffmpeg";
 import type { Integration } from "./store";
 import { tuyaStream } from "./tuya";
+import { video, type Video } from "./video";
 
 // Tuya cameras: no picture on the local network. The cloud gives a stream address for each viewing (RTSP over TLS as
 // Home Assistant uses, or HLS), good for seconds; ffmpeg turns it into what every other camera here gives: HTTP-FLV
@@ -34,7 +35,9 @@ async function eachSource<T>(i: Integration, device: string, job: (url: string) 
 const COPY = ["-c:v", "copy", "-f", "flv"];
 const CONVERT = [...TO_H264, "-f", "flv"];
 
-export function tuyaLive(i: Integration, device: string, signal: AbortSignal): Promise<Readable> {
+export const tuyaVideo = (i: Integration, device: string): Video => video(`${i.id}:${device}`, `${i.id}:${device}`, "flv", signal => stream(i, device, signal));
+
+function stream(i: Integration, device: string, signal: AbortSignal): Promise<Readable> {
   return eachSource(i, device, async url => {
     const open = async (address: string) => {
       signal.throwIfAborted();

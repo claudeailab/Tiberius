@@ -162,6 +162,7 @@ export async function deleteIntegration(id: number) {
   if (gone?.config.provider === "unifi") (await import("./unifi")).forgetUnifi(id);
   if (gone?.config.provider === "rtsp") (await import("./rtsp")).forgetRtsp(id);
   if (gone?.config.provider === "esphome") (await import("./esphome")).forgetEsphome(id);
+  { const v = await import("./video"); v.forgetVideos(id); v.forgetStills(id); }
   await db.delete(integrations).where(eq(integrations.id, id));
   await forgetIntegration(id);
   await (await import("@/lib/voice/memory")).forgetSpeakers(id);

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { AlignCenter, AlignLeft, ArrowDown, ArrowUp, Bell, Check, Clock, Copy, Cpu, Gauge, GripVertical, ImageUp, LayoutGrid, Map as MapIcon, Minus, Palette, Pencil, Plus, Sparkles, Thermometer, Trash2, UsersRound, X } from "lucide-react";
+import { AlignCenter, AlignLeft, ArrowDown, ArrowUp, Bell, Check, Clock, Copy, Cpu, Gauge, GripVertical, ImageUp, LayoutGrid, Map as MapIcon, Minus, Palette, Pencil, Plus, Sparkles, Thermometer, Timer, Trash2, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Segmented } from "@/components/ui/segmented";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { canHold } from "@/lib/integrations/camera-hold";
 import { ALERT_RULES } from "@/lib/integrations/state";
 import { resolve } from "@/lib/dashboards/entities";
 import { graphOf, inStyle, partsFor, stylesOf, TYPE_ONLY, withEntity } from "@/lib/dashboards/styles";
@@ -82,6 +83,7 @@ export function CardTools({ card, grid, areas, phone, full, uploadImage, onChang
 
   const options: Partial<Record<Card["type"], [string, React.ElementType]>> = {
     gauge: ["Colours", Gauge], map: ["People", UsersRound], clock: ["Shows", Clock], weather: ["Days", Clock], picture: ["Picture", ImageUp], floorplan: ["Floorplan", MapIcon], history: ["Time", Clock],
+    ...(card.type === "camera" && r.entry && canHold(r.entry.integration.provider, r.entry.device) ? { camera: ["Loading", Timer] } : {}),
     ...(card.type === "sensor" && card.graph !== false ? { sensor: ["Time", Clock] } : {}), ...(card.parts?.includes("graph") ? { tile: ["Time", Clock] } : {}),
   };
   const option = options[card.type];
@@ -397,6 +399,12 @@ function OptionsPanel({ card, areas, set, uploadImage }: { card: Card; areas: Ar
     <div className="flex flex-col gap-1.5">
       <label className={line}>Show people<Switch checked={!!card.people} onCheckedChange={v => set({ people: v })} /></label>
       <p className="text-xs text-muted-foreground">Anyone looking at this dashboard sees where they are.</p>
+    </div>
+  );
+  if (card.type === "camera") return (
+    <div className="flex flex-col gap-1.5">
+      <label className={line}>Show at once<Switch checked={card.ready !== false} onCheckedChange={v => set({ ready: v ? undefined : false })} /></label>
+      <p className="text-xs text-muted-foreground">Tiberius keeps the video open day and night. Off, it opens when you look, which takes a few seconds.</p>
     </div>
   );
   if (card.type === "gauge") return <GaugeColours card={card} set={set} />;

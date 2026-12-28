@@ -1657,3 +1657,13 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Every integration was compared with its API and with the projects that know it best. `tracked()` can only list what was asked for and what passes through it: HomePod, Spotify, the weather and RTSP didn't use it, long `ignore` lists hid real values (UniFi), and two faults hid more: a value that was read but null, and the rest of a list of which one item was read. For a new integration, compare the whole answer of the device with its page.
 - A HomePod's temperature and humidity are nowhere in AirPlay. Only an automation in Apple's Home app can send them.
 - A new Thread sensor can't be added here directly. The user had to add it to Apple Home first; every guide says so now, in the same order.
+
+## "The camera feeds take a long time to load, it was quicker with Frigate" (v0.1.276)
+
+- Measured with stand-in cameras (a whole picture every 4 and 10 s) on a wall screen: 2 to 9.5 s before, 0.9 to 1.5 s after, page load included. The time went into waiting for the next whole picture on a new connection; Frigate's go2rtc keeps the connection open. A faster player or fewer requests would not have helped.
+- Reolink also waited in line behind its status reads for GetNetPort: the port is remembered now.
+- An unused video ends up to a minute after its card is switched off (30 s look, then 30 s linger): a test that waits less sees it open.
+
+## "The Network page doesn't take up the whole width on the wall display" (v0.1.276)
+
+- A page a bit too long was made smaller as a whole, which left empty sides; the editor scrolls, so it didn't show there. Now the rows get lower instead: cards are laid out from their own size, so check a full page (`showcase`) at 1280×700 and 1280×800.

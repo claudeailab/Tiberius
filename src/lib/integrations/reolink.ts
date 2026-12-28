@@ -1,4 +1,5 @@
 import { shared } from "@/lib/shared";
+import crypto from "crypto";
 import http from "http";
 import https from "https";
 import { linkData, saveLinkData } from "./links";
@@ -6,6 +7,7 @@ import type { Integration, ReolinkConfig } from "./store";
 import { labelOf, tracked, type Tracked } from "./coverage";
 import type { Device, DeviceReport } from "./types";
 import { again } from "./again";
+import { video, type Video } from "./video";
 
 // Reolink camera / NVR HTTP API (Reolink "Camera HTTP API User Guide" v8): JSON POSTs to /cgi-bin/api.cgi. Login gives a
 // token (lease about an hour) that later calls pass as `token=`. Reolink has no public cloud API, so Tiberius reaches the
@@ -879,30 +881,44 @@ export async function reolinkAction(c: ReolinkConfig, deviceId: string, key: str
   throw new Error("Unsupported action");
 }
 
+// Where its video is, asked once: the question waits in line behind everything else the camera is asked
+const rtmpPorts = shared("reolink rtmp ports", () => new Map<string, number>());
+async function rtmpPort(c: ReolinkConfig): Promise<number> {
+  const known = rtmpPorts.get(deviceKey(c));
+  if (known) return known;
+  const [net] = await authed(c, [{ cmd: "GetNetPort", action: 0, param: {} }]);
+  const port = num(((net.value ?? {}).NetPort as Value | undefined)?.rtmpPort) ?? 1935;
+  rtmpPorts.set(deviceKey(c), port);
+  return port;
+}
+
 // The camera's live stream as HTTP-FLV (H.264 sub stream, which browsers play), read through Tiberius: the browser
 // never sees the camera's address or login. large: the main stream, offered when it is H.264 too (liveLarge). Cameras with RTMP turned off answer with an error, and the page falls
 // back to a picture refreshed every second.
-export async function reolinkLive(i: Integration, channel: number, signal: AbortSignal, large = false): Promise<http.IncomingMessage> {
-  const c = i.config as ReolinkConfig;
-  await loadAvoided(i, c);
-  if (avoids(c, "live")) throw new Error("Reolink: no live stream (this firmware's web service stops when it is opened)");
-  const [net] = await authed(c, [{ cmd: "GetNetPort", action: 0, param: {} }]);
-  const rtmp = num(((net.value ?? {}).NetPort as Value | undefined)?.rtmpPort) ?? 1935;
-  const q = new URLSearchParams({ port: String(rtmp), app: "bcs", stream: `channel${channel}_${large ? "main" : "sub"}.bcs`, user: c.username, password: c.password });
-  const lib = c.https ? https : http;
-  asked(c, { what: "live", label: "live stream (/flv)" });
-  return new Promise((resolve, reject) => {
-    const req = lib.get(`${c.https ? "https" : "http"}://${c.host}/flv?${q}`, { signal, timeout: 10_000, ...(c.https ? { rejectUnauthorized: false } : {}) }, res => {
-      if (res.statusCode !== 200 || !/flv|octet/i.test(String(res.headers["content-type"] ?? "flv"))) {
-        res.resume();
-        reject(new Error(`Reolink: no live stream (HTTP ${res.statusCode}). RTMP may be off in the camera's network settings.`));
-        return;
-      }
-      req.setTimeout(0);
-      resolve(res);
+export function reolinkVideo(i: Integration, channel: number, large = false): Video {
+  const c = i.config as ReolinkConfig, login = crypto.createHash("sha256").update(`${deviceKey(c)}\n${c.username}\n${c.password}`).digest("base64url");
+  return video(`${i.id}:${login}:${channel}:${large ? "main" : "sub"}`, `${i.id}:${channel}`, "flv", async signal => {
+    await loadAvoided(i, c);
+    if (avoids(c, "live")) throw new Error("Reolink: no live stream (this firmware's web service stops when it is opened)");
+    const port = await rtmpPort(c);
+    signal.throwIfAborted();
+    const q = new URLSearchParams({ port: String(port), app: "bcs", stream: `channel${channel}_${large ? "main" : "sub"}.bcs`, user: c.username, password: c.password });
+    const lib = c.https ? https : http;
+    asked(c, { what: "live", label: "live stream (/flv)" });
+    return new Promise<http.IncomingMessage>((resolve, reject) => {
+      const no = (err: Error) => { rtmpPorts.delete(deviceKey(c)); reject(err); };   // the port may have been changed
+      const req = lib.get(`${c.https ? "https" : "http"}://${c.host}/flv?${q}`, { signal, timeout: 10_000, ...(c.https ? { rejectUnauthorized: false } : {}) }, res => {
+        if (res.statusCode !== 200 || !/flv|octet/i.test(String(res.headers["content-type"] ?? "flv"))) {
+          res.resume();
+          no(new Error(`Reolink: no live stream (HTTP ${res.statusCode}). RTMP may be off in the camera's network settings.`));
+          return;
+        }
+        req.setTimeout(0);
+        resolve(res);
+      });
+      req.on("timeout", () => req.destroy(new Error(`No answer from ${c.host} within 10 s`)));
+      req.on("error", no);
     });
-    req.on("timeout", () => req.destroy(new Error(`No answer from ${c.host} within 10 s`)));
-    req.on("error", reject);
   });
 }
 export async function reolinkSnapshot(c: ReolinkConfig, channel: number): Promise<{ type: string; data: Buffer }> {

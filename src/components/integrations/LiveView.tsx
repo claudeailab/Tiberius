@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useDateTime } from "@/components/DateTimeProvider";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 // Why a camera's picture didn't come, in the server's words
@@ -72,6 +74,27 @@ export function LiveView({ live, mp4, large, picture: pictureUrl, name, classNam
   const [picture, setPicture] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Until the first frame: the last picture Tiberius has of this camera, with its time, and a word that more is coming.
+  // A video that is there at once shows neither
+  const { formatRecent } = useDateTime();
+  const [waiting, setWaiting] = useState(false);
+  const [still, setStill] = useState<string | null>(null);   // when it was taken
+  const showing = useRef(false);
+  useEffect(() => {
+    if (mode !== "video") return;
+    const leave = new AbortController(), view = video.current;
+    let url = "";
+    (async () => {
+      const res = await fetch(`${pictureUrl}&last=1`, { cache: "no-store", signal: leave.signal });
+      if (res.status !== 200) return;
+      const blob = await res.blob();
+      if (leave.signal.aborted || !view || showing.current || view.poster) return;
+      view.poster = url = URL.createObjectURL(blob);
+      setStill(res.headers.get("X-Taken"));
+    })().catch(() => {});
+    return () => { leave.abort(); if (url) URL.revokeObjectURL(url); if (view && url && view.poster === url) view.removeAttribute("poster"); setStill(null); };
+  }, [pictureUrl, mode]);
+
   const [away, setAway] = useState(false);
   const played = useRef(false);
   useEffect(() => {
@@ -92,6 +115,10 @@ export function LiveView({ live, mp4, large, picture: pictureUrl, name, classNam
     let player: { destroy(): void } | null = null;
     let gone = false;
     const view = video.current;
+    showing.current = false;
+    const long = setTimeout(() => setWaiting(true), 500);
+    const shown = () => { clearTimeout(long); showing.current = true; setWaiting(false); setStill(null); };
+    view?.addEventListener("loadeddata", shown);
     // One that played well and then ended (Tuya's cloud ends a stream after about 10 minutes) is opened again
     let since = 0;
     const fail = () => {
@@ -128,6 +155,9 @@ export function LiveView({ live, mp4, large, picture: pictureUrl, name, classNam
     return () => {
       gone = true;
       clearInterval(watch);
+      clearTimeout(long);
+      setWaiting(false);
+      view?.removeEventListener("loadeddata", shown);
       if (view) keepFrame(view);
       leave.abort();
       player?.destroy();
@@ -163,7 +193,14 @@ export function LiveView({ live, mp4, large, picture: pictureUrl, name, classNam
   }, [pictureUrl, mode, away]);
 
   return mode === "video" ? (
-    <video ref={video} muted playsInline autoPlay aria-label={`Live video from ${name}`} className={cn("aspect-video w-full rounded-lg bg-muted object-contain", className)} />
+    <div className={cn("relative aspect-video w-full rounded-lg bg-muted object-contain", className)}>
+      <video ref={video} muted playsInline autoPlay aria-label={`Live video from ${name}`} className="h-full w-full rounded-[inherit] [object-fit:inherit]" />
+      {waiting && (
+        <p role="status" className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-black/60 px-2 py-1 text-xs text-white">
+          <Spinner className="h-3.5 w-3.5" /><span className="truncate">{still ? `Picture from ${formatRecent(still)}` : "Connecting"}</span>
+        </p>
+      )}
+    </div>
   ) : error || !picture ? (
     <div className={cn("flex aspect-video w-full items-center justify-center rounded-lg bg-muted p-3 text-center text-sm text-muted-foreground", className)}>{error}</div>
   ) : (

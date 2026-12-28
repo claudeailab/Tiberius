@@ -1602,6 +1602,20 @@ const scenes = [
       await p.waitForTimeout(800);
     } },
   // A dashboard on a display on the wall (the frame is drawn here)
+  // A camera on a dashboard, with the setting that keeps its video open
+  { image: "camera-ready", path: "/api/health", admin: true,
+    async before() { await scenes.find(x => x.image === "showcase").before.call(this); this.home.groups[0].integration.provider = "reolink"; },
+    after: () => scenes.find(x => x.image === "showcase").after(),
+    async run(p) {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      await this.home.answer(p, this.dash);
+      await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: this.home.groups } }));
+      await p.goto(`${base}/dashboards/${numberOf(this.dash.token)}`, { waitUntil: "load" });
+      await p.waitForTimeout(1500);
+      await p.locator("[data-card]").nth(2).click();
+      await p.getByRole("button", { name: "Loading" }).click();
+      await p.waitForTimeout(900);
+    } },
   { image: "wall-dashboard", path: "/api/health", admin: true,
     before() { return scenes.find(x => x.image === "showcase").before.call(this); },
     after: () => scenes.find(x => x.image === "showcase").after(),

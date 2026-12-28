@@ -1,13 +1,14 @@
 import { Readable } from "stream";
 import { NextResponse } from "next/server";
 import { describeError } from "@/lib/errors";
-import { reolinkLive, reolinkSnapshot } from "./reolink";
+import { reolinkSnapshot, reolinkVideo } from "./reolink";
 import { frigateLive, frigateSnapshot } from "./frigate";
 import { rtspLive, rtspSnapshot } from "./rtsp";
-import { tuyaLive, tuyaSnapshot } from "./tuya-camera";
+import { tuyaSnapshot, tuyaVideo } from "./tuya-camera";
 import { shellyPicture } from "./shelly";
 import { logProblem } from "./log";
 import type { Integration } from "./store";
+import { stills } from "./video";
 
 // Failures answer 424, never 502 or 504: proxies in front of Tiberius (Cloudflare) replace those with their own page,
 // and the reason is lost.
@@ -35,6 +36,7 @@ export async function cameraSnapshot(i: Integration | null, device: string, seen
     const shot: { data: Buffer; type: string; number?: string } = c.config.provider === "shelly" ? await shellyPicture(i!, device, seen) : c.config.provider === "reolink" ? await reolinkSnapshot(c.config, c.channel)
       : c.config.provider === "rtsp" ? await rtspSnapshot(i!.id, c.config.cameras.find(x => x.id === device)!) : c.config.provider === "tuya" ? await tuyaSnapshot(i!, device) : await frigateSnapshot(c.config, device);
     logProblem(`${i!.id}:${device}:snapshot`, "", null);
+    if (c.config.provider !== "shelly") stills.set(`${i!.id}:${device}`, { at: Date.now(), type: shot.type, data: shot.data });
     return new NextResponse(new Uint8Array(shot.data), { headers: { "Content-Type": shot.type, "Cache-Control": "no-store", ...(shot.number ? { "X-Picture": shot.number } : {}) } });
   } catch (err) {
     const message = describeError(err);
@@ -43,17 +45,24 @@ export async function cameraSnapshot(i: Integration | null, device: string, seen
   }
 }
 
+// The last picture of a camera, at once and without asking it: shown while its video starts. X-Taken: when it is from
+export function cameraStill(i: Integration | null, device: string): Response {
+  const c = camera(i, device), still = c.config && stills.get(`${i!.id}:${device}`);
+  if (!c.config) return c.error!;
+  return still ? new NextResponse(new Uint8Array(still.data), { headers: { "Content-Type": still.type, "Cache-Control": "no-store", "X-Taken": new Date(still.at).toISOString() } }) : new NextResponse(null, { status: 204 });
+}
+
 // HTTP-FLV (Frigate, a camera by its address: fragmented MP4) for as long as the page keeps it open, by the address's options. large=1: the sharper
 // video, where the camera has one (Reolink). hevc=1: the browser plays H.265 too
 export async function cameraLive(i: Integration | null, device: string, signal: AbortSignal, options: URLSearchParams): Promise<Response> {
   const c = camera(i, device);
   if (!c.config) return c.error!;
   if (c.config.provider === "shelly") return NextResponse.json({ error: "A display's screen comes as pictures" }, { status: 424 });
-  const problem = `${i!.id}:${device}:live`, flv = (stream: Readable) => ({ type: "video/x-flv", stream });
+  const problem = `${i!.id}:${device}:live`;
   try {
     const { type, stream } = c.config.provider === "frigate" ? await frigateLive(c.config, device, signal, options.get("hevc") === "1")
       : c.config.provider === "rtsp" ? await rtspLive(i!.id, c.config.cameras.find(x => x.id === device)!, signal, options.get("hevc") === "1")
-      : flv(c.config.provider === "reolink" ? await reolinkLive(i!, c.channel, signal, options.get("large") === "1") : await tuyaLive(i!, device, signal));
+      : await (c.config.provider === "reolink" ? reolinkVideo(i!, c.channel, options.get("large") === "1") : tuyaVideo(i!, device)).join(signal);
     logProblem(problem, "", null);
     return new Response(Readable.toWeb(stream) as ReadableStream, { headers: { "Content-Type": type, "Cache-Control": "no-store" } });
   } catch (err) {

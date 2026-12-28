@@ -246,8 +246,8 @@ export function Kiosk({ token, initial, embedded }: { token: string; initial: Ki
   const notAnswering = Object.values(state.failed);
   const notices = Object.fromEntries(state.layout.pages.map(p => [p.id, noticesOf(p, state.devices, state.plans)]));
 
-  // The page looks as in the editor, enlarged or reduced as a whole, never stretched: as wide as the screen, a bit smaller
-  // when it is too long for it, and one much longer than the screen scrolls
+  // The page looks as in the editor, enlarged or reduced as a whole: always as wide as the screen. One a bit too long for
+  // it gets lower cards, and one much longer than the screen scrolls
   const area = useRef<HTMLDivElement>(null);
   const rem = useRem();
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -263,10 +263,10 @@ export function Kiosk({ token, initial, embedded }: { token: string; initial: Ki
   }, []);
   const phone = !!box && box.w < rem * PHONE;
   const { gap, row } = gridMetrics(rem * DRAWN, rem);
-  const rows = rowsOf(page.cards), height = Math.max(rows * row - gap, 0);
-  const full = box ? box.w / (rem * DRAWN) : 1, whole = box && height && !embedded ? box.h / height : full;
-  const scrolls = whole * 1.5 < full;
-  const scale = scrolls ? full : Math.min(full, whole);
+  const rows = rowsOf(page.cards), tall = Math.max(rows * row - gap, 0);
+  const scale = box ? box.w / (rem * DRAWN) : 1, room = box && tall && !embedded ? box.h / scale : tall;
+  const scrolls = room * 1.5 < tall;
+  const height = scrolls ? tall : Math.min(tall, room);
 
   return (
     <DateTimeProvider prefs={state.prefs}>
@@ -279,7 +279,7 @@ export function Kiosk({ token, initial, embedded }: { token: string; initial: Ki
             </div>
           ) : (
             <div className="mx-auto" style={{ width: rem * DRAWN * scale, height: height * scale }}>
-              <div className="grid origin-top-left" style={{ width: rem * DRAWN, transform: `scale(${scale})`, gap, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, ${row - gap}px)` }}>
+              <div className="grid origin-top-left" style={{ width: rem * DRAWN, transform: `scale(${scale})`, gap, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, ${(height + gap) / rows - gap}px)` }}>
                 {page.cards.map(c => (
                   <div key={c.id} className="min-h-0 min-w-0" style={{ gridColumn: `${c.x + 1} / span ${c.w}`, gridRow: `${c.y + 1} / span ${c.h}` }}><DashCard card={c} /></div>
                 ))}

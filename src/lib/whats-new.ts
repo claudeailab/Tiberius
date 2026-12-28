@@ -594,4 +594,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Every integration now shows more of what its devices report: rain, wind and temperature by the hour, what plays next on Spotify, the power of each outlet on a UniFi strip, and how much of your Claude or ChatGPT plan is used. What is left is on the device's page under “Everything else it reports”.",
     image: "everything",
   },
+  {
+    date: "2026-12-28",
+    title: "Cameras show at once on dashboards",
+    description: "Tiberius keeps the video of a dashboard's cameras open, so it is there when you look. To open one only when someone looks, press its card, then Loading. Works with Reolink cameras that aren't on a battery, and any camera with an RTSP address.",
+    image: "camera-ready",
+  },
 ];

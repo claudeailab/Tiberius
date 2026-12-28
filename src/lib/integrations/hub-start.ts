@@ -20,6 +20,7 @@ import { watchMatter } from "./matter";
 import { watchMqtt } from "./mqtt";
 import { watchUnifi } from "./unifi";
 import { watchWeather } from "./weather";
+import { keepCamerasReady } from "./camera-ready";
 
 // Started once from instrumentation: the device hub with each platform's push connections, and what listens to it
 
@@ -93,4 +94,5 @@ export async function startDeviceHub() {
   startSamples();
   watchPeople();
   await startHub((await listIntegrations()).map(i => i.id));
+  keepCamerasReady();
 }
