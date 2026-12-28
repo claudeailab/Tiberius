@@ -30,6 +30,7 @@ import { SpeakerView } from "@/components/integrations/SpeakerView";
 import { ForecastCard } from "@/components/integrations/ForecastCard";
 import { SongSearch } from "@/components/integrations/SongSearch";
 import { AcRemote, onRemote } from "@/components/integrations/AcRemote";
+import { AirProtocol } from "@/components/integrations/AirProtocol";
 import { sendAc } from "@/lib/integrations/ac";
 import { PLAY_FOUND, changesTrack, isMediaKey, mediaKey, sendMedia, startSong } from "@/lib/integrations/media";
 import type { MediaCommand, Song } from "@/lib/integrations/types";
@@ -368,6 +369,8 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
 
   const behind = (data!.behind.length > 0 || !!device.adds) && { key: "behind", wide: data!.behind.length > 6 ? 3 : 1, node: <Entities title="Devices added to it"><Behind list={data!.behind} none={device.adds} integration={integration.number} /></Entities> };
 
+  const infrared = !!device.infrared && { key: "infrared", node: <Entities title="Air conditioner protocol"><AirProtocol integrationId={integration.id} device={device} onChanged={() => reload(true)} /></Entities> };
+
   // In the order a phone shows them; a wider screen arranges them to fit (Pack)
   const cards: (PackCard | false)[] = [
     !!device.weather && { key: "forecast", node: <section className={card}><ForecastCard weather={device.weather} /></section> },
@@ -431,6 +434,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         ))}
       </section>
     ) },
+    !!device.ac && infrared,
     !!device.map && { key: "map", wide: 2, node: (
       <section className={card} aria-label="Map">
         <VacuumMap src={`/api/management/integrations/${integration.id}/map?device=${encodeURIComponent(device.id)}`} name={device.name} />
@@ -458,6 +462,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         )}
       </Entities>
     ) },
+    !device.ac && infrared,   // a remote that may be one: after its buttons
     !device.adds && behind,
     settings.length > 0 && { key: "settings", wide: 3, node: <Folded title="Settings" count={settings.length}><Settings all={settings} tileOf={tileOf} /></Folded> },
     sensors.length > 0 && { key: "sensors", wide: sensors.length > 4 ? 3 : 1, node: <Entities title="Sensors"><Readings items={sensors} /></Entities> },

@@ -48,7 +48,7 @@ Some Shellys take other devices. Add those in the Shelly app or on the Shelly's 
 
 | Added to a Shelly | In Tiberius |
 | --- | --- |
-| Air conditioner on an **IR Controller** | A remote with a temperature dial, power, modes and fan speeds |
+| Air conditioner on an **IR Controller** | A remote with a temperature dial, power, modes, fan speeds, and what else its protocol has. [One button is enough](#air-conditioners) |
 | Any other remote on it (TV, fan…) | A device with a button for each of its codes |
 | **Bluetooth device** (door sensor, thermometer…) | A device with its values |
 | **BLU TRV** radiator valve | A device with its target temperature |
@@ -57,10 +57,132 @@ Some Shellys take other devices. Add those in the Shelly app or on the Shelly's 
 The Shelly's page lists them under **Devices added to it**. Their buttons work on dashboards, in flows and scenes, and by voice.
 
 - **Local network only.** The Shelly has to answer there: the cloud can't pass these on.
-- **Air conditioners** need codes that say the whole state, such as `Cool 22°, fan auto` or `cool_22`, at least three with a temperature. Shelly's own list has them so. Tiberius picks the code for what you set, and the nearest one when there is none.
-- **Setting a temperature, mode or fan speed turns the air conditioner on**: every code does.
-- **It doesn't answer an infrared remote**, so Tiberius shows what was sent last from the controller, also from Shelly's own app, not what someone set with the remote in their hand.
+
+## Air conditioners
+
+An air conditioner's remote sends its whole state with every press, in a protocol of its maker. Tiberius knows 66 of them. With one it recognises, it makes every signal itself, so nothing more is stored on the Shelly.
+
+<Steps>
+
+1. On the Shelly, add a remote of the type **ac**, and learn one button from the original remote. Codes imported from a file work too.
+2. Open the air conditioner in Tiberius. Its remote is there, with everything its protocol has.
+3. If more than one version fits, the card **Air conditioner protocol** lists them. Press **Try**: the air conditioner should turn on, cool and show 24°. Press **Keep** on the one that does.
+
+</Steps>
+
+- **Without the original remote**, choose the brand or protocol in the same card, and try it.
+- **A code named after its setting**, such as `cool_auto_26`, tells Tiberius which version it is, so you don't have to try.
+- **Setting a temperature, mode or fan speed turns the air conditioner on.**
+- **Tiberius remembers what it sent last**, also after a restart. An air conditioner doesn't answer, so what someone sets with the original remote isn't seen.
+- **The Shelly has to answer on your network.**
 - **On a dashboard**, add the air conditioner and choose the style **Remote**.
+
+### One button for on and off
+
+With some protocols one signal turns the air conditioner both on and off.
+
+| Protocol | On and off |
+| --- | --- |
+| Kelon, Kelon168 | Sure. Tiberius first makes it run, waits 5 seconds, then sends what you asked |
+| Airwell, Daikin64, Daikin128, Panasonic (remote CKP), Panasonic 32, Whirlpool | What Tiberius shows can be wrong after the original remote was used. The card has a button to put that right, which sends nothing |
+
+### With stored codes
+
+An air conditioner with at least three stored codes that name a temperature, such as `Cool 22°, fan auto` or `cool_22`, keeps working with those: Tiberius sends the code nearest to what you set. If it recognises them, the card offers to make the signals itself instead. **Use its stored codes** brings you back.
+
+### Supported brands
+
+<details>
+<summary>Every brand and its protocols</summary>
+
+| Brand | Protocols |
+| --- | --- |
+| AEG | Electra |
+| Airton | Airton |
+| Airwell | Airwell, Coolix |
+| Alaska | Teco |
+| Amana | Gree |
+| Amcor | Amcor |
+| Argo | Argo |
+| AUX | Electra |
+| Beko | Coolix |
+| Bosch | Bosch144, Coolix |
+| Carrier | Carrier 64, Toshiba |
+| Centek | Electra |
+| Comfee | Coolix, Midea |
+| Cooper & Hunter | Gree |
+| Corona | Corona |
+| Daewoo | TCL112 |
+| Daichi | Haier 176 |
+| Daikin | Daikin, Daikin2, Daikin64, Daikin128, Daikin152, Daikin160, Daikin176*, Daikin216, Daikin312 |
+| Danby | Midea |
+| Delonghi | Delonghi |
+| Durastar | Bosch144 |
+| Duux | Trotec* |
+| EcoClim | Ecoclim |
+| EKOKAI | Gree |
+| Electra | Electra |
+| Electrolux | Electra, TCL112 |
+| Eurom | Eurom |
+| Fisher | Coolix |
+| Frigidaire | Electra |
+| Fujitsu | Fujitsu |
+| Fujitsu General | Fujitsu |
+| General Electric | LG |
+| Goodweather | Goodweather |
+| Gree | Gree, Kelvinator* |
+| Green | Gree |
+| Haier | Haier, Haier 160, Haier 176, Haier YRW02 |
+| Hisense | Kelon168 |
+| Hitachi | Hitachi, Hitachi 1, Hitachi 264, Hitachi 296, Hitachi 344, Hitachi 424 |
+| Kastron | Coolix |
+| Kaysun | Coolix, Midea |
+| Kelon | Kelon*, Kelon168 |
+| Kelvinator | Kelvinator* |
+| Keystone | Midea |
+| Leberg | TCL112 |
+| Lennox | Midea |
+| LG | LG, LG2 |
+| Mabe | Haier 176 |
+| Maxell | Mirage |
+| Midea | Coolix, Midea |
+| Mirage | Mirage |
+| Mitsubishi | Mitsubishi |
+| Mitsubishi Electric | Mitsubishi, Mitsubishi112, Mitsubishi136 |
+| Mitsubishi Heavy Industries | Mitsubishi Heavy 88*, Mitsubishi Heavy 152 |
+| MrCool | Midea |
+| Neoclima | Neoclima |
+| OGeneral | Fujitsu |
+| Panasonic | Panasonic, Panasonic 32 |
+| Pioneer System | Midea |
+| Rhoss | Rhoss |
+| RusClimate | Gree |
+| Samsung | Samsung |
+| Sanyo | Sanyo, Sanyo 88 |
+| Sharp | Kelvinator*, Sharp |
+| Soleus Air | Gree, Neoclima |
+| Subtropic | Electra |
+| Surrey | Carrier 64 |
+| TCL | TCL112 |
+| Technibel | Technibel |
+| Teknopoint | TCL112, Teknopoint |
+| Tokio | Coolix |
+| Toshiba | Coolix, Toshiba |
+| Transcold | Transcold |
+| Tronitechnik | Mirage |
+| Trotec | Midea, Trotec 3550, Trotec* |
+| Truma | Truma |
+| Ultimate | Gree |
+| Vaillant | Gree |
+| Vestel | Vestel |
+| Voltas | Voltas |
+| Whirlpool | Whirlpool |
+
+Every protocol was checked by sending each setting and reading it back, and against signals recorded from real remotes. For those with a * no recording was there. Kelon168, with temperatures from 18°, was also confirmed on a real air conditioner: on, off and the temperature on its display. A brand here doesn't mean every model of it.
+
+</details>
+
+The protocols come from [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL-2.1). Its licence, source and how to replace it are in the folder `vendor/irremoteesp8266`.
 
 ## Names, buttons and what is left
 
@@ -69,4 +191,4 @@ The Shelly's page lists them under **Devices added to it**. Their buttons work o
 - **Colour lights** have a switch and brightness. The colour is shown but not set.
 - **Everything else it reports**, on the device's page, lists what has no reading of its own, and what couldn't be read with the reason.
 
-<p class="checked">Checked December 2026: <a href="https://shelly-api-docs.shelly.cloud/cloud-control-api/">Shelly Cloud API</a>, <a href="https://shelly-api-docs.shelly.cloud/gen2/DynamicComponents/">Shelly: dynamic components</a></p>
+<p class="checked">Checked December 2026: <a href="https://shelly-api-docs.shelly.cloud/cloud-control-api/">Shelly Cloud API</a>, <a href="https://shelly-api-docs.shelly.cloud/gen2/DynamicComponents/">Shelly: dynamic components</a>, <a href="https://github.com/crankyoldgit/IRremoteESP8266">IRremoteESP8266 2.9.0</a></p>

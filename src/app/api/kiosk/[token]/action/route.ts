@@ -4,6 +4,7 @@ import { getClientIp } from "@/lib/client-ip";
 import { getIntegration } from "@/lib/integrations/store";
 import { MAX_VALUE, PLAY_FOUND } from "@/lib/integrations/media";
 import { controlDevice } from "@/lib/integrations/control";
+import { controlOf } from "@/lib/integrations/state";
 import { kioskAllows } from "@/lib/dashboards/allowed";
 import { kioskBy, kioskDashboard } from "@/lib/dashboards/kiosk";
 import { layoutRefs } from "@/lib/dashboards/types";
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   if (!layoutRefs(d.layout, d.plans).some(r => r.integrationId === integrationId && r.deviceId === deviceId)) return NextResponse.json({ error: "Not on this dashboard" }, { status: 403 });
   const i = await getIntegration(integrationId);
   const device = (await readDevices([{ integrationId, deviceId }])).devices[`${integrationId}:${deviceId}`]?.device;
-  const control = device?.controls.find(c => c.key === key) ?? (key === PLAY_FOUND && i?.config.provider === "spotify" ? { type: "button" as const, key, label: "Play" } : undefined);
+  const control = (device && controlOf(device, key)) ?? (key === PLAY_FOUND && i?.config.provider === "spotify" ? { type: "button" as const, key, label: "Play" } : undefined);
   if (!i || !device || !control) return NextResponse.json({ error: "The device isn't available" }, { status: 404 });
   if (!kioskAllows(d, integrationId, device, control)) return NextResponse.json({ error: "Not on this dashboard" }, { status: 403 });
   try {

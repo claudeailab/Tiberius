@@ -1,6 +1,10 @@
 import { shared } from "@/lib/shared";
-import { acControls, acKey, acNow, acOf, codeFor, isAcKey, type AcCode } from "./ac";
+import { acControls, acKey, acNow, acOf, buttonsIn, codeFor, isAcKey, kindsOf, type AcCode } from "./ac";
+import { again } from "./again";
 import { tracked } from "./coverage";
+import { firstState, fitsOf, versionOf, within, type Fit } from "./infrared";
+import { airControls, airNow, finishAir, setupOf, tellAir, versionName, withAir, type AirLine } from "./infrared/remote";
+import { STORED, type AirKept, type AirSetup, type AirState } from "./infrared/types";
 import { linkData, linkDataNow, saveLinkData, type ShellyLink } from "./links";
 import { shellyModel } from "./shelly-models";
 import type { Device, DeviceControl, DeviceReport, Reading } from "./types";
@@ -22,6 +26,7 @@ export interface ShellyAdded {
   model?: string;
   of?: number;                  // ircode: its remote's component id
   fn?: string;                  // ircode: power_on, volume_up…
+  fits?: Fit[];                 // ircode: what its signal says in the protocols of air conditioners (the signal itself isn't kept)
   addr?: string;                // Bluetooth address
   what?: string;                // bthomesensor: temperature, window…
   unit?: string;
@@ -91,15 +96,29 @@ async function nameValues(ip: string, list: ShellyAdded[]) {
   for (const a of sensors) Object.assign(a, objects.get(a.of!));
 }
 
+// What an air conditioner's codes say, however they came there: learned from its remote or imported from a file. A remote
+// of something else isn't looked at
+async function readSignals(ip: string, list: ShellyAdded[], signals: Map<string, unknown>) {
+  const able = new Set(list.filter(a => kindOf(a) === "irdevice" && (!a.type || a.type.toLowerCase() === "ac")).map(a => idOf(a.key)));
+  for (const c of list) {
+    if (kindOf(c) !== "ircode" || !able.has(c.of!)) continue;
+    const timings = signals.get(c.key) ?? (await shellyRpc<{ timings?: unknown }>(ip, "IRCode.GetConfig", { id: idOf(c.key) }).catch(() => null))?.timings;
+    const fits = Array.isArray(timings) && timings.every(t => typeof t === "number") ? fitsOf(timings) : [];
+    if (fits.length) c.fits = fits;
+  }
+}
+
 export async function componentsOf(ip: string): Promise<ShellyAdded[]> {
-  const list: ShellyAdded[] = [];
+  const list: ShellyAdded[] = [], signals = new Map<string, unknown>();
   for (let offset = 0; offset < 500;) {
     const r = await shellyRpc<{ components?: Component[]; total?: number }>(ip, "Shelly.GetComponents", { dynamic_only: true, include: ["config", "status"], offset });
     list.push(...(r.components ?? []).map(addedOf).filter(a => a !== null));
+    for (const c of r.components ?? []) signals.set(String(c.key), obj(c.config).timings);
     offset += r.components?.length ?? 0;
     if (!r.components?.length || offset >= (r.total ?? 0)) break;
   }
   await nameValues(ip, list);
+  await readSignals(ip, list, signals);
   return list;
 }
 
@@ -163,13 +182,20 @@ export async function readAdded(integrationId: number, d: ShellyLink, status: St
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     const news = [!!list && !same(all[d.id] ?? [], list), !!known && !same(about[d.id], known)];
     if (!news.some(Boolean)) return false;
-    if (news[0]) { if (list!.length) all[d.id] = list!; else delete all[d.id]; }
+    if (news[0]) {
+      if (list!.length) all[d.id] = list!; else delete all[d.id];
+      const remotes = new Set(list!.filter(a => kindOf(a) === "irdevice").map(a => addedId(d, a)));
+      for (const id of Object.keys(data.infrared ?? {})) if (id.startsWith(`${d.id}-`) && !remotes.has(id)) delete data.infrared![id];
+    }
     if (news[1]) about[d.id] = known!;
     await saveLinkData(integrationId, data);
     return true;
   })();
   reads.set(id, { at: Date.now(), keys, running });
-  try { return await running; } finally { reads.set(id, { at: Date.now(), keys }); }
+  try { return await running; } finally {
+    reads.set(id, { at: Date.now(), keys });
+    finishAll(integrationId, d);
+  }
 }
 
 // ── Presses ──
@@ -267,7 +293,13 @@ const codeOf = (c: ShellyAdded): AcCode => ({ id: idOf(c.key)!, key: codeKey(c),
 // The codes it sent last, the newest first (up to 15), whoever asked for them
 const sentTo = (status: unknown) => ((obj(status).last_emitted ?? []) as { id?: number }[]).flatMap(x => x.id ?? []);
 
-function remote(id: string, r: ShellyAdded, added: ShellyAdded[], status: Status): Pick<Device, "id" | "name" | "model" | "kind" | "radio" | "controls" | "readings" | "ac"> & { about: [string, string][] } {
+const addedId = (d: ShellyLink, r: ShellyAdded) => `${d.id}-${r.uid ?? idOf(r.key)}`;
+function setupFor(r: ShellyAdded, codes: ShellyAdded[], kept?: AirKept): AirSetup | null {
+  const ac = acOf(codes.map(codeOf)), s = setupOf(r.type, codes, !!ac, kept);
+  return s && { ...s, codes: s.use || ac ? kindsOf(codes.map(codeOf)).filter(k => k.state || k.power).map(k => ({ type: "button", key: k.code.key, label: k.code.label })) : [] };
+}
+
+function remote(id: string, r: ShellyAdded, added: ShellyAdded[], status: Status, kept: AirKept = {}): Pick<Device, "id" | "name" | "model" | "kind" | "radio" | "controls" | "readings" | "ac" | "infrared"> & { about: [string, string][] } {
   // On and off first, whatever the order they were added in
   const codes = added.filter(c => kindOf(c) === "ircode" && c.of === idOf(r.key)).sort((a, b) => Number(/^power/i.test(b.fn ?? b.name ?? "")) - Number(/^power/i.test(a.fn ?? a.name ?? "")));
   // Two by one name are told apart by what they do ("power": power_on, power_off), else by a number
@@ -279,8 +311,15 @@ function remote(id: string, r: ShellyAdded, added: ShellyAdded[], status: Status
   const ac = acOf(codes.map(codeOf));
   const appliance = r.type && (REMOTES[r.type.toLowerCase()] ?? title(r.type));
   const about: [string, string][] = r.model ? [["Codes for", r.model]] : [];
-  if (ac) return { id, name: r.name ?? "Air conditioner", model: "Infrared remote", kind: "ac", radio: "infrared", ...acControls(ac, acNow(ac, sentTo(status[r.key]))), readings: [], about };
+  const infrared = setupFor(r, codes, kept) ?? undefined, version = infrared?.use && versionOf(infrared.use);
+  const cooler = { id, name: r.name ?? "Air conditioner", model: "Infrared remote", kind: "ac" as const, radio: "infrared" as const, readings: [], about, infrared };
+  if (version) {
+    const own = airControls(version.v, airNow(id, version.v, kept));
+    return { ...cooler, ...own, controls: [...own.controls, ...buttonsIn(kindsOf(codes.map(codeOf)))] };
+  }
+  if (ac) return { ...cooler, ...acControls(ac, acNow(ac, sentTo(status[r.key]))) };
   return {
+    infrared,
     id, name: r.name ?? "Infrared remote", model: appliance ? `${appliance} remote` : "Infrared remote", kind: "remote", radio: "infrared",
     controls: codes.map((c, n) => ({ type: "button", key: codeKey(c), label: `${labels[n]}${again(n)}` })),
     readings: last < 0 ? [] : [{ key: "last", label: "Last button sent", value: `${labels[last]}${again(last)}`, group: "sensor" }],
@@ -332,14 +371,14 @@ const ADDED_NOISE = /^(id|uid|key|packet_id|rsv|last_updated?_ts|last_emitted|[a
 export const addressesOf = (added: ShellyAdded[]) => new Set(added.filter(a => a.addr).map(a => bare(a.addr!)));
 
 // taken: this Bluetooth device is another one of the account already (the cloud lists it, or another Shelly near it was first)
-export function addedDevices(d: ShellyLink, parent: Pick<Device, "name" | "online" | "via">, status: Status, added: ShellyAdded[], taken: (addr: string) => boolean): Device[] {
+export function addedDevices(d: ShellyLink, parent: Pick<Device, "name" | "online" | "via">, status: Status, added: ShellyAdded[], taken: (addr: string) => boolean, air: Record<string, AirKept> = {}): Device[] {
   const local = parent.via === "local" && parent.online, valves = new Set(added.filter(a => kindOf(a) === "blutrv" && a.addr).map(a => bare(a.addr!)));
   return added.flatMap((a): Device[] => {
     const kind = kindOf(a);
     const ir = kind === "irdevice", blue = !!a.addr && (kind === "blutrv" || (kind === "bthomedevice" && !valves.has(bare(a.addr))));
     if (!ir && (!blue || taken(bare(a.addr!)))) return [];
     const own = tracked(obj(status[a.key]), { ignore: ADDED_NOISE }), now = { ...status, ...(a.key in status ? { [a.key]: own.value } : {}) };
-    const { about, more, ...x } = ir ? { ...remote(`${d.id}-${a.uid ?? idOf(a.key)}`, a, added, now), more: [] } : bluetooth(`ble-${bare(a.addr!)}`, a, added, now, local);
+    const { about, more, ...x } = ir ? { ...remote(addedId(d, a), a, added, now, air[addedId(d, a)]), more: [] } : bluetooth(`ble-${bare(a.addr!)}`, a, added, now, local);
     const named = new Set([...x.readings, ...x.controls].map(r => r.label));
     const connection = ir ? `Infrared, sent by ${parent.name}` : `Bluetooth, heard by ${parent.name}`;
     return [{ ...x, online: local, through: { id: d.id, name: parent.name }, details: [
@@ -355,7 +394,7 @@ const gone = (err: unknown) => /not found|no handler|-105|invalid.*id/i.test(err
 
 // An infrared remote and its codes
 function remoteAt(d: ShellyLink, added: ShellyAdded[], deviceId: string) {
-  const r = added.find(a => kindOf(a) === "irdevice" && `${d.id}-${a.uid ?? idOf(a.key)}` === deviceId);
+  const r = added.find(a => kindOf(a) === "irdevice" && addedId(d, a) === deviceId);
   return r && { r, codes: added.filter(a => kindOf(a) === "ircode" && a.of === idOf(r.key)) };
 }
 
@@ -385,11 +424,90 @@ function callOf(d: ShellyLink, added: ShellyAdded[], deviceId: string, key: stri
   }
 }
 
+// ── Air conditioners told in their own protocol ──
+
+const GAP = 40_000;                                       // the pause after a signal, as in Shelly's own example
+function lineTo(integrationId: number, d: ShellyLink, deviceId: string): AirLine {
+  return {
+    key: deviceId, sender: d.id,
+    kept: () => linkDataNow(integrationId).infrared?.[deviceId] ?? {},
+    keep: async k => { const data = await linkData(integrationId); (data.infrared ??= {})[deviceId] = k; await saveLinkData(integrationId, data); },
+    emit: ({ timings, freq }) => again(() => shellyRpc(d.ip!, "IR.EmitRaw", { timings: timings.map((t, n) => n === timings.length - 1 ? Math.max(t, -GAP) : t), freq }, 10_000)),
+  };
+}
+
+function finishAll(integrationId: number, d: ShellyLink) {
+  const { infrared = {}, shellyAdded } = linkDataNow(integrationId);
+  for (const [id, k] of Object.entries(infrared)) {
+    const at = k.going && remoteAt(d, shellyAdded?.[d.id] ?? [], id), use = at && setupFor(at.r, at.codes, k)?.use;
+    if (use) finishAir(lineTo(integrationId, d, id), use).catch((err: unknown) => console.error(`[infrared] ${d.name}: ${err instanceof Error ? err.message : err}`));
+  }
+}
+
+// The remote with this id, the Shelly it is on, and how it is told; null: no such remote
+export async function airOf(integrationId: number, deviceId: string): Promise<{ d: ShellyLink; codes: ShellyAdded[]; line: AirLine; setup: AirSetup } | null> {
+  const data = await linkData(integrationId);
+  for (const d of data.shelly ?? []) {
+    const at = remoteAt(d, data.shellyAdded?.[d.id] ?? [], deviceId), setup = at && setupFor(at.r, at.codes, data.infrared?.[deviceId]);
+    if (at && setup) return { d, codes: at.codes, line: lineTo(integrationId, d, deviceId), setup };
+  }
+  return null;
+}
+
+// What a new state changes besides the key that was asked for: done here, not outside
+type Expect = (key: string, value: boolean | string | number) => void;
+function expectState(to: AirState, expect: Expect, but?: string) {
+  const { on, ...rest } = to;
+  for (const [k, x] of Object.entries({ power: on, ...rest })) if (x !== undefined && `ac:${k}` !== but) expect(`ac:${k}`, x);
+}
+
+async function airAction(at: NonNullable<Awaited<ReturnType<typeof airOf>>>, key: string, value: unknown, there: (d: ShellyLink) => Promise<boolean>, expect: Expect) {
+  const { v } = versionOf(at.setup.use!)!;
+  if (!at.d.ip || !await there(at.d)) throw new Error(`${at.d.name} doesn't answer on the local network, and this works only there`);
+  // Looked at only now: what was asked while the Shelly was looked for counts
+  const now = airNow(at.line.key, v, at.line.kept()), to = withAir(v, now, key, value);
+  if (!to) throw new Error("It doesn't take that value");
+  expectState(to, expect, key);
+  await tellAir(at.line, at.setup.use!, to, key === acKey("power"));
+}
+
+// try: a version is sent "on, Cool 24°", and nothing else changes; use: it is told in that one from now on (STORED: its codes
+// again); is: whether it is on really, when that isn't what is shown
+export type AirChange = { do: "try" | "use"; version: string } | { do: "is"; on: boolean };
+const triedAs = shared("infrared tried", () => new Map<string, AirState>());   // what a try left it on
+export async function changeAir(integrationId: number, deviceId: string, what: AirChange, there: (d: ShellyLink) => Promise<boolean>, expect: Expect = () => {}): Promise<{ by: string; done: string }> {
+  const at = await airOf(integrationId, deviceId);
+  if (!at) throw new Error("It isn't there any more, or isn't an air conditioner's");
+  const { d, line, setup } = at, by = d.id, kept = line.kept();
+  if (what.do === "is") {
+    const x = setup.use && versionOf(setup.use);
+    if (!x) throw new Error("It works with its stored codes");
+    expect("ac:power", what.on);
+    await line.keep({ ...kept, state: { ...airNow(line.key, x.v, kept), on: what.on } });
+    return { by, done: `Said to be ${what.on ? "on" : "off"}` };
+  }
+  if (what.do === "use" && what.version === STORED) { await line.keep({ ...kept, use: STORED }); return { by, done: "Works with its stored codes" }; }
+  const x = versionOf(what.version), tried = `${deviceId} ${what.version}`;
+  if (!x) throw new Error("There is no such protocol");
+  if (what.do === "use") {
+    const state = within(x.v, triedAs.get(tried) ?? kept.state ?? firstState(x.v));
+    expectState(state, expect);
+    await line.keep({ use: what.version, state });
+    return { by, done: `Works with ${versionName(what.version)}` };
+  }
+  if (!d.ip || !await there(d)) throw new Error(`${d.name} doesn't answer on the local network, and this works only there`);
+  const before = triedAs.get(tried);
+  await tellAir({ ...line, kept: () => before ? { state: before } : {}, keep: async k => { if (k.state) triedAs.set(tried, k.state); } }, what.version, { ...firstState(x.v), on: true }, true);
+  return { by, done: `Tried ${versionName(what.version)}` };
+}
+
 export const ADDED_KEY = /^(ir:|ac:|trv:target$|set:(boolean|number|enum|button):\d+$)/;
 
 // there: the device at that address is still this one; expect: what else changes with it, which nobody has to be told. Answers the
 // Shelly that did it
 export async function addedAction(integrationId: number, deviceId: string, key: string, value: unknown, there: (d: ShellyLink) => Promise<boolean>, expect: (key: string, value: boolean | string | number) => void = () => {}): Promise<string> {
+  const air = /^(ac|ir):/.test(key) ? await airOf(integrationId, deviceId) : null;
+  if (air?.setup.use && isAcKey(key)) { await airAction(air, key, value, there, expect); return air.d.id; }
   const data = await linkData(integrationId);
   const able = (data.shelly ?? []).filter(d => callOf(d, data.shellyAdded?.[d.id] ?? [], deviceId, key, value));
   if (!able.length) throw new Error("It isn't there any more, or doesn't take that value");
@@ -410,6 +528,13 @@ export async function addedAction(integrationId: number, deviceId: string, key: 
       // Added again under another number since it was read
       if (!gone(err) || !await readAdded(integrationId, d, {}, true)) throw new Error(`${d.name} refused it: ${err instanceof Error ? err.message : err}`);
       await send();
+    }
+    // One of its stored codes: what that one says is what it is on now
+    const x = air?.setup.use && versionOf(air.setup.use), c = x && air!.codes.find(c => codeKey(c) === key);
+    if (x && c) {
+      const kept = air!.line.kept(), now = airNow(air!.line.key, x.v, kept), said = c.fits?.find(f => f.id === air!.setup.use)?.state, { power } = kindsOf([codeOf(c)])[0];
+      const state = power ? { ...now, on: power === "toggle" ? !now.on : power === "on" } : said && { ...said, on: x.p.power === "toggle" || said.on };
+      if (state) await air!.line.keep({ ...kept, state });
     }
     return d.id;
   }

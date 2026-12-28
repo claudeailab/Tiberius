@@ -2,7 +2,7 @@
 // whether it counts as an alert, and the entities a device offers to pick from.
 import { acText } from "@/lib/integrations/ac";
 import { ALL_VOLUMES, mediaKey, optionLabel } from "@/lib/integrations/media";
-import { alerting, attentionOf, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
+import { alerting, attentionOf, controlOf, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
 import type { Device, DeviceControl, IntegrationSummary, Reading } from "@/lib/integrations/types";
 import { COLORS, PEOPLE, refKey, type Card, type EntityRef } from "./types";
 
@@ -68,7 +68,7 @@ export function resolve(ref: EntityRef | undefined, devices: DeviceMap): Resolve
   const d = entry.device;
   const base = { entry, online: d.online };
   if (ref.control) {
-    const all = volumeOf(d, ref.control), c = all ? { ...all, label: "Volume" } : d.controls.find(x => x.key === ref.control);
+    const all = volumeOf(d, ref.control), c = all ? { ...all, label: "Volume" } : controlOf(d, ref.control);
     if (!c) return { ...base, name: d.name, state: "—", number: null, unit: "", on: null, attention: null };
     // A device's one on/off ("Power", "Light") is the device itself: "Kitchen Lights", not "Kitchen Lights Light". A phone's
     // "Allowed on the network" or a camera's "Siren" is not

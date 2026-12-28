@@ -2,6 +2,7 @@
 // in, and the device shape every provider returns.
 
 import type { AcAbout } from "./ac";
+import type { AirSetup } from "./infrared/types";
 
 export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "elevenlabs" | AiProvider;
 // AI services: a sign-in and a model, no devices (ai.ts)
@@ -358,6 +359,7 @@ export interface Device {
   learn?: boolean;        // Broadlink remote: can learn IR codes
   media?: MediaState;     // media player: what is playing
   ac?: AcAbout;           // air conditioner by infrared (ac.ts): what each mode can have
+  infrared?: AirSetup;    // an infrared remote that is, or may be, an air conditioner's: the protocol it is told in
   speakers?: Speaker[];   // Spotify: the HomePods that aren't connected to it yet
   map?: boolean;          // vacuum: the page shows …/map?device={id} (the floor plan it built)
   weather?: Weather;      // the Weather integration: now and the next days, for the forecast cards

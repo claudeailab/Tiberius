@@ -57,6 +57,7 @@ const phones = async (p, paths, options = {}) => {
     await page.waitForTimeout(400);
     if (run) { await run(page); await page.waitForTimeout(700); }
     shots.push((await page.screenshot()).toString("base64"));
+    await page.close();
   }
   await c.close();
   await p.evaluate(({ shots, dark }) => {
@@ -1867,6 +1868,26 @@ const scenes = [
         controls: [{ type: "switch", key: "ac:power", label: "Power", on: true }, { type: "number", key: "ac:temp", label: "Target temperature", value: temp, min: 18, max: 28, step: 1, unit: "°C" }, { type: "select", key: "ac:mode", label: "Mode", value: mode, options: modes },
           { type: "select", key: "ac:wind", label: "Fan speed", value: wind, options: [{ value: "auto", label: "Automatic" }, ...options(["Low", "Medium", "High"])] }, { type: "button", key: "ir:1", label: "Smart" }, { type: "button", key: "ir:2", label: "Power mode" }] }, []);
       return phones(p, [remote("Living room", "cool", 22, "low"), remote("Bedroom", "heat", 25, "auto")]);
+    } },
+  // An air conditioner told in its own protocol: known from one code, and tried from the list
+  { image: "air-protocol", path: "/api/health", admin: true,
+    before() {
+      sampleRows();
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('shelly', 'Shelly', '${encrypt({ provider: "shelly", method: "key", host: "192.0.2.1", authKey: "shot" })}', 'connected')`);
+      this.ids = { shelly: Number(sql("SELECT MAX(id) FROM webapp_integrations")) };
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run(p) {
+      const { group, page } = devicePages({ reolink: this.ids.shelly }), shelly = group("shelly", "Shelly"), temps = Array.from({ length: 11 }, (_, n) => 18 + n), winds = ["auto", "low", "medium", "high"];
+      const options = names => names.map(label => ({ value: label.toLowerCase(), label })), modes = [...options(["Cool", "Heat", "Dry"]), { value: "fan", label: "Fan only" }];
+      const versions = ["YAW1F", "YBOFB"].map(v => ({ id: v, name: `Gree · Remote ${v}` })), extras = ["Swing", "Turbo", "Quiet", "Sleep", "Display light"];
+      const remote = (name, mode, temp, wind, sure) => page(shelly, { report: { more: [], missed: [] }, online: true, kind: "ac", name, model: "Infrared remote", radio: "infrared", through: { id: "device", name: "IR controller" }, readings: [], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }],
+        infrared: { use: "YAW1F", chosen: sure, sure, stored: false, power: "set", codes: [], versions: sure ? versions.slice(0, 1) : versions },
+        ac: { whole: true, modes: { cool: { temps, winds }, heat: { temps, winds }, dry: { temps: [], winds: ["auto"] }, fan: { temps: [], winds } } },
+        controls: [{ type: "switch", key: "ac:power", label: "Power", on: true }, { type: "number", key: "ac:temp", label: "Target temperature", value: temp, min: 18, max: 28, step: 1, unit: "°C" }, { type: "select", key: "ac:mode", label: "Mode", value: mode, options: modes },
+          { type: "select", key: "ac:wind", label: "Fan speed", value: wind, options: [{ value: "auto", label: "Automatic" }, ...options(["Low", "Medium", "High"])] }, ...extras.map((label, n) => ({ type: "switch", key: `ac:${n}`, label, on: n === 4 }))] }, []);
+      const low = remote("Bedroom", "cool", 24, "auto", false);   // its card is below the dial
+      return phones(p, [remote("Living room", "cool", 22, "low", true), { ...low, run: async q => { await low.run(q); await q.getByText("Air conditioner protocol").evaluate(e => e.closest("section").scrollIntoView({ block: "center" })); } }]);
     } },
   // Spotify on a HomePod and an Echo Dot at once: the speakers ticked, and a player removed
   { image: "together", path: "/api/health", admin: true,

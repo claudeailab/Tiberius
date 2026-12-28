@@ -4,16 +4,18 @@
 import { shownValue } from "./state";
 import type { Device, DeviceControl } from "./types";
 
-export type AcKey = "power" | "mode" | "temp" | "wind" | "swing";
+import { EXTRAS, type Extra } from "./infrared/types";
+
+export type AcKey = "power" | "mode" | "temp" | "wind" | "swing" | "side" | Extra;
 export const acKey = (k: AcKey) => `ac:${k}`;
 export const isAcKey = (key: string) => key.startsWith("ac:");
-export const AC_LABELS: Record<AcKey, string> = { power: "Power", mode: "Mode", temp: "Target temperature", wind: "Fan speed", swing: "Swing" };
+export const AC_LABELS: Record<AcKey, string> = { power: "Power", mode: "Mode", temp: "Target temperature", wind: "Fan speed", swing: "Swing", side: "Swing sideways", ...EXTRAS };
 // What each mode can have. whole: every code is the whole state, so whatever is set also turns it on
 export interface AcAbout { whole: boolean; modes: Record<string, { temps: number[]; winds: string[] }> }
 
-const MODES: Record<string, string> = { cool: "Cool", heat: "Heat", dry: "Dry", fan: "Fan only", auto: "Automatic" };
+export const MODES: Record<string, string> = { cool: "Cool", heat: "Heat", dry: "Dry", fan: "Fan only", auto: "Automatic" };
 const MODE_WORDS: Record<string, string> = { cool: "cool", cooling: "cool", heat: "heat", heating: "heat", dry: "dry", dehumidify: "dry", "fan only": "fan", fan: "fan", auto: "auto", automatic: "auto", "heat cool": "auto" };
-const WINDS: Record<string, string> = { auto: "Automatic", quiet: "Quiet", low: "Low", mediumlow: "Medium low", medium: "Medium", mediumhigh: "Medium high", high: "High", turbo: "Turbo" };
+export const WINDS: Record<string, string> = { auto: "Automatic", quiet: "Quiet", low: "Low", mediumlow: "Medium low", medium: "Medium", mediumhigh: "Medium high", high: "High", turbo: "Turbo" };
 const WIND_WORDS: Record<string, string> = { auto: "auto", automatic: "auto", quiet: "quiet", silent: "quiet", low: "low", min: "low", "medium low": "mediumlow", "low medium": "mediumlow", mid: "medium", med: "medium", medium: "medium", "medium high": "mediumhigh", high: "high", max: "high", turbo: "turbo" };
 const longest = (words: object) => Object.keys(words).sort((a, b) => b.length - a.length).join("|");
 const STATE = new RegExp(`^(?:mode )?(${longest(MODE_WORDS)})\\b(.*)$`), WIND = new RegExp(`\\b(?:fan )?(?:speed )?(${longest(WIND_WORDS)}|[1-9])\\b(?: (?:fan|speed))?`), SWING = /\bswing ?(on|off|auto|vertical|horizontal|both)?\b/;
@@ -34,15 +36,19 @@ export function stateIn(name: string): AcState | null {
 }
 
 export interface AcCode { id: number; key: string; label: string; name: string; fn?: string }
-interface Kind { code: AcCode; state: AcState | null; power?: "on" | "off" | "toggle" }
+export interface Kind { code: AcCode; state: AcState | null; power?: "on" | "off" | "toggle" }
 const POWER: [RegExp, NonNullable<Kind["power"]>][] = [[/^((power|turn|switch) )?on$/, "on"], [/^((power|turn|switch) )?off$/, "off"], [/^(power|power toggle|on off|toggle)$/, "toggle"]];
 const ENOUGH = 3;                                         // codes with a temperature: fewer are a few buttons someone learned
 
-export function acOf(codes: AcCode[]): Kind[] | null {
-  const kinds = codes.map((code): Kind => {
+export function kindsOf(codes: AcCode[]): Kind[] {
+  return codes.map((code): Kind => {
     const said = [code.fn, code.name].filter((x): x is string => !!x), power = said.map(plain).map(s => POWER.find(([r]) => r.test(s))?.[1]).find(Boolean);
     return { code, power, state: power ? null : said.map(stateIn).find(Boolean) ?? null };
   });
+}
+// null: too few to work with
+export function acOf(codes: AcCode[]): Kind[] | null {
+  const kinds = kindsOf(codes);
   return kinds.filter(k => k.state?.temp !== undefined).length >= ENOUGH ? kinds : null;
 }
 
@@ -59,8 +65,11 @@ export function acNow(kinds: Kind[], sent: number[]): AcState & { on: boolean } 
 
 const uniq = <T,>(list: (T | undefined)[]) => [...new Set(list.filter((x): x is T => x !== undefined))];
 const inOrder = (names: Record<string, string>, found: string[]) => [...Object.keys(names).filter(n => found.includes(n)), ...found.filter(n => !(n in names)).sort()];
-const worded = (names: Record<string, string>, found: string[], otherwise: (v: string) => string) => inOrder(names, found).map(value => ({ value, label: names[value] ?? otherwise(value) }));
+export const worded = (names: Record<string, string>, found: string[], otherwise: (v: string) => string) => inOrder(names, found).map(value => ({ value, label: names[value] ?? otherwise(value) }));
 const first = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Its codes that are no state. "script_smart" is what a maker's own program is called in Shelly's list
+export const buttonsIn = (kinds: Kind[]) => kinds.filter(k => !k.state && !k.power).map((k): DeviceControl => ({ type: "button", key: k.code.key, label: first(k.code.label.replace(/^script[ _]+/i, "")).replace(/^Power$/, "Power mode") }));
 
 export function acControls(kinds: Kind[], now: ReturnType<typeof acNow>): { controls: DeviceControl[]; ac: AcAbout } {
   const states = kinds.flatMap(k => k.state ?? []), temps = uniq(states.map(s => s.temp)).sort((a, b) => a - b), modes = inOrder(MODES, uniq(states.map(s => s.mode)));
@@ -71,8 +80,7 @@ export function acControls(kinds: Kind[], now: ReturnType<typeof acNow>): { cont
   controls.push({ type: "select", key: acKey("mode"), label: AC_LABELS.mode, value: now.mode ?? "", options: worded(MODES, modes, first) });
   if (winds.length) controls.push({ type: "select", key: acKey("wind"), label: AC_LABELS.wind, value: now.wind ?? "", options: worded(WINDS, winds, v => `Speed ${v}`) });
   if (swings.length) controls.push({ type: "select", key: acKey("swing"), label: AC_LABELS.swing, value: now.swing ?? "", options: swings.map(value => ({ value, label: first(value) })) });
-  // "script_smart" is what a maker's own program is called in Shelly's list
-  for (const k of kinds) if (!k.state && !k.power) controls.push({ type: "button", key: k.code.key, label: first(k.code.label.replace(/^script[ _]+/i, "")).replace(/^Power$/, "Power mode") });
+  controls.push(...buttonsIn(kinds));
   const about = (mode: string) => { const own = states.filter(s => s.mode === mode); return { temps: uniq(own.map(s => s.temp)).sort((a, b) => a - b), winds: inOrder(WINDS, uniq(own.map(s => s.wind))) }; };
   return { controls, ac: { whole: true, modes: Object.fromEntries(modes.map(m => [m, about(m)])) } };
 }
@@ -80,7 +88,7 @@ export function acControls(kinds: Kind[], now: ReturnType<typeof acNow>): { cont
 // The code that sets one thing and leaves the rest as it is, as far as there is one: what was asked for counts most, then the
 // mode, then the temperature. null: nothing it can do
 export function codeFor(kinds: Kind[], now: ReturnType<typeof acNow>, key: string, value: unknown): { code: AcCode; now: ReturnType<typeof acNow> } | null {
-  const k = key.slice(3) as AcKey, states = kinds.filter(x => x.state);
+  const k = key.slice(3) as "power" | keyof AcState, states = kinds.filter(x => x.state);
   const by = (power: Kind["power"]) => { const x = kinds.find(y => y.power === power); return x && { code: x.code, now: acNow(kinds, [x.code.id]) }; };
   if (k === "power") {
     if (typeof value !== "boolean") return null;
@@ -98,7 +106,8 @@ export function codeFor(kinds: Kind[], now: ReturnType<typeof acNow>, key: strin
 type Of<T extends DeviceControl["type"]> = Extract<DeviceControl, { type: T }>;
 export function acParts(d: Device) {
   const get = <T extends DeviceControl["type"]>(k: AcKey, type: T) => d.controls.find((c): c is Of<T> => c.key === acKey(k) && c.type === type);
-  return { power: get("power", "switch"), temp: get("temp", "number"), mode: get("mode", "select"), wind: get("wind", "select"), swing: get("swing", "select"), others: d.controls.filter((c): c is Of<"button"> => c.type === "button" && !c.key.startsWith("sys:")) };
+  return { power: get("power", "switch"), temp: get("temp", "number"), mode: get("mode", "select"), wind: get("wind", "select"), swing: get("swing", "select"), side: get("side", "select"),
+    extras: d.controls.filter((c): c is Of<"switch"> => c.type === "switch" && isAcKey(c.key) && c.key !== acKey("power")), others: d.controls.filter((c): c is Of<"button"> => c.type === "button" && !c.key.startsWith("sys:")) };
 }
 export const wordOf = (c?: Of<"select">) => c?.options.find(o => o.value === c.value)?.label;
 

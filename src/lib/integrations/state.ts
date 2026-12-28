@@ -42,14 +42,17 @@ export function attentionText(d: Device): string | null {
   return now.length === 1 && stateText(now[0]) === now[0].value ? `${d.name} ${now[0].value.toLowerCase()}` : `${d.name}: ${now.map(r => stateText(r) === r.value ? `${r.label} ${r.value.toLowerCase()}` : stateText(r)).join(", ")}`;
 }
 
+// By its key; a stored code that an air conditioner's remote stands for now still works where it was placed
+export const controlOf = (d: Device, key: string): DeviceControl | undefined => d.controls.find(c => c.key === key) ?? d.infrared?.codes.find(c => c.key === key);
+
 export const switchesOf = (d: Device) => d.controls.filter((c): c is Extract<DeviceControl, { type: "switch" }> => c.type === "switch");
 
 // The switches that are the device's on / off (a camera's switches are settings: lights, alerts…; a media player's
 // are mute and shuffle; a vacuum's are child lock and do not disturb; a wall display's are its screen's, but for its relay; a blind's motor direction is one too, but a
 // garage door's "switch" opens it). A child lock is never one: a socket with its lock off is still fully on; nor is a
-// setting ("set:…"): what its maker calls configuration; nor a speaker's conversation
+// setting ("set:…"): what its maker calls configuration; nor a speaker's conversation, nor what an air conditioner has besides (turbo…)
 export const powerSwitchesOf = (d: Device) => d.kind === "camera" || d.kind === "media" || d.kind === "vacuum" ? []
-  : switchesOf(d).filter(c => !/child_?lock|^set:|^talks$/i.test(c.key) && ((d.kind !== "cover" && d.kind !== "display") || c.key.startsWith("switch")));
+  : switchesOf(d).filter(c => !/child_?lock|^set:|^talks$|^ac:(?!power$)/i.test(c.key) && ((d.kind !== "cover" && d.kind !== "display") || c.key.startsWith("switch")));
 
 // What its maker calls configuration, on a device that has a lot of it (a voice speaker has over a hundred: its microphones,
 // its lights…): apart from what is used every day. Few of them stand with the rest

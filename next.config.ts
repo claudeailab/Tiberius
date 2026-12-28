@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // rgba() instead of #rrggbbaa: a Shelly Wall Display's browser can't read the latter and leaves the line out, so that every
   // transparent button got the grey of a plain one (checked after each build: scripts/check-css.mjs)
   experimental: { lightningCssFeatures: { include: ["hex-alpha-colors"] } },
+  // Read when the first infrared signal is made: the library, with its licence and its source (LGPL-2.1)
+  outputFileTracingIncludes: { "*": ["vendor/irremoteesp8266/**"] },
   outputFileTracingExcludes: { "*": ["node_modules/sharp/**", "node_modules/@img/**"] },
   async headers() {
     return [

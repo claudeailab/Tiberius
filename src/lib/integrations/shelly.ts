@@ -3,14 +3,14 @@ import { getIntegration, updateIntegration, type Integration, type ShellyConfig 
 import { isBluetooth, shellyModel } from "./shelly-models";
 import {
   ADDED_KEY, NOT_PRESSED, PRESS_WORDS, addedAction, addedDevices, addedTo, addressesOf, bleEvent, clock, heardRow, isBleButton, knownTo, namesIn, press, pressedAddresses, pressedAt, problem, problemsOf, readAdded, virtualsOf, withoutAdded,
-  type ShellyAdded, type ShellyKnown,
+  changeAir, type AirChange, type ShellyAdded, type ShellyKnown,
 } from "./shelly-added";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { DISPLAY_KEY, displayAction, displayButton, displayControls, displayOf, displayPicture, isDisplay, readDisplay, showDisplay, touchDisplay, touching, type Touch } from "./shelly-display";
 import { expectChange } from "./history";
 import { lastFromCloud, type PushEmit } from "./hub";
 import { keepSocket, type KeptSocket } from "./socket";
-import { linkData, localResult, saveLinkData, triedRecently, type ShellyLink } from "./links";
+import { linkData, linkDataNow, localResult, saveLinkData, triedRecently, type ShellyLink } from "./links";
 import { labelOf, tracked } from "./coverage";
 import { normalizeHost, type Device, type DeviceControl, type DeviceKind, type Reading, formatEnergy, formatPower } from "./types";
 import { fetchAgain } from "./again";
@@ -491,7 +491,8 @@ async function refreshInventory(i: Integration) {
   const here = new Set(inventory.map(d => d.id));
   const shellyAdded = Object.fromEntries(Object.entries(data.shellyAdded ?? {}).filter(([id]) => here.has(id)));
   const shellyKnown = Object.fromEntries([...Object.entries(data.shellyKnown ?? {}), ...Object.entries(named).map(([id, k]): [string, ShellyKnown] => [id, { ...data.shellyKnown?.[id], ...k }])].filter(([id]) => here.has(id)));
-  await saveLinkData(i.id, { ...data, shelly: inventory, shellyAdded, shellyKnown, inventoryAt: Date.now() });
+  const infrared = Object.fromEntries(Object.entries(data.infrared ?? {}).filter(([id]) => inventory.some(d => id.startsWith(`${d.id}-`))));
+  await saveLinkData(i.id, { ...data, shelly: inventory, shellyAdded, shellyKnown, infrared, inventoryAt: Date.now() });
   return { statuses, inventory };
 }
 
@@ -528,7 +529,7 @@ const lastSaid = shared("shelly bluetooth said", () => new Map<string, Status>()
 function devicesFrom(i: Integration, d: ShellyLink, status: Status | undefined, via: "local" | "cloud"): Device[] {
   if (isBluetooth(d) && status) lastSaid.set(d.id, status);
   const added = addedTo(i.id, d), device = toDevice(d, status, via, added, knownTo(i.id, d));
-  return [device, ...addedDevices(d, device, status ?? {}, added, addr => (heardBy.get(`${i.id}:${addr}`)?.id ?? d.id) !== d.id)];
+  return [device, ...addedDevices(d, device, status ?? {}, added, addr => (heardBy.get(`${i.id}:${addr}`)?.id ?? d.id) !== d.id, linkDataNow(i.id).infrared)];
 }
 
 // Bluetooth devices are heard by every Shelly near them, and may be in the account by themselves as well: each is shown once
@@ -586,7 +587,7 @@ export function toDevice(d: ShellyLink, status: Status | undefined, via: "local"
   ];
   // A button's empty state: its presses are shown
   const buttons = new Set(readings.filter(r => /^input:\d+:press$/.test(r.key)).map(r => labelOf("", [r.key.slice(0, -6), "state"])));
-  const adds = IR_CODE.test(d.code ?? "") ? { adds: "Add a remote to it in the Shelly app or on its own web page: it shows here by itself, as a device with its buttons." } : {};
+  const adds = IR_CODE.test(d.code ?? "") ? { adds: "Add a remote to it in the Shelly app or on its own web page: it shows here by itself, as a device with its buttons. An air conditioner needs one button only: Tiberius knows its signals from that." } : {};
   return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, ...adds, power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: {
     more: [...all.left().filter(r => !buttons.has(r.label)), ...virtual.more, ...(display && via === "local" ? displayOf(d.id)?.more ?? [] : []), ...(via === "cloud" ? heardRow(status?._updated) : [])],
     missed: problemsOf(d.id),
@@ -865,6 +866,13 @@ export const shellyTouch = async (i: Integration, deviceId: string, t: Touch) =>
 
 // Connected Shellys, asked for their status once more
 const askAgain = shared("shelly ask again", () => new Map<string, () => void>());
+
+// The protocol an air conditioner is told in: tried, chosen, or what it is now put right. Answers what was done, for the audit log
+export async function setInfrared(i: Integration, deviceId: string, what: AirChange): Promise<string> {
+  const { by, done } = await changeAir(i.id, deviceId, what, isThere, (k, v) => expectChange(i.id, deviceId, k, v));
+  askAgain.get(`${i.id}:${by}`)?.();                      // its other pages show it too
+  return done;
+}
 
 export async function shellyAction(i: Integration, deviceId: string, key: string, value: unknown) {
   if (DISPLAY_KEY.test(key)) { const d = await displayAt(i, deviceId); return touching(d, () => displayAction(d, key, value)); }

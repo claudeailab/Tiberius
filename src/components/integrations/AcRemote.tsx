@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Droplets, Fan, Flame, Minus, Plus, Power, RefreshCw, Snowflake } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { acKey, acParts, isAcKey, nearest, wordOf } from "@/lib/integrations/ac";
 import { COLORS } from "@/lib/dashboards/types";
 import type { Device, DeviceControl } from "@/lib/integrations/types";
@@ -41,7 +42,7 @@ function useSettled(send: (v: number) => void) {
 export function AcRemote({ device: d, disabled, set, press, busy, fill, title }: {
   device: Device; disabled?: boolean; set: (key: string, value: boolean | string | number) => void; press: (c: DeviceControl) => void; busy?: string | null; fill?: boolean; title?: React.ReactNode;
 }) {
-  const { power, temp, mode, wind, swing, others } = acParts(d);
+  const { power, temp, mode, wind, swing, side, extras, others } = acParts(d);
   const [pending, setPending] = useSettled(v => set(acKey("temp"), v));
   const on = (!power || power.on) && !disabled, word = wordOf(mode), { Icon, color } = lookOf(word), tint = on ? color : "var(--color-muted-foreground)";
   const able = d.ac?.modes[mode?.value ?? ""], temps = able ? able.temps : Object.values(d.ac?.modes ?? {}).flatMap(m => m.temps);
@@ -64,6 +65,9 @@ export function AcRemote({ device: d, disabled, set, press, busy, fill, title }:
   const choice = (chosen: boolean) => cn("flex min-w-0 flex-1 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50",
     chosen ? "font-semibold" : "border-transparent text-muted-foreground hover:text-foreground");
   const chosenLook = (chosen: boolean, c: string) => chosen ? { borderColor: `color-mix(in oklch, ${c} 55%, transparent)`, background: `color-mix(in oklch, ${c} 18%, transparent)` } : undefined;
+  const chip = (pressed: boolean) => cn(choice(pressed), "min-h-9 flex-auto border-edge px-3 text-sm", !pressed && "text-foreground hover:bg-accent");
+  // Two places of its flaps are a button; more are a list, not a button each
+  const flaps = [swing, side].filter(c => c !== undefined), onOff = (c: NonNullable<typeof swing>) => c.options.length === 2 && ["on", "off"].every(v => c.options.some(o => o.value === v));
   const row = "flex w-full gap-1 rounded-xl bg-muted/50 p-1";
 
   return (
@@ -120,10 +124,18 @@ export function AcRemote({ device: d, disabled, set, press, busy, fill, title }:
           {winds.map(o => { const chosen = o.value === wind!.value; return <button key={o.value} type="button" aria-pressed={chosen} aria-label={`${wind!.label}: ${o.label}`} disabled={disabled} onClick={() => set(wind!.key, o.value)} style={chosenLook(chosen, color)} className={cn(choice(chosen), "min-h-8 px-1 text-xs")}>{short(o.label)}</button>; })}
         </div>
       )}
-      {(others.length > 0 || swing) && !fill && (
+      {(others.length > 0 || flaps.length > 0 || extras.length > 0) && !fill && (
         <div className="flex w-full flex-wrap gap-2">
-          {swing?.options.map(o => <button key={o.value} type="button" aria-pressed={o.value === swing.value} disabled={disabled} onClick={() => set(swing.key, o.value)} style={chosenLook(o.value === swing.value, color)} className={cn(choice(o.value === swing.value), "min-h-9 flex-auto border-edge px-3 text-sm")}>Swing {o.label.toLowerCase()}</button>)}
-          {others.map(c => <button key={c.key} type="button" disabled={disabled || !!busy} onClick={() => press(c)} className={cn(choice(false), "min-h-9 flex-auto border-edge px-3 text-sm text-foreground hover:bg-accent", busy === c.key && "opacity-50")}>{c.label}</button>)}
+          {flaps.map(c => onOff(c) ? (
+            <button key={c.key} type="button" aria-pressed={c.value === "on"} disabled={disabled} onClick={() => set(c.key, c.value === "on" ? "off" : "on")} style={chosenLook(c.value === "on", color)} className={chip(c.value === "on")}>{c.label}</button>
+          ) : (
+            <Select key={c.key} value={c.value} onValueChange={v => set(c.key, v)} disabled={disabled}>
+              <SelectTrigger aria-label={c.label} className="h-9 w-auto flex-[1_1_10rem] bg-card"><span><span className="mr-2 text-muted-foreground">{c.label}</span><SelectValue placeholder="Choose" /></span></SelectTrigger>
+              <SelectContent>{c.options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+            </Select>
+          ))}
+          {extras.map(c => <button key={c.key} type="button" aria-pressed={c.on} disabled={disabled} onClick={() => set(c.key, !c.on)} style={chosenLook(c.on, color)} className={chip(c.on)}>{c.label}</button>)}
+          {others.map(c => <button key={c.key} type="button" disabled={disabled || !!busy} onClick={() => press(c)} className={cn(chip(false), busy === c.key && "opacity-50")}>{c.label}</button>)}
         </div>
       )}
     </div>

@@ -22,6 +22,7 @@ export interface TuyaLink {
   hub?: string;                                         // the device id of the hub it is behind; "": the cloud named none
   names?: Record<string, string>;                       // the names people gave its datapoints in the app, by code
 }
+import type { AirKept } from "./infrared/types";
 import type { RoborockLink } from "./roborock";
 import type { ShellyAdded, ShellyKnown } from "./shelly-added";
 import type { TuyaHub } from "./tuya-remotes";
@@ -31,6 +32,7 @@ export interface LinkData {
   shelly?: ShellyLink[];
   shellyAdded?: Record<string, ShellyAdded[]>;          // by device id: what people added to it (remotes, Bluetooth devices, virtual components)
   shellyKnown?: Record<string, ShellyKnown>;            // by device id: the names of its channels, inputs and probes, and its software
+  infrared?: Record<string, AirKept>;                   // by device id: air conditioners told in their own protocol
   tuya?: TuyaLink[];
   tuyaHubs?: Record<string, TuyaHub>;                   // by infrared hub: its remotes and their buttons
   roborock?: RoborockLink[];

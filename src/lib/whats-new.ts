@@ -606,4 +606,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Press the full screen button at the top of a dashboard, or on it in the list, and it fills the screen at once. Esc brings you back. A dashboard opened by its link stays a normal page.",
     image: "full-screen",
   },
+  {
+    date: "2026-12-28",
+    title: "One button is enough for an air conditioner",
+    description: "Learn a single button of your air conditioner's remote on a Shelly IR Controller, and Tiberius knows the rest: every temperature, mode and fan speed, swing and extras, for 80 brands. Nothing more is stored on the Shelly. Lost the remote? Choose the brand and try it.",
+    image: "air-protocol",
+  },
 ];

@@ -1676,3 +1676,12 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - `Pack` only asked whether everything fits, then for cards as high as possible: a closed one-line card got a column and Sensors was narrow. The score now adds the page's height and the cards' heights. After a change to it, look at the pictures of all device pages (`scan-pages.mjs 1280,1680 '^device ' shots`), not only at its numbers.
 - `scan-pages.mjs` gives every sample device a report: without it the page has a card less than a real one.
+
+## Air conditioners in their own protocol (v0.1.279)
+
+- The library's common interface is wrong for some protocols: Kelon and EcoClim are sent wrongly, Rhoss, Delonghi, Eurom and Panasonic CKP read wrongly, York has no power. Found only by sending every setting and reading it back; `bridge.cpp` goes around them. Do the same after an update of the library.
+- One setting can name another version of the same remote (LG2, Sharp: by fan speed or mode), so `reads` in `protocols.json` is a list.
+- A shorter protocol's message can be the start of a longer one's (Coolix in Bosch): only the longest message counts. Whirlpool looks like Kelon168 but for byte 12.
+- The recorded signals in the library's tests are of 61 protocols; Daikin176, Kelon, Kelvinator, Mitsubishi Heavy 88 and Trotec have none. Only Kelon168 (from 18°) was confirmed on a real air conditioner: on, off and the temperature shown.
+- Not built: following the original remote (`raw_receive`). It needs a real controller to know how well it hears.
+- Headless browsers and `timeout` leave dead processes in a container whose first process doesn't collect them; at the limit nothing starts any more ("fork: Resource temporarily unavailable"). Run them under a parent that waits for them.

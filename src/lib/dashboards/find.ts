@@ -1,6 +1,6 @@
 // Finding a device or one of its values for a card: by what the person wants to see (WANTS), by words (searchRows), and
 // what a device is called besides its name (modelText).
-import { attentionOf, isLight, isNetworkClient, powerSwitchesOf } from "@/lib/integrations/state";
+import { attentionOf, controlOf, isLight, isNetworkClient, powerSwitchesOf } from "@/lib/integrations/state";
 import { DEVICE_KINDS, formatPower, providerInfo, type Device, type DeviceControl, type DeviceKind, type Reading } from "@/lib/integrations/types";
 import type { Area } from "@/lib/location/area-types";
 import { entitiesOf, parseNumber, resolve, type DeviceEntry, type DeviceMap, type EntityOption } from "./entities";
@@ -49,7 +49,7 @@ export const WANTS: Want[] = [
 
 function partOf({ device }: DeviceEntry, o: EntityOption): Part {
   const reading = o.ref.reading ? device.readings.find(r => r.key === o.ref.reading) : undefined;
-  const control = o.ref.control ? device.controls.find(c => c.key === o.ref.control) : undefined;
+  const control = o.ref.control ? controlOf(device, o.ref.control) : undefined;
   return { reading, control, label: o.label, unit: reading ? parseNumber(reading.value).unit : control?.type === "number" ? control.unit ?? "" : "" };
 }
 
