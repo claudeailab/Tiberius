@@ -1,6 +1,7 @@
 // Runs the flows: started once from instrumentation. "A device changes" cards listen to the device hub, which hands over
 // each change as the platform pushes it (or as its polling sees it; integrations a flow watches are polled at the
 // faster pace). Times, sun and intervals run on a minute tick.
+import { optionLabel } from "@/lib/integrations/media";
 import { describeError } from "@/lib/errors";
 import { calendarDateIn, clockIn } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
@@ -313,7 +314,7 @@ async function act(c: FlowCard, run: Run): Promise<string> {
         valueLabel = `${value / 10 ** scale}${control.unit ? ` ${control.unit}` : ""}`;
       } else if (control.type === "select") {
         value = String(p.value);
-        valueLabel = control.options.find(o => o.value === value)?.label;
+        valueLabel = optionLabel(control, value);
       }
       touch(String(p.device));
       await controlDevice(i, { deviceId: d.id, deviceName: d.name, key: control.key, label: control.label, value, valueLabel }, by);

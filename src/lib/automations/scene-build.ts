@@ -1,5 +1,6 @@
 // What the AI answers for a scene, checked against the devices and turned into the scene's actions. Values come as people
 // say them (21.5, "on"); a scene stores them as the device takes them.
+import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
 import { shownValue } from "@/lib/integrations/state";
 import type { Device, IntegrationDevices } from "@/lib/integrations/types";
@@ -55,8 +56,8 @@ export function buildScene(input: unknown, devices: SceneDevices, now: SceneNow)
       const on = value === true || value === "on" ? true : value === false || value === "off" ? false : null;
       if (on === null) wrong("value must be true or false"); else add({ ...base, value: on });
     } else if (c.type === "select") {
-      const o = c.options.find(x => x.value === String(value)) ?? c.options.find(x => x.label.toLowerCase() === String(value).toLowerCase());
-      if (o) add({ ...base, value: o.value, valueLabel: o.label }); else wrong(`value must be one of: ${c.options.map(x => x.value).join(", ")}`);
+      const o = c.options.find(x => x.value === String(value)) ?? c.options.find(x => x.label.toLowerCase() === String(value).toLowerCase()), both = o ? undefined : optionLabel(c, String(value));
+      if (o) add({ ...base, value: o.value, valueLabel: o.label }); else if (both) add({ ...base, value: String(value), valueLabel: both }); else wrong(`value must be one of: ${c.options.map(x => x.value).join(", ")}`);
     } else {
       const scale = 10 ** (c.scale ?? 0), n = typeof value === "string" && value.trim() ? Number(value) : value;
       if (typeof n !== "number" || !Number.isFinite(n) || n * scale < c.min - 1e-6 || n * scale > c.max + 1e-6) { wrong(`value must be a number from ${c.min / scale} to ${c.max / scale}`); continue; }

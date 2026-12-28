@@ -486,9 +486,9 @@ function showcase() {
 // A device's page with what it says made up, and a speaker in the room for it
 const devicePages = ids => {
   const at = new Date().toISOString(), group = (provider, name) => ({ id: Number(ids.reolink), provider, name, method: "local", status: "connected", statusMessage: "1 device", checkedAt: at });
-  const page = (integration, device, events) => ({ path: "/api/health", run: async q => {
+  const page = (integration, device, events, more = {}) => ({ path: "/api/health", run: async q => {
     await q.route("**/api/live", r => r.abort());
-    await q.route("**/devices/0?*", r => r.fulfill({ json: { integration, device: { id: "0", online: true, via: "local", readings: [], ...device }, events: events.map(([text, userEmail], n) => ({ id: n + 1, at, text, userEmail })), total: events.length } }));
+    await q.route("**/devices/0?*", r => r.fulfill({ json: { integration, device: { id: "0", online: true, via: "local", readings: [], ...device }, behind: [], ...more, events: events.map(([text, userEmail], n) => ({ id: n + 1, at, text, userEmail })), total: events.length } }));
     await q.goto(`${base}/devices/${num("integrations", ids.reolink)}-0`, { waitUntil: "load" });
     await q.getByText("Device info").first().waitFor();
   } });
@@ -1807,7 +1807,22 @@ const scenes = [
       await p.getByLabel("Network name").fill("kitchen-speaker");
       await p.waitForTimeout(500);
     } },
-  // Spotify on a HomePod and an Echo Dot at once, and the players left out of the list
+  // A Shelly IR Controller with the remotes added to it, and one of them
+  { image: "infrared", path: "/api/health", admin: true,
+    before() {
+      sampleRows();
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('shelly', 'Shelly', '${encrypt({ provider: "shelly", method: "key", host: "192.0.2.1", authKey: "shot" })}', 'connected')`);
+      this.ids = { shelly: Number(sql("SELECT MAX(id) FROM webapp_integrations")) };
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run(p) {
+      const { group, page } = devicePages({ reolink: this.ids.shelly }), shelly = group("shelly", "Shelly"), made = { report: { more: [], missed: [] }, online: true, kind: "remote" };
+      const behind = [["TV", "TV remote"], ["Air conditioner", "Air conditioner remote"], ["Ceiling fan", "Fan remote"]].map(([name, model], n) => ({ id: `r${n}`, name, model, kind: "remote", online: true }));
+      const controller = page(shelly, { ...made, name: "IR controller", model: "Shelly IR Controller Gen4", via: "local", adds: "Remotes", controls: [{ type: "button", key: "sys:restart", label: "Restart" }], details: [{ label: "Generation", value: "Gen 4" }] }, [], { behind });
+      const remote = page(shelly, { ...made, name: "Air conditioner", model: "Air conditioner remote", radio: "infrared", through: { id: "device", name: "IR controller" }, controls: ["Power on", "Power off", "Cool 20", "Cool 22", "Cool 24", "Heat 21", "Heat 23", "Fan speed", "Swing"].map((label, n) => ({ type: "button", key: `ir:${n}`, label })), readings: [{ key: "last", label: "Last button sent", value: "Cool 22", group: "sensor" }], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }] }, []);
+      return phones(p, [controller, remote]);
+    } },
+  // Spotify on a HomePod and an Echo Dot at once: the speakers ticked, and a player removed
   { image: "together", path: "/api/health", admin: true,
     before() {
       sampleRows();
@@ -1816,13 +1831,13 @@ const scenes = [
     },
     after: () => sql("DELETE FROM webapp_integrations"),
     run(p) {
-      const { group, page } = devicePages({ reolink: this.ids.spotify }), both = { value: "together:a+1:b", label: "HomePod + Echo Dot" };
-      const media = { state: "playing", title: "Morning Light", artist: "The Sample Band", album: "Samples", position: 61, duration: 214, at: Date.now(), volume: 25, shuffle: false, repeat: "off", source: both.value, sources: [both, { value: "a", label: "HomePod" }], also: [{ ref: "1:b", name: "Echo Dot", volume: 40, there: true }], supports: ["play", "pause", "previous", "next", "seek", "volume", "shuffle", "repeat", "source"] };
+      const { group, page } = devicePages({ reolink: this.ids.spotify }), both = { value: "together:AA+1:b", label: "HomePod + Echo Dot" };
+      const media = { state: "playing", title: "Morning Light", artist: "The Sample Band", album: "Samples", position: 61, duration: 214, at: Date.now(), volume: 25, shuffle: false, repeat: "off", source: both.value, on: both.label, sources: [{ value: "a", label: "HomePod" }, { value: "o", label: "Office computer" }, { value: "t", label: "TV" }], speakers: { leads: [{ value: "a", label: "HomePod", pod: "AA" }], others: [{ ref: "1:b", label: "Echo Dot" }, { ref: "1:c", label: "Kitchen Dot" }], how: "" }, also: [{ ref: "1:b", name: "Echo Dot", volume: 40, there: true }], supports: ["play", "pause", "previous", "next", "seek", "volume", "shuffle", "repeat", "source"] };
       const player = page(group("spotify", "Spotify"), { name: "Spotify", kind: "media", model: "Spotify Connect", via: "cloud", media, controls: [], details: [{ label: "Plan", value: "Premium" }] }, []);
       const list = async q => {
-        await q.route("**/players", r => r.fulfill({ json: { players: [{ name: "HomePod", removed: false }, { name: "HomePod + Echo Dot", removed: false }, { name: "Office computer", removed: true }, { name: "Phone", removed: true }], speakers: [{ ref: "1:b", name: "Echo Dot", later: 0 }] } }));
+        await q.route("**/players", r => r.fulfill({ json: { removed: ["Phone"], speakers: [{ ref: "1:b", name: "Echo Dot", later: 0 }] } }));
         await player.run(q);
-        await q.getByRole("button", { name: "Choose which players are listed" }).click();
+        await q.getByRole("button", { name: /^Plays on/ }).click();
         await q.getByText("Timing").waitFor();
       };
       return phones(p, [player, { ...player, run: list }]);

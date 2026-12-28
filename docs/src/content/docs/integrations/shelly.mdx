@@ -42,4 +42,20 @@ Then run `docker compose up -d`. When you change your Shelly password, the key c
 </TabItem>
 </Tabs>
 
-<p class="checked">Checked December 2026: <a href="https://shelly-api-docs.shelly.cloud/cloud-control-api/">Shelly Cloud API</a></p>
+## What you add to a Shelly
+
+Some Shellys take other devices. Add those in the Shelly app or on the Shelly's own web page, and they show in Tiberius by themselves:
+
+| Added to a Shelly | In Tiberius |
+| --- | --- |
+| Remote on an **IR Controller** (TV, air conditioner…) | A device with a button for each of its codes |
+| **Bluetooth device** (door sensor, thermometer…) | A device with its values |
+| **BLU TRV** radiator valve | A device with its target temperature |
+| **Virtual components** | Controls on the Shelly's own page, under your names |
+
+The Shelly's page lists them under **Devices added to it**. Their buttons work on dashboards, in flows and scenes, and by voice.
+
+- **Local network only.** The Shelly has to answer there: the cloud can't pass these on.
+- **Air conditioners** don't answer an infrared remote, so Tiberius shows the last button sent, not what the air conditioner does.
+
+<p class="checked">Checked December 2026: <a href="https://shelly-api-docs.shelly.cloud/cloud-control-api/">Shelly Cloud API</a>, <a href="https://shelly-api-docs.shelly.cloud/gen2/DynamicComponents/">Shelly: dynamic components</a></p>

@@ -10,7 +10,7 @@ import type { Device, LinkCount } from "./types";
 // What that needs (the cloud inventory with each device's address, Tuya local keys and datapoint numbers) is kept here,
 // apart from the integration's credentials, so refreshing it never races a token refresh.
 
-export interface ShellyLink { id: string; name: string; code?: string; gen?: string; ip?: string }
+export interface ShellyLink { id: string; name: string; code?: string; gen?: string; ip?: string; macs?: string[] }   // macs: a Bluetooth device's addresses, as the cloud has them
 export interface TuyaSpec { code: string; dp_id?: number; type: string; values: string; name?: string }
 export interface TuyaLink {
   id: string; name: string; category?: string; product?: string; productId?: string; key?: string; sub?: boolean;
@@ -21,11 +21,15 @@ export interface TuyaLink {
   native?: Record<string, string[]>;                    // option names the device itself uses, where the specification renames them
 }
 import type { RoborockLink } from "./roborock";
+import type { ShellyAdded } from "./shelly-added";
+import type { TuyaHub } from "./tuya-remotes";
 
 export interface LinkData {
   inventoryAt?: number;                                 // when the cloud inventory was last read
   shelly?: ShellyLink[];
+  shellyAdded?: Record<string, ShellyAdded[]>;          // by device id: what people added to it (remotes, Bluetooth devices, virtual components)
   tuya?: TuyaLink[];
+  tuyaHubs?: Record<string, TuyaHub>;                   // by infrared hub: its remotes and their buttons
   roborock?: RoborockLink[];
   roborockRooms?: Record<string, string>;               // Roborock: the home's room names by their cloud id
   reolink?: { firmware?: string; avoid: ("settings" | "live" | "performance" | "events" | "extras")[] };   // what this firmware's web service can't be asked
@@ -46,6 +50,9 @@ export async function linkData(integrationId: number): Promise<LinkData> {
   memory.set(integrationId, data);
   return data;
 }
+
+// The same, once it was read
+export const linkDataNow = (integrationId: number): LinkData => memory.get(integrationId) ?? {};
 
 export async function saveLinkData(integrationId: number, data: LinkData) {
   memory.set(integrationId, data);

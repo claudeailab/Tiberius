@@ -573,7 +573,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-28",
     title: "Spotify on a HomePod and an Echo Dot together",
-    description: "Choose “HomePod + Echo Dot” as the player, and both play the same music at the same moment, each with its own volume. Players you never use, such as your phone, can now be taken out of the list.",
+    description: "Tick the speakers you want, and they play the same music at the same moment. One slider sets the volume of all, and each has its own. Press the bin beside a player you never use, such as your phone, and it is gone from every list.",
     image: "together",
+  },
+  {
+    date: "2026-12-28",
+    title: "The remotes on your Shelly IR Controller",
+    description: "Every remote you add to it is now a device in Tiberius, with its buttons, for dashboards, flows, scenes and voice. Bluetooth devices, radiator valves and virtual components on a Shelly show too, and the remotes of a Tuya infrared hub.",
+    image: "infrared",
   },
 ];

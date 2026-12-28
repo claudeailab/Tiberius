@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, Power, RefreshCw, SearchX } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Power, RefreshCw, SearchX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,12 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { DevicesUnread, failed, powerSwitchesOf, putBack, runControl, switchesOf, toggle } from "@/components/integrations/device-ui";
+import { DevicesUnread, deviceHref, failed, powerSwitchesOf, putBack, runControl, switchesOf, toggle } from "@/components/integrations/device-ui";
 import { NumberControl } from "@/components/integrations/NumberControl";
 import { isSpeaker } from "@/lib/integrations/speaker";
 import { settingsOf, shownValue } from "@/lib/integrations/state";
 import { AddAddressDevice, EditAddressDevice } from "@/components/integrations/AddressDevice";
-import { DEVICE_KINDS, type Device, type DeviceControl, type DeviceReport, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { DEVICE_KINDS, behindOf, type BehindDevice, type Device, type DeviceControl, type DeviceReport, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { CameraView } from "@/components/integrations/CameraView";
 import { ScreenView } from "@/components/integrations/ScreenView";
@@ -26,7 +26,6 @@ import { AddMatterDevice, EditMatterDevice } from "@/components/integrations/Mat
 import { RemoveLearned } from "@/components/integrations/RemoveLearned";
 import { VacuumMap } from "@/components/integrations/VacuumMap";
 import { MediaPanel } from "@/components/integrations/MediaPlayer";
-import { PlayersDialog } from "@/components/integrations/PlayersDialog";
 import { SpeakerView } from "@/components/integrations/SpeakerView";
 import { ForecastCard } from "@/components/integrations/ForecastCard";
 import { SongSearch } from "@/components/integrations/SongSearch";
@@ -35,13 +34,14 @@ import type { MediaCommand, Song } from "@/lib/integrations/types";
 import { AreaSelect } from "@/components/location/AreaSelect";
 import { Pack, type PackCard } from "@/components/Pack";
 import { cn } from "@/lib/utils";
+import { kindIcon } from "@/components/integrations/DeviceCard";
 import { pageTitle } from "@/lib/ui-conventions";
 import { useLive } from "@/lib/live-client";
 import { Pagination } from "@/components/ui/pagination";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pageSizeFrom } from "@/lib/pagination";
 
 interface DeviceEvent { id: number; text: string; userEmail: string | null; at: string }
-interface Loaded { integration?: IntegrationSummary; device: Device | null; error?: string; events: DeviceEvent[]; total: number; readAt: string }
+interface Loaded { integration?: IntegrationSummary; device: Device | null; behind: BehindDevice[]; error?: string; events: DeviceEvent[]; total: number; readAt: string }
 
 // The page of Activity shown, and how many entries a page holds (remembered on this device)
 interface Shown { page: number; size: number }
@@ -109,7 +109,8 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
 
   useLive("devices", m => {
     if (m.integration.id !== integration.id) return;
-    const live = m.devices.find(d => d.id === deviceId);
+    const live = m.devices.find(d => d.id === deviceId), behind = new Map(m.devices.filter(d => d.through?.id === deviceId).map(d => [d.id, behindOf(d)]));
+    if (behind.size) setData(x => x && { ...x, behind: [...x.behind.filter(d => !behind.has(d.id)), ...behind.values()].sort((a, b) => a.name.localeCompare(b.name)) });
     if (!live) return;
     setData(x => x && { ...x, device: x.device ? freshen(x.device, live) : live, readAt: new Date().toISOString() });
     after(true);
@@ -338,6 +339,12 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         <dt className="shrink-0 text-muted-foreground">Area</dt>
         <dd className="min-w-0 text-right"><AreaSelect integrationId={integration.id} deviceId={device.id} deviceName={device.name} /></dd>
       </div>
+      {device.through && (
+        <div className="flex items-baseline justify-between gap-4 py-2">
+          <dt className="shrink-0 text-muted-foreground">Added to</dt>
+          <dd className="min-w-0 text-right wrap-anywhere"><Link href={deviceHref(integration.number, device.through.id)} className="text-brand hover:underline">{device.through.name}</Link></dd>
+        </div>
+      )}
       {device.details.map(d => (
         <div key={d.label} className="flex items-baseline justify-between gap-4 py-2">
           <dt className="shrink-0 text-muted-foreground">{d.label}</dt>
@@ -348,8 +355,10 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
   );
   const mediaPanel = player && <MediaPanel media={player} run={media} disabled={disabled} speakers={device.speakers}
     search={integration.provider === "spotify" && player.supports.length > 0 && <SongSearch url={`/api/management/integrations/${integration.id}/songs?`} onPick={playSong} />}
-    players={integration.provider === "spotify" && <PlayersDialog url={`/api/management/integrations/${integration.id}/players`} onChanged={() => reload(true)} />} />;
+    manage={integration.provider === "spotify" ? `/api/management/integrations/${integration.id}/players` : undefined} onChanged={() => reload(true)} />;
   const speaker = isSpeaker(device);
+
+  const behind = (data!.behind.length > 0 || !!device.adds) && { key: "behind", wide: data!.behind.length > 6 ? 3 : 1, node: <Entities title="Devices added to it"><Behind list={data!.behind} none={device.adds} integration={integration.number} /></Entities> };
 
   // In the order a phone shows them; a wider screen arranges them to fit (Pack)
   const cards: (PackCard | false)[] = [
@@ -418,6 +427,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         <VacuumMap src={`/api/management/integrations/${integration.id}/map?device=${encodeURIComponent(device.id)}`} name={device.name} />
       </section>
     ) },
+    !!device.adds && behind,   // what an infrared controller is for: before its own buttons
     (otherControls.length > 0 || !!device.learn) && { key: "controls", wide: tiled.length > 3 ? 3 : 1, node: (
       <Entities title="Controls">
         {tiled.length > 0 && (
@@ -439,6 +449,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         )}
       </Entities>
     ) },
+    !device.adds && behind,
     settings.length > 0 && { key: "settings", wide: 3, node: <Folded title="Settings" count={settings.length}><Settings all={settings} tileOf={tileOf} /></Folded> },
     sensors.length > 0 && { key: "sensors", wide: sensors.length > 4 ? 3 : 1, node: <Entities title="Sensors"><Readings items={sensors} /></Entities> },
     diagnostics.length > 0 && { key: "diagnostic", wide: diagnostics.length > 4 ? 3 : 1, node: diagnostics.length > MANY ? <Folded title="Diagnostic" count={diagnostics.length}><div className="mt-2"><Readings items={diagnostics} /></div></Folded> : <Entities title="Diagnostic"><Readings items={diagnostics} /></Entities> },
@@ -493,6 +504,30 @@ function Entities({ title, children }: { title: string; children: React.ReactNod
       <h2 className="mb-2 font-semibold">{title}</h2>
       {children}
     </section>
+  );
+}
+
+// The devices added to this one (an infrared controller's remotes, what is on a bridge): each has its own page
+function Behind({ list, none, integration }: { list: BehindDevice[]; none?: string; integration: number }) {
+  if (!list.length) return <p className="text-sm text-muted-foreground">{none}</p>;
+  return (
+    <ul className={tiles}>
+      {list.map(d => {
+        const Icon = kindIcon(d.kind);
+        return (
+          <li key={d.id} className="flex min-w-0 flex-[1_1_14rem]">
+            <Link href={deviceHref(integration, d.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg bg-muted/50 px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40">
+              <Icon aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium wrap-break-word">{d.name}</span>
+                <span className="block text-xs text-muted-foreground wrap-break-word">{[d.model ?? DEVICE_KINDS[d.kind], !d.online && "Offline"].filter(Boolean).join(" · ")}</span>
+              </span>
+              <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Music, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Range } from "@/components/ui/range";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MEDIA_LABELS, mediaStateText, mediaTitle, positionNow, REPEAT_OPTIONS } from "@/lib/integrations/media";
+import { PlaysOn } from "@/components/integrations/PlaysOn";
+import { MEDIA_LABELS, allTo, leadName, loudest, mediaStateText, mediaTitle, positionNow, REPEAT_OPTIONS } from "@/lib/integrations/media";
 import { formatDuration } from "@/lib/datetime";
 import type { MediaCommand, MediaKey, MediaState, Speaker } from "@/lib/integrations/types";
 import { cn } from "@/lib/utils";
@@ -120,29 +119,38 @@ export function MediaProgress({ media: m, run, disabled, className }: { media: M
   );
 }
 
-// The volume bar
+// The volume bar: of all the speakers when several play
 export function MediaVolume({ media: m, run, disabled, className }: { media: MediaState; run: MediaRun; disabled?: boolean; className?: string }) {
-  return <Volume value={m.volume} show={has(m, "volume")} onCommit={v => run("volume", v, `${v} %`)} label={MEDIA_LABELS.volume} disabled={disabled} className={className} />;
+  const [drag, setDrag] = useState<number | null>(null), all = !!m.also?.length;
+  return <Volume value={(all ? loudest(m) : m.volume) ?? undefined} show={has(m, "volume")} drag={drag} setDrag={setDrag} onCommit={v => run(all ? "volume:all" : "volume", v, `${v} %`)} label={all ? "Volume of all speakers" : MEDIA_LABELS.volume} disabled={disabled} className={className} />;
 }
 
-// Speakers that play the same thing, each with its own volume, under their names
+// Speakers that play the same thing: one volume for all, then each one's own. The others move along while it is dragged
 function Volumes({ media: m, run, disabled }: { media: MediaState; run: MediaRun; disabled?: boolean }) {
-  const first = m.sources?.find(s => s.value === m.source)?.label.split(" + ")[0] ?? MEDIA_LABELS.volume;
+  const [drag, setDrag] = useState<number | null>(null), now = drag === null ? m : allTo(m, drag);
   return (
     <div className="grid gap-x-6 gap-y-2 @lg:grid-cols-2">
-      <div><p className="text-sm font-medium wrap-anywhere">{first}</p><MediaVolume media={m} run={run} disabled={disabled} /></div>
-      {m.also!.map(a => (
-        <div key={a.ref}>
-          <p className="text-sm font-medium wrap-anywhere">{a.name}{!a.there && <span className="font-normal text-destructive"> · doesn&apos;t answer</span>}</p>
-          <Volume value={a.volume ?? undefined} show={a.volume !== null} onCommit={v => run(`volume:${a.ref}`, v, `${v} %`)} label={`Volume of ${a.name}`} disabled={disabled || !a.there} />
-        </div>
-      ))}
+      <div className="col-span-full">
+        <p className="text-sm font-semibold">All speakers</p>
+        <Volume value={loudest(m) ?? undefined} show={has(m, "volume")} drag={drag} setDrag={setDrag} onCommit={v => run("volume:all", v, `${v} %`)} label="Volume of all speakers" disabled={disabled} />
+      </div>
+      <OneVolume name={leadName(m)} value={now.volume} show={has(m, "volume")} onCommit={v => run("volume", v, `${v} %`)} disabled={disabled} />
+      {now.also!.map(a => <OneVolume key={a.ref} name={a.name} there={a.there} value={a.volume ?? undefined} show={a.volume !== null} onCommit={v => run(`volume:${a.ref}`, v, `${v} %`)} disabled={disabled} />)}
     </div>
   );
 }
 
-function Volume({ value, show, onCommit, label, disabled, className }: { value?: number; show: boolean; onCommit: (v: number) => void; label: string; disabled?: boolean; className?: string }) {
+function OneVolume({ name, there = true, value, show, onCommit, disabled }: { name: string; there?: boolean; value?: number; show: boolean; onCommit: (v: number) => void; disabled?: boolean }) {
   const [drag, setDrag] = useState<number | null>(null);
+  return (
+    <div>
+      <p className="text-sm font-medium wrap-anywhere">{name}{!there && <span className="font-normal text-destructive"> · doesn&apos;t answer</span>}</p>
+      <Volume value={value} show={show} drag={drag} setDrag={setDrag} onCommit={onCommit} label={`Volume of ${name}`} disabled={disabled || !there} />
+    </div>
+  );
+}
+
+function Volume({ value, show, drag, setDrag, onCommit, label, disabled, className }: { value?: number; show: boolean; drag: number | null; setDrag: (v: number | null) => void; onCommit: (v: number) => void; label: string; disabled?: boolean; className?: string }) {
   if (!show) return null;
   const Icon = (drag ?? value) === 0 ? VolumeX : Volume2;
   return (
@@ -150,57 +158,6 @@ function Volume({ value, show, onCommit, label, disabled, className }: { value?:
       <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       <Bar label={label} value={value ?? 0} max={100} disabled={disabled} drag={drag} setDrag={setDrag} onCommit={onCommit} />
       <span className="w-[3ch] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{drag ?? value ?? "—"}</span>
-    </div>
-  );
-}
-
-// Spotify lets a new speaker in through its own app only, once. A page can't ask whether the app is there: when the link
-// leaves this page in front, it isn't
-function PairSteps({ name }: { name: string }) {
-  const [missing, setMissing] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const tried = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMissing(!document.hidden && document.hasFocus()), 2000);
-  };
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p>1. Open the Spotify app on a phone or computer on this network.</p>
-      {missing && <p role="status" className="text-foreground">The Spotify app didn&apos;t open on this device. Use your phone, or get the app.</p>}
-      <div className="flex flex-wrap gap-2">
-        <a href="spotify:" onClick={tried} className={buttonVariants({ variant: "outline", size: "sm" })}>Open Spotify</a>
-        {missing && <a href="https://www.spotify.com/download/" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>Get the app</a>}
-      </div>
-      <p>2. Play a song, press the devices icon and choose <span className="font-medium text-foreground">{name}</span>.</p>
-      <p>Once only: Spotify adds a new speaker through its app, never through its website. Then it is on spotify.com and here too.</p>
-    </div>
-  );
-}
-
-// Where it plays: one of the player's outputs (a Spotify Connect device, a speaker). speakers: Spotify's HomePods that aren't
-// connected to it yet; choosing one says how
-export function MediaSource({ media: m, run, disabled, className, speakers = [] }: { media: MediaState; run: MediaRun; disabled?: boolean; className?: string; speakers?: Speaker[] }) {
-  const [asked, setAsked] = useState<string | null>(null);
-  const sources = has(m, "source") ? m.sources ?? [] : [];
-  if (!sources.length && !speakers.length) return null;
-  const missing = speakers.map(s => ({ value: `speaker:${s.name}`, speaker: s }));
-  const how = missing.find(x => x.value === asked)?.speaker;
-  return (
-    <div className="w-full">
-      <Select value={how ? asked! : m.source ?? ""} disabled={disabled}
-        onValueChange={v => { if (missing.some(x => x.value === v)) return setAsked(v); setAsked(null); run("source", v, sources.find(s => s.value === v)?.label); }}>
-        <SelectTrigger aria-label={MEDIA_LABELS.source} className={cn("w-full", className)}><SelectValue placeholder="Choose where it plays" /></SelectTrigger>
-        <SelectContent>
-          {sources.filter(s => !speakers.some(x => x.name === s.label)).map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-          {missing.map(({ value, speaker }) => <SelectItem key={value} value={value}>{speaker.name}<span className="text-muted-foreground"> · {speaker.state === "pair" ? "connect it once" : speaker.text}</span></SelectItem>)}
-        </SelectContent>
-      </Select>
-      {how && (
-        <div className={cn("mt-1.5 text-sm", how.state === "problem" ? "text-destructive" : "text-muted-foreground")}>
-          {how.state === "pair" ? <PairSteps name={how.name} /> : how.text}
-        </div>
-      )}
     </div>
   );
 }
@@ -226,7 +183,7 @@ export function MediaTitle({ media: m, className, album = true }: { media: Media
 }
 
 // The device page's player: `search` (Spotify), artwork and what plays, its place, the buttons, volume and where it plays
-export function MediaPanel({ media: m, run, disabled, speakers, search, players }: { media: MediaState; run: MediaRun; disabled?: boolean; speakers?: Speaker[]; search?: React.ReactNode; players?: React.ReactNode }) {
+export function MediaPanel({ media: m, run, disabled, speakers, search, manage, onChanged }: { media: MediaState; run: MediaRun; disabled?: boolean; speakers?: Speaker[]; search?: React.ReactNode; manage?: string; onChanged?: () => void }) {
   return (
     <div className="@container flex flex-col gap-3">
       {search}
@@ -237,7 +194,7 @@ export function MediaPanel({ media: m, run, disabled, speakers, search, players 
       <MediaProgress media={m} run={run} disabled={disabled} />
       <MediaButtons media={m} run={run} disabled={disabled} extra size="h-10 w-10" bigSize="h-14 w-14" />
       {m.also?.length ? <Volumes media={m} run={run} disabled={disabled} /> : <MediaVolume media={m} run={run} disabled={disabled} />}
-      <div className="flex items-start gap-2 empty:hidden"><MediaSource media={m} run={run} disabled={disabled} speakers={speakers} />{players}</div>
+      <PlaysOn media={m} run={run} disabled={disabled} speakers={speakers} manage={manage} onChanged={onChanged} />
     </div>
   );
 }

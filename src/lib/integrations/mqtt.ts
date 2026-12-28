@@ -2,7 +2,7 @@ import type { IClientOptions, MqttClient } from "mqtt";
 import { describeError } from "@/lib/errors";
 import { shared } from "@/lib/shared";
 import type { PushEmit } from "./hub";
-import { deviceIdOf, mqttDevice, topicsOf, type Entity, type Message, type Outgoing } from "./mqtt-entities";
+import { deviceIdOf, identifiersOf, mqttDevice, nameOf, topicsOf, viaOf, type Entity, type Message, type Outgoing } from "./mqtt-entities";
 import { expand } from "./mqtt-names";
 import type { Integration, MqttConfig } from "./store";
 import type { Device } from "./types";
@@ -160,7 +160,13 @@ function indexOf(conn: Conn): NonNullable<Conn["index"]> {
 }
 const devicesIn = (conn: Conn) => indexOf(conn).devices;
 
-const view = (conn: Conn, id: string, list: Entity[]) => mqttDevice(id, list, { get: t => conn.topics.get(t), sent: key => conn.sent.get(`${id} ${key}`) });
+// A device that says which other one passes on what it says (via_device: one of that one's identifiers) is shown as added to it
+function view(conn: Conn, id: string, list: Entity[]) {
+  const made = mqttDevice(id, list, { get: t => conn.topics.get(t), sent: key => conn.sent.get(`${id} ${key}`) });
+  const via = list.map(viaOf).find(Boolean), gateway = via && [...devicesIn(conn)].find(([other, entities]) => other !== id && entities.some(e => identifiersOf(e).includes(via)));
+  if (gateway) made.device.through = { id: gateway[0], name: nameOf(gateway[1]) };
+  return made;
+}
 
 function tell(conn: Conn, id: string) {
   if (conn.pending.has(id)) return;

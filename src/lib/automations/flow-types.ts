@@ -1,5 +1,7 @@
 // Shared by the server and the pages (no Node imports): a flow is cards on a canvas joined by wires.
 // When cards start it, And cards check something (a Yes and a No output), Then cards do something and pass on when done.
+import { MAX_VALUE, optionLabel } from "@/lib/integrations/media";
+import type { SpeakerSet } from "@/lib/integrations/types";
 import { z } from "zod";
 import { isNetworkClient, powerSwitchesOf } from "@/lib/integrations/state";
 import type { Device, DeviceKind } from "@/lib/integrations/types";
@@ -39,7 +41,7 @@ const deviceRef = z.string().regex(/^\d+:.{1,100}$/);   // "integrationId:device
 const key = z.string().min(1).max(100);
 const minutes = z.number().int().min(0).max(1439);
 const days = z.array(z.number().int().min(0).max(6)).max(7);   // 0 Monday … 6 Sunday; none: every day
-const text = z.string().max(200);
+const text = z.string().max(MAX_VALUE);
 
 // A device's value is compared as on/off (switch, "online"), a word (option, state) or a number (with unit)
 export const COMPARE = ["is", "is_not", "above", "below"] as const;
@@ -58,7 +60,7 @@ export const PARAMS = {
   days: z.object({ days }),
   sun_is: z.object({ is: z.enum(["up", "down"]) }),
   person_is: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]) }),   // person 0: in = anyone, out = nobody
-  device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(100), z.number().finite()]).optional() }),
+  device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional() }),
   area_power: z.object({ area: z.number().int().positive(), what: z.enum(["lights", "switches", "all"]), on: z.boolean() }),
   scene: z.object({ scene: z.number().int().positive() }),
   delay: z.object({ seconds: z.number().int().min(1).max(86_400) }),
@@ -135,6 +137,7 @@ export interface DeviceValue {
   key: string; label: string; kind: ValueKind;
   value: string | number | boolean | null;  // now (null: a button)
   options?: { value: string; label: string }[];
+  speakers?: SpeakerSet;   // options that can be chosen together
   unit?: string; min?: number; max?: number; step?: number; scale?: number;
   main?: true;   // what the device is mostly about (its power, a vacuum's or a door's state): chosen with the device
 }
@@ -156,7 +159,7 @@ export function deviceValues(d: Device): DeviceValue[] {
   const main = powerSwitchesOf(d)[0]?.key ?? (about.find(r => r.track) ?? about[0])?.key;
   for (const c of d.controls) {
     if (c.type === "switch") out.push({ key: c.key, label: c.label, kind: "switch", value: c.on });
-    else if (c.type === "select") out.push({ key: c.key, label: c.label, kind: "option", value: c.value, options: c.options });
+    else if (c.type === "select") out.push({ key: c.key, label: c.label, kind: "option", value: c.value, options: c.options, ...(c.speakers ? { speakers: c.speakers } : {}) });
     else if (c.type === "number") {
       const scale = c.scale ?? 0;
       out.push({ key: c.key, label: c.label, kind: "number", value: c.value === null ? null : c.value / 10 ** scale, unit: c.unit, min: c.min / 10 ** scale, max: c.max / 10 ** scale, step: c.step / 10 ** scale, scale });
@@ -184,10 +187,10 @@ export function wordsOf(v: DeviceValue, said: Record<string, string[]> = {}): st
 }
 
 // A value in words: "on", "Open", "21.5 °C"
-export function valueText(v: Pick<DeviceValue, "kind" | "options" | "unit">, value: unknown): string {
+export function valueText(v: Pick<DeviceValue, "kind" | "options" | "speakers" | "unit">, value: unknown): string {
   if (v.kind === "switch") return value === true || value === "on" ? "on" : value === "toggle" ? "toggled" : "off";
   if (v.kind === "online") return value === true || value === "online" ? "online" : "offline";
-  if (v.kind === "option") return v.options?.find(o => o.value === value)?.label ?? String(value);
+  if (v.kind === "option") return optionLabel(v, value) ?? String(value);
   if (v.kind === "number" && typeof value === "number") return `${value}${v.unit ? ` ${v.unit}` : ""}`;
   return String(value ?? "");
 }

@@ -50,7 +50,7 @@ function control(c: DeviceControl): string {
   if (c.type === "switch") return `${name} switch=${c.on ? "on" : "off"}`;
   if (c.type === "button") return `${name} button`;
   if (c.type === "number") { const s = 10 ** (c.scale ?? 0); return `${name} number=${c.value === null ? "?" : shownValue(c, c.value)} from ${c.min / s} to ${c.max / s}`; }
-  return `${name} option=${quoted(c.value)} of ${c.options.slice(0, 40).map(o => o.label === o.value ? quoted(o.value) : `${quoted(o.value)} (${o.label})`).join(", ")}`;
+  return `${name} option=${quoted(c.value)} of ${c.options.slice(0, 40).map(o => o.label === o.value ? quoted(o.value) : `${quoted(o.value)} (${o.label})`).join(", ")}${c.speakers ? `. ${c.speakers.how}: ${JSON.stringify({ leads: c.speakers.leads, others: c.speakers.others })}` : ""}`;
 }
 
 function line(ref: string, d: Device, area: string | undefined, all = false): string {

@@ -1,5 +1,6 @@
 "use client";
 
+import { PlayerList } from "@/components/integrations/PlaysOn";
 import { useEffect, useState } from "react";
 import { Copy, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -134,6 +135,7 @@ function ValueInput({ v, op, value, said, onChange }: { v: DeviceValue; op: stri
   }
   if (v.kind === "switch") return <Segmented value={(value as string) || "on"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={onChange} />;
   if (v.kind === "online") return <Segmented value={(value as string) || "online"} options={[{ value: "online", label: "Online" }, { value: "offline", label: "Offline" }]} onChange={onChange} />;
+  if (v.speakers) return <PlayerList of={{ options: v.options ?? [], speakers: v.speakers }} value={String(value ?? "")} onChange={onChange} />;
   if (v.kind === "option") return <PickMenu label="Option" value={value as string | undefined} items={v.options ?? []} onChange={onChange} placeholder="Choose" />;
   return <WordInput words={wordsOf(v, said)} value={String(value ?? "")} now={String(v.value ?? "")} onChange={onChange} />;
 }
@@ -234,7 +236,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
             <Field label="Turn"><Segmented value={params.value === "toggle" ? "toggle" : params.value ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }, { value: "toggle", label: "Toggle" }]} onChange={x => set({ value: x === "toggle" ? "toggle" : x === "on" })} /></Field>
           )}
           {value && type === "device_set" && value.kind === "option" && (
-            <Field label="Option"><PickMenu label="Option" value={params.value as string | undefined} items={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" /></Field>
+            <Field label={value.speakers ? value.label : "Option"}>{value.speakers ? <PlayerList of={{ options: value.options ?? [], speakers: value.speakers }} value={String(params.value ?? "")} onChange={x => set({ value: x })} /> : <PickMenu label="Option" value={params.value as string | undefined} items={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" />}</Field>
           )}
           {value && type === "device_set" && value.kind === "number" && (
             <Field label="Value" hint={value.min !== undefined ? `From ${value.min} to ${value.max}${value.unit ? ` ${value.unit}` : ""}` : undefined}>

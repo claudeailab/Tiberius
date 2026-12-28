@@ -2,41 +2,35 @@ import { Room, closeRoom, openRoom } from "@/lib/airplay/in-step";
 import { shared } from "@/lib/shared";
 import { esphomeJoiners, joinRoom, leaveRoom, type Joiner } from "./esphome";
 import { playTogether, spotifyPods } from "./homepod";
+import { togetherValue } from "./media";
 import type { SpotifyConfig } from "./store";
+import type { SpeakerSet } from "./types";
 
 // Spotify on a HomePod and on other speakers at once. Spotify itself plays on one player only; the HomePod is it, and the others
-// (an Echo Dot with TECHO5) get the same sound from Tiberius, for the same moment. In the list of players each choice is a
-// player of its own, "HomePod + Echo Dot", so it works wherever a player can be chosen: pages, dashboards, flows, voice
+// (an Echo Dot with TECHO5) get the same sound from Tiberius, for the same moment. Each speaker is ticked by itself
+// wherever a player can be chosen (PlaysOn.tsx: pages, dashboards, flows, scenes); the value for it is media.ts's
 
 type Together = NonNullable<SpotifyConfig["together"]>;
 const now = shared("together", () => ({ room: null as Room | null, pod: "", again: null as NodeJS.Timeout | null }));
 const AGAIN = 5000;                                       // a speaker or HomePod that isn't there yet
 export const LATEST = 500;                                // ms
 
-const START = "together:";
-const valueOf = (pod: string, refs: string[]) => `${START}${pod}+${refs.join("+")}`;
-export function togetherOf(value: string): { pod: string; refs: string[] } | null {
-  const [pod, ...refs] = value.startsWith(START) ? value.slice(START.length).split("+") : [];
-  return pod && refs.length ? { pod, refs } : null;
-}
-
-// Every set of up to three speakers; with more of them each one, and all
-export function setsOf<T>(all: T[]): T[][] {
-  if (all.length > 3) return [...all.map(x => [x]), all];
-  return Array.from({ length: 2 ** all.length - 1 }, (_, n) => all.filter((_x, i) => (n + 1) & (1 << i))).sort((a, b) => a.length - b.length);
-}
-export function choicesOf(pods: { id: string; name: string }[], others: Pick<Joiner, "ref" | "name">[]) {
-  return pods.flatMap(p => setsOf(others).map(set => ({ value: valueOf(p.id, set.map(o => o.ref)), label: [p.name, ...set.map(o => o.name)].join(" + ") })));
-}
 const joinersNow = () => esphomeJoiners().sort((a, b) => a.name.localeCompare(b.name));
-export const togetherChoices = () => choicesOf(spotifyPods(), joinersNow());
+
+// The speakers that can be ticked together: the HomePods among Spotify's players, and those that play along. A removed one is only
+// there while it plays
+export function speakerSet(sources: { value: string; label: string }[], shown: (name: string, ref: string) => boolean): SpeakerSet | undefined {
+  const leads = spotifyPods().flatMap(p => { const s = sources.find(x => x.label === p.name); return s ? [{ value: s.value, label: p.name, pod: p.id }] : []; });
+  const others = joinersNow().filter(j => shown(j.name, j.ref)).map(j => ({ ref: j.ref, label: j.name }));
+  return leads.length && others.length ? { leads, others, how: "For several at once: together:<pod of one lead>+<ref>+<ref>, with any of the others" } : undefined;
+}
 
 // What is chosen now, when Spotify plays on that HomePod
 export function togetherNow(c: SpotifyConfig, player: string | undefined): { value: string; label: string; also: Joiner[] } | null {
   const pod = c.together && spotifyPods().find(p => p.id === c.together!.pod);
   if (!pod || pod.name !== player) return null;
   const all = joinersNow(), also = all.filter(j => c.together!.with.some(w => w.ref === j.ref));
-  return also.length ? { value: valueOf(pod.id, also.map(j => j.ref)), label: [pod.name, ...also.map(j => j.name)].join(" + "), also } : null;
+  return also.length ? { value: togetherValue(pod.id, also.map(j => j.ref)), label: [pod.name, ...also.map(j => j.name)].join(" + "), also } : null;
 }
 
 // Makes it so, again and again without harm: after a restart of Tiberius, of a speaker, or with another address

@@ -2,7 +2,8 @@ import { shared } from "@/lib/shared";
 import crypto from "crypto";
 import { describeHttpFailure } from "@/lib/errors";
 import { listIntegrations, type Integration, type TuyaConfig } from "./store";
-import { linkData, localResult, saveLinkData, triedRecently, type TuyaLink, type TuyaSpec } from "./links";
+import { linkData, linkDataNow, localResult, saveLinkData, triedRecently, type TuyaLink, type TuyaSpec } from "./links";
+import { REMOTE_KEY, acState, hubIsOld, isIrHub, pressRemote, readHub, withRemote, type AcState, type TuyaCall, type TuyaHub } from "./tuya-remotes";
 import { discoverTuya, tuyaLocalControl, tuyaLocalStatus, TuyaLive, type TuyaVersion } from "./tuya-local";
 import { lastFromCloud, refresh, type PushEmit } from "./hub";
 import { RADIOS, TUYA_REGIONS, type Device, type DeviceControl, type DeviceKind, type DeviceReport, type Radio, type Reading } from "./types";
@@ -511,7 +512,8 @@ async function searchLocally(i: Integration, c: TuyaConfig, missing: TuyaLink[])
 // then the local network is searched for every device with a local key that isn't reached there yet
 export async function searchTuyaDevices(i: Integration): Promise<string> {
   const c = i.config as TuyaConfig;
-  const before = new Set(((await linkData(i.id)).tuya ?? []).map(d => d.id));
+  const data = await linkData(i.id), before = new Set((data.tuya ?? []).map(d => d.id));
+  for (const h of Object.values(data.tuyaHubs ?? {})) h.at = 0;   // infrared remotes added since: read again too
   const { tuya } = await refreshInventory(i, c);
   const added = tuya.filter(d => !before.has(d.id)).length;
   const reachedLocally = await Promise.all(tuya.map(async d => !!(d.ip && d.version && d.key && !d.sub) && !!(await readLocal(d))));
@@ -568,10 +570,50 @@ export async function listTuyaDevices(i: Integration): Promise<Device[]> {
   const missing = tuya.filter((d, n) => d.key && !d.sub && !local[n]);
   if (missing.length && !(await linkData(i.id)).scannedAt) searchLocally(i, c, missing).catch(err => console.error(`[integration:tuya] ${i.name}: local search failed: ${err instanceof Error ? err.message : err}`));
   learnNativeOptions(i, c, tuya);
+  readRemotes(i, c, tuya);
   const searching = scanning.has(i.id);
   syncs.get(i.id)?.(tuya);
-  return tuya.map((d, n) => (failure && !local[n] ? lastFromCloud(i.id, d.id, failure) : undefined) ?? deviceOf(d, local[n], fromCloud?.get(d.id), searching)).sort((a, b) => a.name.localeCompare(b.name));
+  return withRemotes(i.id, tuya.map((d, n) => (failure && !local[n] ? lastFromCloud(i.id, d.id, failure) : undefined) ?? deviceOf(d, local[n], fromCloud?.get(d.id), searching))).sort((a, b) => a.name.localeCompare(b.name));
 }
+
+// ── Infrared hubs (tuya-remotes.ts) ──
+
+const callFor = (c: TuyaConfig): TuyaCall => (method, path, body) => api(c, method, path, body === undefined ? {} : { body });
+const readingRemotes = shared("tuya remotes reading", () => new Set<number>());
+// What each air conditioner was last told, by its device id: infrared goes one way, so nothing better is known
+const acStates = shared("tuya air conditioners", () => new Map<string, AcState>());
+
+// In the background, for the hubs whose remotes weren't read for an hour
+function readRemotes(i: Integration, c: TuyaConfig, tuya: TuyaLink[]) {
+  const hubs = linkDataNow(i.id).tuyaHubs, todo = tuya.filter(d => isIrHub(d.category) && hubIsOld(hubs?.[d.id]));
+  if (!todo.length || readingRemotes.has(i.id)) return;
+  readingRemotes.add(i.id);
+  (async () => {
+    const read: Record<string, TuyaHub> = {};
+    for (const d of todo) read[d.id] = await readHub(callFor(c), d.id, hubs?.[d.id]);
+    const data = await linkData(i.id), here = new Set((data.tuya ?? []).map(d => d.id));
+    await saveLinkData(i.id, { ...data, tuyaHubs: Object.fromEntries(Object.entries({ ...data.tuyaHubs, ...read }).filter(([id]) => here.has(id))) });
+    refresh(i.id);
+  })().catch(() => {}).finally(() => readingRemotes.delete(i.id));
+}
+
+// Each remote with its buttons; one the account doesn't list as a device is added
+function withRemotes(integrationId: number, devices: Device[]): Device[] {
+  const out = new Map(devices.map(d => [d.id, d]));
+  for (const [id, h] of Object.entries(linkDataNow(integrationId).tuyaHubs ?? {})) {
+    const hub = out.get(id);
+    if (!hub) continue;
+    out.set(id, { ...hub, adds: h.problem ?? "Add a remote to it in the Tuya or Smart Life app: it shows here within the hour, as a device with its buttons." });
+    for (const r of h.remotes) {
+      const known = out.get(r.id) ?? { id: r.id, name: r.name, model: "Infrared remote", kind: "remote" as const, online: hub.online, via: "cloud" as const, controls: [], readings: [], details: [{ label: "Device id", value: r.id }, { label: "Connection", value: "" }] };
+      out.set(r.id, withRemote(known, r, { id, name: hub.name }, acStates.get(r.id)));
+    }
+  }
+  return [...out.values()];
+}
+
+const remoteOf = (integrationId: number, deviceId: string) => Object.entries(linkDataNow(integrationId).tuyaHubs ?? {})
+  .flatMap(([hub, h]) => h.remotes.filter(r => r.id === deviceId).map(remote => ({ hub, remote })))[0];
 
 function deviceOf(d: TuyaLink, local: { code: string; value: unknown }[] | null, cloud: TuyaDevice | undefined, searching: boolean): Device {
   const base = { id: d.id, name: d.name, category: d.category, product_id: d.productId, product_name: d.product };
@@ -700,7 +742,12 @@ function applySpec(device: Device, r: { functions?: Spec[]; status?: Spec[] }): 
 // One device's page: the specification the local search already read, else the cloud's (IoT Core's, else the older
 // Smart Home one)
 export async function withTuyaSpecification(i: Integration, device: Device): Promise<Device> {
-  const l = (await linkData(i.id)).tuya?.find(x => x.id === device.id);
+  const l = (await linkData(i.id)).tuya?.find(x => x.id === device.id), ir = remoteOf(i.id, device.id);
+  if (ir) {
+    const state = ir.remote.ac && await acState(callFor(i.config as TuyaConfig), ir.hub, ir.remote).catch(() => null);
+    if (state) acStates.set(device.id, state);
+    return state ? withRemote(device, ir.remote, device.through!, state) : device;
+  }
   // Read through the cloud: its list has only the standard datapoints; the device's page asks for all of them
   const missed: DeviceReport["missed"] = [];
   const all = device.via === "cloud" ? await api<{ properties?: { code: string; dp_id?: number; value: unknown }[] }>(i.config as TuyaConfig, "GET", `/v2.0/cloud/thing/${encodeURIComponent(device.id)}/shadow/properties`)
@@ -734,6 +781,14 @@ export async function tuyaStream(i: Integration, deviceId: string, type: "rtsp" 
 // One datapoint: a switch (true/false), an option or a number; a button's key carries its value (control:open).
 // On the local network when the device answers there, else through the cloud.
 export async function tuyaAction(i: Integration, deviceId: string, key: string, value: unknown) {
+  if (REMOTE_KEY.test(key)) {
+    await linkData(i.id);
+    const ir = remoteOf(i.id, deviceId);
+    if (!ir) throw new Error("This remote isn't on its hub any more");
+    const told = await pressRemote(callFor(i.config as TuyaConfig), ir.hub, ir.remote, key, value);
+    if (told) acStates.set(deviceId, { ...acStates.get(deviceId), ...told });
+    return;
+  }
   const m = key.match(/^([A-Za-z0-9_]{1,50})(?::([A-Za-z0-9_]{1,30}))?$/);
   let command = m?.[2] !== undefined && value === undefined ? m[2] : value;
   if (!m || !["boolean", "string", "number"].includes(typeof command)) throw new Error("Unsupported action");

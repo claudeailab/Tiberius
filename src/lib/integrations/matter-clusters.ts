@@ -71,7 +71,7 @@ export function matterDevices(endpoints: MatterEndpoint[], o: Options): Device[]
   const own = deviceFrom(endpoints.filter(e => !behind.has(e.number)), info, { id: o.id, name: o.name, online: o.online, bridge: bridged.length || undefined, connection, pressed: o.pressed, reach: thread ? { radio: "thread" } : { via: "local" } });
   return [own, ...groups.map(({ e, parts }) => {
     const about = e.state("bridgedDeviceBasicInformation") ?? {}, id = `${o.id}-${e.number}`;
-    return deviceFrom(endpoints.filter(x => parts.has(x.number)), about, { id, name: o.names[id], online: o.online && about.reachable !== false, connection: `Behind ${own.name}`, pressed: o.pressed, reach: { via: "local" } });
+    return { ...deviceFrom(endpoints.filter(x => parts.has(x.number)), about, { id, name: o.names[id], online: o.online && about.reachable !== false, connection: `Behind ${own.name}`, pressed: o.pressed, reach: { via: "local" } }), through: { id: o.id, name: own.name } };
   })];
 }
 

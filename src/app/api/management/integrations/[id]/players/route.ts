@@ -13,7 +13,7 @@ const spotify = async (ctx: Ctx) => { const i = await getIntegration(Number((awa
 const gone = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 const input = z.object({ removed: z.array(z.string().min(1).max(300)).max(200).optional(), later: z.record(z.string().max(100), z.number().int().min(-LATEST).max(LATEST)).optional() });
 
-// Spotify's players: which are in the list, and the timing of speakers that play along with a HomePod
+// Spotify's players: which were removed here, and the timing of speakers that play along with a HomePod
 export async function GET(_req: NextRequest, ctx: Ctx) {
   await requireUser();
   const i = await spotify(ctx);
@@ -28,7 +28,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   await setPlayers(i, parsed.data);
   if (parsed.data.removed) {
-    await logAudit({ userEmail: user.email, action: "update", resource: "device", detail: `${i.name}: players left out of the list: ${parsed.data.removed.join(", ") || "none"}`, ip: getClientIp(req) });
+    await logAudit({ userEmail: user.email, action: "update", resource: "device", detail: `${i.name}: players removed: ${parsed.data.removed.join(", ") || "none"}`, ip: getClientIp(req) });
     await loadDevices(i);
   }
   return NextResponse.json(playersOf(i));

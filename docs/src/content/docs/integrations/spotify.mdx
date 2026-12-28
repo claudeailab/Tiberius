@@ -69,20 +69,24 @@ Both play the same music at the same moment. You need:
 - A HomePod that already [plays Spotify](#play-on-homepods).
 - An Echo Dot with TECHO5, added as an [ESPHome](../esphome/#talk-to-an-echo-dot) device.
 
-On the Spotify page, choose **HomePod + Echo Dot** as the player. It is also in the list on dashboards, in flows and scenes, and by voice. Each speaker has its own volume.
+On the Spotify page, press the button under the volume and tick each speaker it should play on. The same boxes are on dashboards, in flows and in scenes.
 
-- **Still an echo?** Press the button beside the list of players. Under **Timing**, move the Echo Dot's slider until the echo is gone, while music plays.
+**All speakers** changes the volume of every speaker at once. It shows the loudest one, and the others keep their share of it: with one at 40 and one at 20, moving it to 80 gives 80 and 40. Below it, each speaker has its own, which also follows the buttons on the speaker itself. The slider on a dashboard is the one for all, and flows, scenes and voice can set **Volume of all speakers** too.
+
+Tick as many Echo Dots as you like, with one HomePod.
+
+- **Still an echo?** Open the same list. Under **Timing**, move the Echo Dot's slider until the echo is gone, while music plays.
 - **The Dot stays silent?** It fetches the music from Tiberius on port 1704. Allow it in the server's firewall, and keep `network_mode: host`. If another program uses 1704, Tiberius takes any free port.
 - **In the Spotify app** you see only the HomePod: Spotify plays on one player, and Tiberius passes the music on to the Dot.
-- **To stop**, choose another player. The Dot then goes back to how it was.
+- **To stop** the Dot, clear its box. It then goes back to how it was.
 
-It doesn't work with two HomePods, or with a phone or computer.
+Two HomePods can't play together this way, nor can a phone or computer.
 
-## Remove players from the list
+## Remove a player
 
-Spotify lists every device you use it on, your phone too. To keep only the ones you play on from Tiberius, press the button beside the list of players and turn the others off. They also leave the lists on dashboards, in flows and by voice, and stay in the Spotify app.
+Spotify lists every device you use it on, your phone too, and has no way to take one out. Tiberius has: open the list of players on the Spotify page and press the bin beside the one you never play on. It is gone from every list in Tiberius, for good. To undo it, open **removed** at the bottom of the list.
 
-While music plays on a player you turned off, it is shown until the music moves.
+If you play music on that phone yourself, Tiberius still shows what plays.
 
 ## Other people's accounts
 

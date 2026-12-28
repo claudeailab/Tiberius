@@ -1619,3 +1619,12 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - Test a Dot without one: TECHO5's own Go code runs on a computer (its setup page, its entities, its Snapcast client), built with `-tags dot` and another state folder.
 - Never build the docs while the app is built: the packaged copy (standalone) then lacked half its files, without an error, and every page answered 500.
+
+## Remotes on a Shelly IR Controller, and a checkbox for each speaker (v0.1.273)
+
+- A remote added on the controller's own page never showed: only `GetStatus` was read, and it doesn't say what an added component is. `Shelly.GetComponents` does.
+- The push connection's view of a device replaces what a read found just before: after something was added, the status is asked for again on the socket and shown from there.
+- "HomePod + Echo Dot" as an entry of the list was refused: with 10 speakers there would be one for each combination. Switches to hide players were refused too: a player that is never used is removed.
+- To test without one: a stand-in Shelly is a small HTTP + WebSocket server (`tests/added.test.ts` has the HTTP part), and the inventory with its address goes into `webapp_integration_links`.
+- One schema still said 100 characters for a value: a choice of ten speakers was refused. Lengths are now `MAX_VALUE`; test a list with as many entries as a big home has.
+- One volume for all is the loudest speaker's, the others in proportion: an average would make a quiet room jump. Turned with an Echo Dot's own buttons, only the Dot's page knew: a device shown inside another needs its news passed on (`onJoiners`).

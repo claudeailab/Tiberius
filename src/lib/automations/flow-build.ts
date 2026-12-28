@@ -1,4 +1,5 @@
 // A flow written by the AI, checked against what this Tiberius really has, and laid out on the canvas
+import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
 import { CARD_TYPES, PARAMS, numberOf, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
 
@@ -53,11 +54,11 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       if (!d) return `there is no device "${String(p.device)}"`;
       const v = d.values.find(x => x.key === p.key);
       if (!v) return `${d.name} has no value "${String(p.key)}"; it has: ${d.values.map(x => x.key).join(", ")}`;
-      const options = () => `one of: ${(v.options ?? []).map(o => `"${o.value}" (${o.label})`).join(", ")}`;
+      const options = () => `one of: ${(v.options ?? []).map(o => `"${o.value}" (${o.label})`).join(", ")}${v.speakers ? `. ${v.speakers.how}: ${JSON.stringify(v.speakers)}` : ""}`;
       if (type === "device_set") {
         if (v.kind === "button") { delete p.value; return null; }
         if (v.kind === "switch") return typeof p.value === "boolean" || p.value === "toggle" ? null : 'value must be true, false or "toggle"';
-        if (v.kind === "option") return v.options?.some(o => o.value === p.value) ? null : `value must be ${options()}`;
+        if (v.kind === "option") return optionLabel(v, p.value) !== undefined ? null : `value must be ${options()}`;
         if (v.kind === "number" && v.scale !== undefined) {
           return typeof p.value === "number" && p.value >= (v.min ?? -Infinity) && p.value <= (v.max ?? Infinity) ? null : `value must be a number from ${v.min} to ${v.max}`;
         }
@@ -69,7 +70,7 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       if (p.op === "above" || p.op === "below") return v.kind === "number" && numberOf(p.value) !== null ? null : `op "${p.op}" needs a number, on a number value`;
       if (v.kind === "switch") return p.value === "on" || p.value === "off" ? null : 'value must be "on" or "off"';
       if (v.kind === "online") return p.value === "online" || p.value === "offline" ? null : 'value must be "online" or "offline"';
-      if (v.kind === "option") return v.options?.some(o => o.value === p.value) ? null : `value must be ${options()}`;
+      if (v.kind === "option") return optionLabel(v, p.value) !== undefined ? null : `value must be ${options()}`;
       return null;
     }
     case "scene": return catalog.scenes.some(s => s.id === p.scene) ? null : `there is no scene ${String(p.scene)}`;

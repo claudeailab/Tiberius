@@ -1,3 +1,4 @@
+import { ALL_VOLUMES, optionLabel } from "./media";
 import { and, count, desc, eq, isNull, like, lt, max } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { device_events, device_states } from "@/lib/db/schema";
@@ -15,13 +16,14 @@ interface State { online: boolean; values: Record<string, Value> }
 const shownNumber = (c: Extract<Device["controls"][number], { type: "number" }>, v: number) =>
   `${Math.round(v / 10 ** (c.scale ?? 0) * 1000) / 1000}${c.unit ? ` ${c.unit}` : ""}`;
 
+// The volume of all speakers is made from theirs, which are here.
 // An option list without a value (a radio station to start) has no state, only what was asked of it
 function stateOf(d: Device): State {
   const values: State["values"] = {};
   for (const c of d.controls) {
     if (c.type === "switch") values[c.key] = { label: c.label, raw: c.on ? "on" : "off", shown: c.on ? "on" : "off", kind: "switch" };
-    else if (c.type === "select" && c.value !== "") values[c.key] = { label: c.label, raw: c.value, shown: c.options.find(o => o.value === c.value)?.label ?? c.value, kind: "other" };
-    else if (c.type === "number" && c.value !== null) values[c.key] = { label: c.label, raw: String(c.value), shown: shownNumber(c, c.value), kind: "other" };
+    else if (c.type === "select" && c.value !== "") values[c.key] = { label: c.label, raw: c.value, shown: optionLabel(c, c.value) ?? c.value, kind: "other" };
+    else if (c.type === "number" && c.value !== null && c.key !== ALL_VOLUMES) values[c.key] = { label: c.label, raw: String(c.value), shown: shownNumber(c, c.value), kind: "other" };
   }
   for (const r of d.readings) if (r.track) values[`reading:${r.key}`] = { label: r.label, raw: r.value, shown: r.value, kind: "other" };
   return { online: d.online, values };
@@ -51,6 +53,9 @@ export function expectChange(integrationId: number, deviceId: string, key: strin
 }
 export const dropExpected = (integrationId: number, deviceId: string, key: string) => expected.delete(`${integrationId}:${deviceId}:${key}`);
 
+// A speaker with 30 steps answers 43 % to 42 %: that is what was asked for
+const sameValue = (key: string, asked: string, now: string) => asked === now || (/^(media:)?volume/.test(key) && Math.abs(Number(asked) - Number(now)) <= 2);
+
 // What changed between two states, as history lines ("Power turned on", "Door changed to Open", "Went offline")
 function differences(integrationId: number, deviceId: string, before: State, after: State): string[] {
   const lines: string[] = [];
@@ -60,7 +65,7 @@ function differences(integrationId: number, deviceId: string, before: State, aft
       const was = before.values[key];
       if (!was || was.raw === v.raw) continue;
       const wait = expected.get(`${integrationId}:${deviceId}:${key}`);
-      if (wait && wait.until > Date.now() && wait.raw === v.raw) {   // recorded with who asked for it
+      if (wait && wait.until > Date.now() && sameValue(key, wait.raw, v.raw)) {   // recorded with who asked for it
         expected.delete(`${integrationId}:${deviceId}:${key}`);
         continue;
       }

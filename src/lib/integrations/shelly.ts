@@ -1,6 +1,7 @@
 import { shared } from "@/lib/shared";
 import { getIntegration, updateIntegration, type Integration, type ShellyConfig } from "./store";
 import { isBluetooth, shellyModel } from "./shelly-models";
+import { ADDED_KEY, addedAction, addedDevices, addedTo, addressesOf, readAdded, virtualsOf, withoutAdded, type ShellyAdded } from "./shelly-added";
 import { DISPLAY_KEY, displayAction, displayButton, displayControls, displayOf, displayPicture, isDisplay, readDisplay, showDisplay, touchDisplay, touching, type Touch } from "./shelly-display";
 import { lastFromCloud, type PushEmit } from "./hub";
 import { keepSocket, type KeptSocket } from "./socket";
@@ -181,9 +182,13 @@ function countKind(s: Status, kind: string) {
 // Plugs by model code: SHPLG-S, SHPLG2-1, SNPL-00112EU, S3PL-00112EU…
 const PLUG_CODE = /^(SHPLG|S\wPL-)/i;
 
+// An IR Controller: it does nothing itself, the remotes added to it do
+const IR_CODE = /^S\dCC-/i;
+
 function kindOf(s: Status, controls: DeviceControl[], readings: Reading[]): DeviceKind {
   if (controls.some(c => c.key.startsWith("cover:"))) return "cover";
   if (controls.some(c => c.key.startsWith("light:"))) return "light";
+  if (IR_CODE.test(s._dev_info?.code ?? "")) return "remote";
   if (!controls.length) return readings.some(r => r.group !== "diagnostic") ? "sensor" : "other";
   return PLUG_CODE.test(s._dev_info?.code ?? "") ? "plug" : "switch";
 }
@@ -391,6 +396,9 @@ function ipOf(s: Status) {
 
 // ── Cloud inventory, local first ──
 
+// The addresses in what the cloud says about a Bluetooth device: a Shelly near it may have it as added to itself too
+const macsIn = (s: Status) => [...new Set((JSON.stringify(s).match(/\b(?:[\da-f]{2}:){5}[\da-f]{2}\b|\b[\da-f]{12}\b/gi) ?? []).map(hex))];
+
 // The account's devices as the cloud lists them: status, each device's address and (for the inventory) the names
 // set in the Shelly app
 async function cloudStatus(c: Creds, withNames: boolean) {
@@ -409,7 +417,7 @@ async function cloudStatus(c: Creds, withNames: boolean) {
     const info = s._dev_info;
     if (!info?.id) continue;
     statuses.set(info.id, s);
-    inventory.push({ id: info.id, name: names[info.id] ?? info.id, code: info.code, gen: info.gen, ip: ipOf(s) });
+    inventory.push({ id: info.id, name: names[info.id] ?? info.id, code: info.code, gen: info.gen, ip: ipOf(s), ...(isBluetooth(info) ? { macs: macsIn(s) } : {}) });
   }
   return { statuses, inventory };
 }
@@ -424,7 +432,9 @@ async function refreshInventory(i: Integration) {
   // The names are read separately: when that fails, the known ones stay
   const names = new Map((data.shelly ?? []).map(d => [d.id, d.name]));
   const inventory = read.map(d => d.name === d.id ? { ...d, name: names.get(d.id) ?? d.id } : d);
-  await saveLinkData(i.id, { ...data, shelly: inventory, inventoryAt: Date.now() });
+  const here = new Set(inventory.map(d => d.id));
+  const shellyAdded = Object.fromEntries(Object.entries(data.shellyAdded ?? {}).filter(([id]) => here.has(id)));
+  await saveLinkData(i.id, { ...data, shelly: inventory, shellyAdded, inventoryAt: Date.now() });
   return { statuses, inventory };
 }
 
@@ -443,13 +453,39 @@ async function localStatus(d: ShellyLink): Promise<Status | null> {
   } catch { return null; }
 }
 
+// The cloud calls an IR Controller Gen4 "G2": the name on the box is right
+const generation = (d: ShellyLink) => shellyModel(d.code)?.match(/\bGen\d$/)?.[0].replace("Gen", "Gen ") ?? d.gen!.replace(/^GBLE$/, "BLU").replace(/^G(?=\d)/, "Gen ");
+
 // Left out of a device's report: ids, clocks, and per-minute history
 const NOISE = /^_dev_info|(^|\.)(id|by_minute|minute_ts|unixtime|time|timestamp|last_sync_ts|counters|_updated|serial|cfg_changed_cnt|cfg_rev|kvs_rev|schedule_rev|webhook_rev)(\.|$)|media_meta\.(position|thumb)$/;
 
-function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "cloud"): Device {
-  const all = status && tracked(status, { ignore: NOISE });
+// Which Shelly passes on what a Bluetooth device says, by the device's id or address
+const heardBy = shared("shelly heard by", () => new Map<string, { id: string; name: string }>());
+
+// A device, and those added to it
+function devicesFrom(i: Integration, d: ShellyLink, status: Status | undefined, via: "local" | "cloud"): Device[] {
+  const added = addedTo(i.id, d), device = toDevice(d, status, via, added);
+  return [device, ...addedDevices(d, device, status ?? {}, added, addr => (heardBy.get(`${i.id}:${addr}`)?.id ?? d.id) !== d.id)];
+}
+
+// Bluetooth devices are heard by every Shelly near them, and may be in the account by themselves as well: each is shown once
+function shareOut(i: Integration, inventory: ShellyLink[], answers: (d: ShellyLink) => boolean) {
+  for (const key of heardBy.keys()) if (key.startsWith(`${i.id}:`)) heardBy.delete(key);
+  const own = inventory.filter(isBluetooth);
+  for (const d of [...inventory].sort((a, b) => Number(answers(b)) - Number(answers(a)))) {
+    for (const addr of addressesOf(addedTo(i.id, d))) {
+      const listed = own.find(x => hex(x.id).includes(addr) || x.macs?.includes(addr));
+      if (listed) heardBy.set(listed.id, heardBy.get(listed.id) ?? { id: d.id, name: d.name });
+      if (!heardBy.has(`${i.id}:${addr}`)) heardBy.set(`${i.id}:${addr}`, listed ?? d);
+    }
+  }
+}
+
+function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "cloud", added: ShellyAdded[] = []): Device {
+  const all = status && tracked(withoutAdded(status, added), { ignore: NOISE });
   const s = all?.value;
-  const radio = isBluetooth(d) ? { radio: "bluetooth" as const } : {};
+  const through = heardBy.get(d.id);
+  const radio = isBluetooth(d) ? { radio: "bluetooth" as const, ...(through ? { through } : {}) } : {};
   if (!s || !all) return { id: d.id, name: d.name, model: shellyModel(d.code), kind: "other", online: false, ip: d.ip, via: "cloud", ...radio, controls: [], readings: [], details: [{ label: "Device id", value: d.id }] };
   const controls = channelControls(s, kind => countKind(s, kind) > 1);
   const { power, energy } = metering(s);
@@ -464,20 +500,24 @@ function toDevice(d: ShellyLink, status: Status | undefined, via: "local" | "clo
     const update = g1 ? (s.update as { has_update?: boolean } | undefined)?.has_update : !!(s.sys as { available_updates?: { stable?: unknown } } | undefined)?.available_updates?.stable;
     if (update) controls.push({ type: "button", key: "sys:update", label: "Update firmware" });
   }
+  const kind = display ? "display" as const : kindOf(s, controls.filter(x => !/^sys:/.test(x.key)), readings);
+  const virtual = virtualsOf(status, added, via === "local");
+  controls.push(...virtual.controls);
+  readings.push(...virtual.readings);
   const connection = via === "local" ? `Local network: ${ip}`
     : isBluetooth(d) ? "Bluetooth: a Shelly near it passes on what it says, through the Shelly cloud"
     : !d.ip ? "Cloud: the cloud gave no address for it"
     : `Cloud: it didn't answer at ${d.ip} (asleep on battery, or a local password is set; tried again in a few minutes)`;
   const details = [
     ...(d.code ? [{ label: "Model", value: shellyModel(d.code) === d.code ? d.code : `${shellyModel(d.code)} (${d.code})` }] : []),
-    ...(d.gen ? [{ label: "Generation", value: d.gen.replace(/^GBLE$/, "BLU").replace(/^G(?=\d)/, "Gen ") }] : []),
+    ...(d.gen ? [{ label: "Generation", value: generation(d) }] : []),
     { label: "Device id", value: d.id },
     ...(ip ? [{ label: "IP address", value: ip }] : []),
     ...more,
     { label: "Connection", value: connection },
   ];
-  const kind = display ? "display" as const : kindOf(s, controls.filter(x => !x.key.startsWith("sys:")), readings);
-  return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: { more: all.left(), missed: [] } };
+  const adds = IR_CODE.test(d.code ?? "") ? { adds: "Add a remote to it in the Shelly app or on its own web page: it shows here by itself, as a device with its buttons." } : {};
+  return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, ...adds, power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: { more: all.left(), missed: [] } };
 }
 
 export async function listShellyDevices(i: Integration): Promise<Device[]> {
@@ -503,13 +543,19 @@ export async function listShellyDevices(i: Integration): Promise<Device[]> {
     if (!d.ip || triedRecently(i.id, d.id)) return null;
     const s = await localStatus(d);
     localResult(i.id, d.id, !!s);
+    if (s) await readAdded(i.id, d, s);
     return s;
   }));
   // The cloud failing is only an error when no device answered locally either
   let failure = "";
   const statuses = local.some(s => !s) ? await viaCloud().catch((err: unknown) => { if (!local.some(Boolean)) throw err; failure = err instanceof Error ? err.message : String(err); return null; }) : null;
+  shareOut(i, inventory, d => !!local[inventory.indexOf(d)]);
   syncs.get(i.id)?.(inventory);
-  return inventory.map((d, n) => local[n] ? toDevice(d, local[n]!, "local") : (failure ? lastFromCloud(i.id, d.id, failure) : undefined) ?? toDevice(d, statuses?.get(d.id), "cloud"))
+  return inventory.flatMap((d, n) => {
+    const now = devicesFrom(i, d, local[n] ?? statuses?.get(d.id), local[n] ? "local" : "cloud");
+    const last = !local[n] && failure ? lastFromCloud(i.id, d.id, failure) : undefined;
+    return last ? [last, ...now.slice(1)] : now;
+  })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -539,15 +585,21 @@ const hex = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^0-9a-f]/g, 
 const sameMac = (d: ShellyLink, mac: unknown) => !!hex(mac) && hex(mac).endsWith(hex(d.id).slice(-6));
 const sameDevice = (d: ShellyLink, s: Status) => sameMac(d, d.gen === "G1" ? s.mac : (s.sys as { mac?: string } | undefined)?.mac);
 
+// Said when something is added to a device, renamed or removed
+const ADDED_EVENT = /^(component_added|component_removed|config_changed|code_learned)$/;
+interface Live { ip: string; socket: KeptSocket; status: Status | null; behind: string[]; show: () => void }   // behind: the devices added to it
+
 export function watchShelly(i: Integration, emit: PushEmit) {
   const src = `tiberius-${i.id}-${Math.random().toString(36).slice(2, 8)}`;
-  const local = new Map<string, { ip: string; socket: KeptSocket; status: Status | null }>();
+  const local = new Map<string, Live>();
   const cloudStatuses = new Map<string, Status>();
   let links: ShellyLink[] = [];
   let cloudOpen = false;
 
-  const report = () => emit.covers(cloudOpen ? "all" : [...local].filter(([, l]) => l.status).map(([id]) => id));
+  const report = () => emit.covers(cloudOpen ? "all" : [...local].filter(([, l]) => l.status).flatMap(([id, l]) => [id, ...l.behind]));
   const linkOf = (id: string) => links.find(l => l.id === id);
+
+  const ask = (s: KeptSocket) => s.send({ id: 1, src, method: "Shelly.GetStatus" });
 
   const sync = (inventory: ShellyLink[]) => {
     links = inventory;
@@ -556,29 +608,44 @@ export function watchShelly(i: Integration, emit: PushEmit) {
       if (wanted.get(id)?.ip !== l.ip) { l.socket.close(); local.delete(id); }
     }
     for (const [id, d] of wanted) {
-      if (local.has(id)) continue;
-      const entry: { ip: string; socket: KeptSocket; status: Status | null } = { ip: d.ip!, socket: null!, status: null };
-      const show = () => { if (entry.status) emit.devices([toDevice(linkOf(id) ?? d, entry.status, "local")]); };
+      const connected = local.get(id);
+      if (connected) { connected.show(); continue; }   // what is added to it may have been read since
+      const entry: Live = { ip: d.ip!, socket: null!, status: null, behind: [], show: () => {} };
+      const show = entry.show = () => {
+        if (!entry.status) return;
+        const now = devicesFrom(i, linkOf(id) ?? d, entry.status, "local"), behind = now.slice(1).map(x => x.id);
+        emit.devices(now);
+        if (behind.join() !== entry.behind.join()) { entry.behind = behind; report(); }
+      };
+      // Something was added to it, changed or removed: its values are asked for again, and the list of devices is made anew
+      const look = (always: boolean) => {
+        if (!entry.status) return;
+        readAdded(i.id, linkOf(id) ?? d, entry.status, always).then(changed => { if (changed) { ask(entry.socket); emit.changed(); } }, () => {});
+      };
       if (isDisplay(d.code)) showDisplay.set(id, show);
       entry.socket = keepSocket({
         name: `Shelly ${d.ip}`,
         quiet: true,
         url: async () => `ws://${d.ip}/rpc`,
-        onOpen: s => s.send({ id: 1, src, method: "Shelly.GetStatus" }),
+        onOpen: ask,
         onMessage: data => {
           let m: { id?: number; method?: string; params?: Record<string, unknown>; result?: Status };
           try { m = JSON.parse(data); } catch { return; }
           const link = linkOf(id) ?? d;
           if (m.id === 1 && m.result) {
             if (!sameDevice(link, m.result)) return;   // another device at that address now
+            const first = !entry.status;
             entry.status = { ...m.result, _dev_info: { id, gen: link.gen, code: link.code, online: true } };
+            if (!first) { show(); return; }
             localResult(i.id, id, true);
             report();
             emit.changed();   // connected: read once (the integration's status)
             if (isDisplay(link.code)) readDisplay(link).then(show, () => {});
-          } else if (m.method === "NotifyEvent" && isDisplay(link.code)) {
-            // A display's side buttons, and its screen's settings changed on the display itself
+          } else if (m.method === "NotifyEvent") {
             const events = Array.isArray(m.params?.events) ? m.params.events as { component?: unknown; event?: unknown }[] : [];
+            if (events.some(e => ADDED_EVENT.test(String(e.event)))) look(true);
+            if (!isDisplay(link.code)) return;
+            // A display's side buttons, and its screen's settings changed on the display itself
             for (const e of events) displayButton(id, e.component, e.event, show);
             if (events.some(e => e.event === "config_changed")) readDisplay(link).then(show, () => {});
             return;
@@ -588,8 +655,9 @@ export function watchShelly(i: Integration, emit: PushEmit) {
             entry.status = m.method === "NotifyFullStatus"
               ? { ...changes, _dev_info: entry.status._dev_info } as Status
               : merge(entry.status, changes) as Status;
+            look(false);
           } else return;
-          emit.devices([toDevice(link, entry.status, "local")]);
+          show();
         },
         onClose: () => { if (entry.status) { entry.status = null; report(); emit.changed(); } },
       });
@@ -609,9 +677,9 @@ export function watchShelly(i: Integration, emit: PushEmit) {
     if (link.ip && !triedRecently(i.id, id) && now._dev_info?.online !== false) {
       const s = await localStatus(link);
       localResult(i.id, id, !!s);
-      if (s) { emit.devices([toDevice(link, s, "local")]); return; }
+      if (s) { emit.devices(devicesFrom(i, link, s, "local")); return; }
     }
-    emit.devices([toDevice(link, now, "cloud")]);
+    emit.devices(devicesFrom(i, link, now, "cloud"));
   }
 
   let cloud: KeptSocket | null = null;
@@ -710,6 +778,7 @@ export const shellyTouch = async (i: Integration, deviceId: string, t: Touch) =>
 
 export async function shellyAction(i: Integration, deviceId: string, key: string, value: unknown) {
   if (DISPLAY_KEY.test(key)) { const d = await displayAt(i, deviceId); return touching(d, () => displayAction(d, key, value)); }
+  if (ADDED_KEY.test(key)) return addedAction(i.id, deviceId, key, value, isThere);
   const m = key.match(/^(switch|light|cover):(\d+)(?::(open|stop|close|position|slat|brightness))?$/);
   const sys = key.match(/^sys:(restart|update)$/);
   if (!m && !sys) throw new Error("Unsupported action");

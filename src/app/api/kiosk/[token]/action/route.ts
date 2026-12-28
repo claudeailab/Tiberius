@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getClientIp } from "@/lib/client-ip";
 import { getIntegration } from "@/lib/integrations/store";
-import { PLAY_FOUND } from "@/lib/integrations/media";
+import { MAX_VALUE, PLAY_FOUND } from "@/lib/integrations/media";
 import { controlDevice } from "@/lib/integrations/control";
 import { kioskAllows } from "@/lib/dashboards/allowed";
 import { kioskBy, kioskDashboard } from "@/lib/dashboards/kiosk";
@@ -13,8 +13,8 @@ const schema = z.object({
   integrationId: z.number().int().positive(),
   deviceId: z.string().min(1).max(100),
   key: z.string().min(1).max(50),
-  value: z.union([z.boolean(), z.string().min(1).max(100), z.number().finite()]).optional(),
-  valueLabel: z.string().max(100).optional(),
+  value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(),
+  valueLabel: z.string().max(MAX_VALUE).optional(),
 });
 
 // A control on a wall screen, recorded as done by the dashboard

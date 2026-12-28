@@ -21,7 +21,7 @@ import { countOf } from "./state";
 import { logProblem } from "./log";
 import { countLinks, saveLinkCounts } from "./links";
 import { listIntegrations, setIntegrationStatus, summarize, type Integration } from "./store";
-import { isDeviceless, type Device, type IntegrationDevices } from "./types";
+import { behindOf, isDeviceless, type Device, type IntegrationDevices } from "./types";
 import { asCommand } from "./again";
 
 // One entry point per job, whatever the platform
@@ -106,7 +106,7 @@ export async function loadDevice(i: Integration, deviceId: string) {
     });
   }
   if (device) device = { ...device, report: device.report ?? reportOf(i.id, deviceId) };
-  return { integration: result.integration, device, error: result.error };
+  return { integration: result.integration, device, behind: result.devices.filter(d => d.through?.id === deviceId).map(behindOf), error: result.error };
 }
 
 export function runDeviceAction(i: Integration, deviceId: string, key: string, value: unknown) {

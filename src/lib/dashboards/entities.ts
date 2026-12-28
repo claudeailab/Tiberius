@@ -1,5 +1,6 @@
 // Shared by the server and the pages: what a dashboard card's entity is now (its name, state in words, number, on/off),
 // whether it counts as an alert, and the entities a device offers to pick from.
+import { optionLabel } from "@/lib/integrations/media";
 import { alerting, attentionOf, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
 import type { Device, DeviceControl, IntegrationSummary, Reading } from "@/lib/integrations/types";
 import { COLORS, PEOPLE, refKey, type Card, type EntityRef } from "./types";
@@ -72,7 +73,7 @@ export function resolve(ref: EntityRef | undefined, devices: DeviceMap): Resolve
       const n = numberShown(c);
       return { ...base, control: c, name, state: n === null ? "—" : `${n}${c.unit ? ` ${c.unit}` : ""}`, number: n, unit: c.unit ?? "", on: null, attention: null };
     }
-    if (c.type === "select") return { ...base, control: c, name, state: c.options.find(o => o.value === c.value)?.label ?? c.value, number: null, unit: "", on: null, attention: null };
+    if (c.type === "select") return { ...base, control: c, name, state: optionLabel(c, c.value) ?? c.value, number: null, unit: "", on: null, attention: null };
     return { ...base, control: c, name, state: c.label, number: null, unit: "", on: null, attention: null };
   }
   if (ref.reading) {

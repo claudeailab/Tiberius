@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { MAX_VALUE } from "@/lib/integrations/media";
 import { requireUser } from "@/lib/api-auth";
 import { getClientIp } from "@/lib/client-ip";
 import { getIntegration } from "@/lib/integrations/store";
@@ -10,8 +11,8 @@ const schema = z.object({
   deviceName: z.string().max(255),
   key: z.string().min(1).max(50),
   label: z.string().max(255),
-  value: z.union([z.boolean(), z.string().min(1).max(100), z.number().finite()]).optional(),
-  valueLabel: z.string().max(100).optional(),   // an option's name or a number with its unit, for the history
+  value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(),
+  valueLabel: z.string().max(MAX_VALUE).optional(),   // an option's name or a number with its unit, for the history
 });
 
 // One control on one device: a switch (true/false), an option list (the option), a number (slider) or a button (no value)

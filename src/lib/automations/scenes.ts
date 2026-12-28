@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { scenes } from "@/lib/db/schema";
 import { numberOf, withNumbers } from "@/lib/numbers";
 import { getIntegration } from "@/lib/integrations/store";
+import { mediaKey } from "@/lib/integrations/media";
 import { controlDevice } from "@/lib/integrations/control";
 import { sceneActions, type Scene, type SceneAction } from "./scene-types";
 
@@ -33,7 +34,8 @@ export async function deleteScene(id: number) {
   await deleteTalk("scene", id);
 }
 
-// Sets every device in the scene at once (one device's actions in order); by: who started it ("Scene: Movie by …").
+const SOURCE = mediaKey("source");
+// Sets every device in the scene at once (one device's actions in order, but where it plays first: a volume is for the speakers chosen); by: who started it ("Scene: Movie by …").
 // Answers what failed, in plain words
 export async function runScene(scene: Pick<Scene, "actions">, by: string, ip?: string): Promise<string[]> {
   const perDevice = new Map<string, SceneAction[]>();
@@ -41,7 +43,7 @@ export async function runScene(scene: Pick<Scene, "actions">, by: string, ip?: s
   const failed: string[] = [];
   await Promise.all([...perDevice.values()].map(async list => {
     const i = await getIntegration(list[0].integrationId);
-    for (const a of list) {
+    for (const a of list.sort((a, b) => Number(b.key === SOURCE) - Number(a.key === SOURCE))) {
       if (!i) { failed.push(`${a.deviceName}: its integration was removed`); return; }
       try { await controlDevice(i, a, by, ip); } catch (err) { failed.push(`${a.deviceName}: ${(err as Error).message}`); }
     }

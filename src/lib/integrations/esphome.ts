@@ -241,6 +241,9 @@ export interface Joiner { ref: string; name: string; there: boolean; volume: num
 export function esphomeJoiners(): Joiner[] {
   return [...links.values()].filter(l => l.room && named(l, ROOM.on)).map(l => ({ ref: l.key, name: l.device.name, there: l.ready, volume: deviceOf(l).device.media?.volume ?? null, ip: addressOf(l.socket?.remoteAddress) }));
 }
+// Told when one of them says something new, such as its volume turned with its own buttons
+const news = shared("esphome-joiners", () => new Set<() => void>());
+export function onJoiners(fn: () => void) { news.add(fn); return () => { news.delete(fn); }; }
 // It plays what comes from Tiberius at this port. Answers whether its Sendspin was on; null: it isn't there now
 export function joinRoom(ref: string, port: number): { sendspin: boolean } | null {
   const l = joiners(ref);
@@ -271,6 +274,7 @@ function tell(l: Link) {
     if (l.closed || !emit) return;
     emit.devices([deviceOf(l).device]);
     emit.covers(coveredOf(id));
+    if (l.room) for (const fn of news) fn();
   }, 250);
   l.soon.unref();
 }

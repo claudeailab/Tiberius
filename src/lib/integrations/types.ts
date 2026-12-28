@@ -250,7 +250,7 @@ export function formatEnergy(wh: number) { return `${round(wh / 1000, wh >= 100_
 export type DeviceControl =
   | { type: "switch"; key: string; label: string; on: boolean }
   | { type: "button"; key: string; label: string }
-  | { type: "select"; key: string; label: string; value: string; options: { value: string; label: string }[] }
+  | { type: "select"; key: string; label: string; value: string; options: { value: string; label: string }[]; speakers?: SpeakerSet }
   | { type: "number"; key: string; label: string; value: number | null; min: number; max: number; step: number; unit?: string; scale?: number };
 // number: value, min, max and step are what the device takes; shown ÷ 10^scale (Tuya: 235 with scale 1 is 23.5)
 
@@ -285,8 +285,14 @@ export interface MediaState {
   source?: string;         // the output it plays on (a Spotify Connect device)
   sources?: { value: string; label: string }[];
   also?: { ref: string; name: string; volume: number | null; there: boolean }[];   // other speakers that play the same, each with its own volume (together.ts)
+  speakers?: SpeakerSet;   // which of them can play at once
+  on?: string;             // where it plays, in words
   supports: MediaKey[];
 }
+
+// Speakers that play the same at once: one of the leads (a HomePod; value: its own among `sources`) with any of the others. The value
+// for that is in `how` (media.ts makes and reads it)
+export interface SpeakerSet { leads: { value: string; label: string; pod: string }[]; others: { ref: string; label: string }[]; how: string }
 
 // What the device said beyond its controls, readings and details, shown on its page only (coverage.ts): more = values
 // Tiberius has no name for yet, as they came; missed = what couldn't be read, or isn't used, and why
@@ -294,7 +300,7 @@ export interface DeviceReport { more: { label: string; value: string }[]; missed
 
 // A small device that only talks to another one near it (a gateway, a hub) never answers on the network and is no cloud
 // device either. hub: the platform doesn't say by which radio
-export const RADIOS = { bluetooth: "Bluetooth", zigbee: "Zigbee", thread: "Thread", hub: "Hub" } as const;
+export const RADIOS = { bluetooth: "Bluetooth", zigbee: "Zigbee", thread: "Thread", infrared: "Infrared", hub: "Hub" } as const;
 export type Radio = keyof typeof RADIOS;
 export type LinkCount = { local: number; total: number; radios?: Partial<Record<Radio, number>> };
 
@@ -315,8 +321,8 @@ export interface Song { play: string; kind: "song" | "artist" | "album" | "playl
 // Spotify: how far a HomePod is as one of its speakers
 export interface Speaker { name: string; state: "ready" | "pair" | "wait" | "problem"; text: string }
 
-// Spotify's players for their dialog: by name (Spotify may give one a new id), and the speakers that can play along (ms later than the HomePod)
-export interface PlayersInfo { players: { name: string; removed: boolean }[]; speakers: { ref: string; name: string; later: number }[] }
+// Spotify's players that were removed here, by name (Spotify may give one a new id), and the speakers that can play along (ms later than the HomePod)
+export interface PlayersInfo { removed: string[]; speakers: { ref: string; name: string; later: number }[] }
 
 // The weather at Home. days: from today; date: YYYY-MM-DD at Home; rain: the chance of it (%)
 export interface Weather {
@@ -333,6 +339,8 @@ export interface Device {
   ip?: string;
   via?: "local" | "cloud";  // how Tiberius reached it on this read: its own local API, or the platform's cloud
   radio?: Radio;            // it isn't on the network itself: what it speaks to the hub or gateway near it
+  through?: { id: string; name: string };   // it was added to another device of the integration (a remote on an infrared controller, a lamp on a bridge), which reaches it
+  adds?: string;          // devices are added to it elsewhere: how, said on its page while it has none
   power?: number;         // watts, now (devices that meter it)
   energy?: number;        // watt-hours, the device's running total
   controls: DeviceControl[];
@@ -350,6 +358,10 @@ export interface Device {
   person?: { state: string; where: "home" | "zone" | "away" | null };   // on dashboards: someone, "Home · 17:10"; null: not known
   report?: DeviceReport;  // only on the device's own page
 }
+
+// A device added to another one, in the list on that one's page
+export const behindOf = ({ id, name, model, kind, online }: Device) => ({ id, name, model, kind, online });
+export type BehindDevice = ReturnType<typeof behindOf>;
 
 // What the pages get for one integration (never the config or its secrets)
 export interface IntegrationSummary {

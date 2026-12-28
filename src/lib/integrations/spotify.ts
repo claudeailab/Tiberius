@@ -7,10 +7,11 @@ import { getDateTimePrefs } from "@/lib/datetime-server";
 import type { Playing, SpotifyReceiver } from "@/lib/airplay/spotify";
 import { getIntegration, listIntegrations, spotifySignInEnds, updateIntegration, type Integration, type SpotifyConfig } from "./store";
 import { homepodSpotify, homepodVolume, onHomepodVolume, spotifyPods } from "./homepod";
-import { esphomeJoiners } from "./esphome";
+import { esphomeJoiners, onJoiners } from "./esphome";
 import type { PushEmit } from "./hub";
-import { PLAY_FOUND, alsoRef, applyMedia, mediaControls, mediaReadings, parseMediaKey } from "./media";
-import { keepTogether, leaveTogether, togetherChoices, togetherNow, togetherOf } from "./together";
+import { expectChange } from "./history";
+import { ALL_VOLUMES, PLAY_FOUND, allTo, alsoKey, alsoRef, applyMedia, mediaControls, mediaReadings, parseMediaKey, togetherOf, withMedia } from "./media";
+import { keepTogether, leaveTogether, speakerSet, togetherNow } from "./together";
 import type { Device, MediaKey, MediaState, PlayersInfo, Song } from "./types";
 import { fetchAgain } from "./again";
 
@@ -124,7 +125,7 @@ async function accessToken(i: Integration): Promise<string> {
 }
 
 // The player shown now: the one last read, else the saved one
-const nameOf = (m: MediaState) => m.sources?.find(s => s.value === m.source)?.label;
+const nameOf = (m: MediaState) => m.sources?.find(s => s.value === m.source)?.label ?? m.on;
 // With others: the HomePod's own name
 const playerOf = (m: MediaState) => { const t = togetherOf(m.source ?? ""); return t ? spotifyPods().find(p => p.id === t.pod)?.name : nameOf(m); };
 const playerName = (i: Integration) => { const m = shown.get(i.id)?.media; return m ? playerOf(m) : (i.config as SpotifyConfig).player?.name; };
@@ -271,7 +272,7 @@ export async function listSpotifyDevices(i: Integration): Promise<Device[]> {
     controls: mediaControls(media),
     readings: [
       ...mediaReadings(media),
-      ...output ? [{ key: "output", label: "Playing on", value: media.also ? nameOf(media)! : `${output.name} (${output.type})`, group: "sensor" as const }] : [],
+      ...output ? [{ key: "output", label: "Playing on", value: media.also ? media.on! : `${output.name} (${output.type})`, group: "sensor" as const }] : [],
     ],
     details: [
       { label: "Account", value: c.account || "—" },
@@ -286,39 +287,47 @@ export async function listSpotifyDevices(i: Integration): Promise<Device[]> {
   return [device];
 }
 
-// The list as it is shown: with the HomePods and other speakers together, and without what was removed. What plays now stays in it
+// The players as they are shown: with the speakers that play along, and without the ones removed here. What plays on a removed one
+// (Spotify opened on a phone) is still shown, with its name
 async function arrange(i: Integration, media: MediaState) {
-  const c = i.config as SpotifyConfig, kept = await keepTogether(c);
+  const c = i.config as SpotifyConfig, kept = await keepTogether(c), gone = (name: string) => !!c.removed?.includes(name);
   if (JSON.stringify(kept ?? undefined) !== JSON.stringify(c.together)) await saveSpotify(i, { together: kept ?? undefined });
-  const player = nameOf(media), both = togetherNow(c, player), choices = media.supports.includes("source") ? togetherChoices() : [];
-  const all = [...media.sources ?? [], ...choices, ...both && !choices.some(x => x.value === both.value) ? [both] : []].map(({ value, label }) => ({ value, label }));
+  const both = togetherNow(c, nameOf(media));
+  media.on = both?.label ?? nameOf(media);
+  media.sources = media.sources?.filter(s => !gone(s.label));
+  media.speakers = media.supports.includes("source") ? speakerSet(media.sources ?? [], (name, ref) => !gone(name) || !!both?.also.some(j => j.ref === ref)) : undefined;
   if (both) { media.source = both.value; media.also = both.also.map(({ ref, name, volume, there }) => ({ ref, name, volume, there })); }
-  media.sources = all.filter(s => s.value === media.source || !c.removed?.includes(s.label));
 }
 
 export function playersOf(i: Integration): PlayersInfo {
-  const c = i.config as SpotifyConfig, removed = c.removed ?? [], now = shown.get(i.id)?.media;
-  const names = [...new Set([...(now?.sources ?? []).map((s: { label: string }) => s.label), ...togetherChoices().map(s => s.label), ...removed])].sort((a, b) => a.localeCompare(b));
-  return { players: names.map(name => ({ name, removed: removed.includes(name) })), speakers: spotifyPods().length ? esphomeJoiners().map(j => ({ ref: j.ref, name: j.name, later: c.later?.[j.ref] ?? 0 })) : [] };
+  const c = i.config as SpotifyConfig, removed = c.removed ?? [];
+  return { removed: [...removed].sort((a, b) => a.localeCompare(b)), speakers: spotifyPods().length ? esphomeJoiners().filter(j => !removed.includes(j.name)).map(j => ({ ref: j.ref, name: j.name, later: c.later?.[j.ref] ?? 0 })) : [] };
 }
 
-// Players left out of the list, or in it again; and how much later one of the other speakers is heard
+// Players removed, or brought back; and how much later one of the other speakers is heard
 export async function setPlayers(i: Integration, patch: Pick<SpotifyConfig, "removed" | "later">) {
   const { player } = i.config as SpotifyConfig;
   await saveSpotify(i, { ...patch, ...player && patch.removed?.includes(player.name) ? { player: undefined } : {} });
   await keepTogether(i.config as SpotifyConfig);
 }
 
-// Playing on one of Tiberius' HomePods, its volume shows here as soon as it changes, wherever that was
+// The volume of a HomePod, and of each speaker that plays along, shows here as soon as it changes, wherever that was: also with
+// the buttons on the speaker itself
 export function watchSpotify(i: Integration, emit: PushEmit) {
-  const off = onHomepodVolume((name, volume) => {
-    const d = shown.get(i.id);
-    if (!d?.media || playerOf(d.media) !== name || d.media.volume === volume || !d.media.supports.includes("volume")) return;
-    const next = applyMedia(d, "volume", volume);
-    shown.set(i.id, next);
-    emit.devices([next]);
-  });
-  return () => { off(); shown.delete(i.id); };
+  const show = (next: Device) => { shown.set(i.id, next); emit.devices([next]); };
+  const offs = [
+    onHomepodVolume((name, volume) => {
+      const d = shown.get(i.id);
+      if (d?.media && playerOf(d.media) === name && d.media.volume !== volume && d.media.supports.includes("volume")) show(applyMedia(d, "volume", volume));
+    }),
+    onJoiners(() => {
+      const d: Device | undefined = shown.get(i.id), was = d?.media?.also;
+      if (!d?.media || !was) return;
+      const all = esphomeJoiners(), also = was.map(a => { const j = all.find(x => x.ref === a.ref); return j ? { ...a, volume: j.volume, there: j.there } : a; });
+      if (JSON.stringify(also) !== JSON.stringify(was)) show(withMedia(d, { ...d.media, also }));
+    }),
+  ];
+  return () => { for (const off of offs) off(); shown.delete(i.id); };
 }
 
 // The player a command is for when nothing is active: the chosen one, never another speaker; without a choice, the
@@ -419,10 +428,25 @@ async function startAt(i: Integration, id: string, was: Playing) {
   return play({ uris: [was.uri, ...was.next] });
 }
 
+// Every speaker that plays now, each in its share (allTo)
+async function setVolumes(i: Integration, value: unknown): Promise<unknown> {
+  if (typeof value !== "number" || value < 0 || value > 100) throw new Error("Choose a volume from 0 to 100");
+  const name = playerName(i), also = togetherNow(i.config as SpotifyConfig, name)?.also;
+  if (!also) return spotifyAction(i, "player", "media:volume", value);
+  const next = allTo({ volume: homepodVolume(name)?.volume ?? shown.get(i.id)?.media?.volume, also }, Math.round(value));
+  const each = [{ name, key: "media:volume", volume: next.volume ?? null }, ...next.also.filter(a => a.there).map(a => ({ name: a.name, key: alsoKey(a.ref), volume: a.volume }))].filter(e => e.volume !== null);
+  const failed = (await Promise.all(each.map(async e => {
+    expectChange(i.id, "player", e.key, e.volume!);         // the history has the one change that was asked for
+    try { await spotifyAction(i, "player", e.key, e.volume); } catch (err) { return `${e.name}: ${describeError(err)}`; }
+  }))).filter(Boolean);
+  if (failed.length) throw new Error(failed.join(". "));
+}
+
 // One command; Spotify plays on the active device, or on the saved player when none is active
 export async function spotifyAction(i: Integration, deviceId: string, key: string, value: unknown) {
   if (deviceId !== "player") throw new Error("Unknown device");
   if (key === PLAY_FOUND) return playFound(i, value);
+  if (key === ALL_VOLUMES) return setVolumes(i, value);
   const other = alsoRef(key);
   if (other !== null) {
     const [id, ...device] = other.split(":"), on = (i.config as SpotifyConfig).together?.with.some(w => w.ref === other) ? await getIntegration(Number(id) || 0) : null;

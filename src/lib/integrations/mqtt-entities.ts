@@ -23,10 +23,13 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 // The device an entity belongs to; one without a device is its own
 export const deviceIdOf = (e: Entity) => {
-  const d = isObject(e.config.device) ? e.config.device : {}, ids = d.identifiers, first = Array.isArray(ids) ? ids[0] : ids;
+  const d = aboutOf(e), ids = d.identifiers, first = Array.isArray(ids) ? ids[0] : ids;
   const id = str(first) ?? (Array.isArray(d.connections) ? texts((d.connections as unknown[][]).flat()).join("_") : undefined) ?? e.uid;
   return createHash("sha1").update(id).digest("hex").slice(0, 12);
 };
+const aboutOf = (e: Entity): Json => isObject(e.config.device) ? e.config.device : {};
+export const identifiersOf = (e: Entity) => [aboutOf(e).identifiers].flat().map(str).filter((x): x is string => !!x);
+export const viaOf = (e: Entity) => str(aboutOf(e).via_device);
 const shortOf = (e: Entity) => createHash("sha1").update(e.uid).digest("hex").slice(0, 8);
 
 // Every topic an entity says something on
@@ -367,10 +370,14 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
 
 const FIRST: DeviceKind[] = ["vacuum", "cover", "light", "plug", "switch", "other", "sensor", "remote"];
 
+export function nameOf(entities: Entity[]): string {
+  const about = entities.map(aboutOf).reduce<Json>((a, d) => ({ ...a, ...d }), {});
+  return str(about.name)?.trim() || str(entities[0].config.name)?.trim() || str(about.model)?.trim() || "MQTT device";
+}
+
 // One device from everything it announced, and how each of its controls is sent
 export function mqttDevice(id: string, entities: Entity[], t: Topics): { device: Device; sends: Map<string, Send> } {
-  const about = entities.map(e => e.config.device).filter(isObject).reduce<Json>((a, d) => ({ ...a, ...d }), {});
-  const name = str(about.name)?.trim() || str(entities[0].config.name)?.trim() || str(about.model)?.trim() || "MQTT device";
+  const about = entities.map(aboutOf).reduce<Json>((a, d) => ({ ...a, ...d }), {}), name = nameOf(entities);
   const b: Built = { controls: [], readings: [], sends: new Map(), more: [], missed: [], kinds: [] };
   const sorted = [...entities].sort((x, y) => Number(!!x.config.entity_category) - Number(!!y.config.entity_category) || x.uid.localeCompare(y.uid));
   for (const e of sorted) build(e, name, t, b);

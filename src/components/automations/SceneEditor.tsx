@@ -1,5 +1,7 @@
 "use client";
 
+import { PlayerList } from "@/components/integrations/PlaysOn";
+import { optionLabel } from "@/lib/integrations/media";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, History, Play, Plus, Save, Search, Sparkles, Trash2, X } from "lucide-react";
@@ -36,7 +38,7 @@ function actionOf(item: Item, c: DeviceControl): SceneAction {
   const base = { integrationId: item.integration.id, deviceId: item.device.id, deviceName: item.device.name, key: c.key, label: c.label };
   switch (c.type) {
     case "switch": return { ...base, value: c.on };
-    case "select": { const v = c.value || c.options[0]?.value; return { ...base, value: v, valueLabel: c.options.find(o => o.value === v)?.label }; }
+    case "select": { const v = c.value || c.options[0]?.value; return { ...base, value: v, valueLabel: optionLabel(c, v) }; }
     case "number": { const v = c.value ?? c.min; return { ...base, value: v, valueLabel: shownValue(c, v) }; }
     case "button": return base;
   }
@@ -292,7 +294,7 @@ function DeviceSettings({ k, item, loading, actions, onToggle, onValue, onRemove
         {item ? controls.map(c => {
           const a = actions.find(x => x.key === c.key);
           return (
-            <div key={c.key} className="flex min-h-11 items-center gap-2.5 px-3 py-1.5">
+            <div key={c.key} className={cn("flex min-h-11 items-center gap-2.5 px-3 py-1.5", c.type === "select" && c.speakers && "flex-wrap")}>
               <input type="checkbox" checked={!!a} onChange={e => onToggle(c, e.target.checked)} aria-label={`Set ${c.label}`} className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--color-primary)]" />
               <span className={cn("min-w-0 flex-1 wrap-break-word text-sm", !a && "text-muted-foreground")}>{c.label}</span>
               {a && <ValueEditor control={c} action={a} onValue={onValue} />}
@@ -321,6 +323,7 @@ function ValueEditor({ control: c, action: a, onValue }: { control: DeviceContro
     case "button":
       return <span className="shrink-0 text-xs text-muted-foreground">Pressed</span>;
     case "select":
+      if (c.speakers) return <div className="basis-full pl-6"><PlayerList of={c} value={String(a.value ?? "")} onChange={(v, l) => onValue(c.key, v, l)} /></div>;
       return (
         <Select value={String(a.value ?? "")} onValueChange={v => onValue(c.key, v, c.options.find(o => o.value === v)?.label)}>
           <SelectTrigger className="h-8 w-auto max-w-[55%] shrink-0" aria-label={c.label}><SelectValue /></SelectTrigger>

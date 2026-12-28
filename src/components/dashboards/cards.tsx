@@ -6,8 +6,7 @@ import { CameraOff, Droplets, Minus, Plus, Search, Speaker, Wind } from "lucide-
 import { wmo } from "@/components/dashboards/weather-icons";
 import { Range } from "@/components/ui/range";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem } from "@/components/ui/select";
-import { SelectTrigger as PlayerTrigger } from "@radix-ui/react-select";
+import { PlaysOn } from "@/components/integrations/PlaysOn";
 import { SongSearch } from "@/components/integrations/SongSearch";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -481,18 +480,17 @@ function MediaCard({ card, dash }: { card: Card; dash: Dash }) {
   const art = !!m?.artwork;
   const center = alignOf(card) === "center";
   const disabled = !m;
-  const sources = m?.supports.includes("source") ? m.sources ?? [] : [], now = sources.find(s => s.value === m?.source);
+  const sources = m?.supports.includes("source") ? m.sources ?? [] : [], now = m?.on ?? sources.find(s => s.value === m?.source)?.label;
   const searches = !!m?.supports.length && r.entry!.integration.provider === "spotify", tools = searches || sources.length > 0;
   const tool = cn("shrink-0 items-center justify-center rounded-full border transition-colors", art ? "border-white/25 bg-black/35 text-white hover:bg-black/60" : "border-edge bg-card text-foreground hover:bg-accent");
   const search = (size: string) => searches && <button type="button" aria-label="Search a song to play" title="Search a song to play" onClick={() => setSearching(true)} className={cn(tool, size, "aspect-square p-0!")}><Search aria-hidden className="h-1/2 w-1/2" /></button>;
   // Where it plays: its name when there is room for it
   const player = (size: string) => sources.length > 0 && (
-    <Select value={m!.source ?? ""} onValueChange={v => run("source", v, sources.find(s => s.value === v)?.label)}>
-      <PlayerTrigger aria-label={`${MEDIA_LABELS.source}: ${now?.label ?? "not chosen"}`} title={MEDIA_LABELS.source} className={cn(tool, "min-w-0", size)}>
-        <span className="flex min-w-0 items-center gap-[0.4em] text-[clamp(0.6875rem,min(3.4cqi,7cqh),1rem)] font-medium"><Speaker aria-hidden className="h-[1.25em] w-[1.25em] shrink-0" /><span className="max-w-[34cqi] truncate [@container(max-width:18rem)_or_(max-height:7rem)]:hidden">{now?.label ?? "Choose a player"}</span></span>
-      </PlayerTrigger>
-      <SelectContent>{sources.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
-    </Select>
+    <PlaysOn media={m!} run={run} trigger={
+      <button type="button" aria-label={`${MEDIA_LABELS.source}: ${now ?? "not chosen"}`} title={MEDIA_LABELS.source} className={cn(tool, "min-w-0", size)}>
+        <span className="flex min-w-0 items-center gap-[0.4em] text-[clamp(0.6875rem,min(3.4cqi,7cqh),1rem)] font-medium"><Speaker aria-hidden className="h-[1.25em] w-[1.25em] shrink-0" /><span className="max-w-[34cqi] truncate [@container(max-width:18rem)_or_(max-height:7rem)]:hidden">{now ?? "Choose a player"}</span></span>
+      </button>
+    } />
   );
   // Shown as playing at once, put back when Spotify refused
   async function play(s: Song) {

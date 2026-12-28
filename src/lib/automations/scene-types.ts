@@ -1,5 +1,6 @@
 // Shared by the server and the pages: a scene is a list of device controls set together
 import { z } from "zod";
+import { MAX_VALUE } from "@/lib/integrations/media";
 import type { Device } from "@/lib/integrations/types";
 
 export const sceneAction = z.object({
@@ -8,8 +9,8 @@ export const sceneAction = z.object({
   deviceName: z.string().max(255),
   key: z.string().min(1).max(50),
   label: z.string().max(255),
-  value: z.union([z.boolean(), z.string().min(1).max(100), z.number().finite()]).optional(),   // none: a button
-  valueLabel: z.string().max(100).optional(),
+  value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(),   // none: a button
+  valueLabel: z.string().max(MAX_VALUE).optional(),
 });
 export const MAX_ACTIONS = 200;
 export const sceneActions = z.array(sceneAction).max(MAX_ACTIONS);
