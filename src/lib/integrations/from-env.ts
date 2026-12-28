@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { logAudit } from "@/lib/audit";
+import { hashOf } from "@/lib/companion/token";
 import { getSetting, setSetting } from "@/lib/encryption";
 import { describeError } from "@/lib/errors";
 import { getHome, listZones, saveZone } from "@/lib/location/zones";
@@ -75,7 +76,10 @@ async function applyOne(kind: Kind, slot: string, applied: Applied): Promise<boo
   const v = reader(slot);
   if (!yes(v("ENABLED"))) return false;
   const fields = kind.fields(v), hash = createHash("sha256").update(JSON.stringify([fields, v("NAME"), v("TOKEN"), v("MODEL"), v("EFFORT")])).digest("hex");
-  if (applied[slot]?.hash === hash) return false;
+  // Companion's token is always the one given here: its page shows it
+  const own = kind.provider === "companion" && v("TOKEN") && applied[slot] ? await getIntegration(applied[slot].id) : null;
+  const replaced = own?.config.provider === "companion" && own.config.hash !== hashOf(v("TOKEN"));
+  if (applied[slot]?.hash === hash && !replaced) return false;
 
   const label = providerInfo(kind.provider)!.label;
   const parsed = integrationInput.safeParse({ provider: kind.provider, name: v("NAME") || label, ...fields });

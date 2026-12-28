@@ -1691,3 +1691,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Asked: the same as with Home Assistant. Companion's Home Assistant module works unchanged, so nothing is installed. Tested with the module's own code (2.0.3), every kind of action and feedback; not with a real Stream Deck.
 - Found by that test: a button pressed in the first seconds after a restart failed, as the devices come back one integration after the other. A known entity is waited for (8 s).
 - A power reading goes from W to kW by itself: Companion gets W always, or a button's text would jump from 950 to 1.2.
+
+## "It's not clear how I create the access token" (v0.1.281)
+
+- With `TIBERIUS_COMPANION_TOKEN` the integration's page shows that token to copy; without it, the button Generate access token.

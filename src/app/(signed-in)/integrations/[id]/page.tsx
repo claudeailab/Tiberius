@@ -7,6 +7,7 @@ import { getIntegration, summarize } from "@/lib/integrations/store";
 import { pageWrapper } from "@/lib/ui-conventions";
 import { isAiIntegration, savedAi } from "@/lib/integrations/ai";
 import { isElevenLabs, savedElevenLabs } from "@/lib/integrations/elevenlabs";
+import { composeToken, isComposeToken } from "@/lib/companion/token";
 import { getAddresses } from "@/lib/dashboards/access";
 import { CompanionDetail } from "@/components/integrations/CompanionDetail";
 import { ElevenLabsDetail } from "@/components/integrations/ElevenLabsDetail";
@@ -27,7 +28,7 @@ export default async function IntegrationPage({ params, searchParams }: { params
     <div className={pageWrapper}>
       {isAiIntegration(integration) ? <AiDetail key={integration.id} initial={await savedAi(integration)} />
         : isElevenLabs(integration) ? <ElevenLabsDetail key={integration.id} initial={await savedElevenLabs(integration)} />
-        : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} />
+        : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} fixed={integration.config.provider === "companion" && isComposeToken(integration.config.hash) ? composeToken() : null} />
         : <IntegrationDetail key={integration.id} initial={summarize(integration)} signin={signin === "ok" || signin === "failed" || signin === "address" ? signin : undefined} />}
     </div>
   );

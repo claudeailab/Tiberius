@@ -1900,7 +1900,7 @@ const scenes = [
       const integration = { id: Number(sql("SELECT MAX(id) FROM webapp_integrations")), number: 1, provider: "companion", name: "Bitfocus Companion", method: "token", status: "connected", statusMessage: "Connected from 192.0.2.40", checkedAt: null, token: true };
       await p.route("**/token", r => r.fulfill({ json: { token: `tiberius_${"Sample0Token".repeat(4).slice(0, 43)}`, integration, devices: [] } }));
       await p.goto(base + "/integrations/1", { waitUntil: "load" });
-      await p.getByRole("button", { name: "Create token" }).click();
+      await p.getByRole("button", { name: "Generate access token" }).click();
       await p.getByText("isn't shown again").waitFor();
       await p.waitForTimeout(800);
       await p.getByText("Home Assistant Url").locator("xpath=ancestor::li").locator("code").evaluate(e => { e.textContent = "http://192.0.2.10:8028"; });

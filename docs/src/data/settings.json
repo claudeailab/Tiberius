@@ -653,7 +653,7 @@
       {
         "name": "TIBERIUS_COMPANION_TOKEN",
         "what": "Lets Companion control your home.",
-        "enter": "The output of `openssl rand -hex 32`. Empty: create one on its page."
+        "enter": "The line that `openssl rand -hex 32` prints in a terminal, or any 24 or more letters and digits. Empty: generate one on its page."
       }
     ]
   },

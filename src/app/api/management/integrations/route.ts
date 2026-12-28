@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
+import { composeToken, hashOf, isComposeToken } from "@/lib/companion/token";
 import { describeError } from "@/lib/errors";
 import { addCamera, addEsphome } from "@/lib/integrations/cameras";
 import { esphomeProblem } from "@/lib/integrations/esphome";
@@ -52,6 +53,9 @@ export async function POST(req: NextRequest) {
   }
   const config = await buildConfig(parsed.data);
   if (typeof config === "string") return NextResponse.json({ error: config }, { status: 400 });
+  // Removed and added again: the token of docker-compose.yml is its token, unless another one has it
+  const token = config.provider === "companion" && !config.hash ? composeToken() : null;
+  if (config.provider === "companion" && token && !(await listIntegrations()).some(i => i.config.provider === "companion" && isComposeToken(i.config.hash))) config.hash = hashOf(token);
 
   const id = await createIntegration(parsed.data.name, config);
   await logAudit({ userEmail: user.email, action: "create", resource: "integration", detail: `${config.provider}: ${parsed.data.name}`, ip: getClientIp(req) });

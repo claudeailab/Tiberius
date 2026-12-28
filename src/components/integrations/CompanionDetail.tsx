@@ -34,8 +34,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-// Bitfocus Companion: what to fill in there. Its token is shown once, when it is made; the state follows by itself
-export function CompanionDetail({ initial, address }: { initial: IntegrationSummary; address: string }) {
+// Bitfocus Companion: what to fill in there. fixed: the token from docker-compose.yml, always shown;
+// one generated here is shown once. The state follows by itself
+export function CompanionDetail({ initial, address, fixed }: { initial: IntegrationSummary; address: string; fixed: string | null }) {
   const [i, setI] = useState(initial);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,10 +46,10 @@ export function CompanionDetail({ initial, address }: { initial: IntegrationSumm
   async function create() {
     setBusy(true);
     const res = await fetch(`/api/management/integrations/${i.id}/token`, { method: "POST" }).catch(() => null);
-    const json = await res?.json().catch(() => null) as (IntegrationDevices & { token: string }) | null;
+    const json = await res?.json().catch(() => null) as (IntegrationDevices & { token: string; error?: string }) | null;
     setBusy(false);
     setAsking(false);
-    if (!res?.ok || !json) { failed("The token wasn't created"); return; }
+    if (!res?.ok || !json) { failed(json?.error ?? "The token wasn't generated"); return; }
     setToken(json.token);
     setI(json.integration);
   }
@@ -65,25 +66,22 @@ export function CompanionDetail({ initial, address }: { initial: IntegrationSumm
       <div className="ui-card max-w-2xl rounded-xl border border-edge bg-card p-4 shadow-xs">
         <ol className="flex flex-col gap-5">
           <Step n={1} title="In Companion, open Connections and add “Home Assistant: Server”">
-            <p>Tiberius answers it as a Home Assistant does. The one you have can stay beside it.</p>
+            <p>Tiberius is detected as a Home Assistant installation</p>
           </Step>
           <Step n={2} title="Home Assistant Url"><ToCopy what="address" text={address} /></Step>
           <Step n={3} title="Access Token">
-            {token ? <><ToCopy what="access token" text={token} /><p>Copy it now: it isn&apos;t shown again.</p></> : (
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <Button variant={i.token ? "outline" : "default"} onClick={() => { if (i.token) setAsking(true); else void create(); }} loading={busy && !asking}><KeyRound className="mr-1.5 h-4 w-4" />{i.token ? "New token" : "Create token"}</Button>
-                {i.token && <span>One is in use. A new one takes its place.</span>}
-              </span>
+            {fixed ? <ToCopy what="access token" text={fixed} /> : token ? <><ToCopy what="access token" text={token} /><p>Copy it now: it isn&apos;t shown again.</p></> : (
+              <Button className="self-start" variant={i.token ? "outline" : "default"} onClick={() => { if (i.token) setAsking(true); else void create(); }} loading={busy && !asking}><KeyRound className="mr-1.5 h-4 w-4" />Generate access token</Button>
             )}
           </Step>
           <Step n={4} title="Save, then open Buttons and add an action or a preset">
-            <p>Every device, scene and flow is in its lists. Presets are ready-made buttons that light up when something is on.</p>
+            <p>Every device, scene and flow is now available in Bitfocus Companion</p>
           </Step>
         </ol>
         <a href="https://claudeailab.github.io/Tiberius/integrations/companion/" target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">What each button can do <ExternalLink className="h-3 w-3" /></a>
       </div>
 
-      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Make a new token?" description="Companion's buttons stop working until you paste the new one there." action="New Token" busy={busy} onConfirm={create} />
+      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Generate a new access token?" description="Companion's buttons stop working until you paste the new one there." action="Generate" busy={busy} onConfirm={create} />
     </>
   );
 }

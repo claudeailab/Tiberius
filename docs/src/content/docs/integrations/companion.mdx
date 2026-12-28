@@ -17,7 +17,7 @@ import Shot from '../../../components/Shot.astro';
 <Steps>
 
 1. Open **Management → Integrations**, press **Add Integration** and choose **Bitfocus Companion**.
-2. On its page, press **Create token** and copy the token. It is shown once.
+2. On its page, press **Generate access token** and copy the token. It is shown once.
 3. In Companion, open **Connections** and add **Home Assistant: Server**.
 4. Paste the **Home Assistant Url** and the **Access Token** from Tiberius, and save.
 
@@ -32,7 +32,7 @@ Add to `.env`:
 
 <Settings of="companion" />
 
-Then run `docker compose up -d`, and in Companion add the connection **Home Assistant: Server** with your Tiberius address, such as `http://192.0.2.10:8028`, and this token.
+Then run `docker compose up -d`, and in Companion add the connection **Home Assistant: Server** with your Tiberius address, such as `http://192.0.2.10:8028`, and this token. The integration's page shows both to copy. While the token is in `.env`, it can only be changed there.
 
 </TabItem>
 </Tabs>
@@ -76,7 +76,7 @@ Keep both connections while you move. On each button choose the Tiberius connect
 
 | You see | Do this |
 |:--|:--|
-| `ERR_INVALID_AUTH` in Companion | Press **New token** in Tiberius and paste it in Companion |
+| `ERR_INVALID_AUTH` in Companion | Copy the token from the integration's page in Tiberius into Companion again, or press **Generate access token** there for a new one |
 | `ERR_CANNOT_CONNECT` | Use Tiberius' address on your own network, with its port. A public address may ask for a sign-in first |
 | A device is missing | Restarts and firmware updates are left out, and so are phones and computers on your network. Everything else is there once its integration answers |
 
