@@ -1,4 +1,5 @@
 // What a wall screen may reach: only what its dashboard shows, and of a device only what the card on it works with
+import { isAcKey } from "@/lib/integrations/ac";
 import { isMediaKey, PLAY_FOUND } from "@/lib/integrations/media";
 import { powerSwitchesOf } from "@/lib/integrations/state";
 import type { Device, DeviceControl, IntegrationSummary } from "@/lib/integrations/types";
@@ -20,7 +21,7 @@ function works(c: Card, r: EntityRef, integrationId: number, device: Device, con
     case "button": return c.action === "press" ? r.control === control.key && control.type === "button"
       : c.action === "toggle" && control.type === "switch" && (whole ? powerSwitchesOf(device).some(s => s.key === control.key) : r.control === control.key);
     case "entities": case "picture": return switchOf(shown)?.key === control.key;
-    case "thermostat": return !!c.entity && entityKey(r) === entityKey(c.entity) && r.control === control.key && control.type === "number";
+    case "thermostat": return (whole && !!device.ac && isAcKey(control.key)) || !!c.entity && entityKey(r) === entityKey(c.entity) && r.control === control.key && control.type === "number";
     case "media": return whole && (isMediaKey(control.key) || control.key === PLAY_FOUND);
     case "camera": return !!device.screen && (control.key === "ui:on" || control.key === "ui:off");
     // The outlet that is placed itself, or what the menu of a device has

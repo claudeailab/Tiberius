@@ -1,4 +1,5 @@
 import { shared } from "@/lib/shared";
+import { acControls, acKey, acNow, acOf, codeFor, isAcKey, type AcCode } from "./ac";
 import { linkData, linkDataNow, saveLinkData, type ShellyLink } from "./links";
 import { shellyModel } from "./shelly-models";
 import type { Device, DeviceControl, Reading } from "./types";
@@ -160,20 +161,28 @@ const REMOTES: Record<string, string> = { tv: "TV", ac: "Air conditioner", fan: 
 const labelOf = (c: ShellyAdded) => { const name = c.name ?? c.fn ?? `Button ${idOf(c.key)}`; return /^[a-z0-9_]+$/.test(name) ? title(name) : name; };
 const codeKey = (c: ShellyAdded) => `ir:${c.uid ?? idOf(c.key)}`;
 
-function remote(id: string, r: ShellyAdded, added: ShellyAdded[], status: Status): Pick<Device, "id" | "name" | "model" | "kind" | "radio" | "controls" | "readings"> & { about: [string, string][] } {
+const codeOf = (c: ShellyAdded): AcCode => ({ id: idOf(c.key)!, key: codeKey(c), label: labelOf(c), name: c.name ?? "", fn: c.fn });
+// The codes it sent last, the newest first (up to 15), whoever asked for them
+const sentTo = (status: unknown) => ((obj(status).last_emitted ?? []) as { id?: number }[]).flatMap(x => x.id ?? []);
+
+function remote(id: string, r: ShellyAdded, added: ShellyAdded[], status: Status): Pick<Device, "id" | "name" | "model" | "kind" | "radio" | "controls" | "readings" | "ac"> & { about: [string, string][] } {
   // On and off first, whatever the order they were added in
   const codes = added.filter(c => kindOf(c) === "ircode" && c.of === idOf(r.key)).sort((a, b) => Number(/^power/i.test(b.fn ?? b.name ?? "")) - Number(/^power/i.test(a.fn ?? a.name ?? "")));
   // Two by one name are told apart by what they do ("power": power_on, power_off), else by a number
   const named = codes.map(labelOf), labels = codes.map((c, n) => c.fn && named.filter(l => l === named[n]).length > 1 ? title(c.fn) : named[n]);
   const again = (n: number) => labels.indexOf(labels[n]) === labels.lastIndexOf(labels[n]) ? "" : ` ${labels.slice(0, n + 1).filter(l => l === labels[n]).length}`;
-  const sent = (obj(status[r.key]).last_emitted as { id?: number }[] | undefined)?.[0]?.id;
+  const [sent] = sentTo(status[r.key]);
   const last = codes.findIndex(c => idOf(c.key) === sent);
+  // An air conditioner's codes are its states: an air conditioner, not a hundred buttons
+  const ac = acOf(codes.map(codeOf));
   const appliance = r.type && (REMOTES[r.type.toLowerCase()] ?? title(r.type));
+  const about: [string, string][] = r.model ? [["Codes for", r.model]] : [];
+  if (ac) return { id, name: r.name ?? "Air conditioner", model: "Infrared remote", kind: "ac", radio: "infrared", ...acControls(ac, acNow(ac, sentTo(status[r.key]))), readings: [], about };
   return {
     id, name: r.name ?? "Infrared remote", model: appliance ? `${appliance} remote` : "Infrared remote", kind: "remote", radio: "infrared",
     controls: codes.map((c, n) => ({ type: "button", key: codeKey(c), label: `${labels[n]}${again(n)}` })),
     readings: last < 0 ? [] : [{ key: "last", label: "Last button sent", value: `${labels[last]}${again(last)}`, group: "sensor" }],
-    about: r.model ? [["Codes for", r.model]] : [],
+    about,
   };
 }
 
@@ -226,12 +235,21 @@ export function addedDevices(d: ShellyLink, parent: Pick<Device, "name" | "onlin
 
 const gone = (err: unknown) => /not found|no handler|-105|invalid.*id/i.test(err instanceof Error ? err.message : "");
 
+// An infrared remote and its codes
+function remoteAt(d: ShellyLink, added: ShellyAdded[], deviceId: string) {
+  const r = added.find(a => kindOf(a) === "irdevice" && `${d.id}-${a.uid ?? idOf(a.key)}` === deviceId);
+  return r && { r, codes: added.filter(a => kindOf(a) === "ircode" && a.of === idOf(r.key)) };
+}
+
 // What a key of an added device, or of a virtual component, is on the device's own API; null: nothing it has
-function callOf(d: ShellyLink, added: ShellyAdded[], deviceId: string, key: string, value: unknown): [string, Record<string, unknown>] | null {
+function callOf(d: ShellyLink, added: ShellyAdded[], deviceId: string, key: string, value: unknown, sent: number[] = []): [string, Record<string, unknown>, ReturnType<typeof acNow>?] | null {
   if (key.startsWith("ir:")) {
-    const r = added.find(a => kindOf(a) === "irdevice" && `${d.id}-${a.uid ?? idOf(a.key)}` === deviceId);
-    const c = r && added.find(a => kindOf(a) === "ircode" && a.of === idOf(r.key) && codeKey(a) === key);
+    const c = remoteAt(d, added, deviceId)?.codes.find(a => codeKey(a) === key);
     return c ? ["IRCode.Emit", { id: idOf(c.key) }] : null;
+  }
+  if (isAcKey(key)) {
+    const kinds = acOf(remoteAt(d, added, deviceId)?.codes.map(codeOf) ?? []), found = kinds && codeFor(kinds, acNow(kinds, sent), key, value);
+    return found ? ["IRCode.Emit", { id: found.code.id }, found.now] : null;
   }
   if (key === "trv:target") {
     const b = added.find(a => kindOf(a) === "blutrv" && a.addr && `ble-${bare(a.addr)}` === deviceId), t = num(value);
@@ -249,19 +267,25 @@ function callOf(d: ShellyLink, added: ShellyAdded[], deviceId: string, key: stri
   }
 }
 
-export const ADDED_KEY = /^(ir:|trv:target$|set:(boolean|number|enum|button):\d+$)/;
+export const ADDED_KEY = /^(ir:|ac:|trv:target$|set:(boolean|number|enum|button):\d+$)/;
 
-// there: the device at that address is still this one
-export async function addedAction(integrationId: number, deviceId: string, key: string, value: unknown, there: (d: ShellyLink) => Promise<boolean>) {
+// there: the device at that address is still this one; expect: what else changes with it, which nobody has to be told. Answers the
+// Shelly that did it
+export async function addedAction(integrationId: number, deviceId: string, key: string, value: unknown, there: (d: ShellyLink) => Promise<boolean>, expect: (key: string, value: boolean | string | number) => void = () => {}): Promise<string> {
   const data = await linkData(integrationId);
   const able = (data.shelly ?? []).filter(d => callOf(d, data.shellyAdded?.[d.id] ?? [], deviceId, key, value));
   if (!able.length) throw new Error("It isn't there any more, or doesn't take that value");
   for (const d of able) {
     if (!d.ip || !await there(d)) continue;
     const send = async () => {
-      const call = callOf(d, addedTo(integrationId, d), deviceId, key, value);
+      const added = addedTo(integrationId, d), ac = isAcKey(key) && remoteAt(d, added, deviceId)?.r;
+      // What it was told last, also by Shelly's own app: the rest of the state stays that
+      const sent = ac ? sentTo(await shellyRpc(d.ip!, "IRDevice.GetStatus", { id: idOf(ac.key) }, 10_000)) : [];
+      const call = callOf(d, added, deviceId, key, value, sent);
       if (!call) throw new Error("It isn't there any more");
-      await shellyRpc(d.ip!, ...call, 10_000);
+      const [method, params, now] = call;
+      if (now) for (const [k, v] of [["power", now.on], ["mode", now.mode], ["temp", now.temp], ["wind", now.wind], ["swing", now.swing]] as const) if (v !== undefined && acKey(k) !== key) expect(acKey(k), v);
+      await shellyRpc(d.ip!, method, params, 10_000);
     };
     try { await send(); }
     catch (err) {
@@ -269,7 +293,7 @@ export async function addedAction(integrationId: number, deviceId: string, key: 
       if (!gone(err) || !await readAdded(integrationId, d, {}, true)) throw new Error(`${d.name} refused it: ${err instanceof Error ? err.message : err}`);
       await send();
     }
-    return;
+    return d.id;
   }
   throw new Error(`${able[0].name} doesn't answer on the local network, and this works only there`);
 }

@@ -1,3 +1,4 @@
+import { AC_LABELS } from "./ac";
 import type { Device, DeviceControl } from "./types";
 
 // The infrared remotes of a Tuya hub (developer.tuya.com → IR Control Hub Open Service). The account lists each remote as
@@ -78,15 +79,16 @@ export function withRemote(device: Device, r: TuyaRemote, hub: { id: string; nam
   const controls: DeviceControl[] = [];
   if (r.ac) {
     const { modes, winds, min, max } = r.ac, temp = Number(state.temp);
-    controls.push({ type: "switch", key: "ac:power", label: "Power", on: state.power === "1" });
-    controls.push({ type: "number", key: "ac:temp", label: "Target temperature", value: temp >= min && temp <= max ? temp : null, min, max, step: 1, unit: "°C" });
-    controls.push({ type: "select", key: "ac:mode", label: "Mode", value: state.mode ?? "", options: modes });
-    if (winds.length) controls.push({ type: "select", key: "ac:wind", label: "Fan speed", value: state.wind ?? "", options: winds });
+    controls.push({ type: "switch", key: "ac:power", label: AC_LABELS.power, on: state.power === "1" });
+    controls.push({ type: "number", key: "ac:temp", label: AC_LABELS.temp, value: temp >= min && temp <= max ? temp : null, min, max, step: 1, unit: "°C" });
+    controls.push({ type: "select", key: "ac:mode", label: AC_LABELS.mode, value: state.mode ?? "", options: modes });
+    if (winds.length) controls.push({ type: "select", key: "ac:wind", label: AC_LABELS.wind, value: state.wind ?? "", options: winds });
   }
   const labels = r.keys.map(k => words(k.name));
   controls.push(...r.keys.map((k, n) => ({ type: "button" as const, key: `ir:${k.key}`, label: labels.indexOf(labels[n]) === labels.lastIndexOf(labels[n]) ? labels[n] : `${labels[n]} (${k.key})` })));
   return {
-    ...device, kind: "remote", radio: "infrared", through: hub, controls: [...controls, ...device.controls.filter(c => !REMOTE_KEY.test(c.key) && !((r.ac || r.keys.length) && AC_KEYS.test(c.key)))],
+    ...device, kind: r.ac ? "ac" : "remote", radio: "infrared",
+    ...(r.ac ? { ac: { whole: false, modes: Object.fromEntries(r.ac.modes.map(m => [m.value, { temps: Array.from({ length: r.ac!.max - r.ac!.min + 1 }, (_, n) => r.ac!.min + n), winds: r.ac!.winds.map(w => w.value) }])) } } : {}), through: hub, controls: [...controls, ...device.controls.filter(c => !REMOTE_KEY.test(c.key) && !((r.ac || r.keys.length) && AC_KEYS.test(c.key)))],
     readings: r.ac ? device.readings.filter(x => !AC_KEYS.test(x.key)) : device.readings,
     details: [...(r.brand ? [{ label: "Brand", value: r.brand }] : []), ...device.details.filter(d => d.label !== "Brand").map(d => d.label === "Connection" ? { ...d, value: `Infrared, sent by ${hub.name}, through the Tuya cloud` } : d)],
   };

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { scenes } from "@/lib/db/schema";
 import { numberOf, withNumbers } from "@/lib/numbers";
 import { getIntegration } from "@/lib/integrations/store";
+import { acKey, isAcKey } from "@/lib/integrations/ac";
 import { mediaKey } from "@/lib/integrations/media";
 import { controlDevice } from "@/lib/integrations/control";
 import { sceneActions, type Scene, type SceneAction } from "./scene-types";
@@ -43,7 +44,9 @@ export async function runScene(scene: Pick<Scene, "actions">, by: string, ip?: s
   const failed: string[] = [];
   await Promise.all([...perDevice.values()].map(async list => {
     const i = await getIntegration(list[0].integrationId);
-    for (const a of list.sort((a, b) => Number(b.key === SOURCE) - Number(a.key === SOURCE))) {
+    // An air conditioner that is to be off isn't told a temperature first: that would turn it on
+    const off = list.some(a => a.key === acKey("power") && a.value === false);
+    for (const a of list.filter(a => !off || !isAcKey(a.key) || a.key === acKey("power")).sort((a, b) => Number(b.key === SOURCE) - Number(a.key === SOURCE))) {
       if (!i) { failed.push(`${a.deviceName}: its integration was removed`); return; }
       try { await controlDevice(i, a, by, ip); } catch (err) { failed.push(`${a.deviceName}: ${(err as Error).message}`); }
     }

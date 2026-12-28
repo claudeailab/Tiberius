@@ -30,5 +30,5 @@ export function defaultIcon(r: Resolved): string {
     if (d.kind === "sensor" && !states.some(x => attentionOf(x) !== null) && d.readings.some(x => /temperature/i.test(x.label) && !/device|cpu|chip/i.test(x.label))) return "thermometer";
   }
   if (d.kind === "cover") return /garage|γκαράζ/i.test(d.name) ? "garage" : /\bgate\b/i.test(d.name) ? "gate" : /\bdoor\b/i.test(d.name) ? "door" : "blinds";
-  return ({ light: "lightbulb", plug: "socket", switch: "power", sensor: "radar", camera: "cctv", remote: "radio", vacuum: "bot", media: "music", display: "tv", network: "router", person: "user", other: "box" } as const)[d.kind];
+  return ({ light: "lightbulb", plug: "socket", switch: "power", sensor: "radar", camera: "cctv", remote: "radio", vacuum: "bot", media: "music", display: "tv", ac: "airvent", network: "router", person: "user", other: "box" } as const)[d.kind];
 }

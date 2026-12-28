@@ -48,18 +48,14 @@ test("ten speakers fit in one choice, also their names", () => {
   assert.ok(v.length < MAX_VALUE && optionLabel(choice, v)!.length < MAX_VALUE);
 });
 
-test("one volume for all speakers keeps the balance between them", () => {
-  const m = { volume: 20, also: [{ ref: "a", name: "A", volume: 40, there: true }, { ref: "b", name: "B", volume: 0, there: true }, { ref: "c", name: "C", volume: 90, there: false }] };
-  const at = (v: number, from = m) => { const n = allTo(from, v); return [n.volume, ...n.also.map(a => a.volume)]; };
-  assert.deepEqual(at(80), [40, 80, 0, 90]);              // the loudest is what was asked for; silent stays silent; one that doesn't answer isn't touched
-  assert.deepEqual(at(100), [50, 100, 0, 90]);
-  assert.deepEqual(at(1), [1, 1, 0, 90]);
-  assert.deepEqual(at(0), [0, 0, 0, 90]);
-  assert.deepEqual(at(30, allTo(m, 0)), [30, 30, 30, 90]);   // all silent: all alike
-  const media = { state: "playing", supports: ["volume"], volume: 20, also: [m.also[0]], speakers: { leads: [], others: [], how: "" } } as unknown as NonNullable<Device["media"]>;
-  assert.equal((mediaControls(media).find(c => c.key === ALL_VOLUMES) as { value: number }).value, 40);
-  const down = applyMedia({ ...device([]), media }, "volume:all", 20).media!;
-  assert.deepEqual([down.volume, down.also![0].volume], [10, 20]);
+test("one volume for all speakers: they all get the same", () => {
+  const m = { volume: 6, also: [{ ref: "a", name: "A", volume: 10, there: true }, { ref: "b", name: "B", volume: 0, there: true }, { ref: "c", name: "C", volume: 90, there: false }] };
+  const at = (v: number) => { const n = allTo(m, v); return [n.volume, ...n.also.map(a => a.volume)]; };
+  assert.deepEqual([at(45), at(9), at(0)], [[45, 45, 45, 90], [9, 9, 9, 90], [0, 0, 0, 90]]);   // one that doesn't answer isn't touched
+  const media = { state: "playing", supports: ["volume"], volume: 6, also: [m.also[0]], speakers: { leads: [], others: [], how: "" } } as unknown as NonNullable<Device["media"]>;
+  assert.equal((mediaControls(media).find(c => c.key === ALL_VOLUMES) as { value: number }).value, 10);
+  const now = applyMedia({ ...device([]), media }, "volume:all", 20).media!;
+  assert.deepEqual([now.volume, now.also![0].volume], [20, 20]);
 });
 
 test("each speaker that plays along has its own volume", () => {

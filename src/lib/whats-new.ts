@@ -582,4 +582,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Every remote you add to it is now a device in Tiberius, with its buttons, for dashboards, flows, scenes and voice. Bluetooth devices, radiator valves and virtual components on a Shelly show too, and the remotes of a Tuya infrared hub.",
     image: "infrared",
   },
+  {
+    date: "2026-12-28",
+    title: "A remote for your air conditioner",
+    description: "An air conditioner on a Shelly IR Controller or a Tuya infrared hub now has a real remote: turn the dial, choose cooling or heating, set the fan. It is on its page and on dashboards, and flows, scenes and voice can say “22 degrees, cool”.",
+    image: "ac",
+  },
 ];

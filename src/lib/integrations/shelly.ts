@@ -3,6 +3,7 @@ import { getIntegration, updateIntegration, type Integration, type ShellyConfig 
 import { isBluetooth, shellyModel } from "./shelly-models";
 import { ADDED_KEY, addedAction, addedDevices, addedTo, addressesOf, readAdded, virtualsOf, withoutAdded, type ShellyAdded } from "./shelly-added";
 import { DISPLAY_KEY, displayAction, displayButton, displayControls, displayOf, displayPicture, isDisplay, readDisplay, showDisplay, touchDisplay, touching, type Touch } from "./shelly-display";
+import { expectChange } from "./history";
 import { lastFromCloud, type PushEmit } from "./hub";
 import { keepSocket, type KeptSocket } from "./socket";
 import { linkData, localResult, saveLinkData, triedRecently, type ShellyLink } from "./links";
@@ -623,6 +624,7 @@ export function watchShelly(i: Integration, emit: PushEmit) {
         readAdded(i.id, linkOf(id) ?? d, entry.status, always).then(changed => { if (changed) { ask(entry.socket); emit.changed(); } }, () => {});
       };
       if (isDisplay(d.code)) showDisplay.set(id, show);
+      askAgain.set(`${i.id}:${id}`, () => { if (entry.status) ask(entry.socket); });
       entry.socket = keepSocket({
         name: `Shelly ${d.ip}`,
         quiet: true,
@@ -776,9 +778,16 @@ async function displayAt(i: Integration, deviceId: string): Promise<ShellyLink> 
 export const shellyPicture = async (i: Integration, deviceId: string, seen?: string) => displayPicture(await displayAt(i, deviceId), seen);
 export const shellyTouch = async (i: Integration, deviceId: string, t: Touch) => { const d = await displayAt(i, deviceId); return touching(d, () => touchDisplay(d, t)); };
 
+// Connected Shellys, asked for their status once more
+const askAgain = shared("shelly ask again", () => new Map<string, () => void>());
+
 export async function shellyAction(i: Integration, deviceId: string, key: string, value: unknown) {
   if (DISPLAY_KEY.test(key)) { const d = await displayAt(i, deviceId); return touching(d, () => displayAction(d, key, value)); }
-  if (ADDED_KEY.test(key)) return addedAction(i.id, deviceId, key, value, isThere);
+  if (ADDED_KEY.test(key)) {
+    const by = await addedAction(i.id, deviceId, key, value, isThere, (k, v) => expectChange(i.id, deviceId, k, v));
+    askAgain.get(`${i.id}:${by}`)?.();                    // what it says it sent last is what an air conditioner is on
+    return;
+  }
   const m = key.match(/^(switch|light|cover):(\d+)(?::(open|stop|close|position|slat|brightness))?$/);
   const sys = key.match(/^sys:(restart|update)$/);
   if (!m && !sys) throw new Error("Unsupported action");

@@ -1,5 +1,6 @@
 // Shared by the server and the pages: what a dashboard card's entity is now (its name, state in words, number, on/off),
 // whether it counts as an alert, and the entities a device offers to pick from.
+import { acText } from "@/lib/integrations/ac";
 import { optionLabel } from "@/lib/integrations/media";
 import { alerting, attentionOf, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
 import type { Device, DeviceControl, IntegrationSummary, Reading } from "@/lib/integrations/types";
@@ -45,6 +46,7 @@ export function numberShown(c: Extract<DeviceControl, { type: "number" }>, value
 
 function deviceState(d: Device): string {
   if (!d.online) return "Offline";
+  if (d.ac) return acText(d);
   const s = powerSwitchesOf(d);
   if (s.length === 1) return s[0].on ? "On" : "Off";
   if (s.length > 1) return `${s.filter(c => c.on).length} of ${s.length} on`;

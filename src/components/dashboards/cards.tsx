@@ -11,6 +11,8 @@ import { SongSearch } from "@/components/integrations/SongSearch";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { useDateTime } from "@/components/DateTimeProvider";
+import { AcRemote } from "@/components/integrations/AcRemote";
+import { sendAc } from "@/lib/integrations/ac";
 import { DeviceCard, bigSwitches } from "@/components/integrations/DeviceCard";
 import { CameraView } from "@/components/integrations/CameraView";
 import { ScreenView } from "@/components/integrations/ScreenView";
@@ -335,6 +337,20 @@ function GaugeCard({ card, dash }: { card: Card; dash: Dash }) {
           </p>
         </div>
         <Fit className="w-full shrink-0 pt-[0.2em] text-center text-[clamp(0.625rem,min(8cqi,13cqh),1.75rem)] leading-tight text-muted-foreground [@container(max-height:3rem)]:hidden">{card.name || r.name}</Fit>
+      </div>
+    </Shell>
+  );
+}
+
+// An air conditioner's remote, as large as the card
+function AcCard({ card, dash }: { card: Card; dash: Dash }) {
+  const r = resolve(card.entity, dash.devices), d = r.entry!.device, t = target(card.entity!);
+  return (
+    <Shell>
+      <div className={cn("flex min-h-0 flex-1 flex-col items-center", pad)}>
+        <AcRemote fill device={d} disabled={!r.online} press={c => dash.run(t, c.key, c.label)}
+          set={(key, value) => sendAc(d, key, value, (_d, k, label, v, vl) => dash.run(t, k, label, v, vl), change => dash.setDevice(t, change))}
+          title={<Fit className="w-full shrink-0 text-center text-[clamp(0.625rem,min(7cqi,8cqh),1.25rem)] font-semibold leading-tight [@container(max-height:7rem)]:hidden">{card.name || d.name}</Fit>} />
       </div>
     </Shell>
   );
@@ -728,7 +744,7 @@ const CardOf = memo(function CardOf({ card, natural, dash }: Drawn) {
     case "sensor": return <SensorCard card={card} dash={dash} />;
     case "history": return <HistoryCard card={card} dash={dash} />;
     case "gauge": return <GaugeCard card={card} dash={dash} />;
-    case "thermostat": return <ThermostatCard card={card} dash={dash} />;
+    case "thermostat": return card.entity && !card.entity.control && resolve(card.entity, dash.devices).entry?.device.ac ? <AcCard card={card} dash={dash} /> : <ThermostatCard card={card} dash={dash} />;
     case "camera": return <CameraCard card={card} dash={dash} />;
     case "vacuum": return <VacuumMapCard card={card} dash={dash} />;
     case "media": return <MediaCard card={card} dash={dash} />;

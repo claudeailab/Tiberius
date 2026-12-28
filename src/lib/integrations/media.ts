@@ -8,16 +8,13 @@ export const mediaKey = (key: MediaCommand) => `media:${key}`;
 // The volume of another speaker that plays the same (MediaState.also)
 export const alsoKey = (ref: string) => `media:volume:${ref}`;
 export const alsoRef = (key: string) => key.startsWith("media:volume:") ? key.slice(13) : null;
-// The volume of all the speakers that play the same, at once. It is the loudest one's; the others keep their share of it, so
-// the balance between rooms stays, and none gets louder than what was asked for
+// The volume of all the speakers that play the same, at once: every one of them gets the same (the user's choice; keeping the
+// difference between them looked broken). While they differ it shows the loudest
 export const ALL_VOLUMES = "media:volume:all";
 type Volumes = Pick<MediaState, "volume" | "also">;
-const heard = (m: Volumes) => [m.volume, ...(m.also ?? []).map(a => a.there ? a.volume : null)];   // the main player first; null: can't be set
-export const loudest = (m: Volumes) => { const v = heard(m).filter(x => typeof x === "number"); return v.length ? Math.max(...v) : null; };
-export function allTo<T extends Volumes>(m: T, value: number): T {
-  const top = loudest(m), to = (v: number) => !top ? value : v && value && Math.max(1, Math.round(v * value / top));   // silent stays silent, quiet stays heard
-  return { ...m, ...typeof m.volume === "number" ? { volume: to(m.volume) } : {}, ...m.also ? { also: m.also.map(a => a.there && a.volume !== null ? { ...a, volume: to(a.volume) } : a) } : {} };
-}
+export const loudest = (m: Volumes) => { const v = [m.volume, ...(m.also ?? []).map(a => a.there ? a.volume : null)].filter(x => typeof x === "number"); return v.length ? Math.max(...v) : null; };
+export const allTo = <T extends Volumes>(m: T, volume: number): T =>
+  ({ ...m, ...typeof m.volume === "number" ? { volume } : {}, ...m.also ? { also: m.also.map(a => a.there && a.volume !== null ? { ...a, volume } : a) } : {} });
 export const isMediaKey = (key: string) => key.startsWith("media:");
 // "media:volume" → "volume"; null for any other control
 export function parseMediaKey(key: string): MediaKey | null {

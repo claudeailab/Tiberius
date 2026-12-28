@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { acText } from "@/lib/integrations/ac";
 import { useState } from "react";
 import { ChevronRight, CloudOff } from "lucide-react";
 import { toast } from "sonner";
@@ -68,6 +69,7 @@ export async function toggle(item: DeviceItem, key: string, on: boolean, update:
 export function summaryOf(d: Device) {
   if (!d.online) return "Offline";
   if (isNetworkClient(d)) return whereOf(d) ?? d.model ?? "Network client";
+  if (d.ac) return acText(d);
   const parts: string[] = [];
   // The network's own hardware: what it is and how many are connected to it
   if (d.kind === "network") {

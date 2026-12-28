@@ -1819,8 +1819,25 @@ const scenes = [
       const { group, page } = devicePages({ reolink: this.ids.shelly }), shelly = group("shelly", "Shelly"), made = { report: { more: [], missed: [] }, online: true, kind: "remote" };
       const behind = [["TV", "TV remote"], ["Air conditioner", "Air conditioner remote"], ["Ceiling fan", "Fan remote"]].map(([name, model], n) => ({ id: `r${n}`, name, model, kind: "remote", online: true }));
       const controller = page(shelly, { ...made, name: "IR controller", model: "Shelly IR Controller Gen4", via: "local", adds: "Remotes", controls: [{ type: "button", key: "sys:restart", label: "Restart" }], details: [{ label: "Generation", value: "Gen 4" }] }, [], { behind });
-      const remote = page(shelly, { ...made, name: "Air conditioner", model: "Air conditioner remote", radio: "infrared", through: { id: "device", name: "IR controller" }, controls: ["Power on", "Power off", "Cool 20", "Cool 22", "Cool 24", "Heat 21", "Heat 23", "Fan speed", "Swing"].map((label, n) => ({ type: "button", key: `ir:${n}`, label })), readings: [{ key: "last", label: "Last button sent", value: "Cool 22", group: "sensor" }], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }] }, []);
+      const remote = page(shelly, { ...made, name: "TV", model: "TV remote", radio: "infrared", through: { id: "device", name: "IR controller" }, controls: ["Power", "Mute", "Volume up", "Volume down", "Channel up", "Channel down", "Input", "Menu", "Back", "Ok"].map((label, n) => ({ type: "button", key: `ir:${n}`, label })), readings: [{ key: "last", label: "Last button sent", value: "Volume up", group: "sensor" }], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }] }, []);
       return phones(p, [controller, remote]);
+    } },
+  // An air conditioner's remote, cooling and heating
+  { image: "ac", path: "/api/health", admin: true,
+    before() {
+      sampleRows();
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('shelly', 'Shelly', '${encrypt({ provider: "shelly", method: "key", host: "192.0.2.1", authKey: "shot" })}', 'connected')`);
+      this.ids = { shelly: Number(sql("SELECT MAX(id) FROM webapp_integrations")) };
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run(p) {
+      const { group, page } = devicePages({ reolink: this.ids.shelly }), shelly = group("shelly", "Shelly"), temps = Array.from({ length: 11 }, (_, n) => 18 + n), winds = ["auto", "low", "medium", "high"];
+      const options = names => names.map(label => ({ value: label.toLowerCase(), label })), modes = [...options(["Cool", "Heat", "Dry"]), { value: "fan", label: "Fan only" }];
+      const remote = (name, mode, temp, wind) => page(shelly, { report: { more: [], missed: [] }, online: true, kind: "ac", name, model: "Infrared remote", radio: "infrared", through: { id: "device", name: "IR controller" }, readings: [], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }],
+        ac: { whole: true, modes: { cool: { temps, winds }, heat: { temps, winds }, dry: { temps: [], winds: ["auto"] }, fan: { temps: [], winds } } },
+        controls: [{ type: "switch", key: "ac:power", label: "Power", on: true }, { type: "number", key: "ac:temp", label: "Target temperature", value: temp, min: 18, max: 28, step: 1, unit: "°C" }, { type: "select", key: "ac:mode", label: "Mode", value: mode, options: modes },
+          { type: "select", key: "ac:wind", label: "Fan speed", value: wind, options: [{ value: "auto", label: "Automatic" }, ...options(["Low", "Medium", "High"])] }, { type: "button", key: "ir:1", label: "Smart" }, { type: "button", key: "ir:2", label: "Power mode" }] }, []);
+      return phones(p, [remote("Living room", "cool", 22, "low"), remote("Bedroom", "heat", 25, "auto")]);
     } },
   // Spotify on a HomePod and an Echo Dot at once: the speakers ticked, and a player removed
   { image: "together", path: "/api/health", admin: true,

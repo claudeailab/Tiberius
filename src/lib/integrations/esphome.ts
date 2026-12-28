@@ -10,6 +10,7 @@ import { Message, Wire, WrongKey, encode, keyOf, type Fields } from "./esphome-w
 import type { PushEmit } from "./hub";
 import { logProblem } from "./log";
 import type { EsphomeConfig, EsphomeDevice, Integration } from "./store";
+import { mediaKey } from "./media";
 import type { Device } from "./types";
 
 // Devices with ESPHome, each by its address: one connection to each, kept open, over which it tells every change and takes
@@ -29,6 +30,7 @@ interface Link {
   wake: { words: { id: string; name: string }[]; active: string[] };
   voice: ReturnType<typeof satellite> | null; voiceProblem: string | null; answered: string | null;
   settled: Promise<void>; settle: () => void;            // connected and read, or known not to be there
+  asked?: { volume: number; at: number; said?: number };   // the volume it was last set to here, and what it answered
   timers: Set<NodeJS.Timeout>; retry?: NodeJS.Timeout; soon?: NodeJS.Timeout;
 }
 const links = shared("esphome links", () => new Map<string, Link>());                  // "integration:device"
@@ -281,10 +283,23 @@ function tell(l: Link) {
 // One that is away is watched too: it is connected to again by itself, and that is told
 const coveredOf = (integrationId: number) => [...links.values()].filter(l => l.key.startsWith(`${integrationId}:`)).map(l => l.device.id);
 
+// A speaker with 30 steps answers 10 % to 9 %. That is the 9 it was set to, and is shown so, until its volume changes again
+const STEP = 2, ANSWERS = 3000;
+function asAsked(l: Link, built: ReturnType<typeof esphomeDevice>) {
+  const { asked } = l, { media } = built, said = media?.volume;
+  if (!asked || said === undefined) return media;
+  const near = Math.abs(said - asked.volume) <= STEP && (said > 0 || asked.volume === 0), early = Date.now() - asked.at < ANSWERS;
+  if (said !== asked.said && !(near && (early || asked.said === undefined))) { if (!early) l.asked = undefined; return media; }
+  asked.said = said;
+  built.controls = built.controls.map(c => c.type === "number" && c.key === mediaKey("volume") ? { ...c, value: asked.volume } : c);
+  return { ...media!, volume: asked.volume };
+}
+
 function deviceOf(l: Link) {
   const i = l.info, online = l.ready || (l.lost > 0 && Date.now() - l.lost < AWAY);
   const hears = !!(flagsOf(l) & MIC), over = !!(flagsOf(l) & OVER_API);
   const built = esphomeDevice({ name: i?.text(13) || i?.text(2) || l.device.name, parts: new Map(i?.messages(20).map(p => [p.num(1), p.text(2)])), voice: hears }, l.entities, l.states);
+  built.media = asAsked(l, built);
   const active = l.wake.words.find(w => w.id === l.wake.active[0]);
   if (hears && l.wake.words.length > 1) {
     built.controls.push({ type: "select", key: "wake", label: "Wake word", value: active?.id ?? "", options: l.wake.words.map(w => ({ value: w.id, label: w.name })) });
@@ -367,5 +382,6 @@ export async function esphomeAction(i: Integration, c: EsphomeConfig, deviceId: 
   const make = deviceOf(l).sends.get(key);
   if (!make) throw new Error("Unsupported action");
   const { type, body } = make(value);
+  if (key === mediaKey("volume")) l.asked = { volume: Math.round(Number(value)), at: Date.now() };
   send(l, type, body);
 }

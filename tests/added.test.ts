@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
+import { acControls, acNow, acOf, acText, codeFor, stateIn, withAc, type AcCode } from "@/lib/integrations/ac";
 import type { LinkData } from "@/lib/integrations/links";
 import { addedAction, addedDevices, componentsOf, virtualsOf } from "@/lib/integrations/shelly-added";
 import { pressRemote, readHub, withRemote, type TuyaCall } from "@/lib/integrations/tuya-remotes";
@@ -77,4 +78,36 @@ test("the remotes of a Tuya infrared hub", async () => {
   const refused = await readHub((async () => { throw new Error("No permissions. Your subscription to cloud development plan has expired"); }) as TuyaCall, "h1", hub);
   assert.equal(refused.remotes.length, 2, "what was known stays");
   assert.match(refused.problem!, /IR Control Hub Open Service/);
+});
+
+test("an air conditioner's codes become its mode, temperature and fan", () => {
+  assert.deepEqual(stateIn("Cool 18°, fan auto"), { mode: "cool", temp: 18, wind: "auto" });
+  assert.deepEqual(stateIn("heat_21_high"), { mode: "heat", temp: 21, wind: "high" });
+  assert.deepEqual(stateIn("cool_22"), { mode: "cool", temp: 22 });
+  assert.deepEqual(stateIn("Fan only, fan low"), { mode: "fan", wind: "low" });
+  assert.deepEqual(stateIn("Auto 24°C, fan medium, swing on"), { mode: "auto", temp: 24, wind: "medium", swing: "on" });
+  for (const x of ["Script smart", "Fan speed", "temp_up", "Fan", "power_on", "Cool mode boost"]) assert.equal(stateIn(x), null, x);
+  const names = ["Script smart", "Script power", "Off", ...["auto", "low", "high"].flatMap(f => [18, 20, 22, 24].map(t => `Cool ${t}°, fan ${f}`)), "Heat 21°, fan auto", "Heat 24°, fan auto", "Dry, fan auto"];
+  const codes = names.map((name, id): AcCode => ({ id, key: `ir:${id}`, name, label: name })), id = (n: string) => names.indexOf(n), ac = acOf(codes)!;
+  assert.equal(acOf(codes.slice(0, 5)), null, "two states are two buttons");
+  const never = acControls(ac, acNow(ac, []));
+  assert.deepEqual(never.controls.map(c => `${c.key}|${c.label}`), ["ac:power|Power", "ac:temp|Target temperature", "ac:mode|Mode", "ac:wind|Fan speed", "ir:0|Smart", "ir:1|Power mode"]);
+  assert.deepEqual(never.ac.modes, { cool: { temps: [18, 20, 22, 24], winds: ["auto", "low", "high"] }, heat: { temps: [21, 24], winds: ["auto"] }, dry: { temps: [], winds: ["auto"] } });
+  // What was sent last, the newest first: off, after 22 with a low fan
+  const off = acNow(ac, [id("Off"), id("Script smart"), id("Cool 22°, fan low"), id("Heat 24°, fan auto")]);
+  assert.deepEqual(off, { on: false, mode: "cool", temp: 22, wind: "low" });
+  const sends = (key: string, value: unknown, now: ReturnType<typeof acNow> = off) => { const x = codeFor(ac, now, key, value); return x && names[x.code.id]; };
+  assert.equal(sends("ac:power", true), "Cool 22°, fan low", "on as it was");
+  assert.equal(sends("ac:power", false), "Off");
+  assert.equal(sends("ac:temp", 24), "Cool 24°, fan low");
+  assert.equal(sends("ac:temp", 23), "Cool 22°, fan low", "the nearest there is");
+  assert.equal(sends("ac:wind", "high"), "Cool 22°, fan high");
+  assert.equal(sends("ac:mode", "heat"), "Heat 21°, fan auto");
+  assert.equal(sends("ac:mode", "dry"), "Dry, fan auto");
+  assert.equal(sends("ac:mode", "auto"), null);
+  assert.equal(sends("ac:power", true, acNow(ac, [])), "Cool 24°, fan auto", "never sent anything");
+  const d = { id: "x", name: "AC", kind: "ac", online: true, readings: [], details: [], ...acControls(ac, off) } as unknown as Device;
+  assert.equal(acText(d), "Off");
+  assert.equal(acText(withAc(d, "ac:temp", 24)), "Cool · 24 °C", "setting it turns it on");
+  assert.equal(acText(withAc(d, "ac:mode", "heat")), "Heat · 21 °C");
 });

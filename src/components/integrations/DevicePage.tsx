@@ -29,6 +29,8 @@ import { MediaPanel } from "@/components/integrations/MediaPlayer";
 import { SpeakerView } from "@/components/integrations/SpeakerView";
 import { ForecastCard } from "@/components/integrations/ForecastCard";
 import { SongSearch } from "@/components/integrations/SongSearch";
+import { AcRemote, onRemote } from "@/components/integrations/AcRemote";
+import { sendAc } from "@/lib/integrations/ac";
 import { PLAY_FOUND, changesTrack, isMediaKey, sendMedia, startSong } from "@/lib/integrations/media";
 import type { MediaCommand, Song } from "@/lib/integrations/types";
 import { AreaSelect } from "@/components/location/AreaSelect";
@@ -203,6 +205,11 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
     await after(ok);
   }
 
+  // An air conditioner: what goes with a change (its power, what a mode has) is shown at once too
+  async function climate(key: string, value: boolean | string | number) {
+    if (device) await after(await sendAc(device, key, value, (d, k, label, v, vl) => runControl(integration, d, k, label, v, vl), change));
+  }
+
   // A media player: shown at once; after a new song or another output, read again a moment later for what plays now
   async function media(key: MediaCommand, value?: boolean | number | string, valueLabel?: string) {
     if (!device) return;
@@ -259,17 +266,17 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
   // A camera's card is its live view and pan / tilt / zoom; its switches (lights, alerts…) are entities
   const camera = !!device.live;
   const player = device.media;
-  const switches = camera || device.media ? [] : device.kind === "cover" ? powerSwitchesOf(device) : switchesOf(device);
+  const switches = camera || device.media || device.ac ? [] : device.kind === "cover" ? powerSwitchesOf(device) : switchesOf(device);
   const moves = device.controls.filter(c => c.type === "button" && /^(ptz|preset):/.test(c.key));
   // The controls card: switches, a cover's open / stop / close and position, a light's brightness
   const coverButtons = device.controls.filter(c => c.type === "button" && /:(open|stop|close)$/.test(c.key));
-  const mainSliders = player ? [] : device.controls.filter((c): c is Extract<DeviceControl, { type: "number" }> =>
+  const mainSliders = player || device.ac ? [] : device.controls.filter((c): c is Extract<DeviceControl, { type: "number" }> =>
     c.type === "number" && /(:position|:slat|:brightness|^percent_control(_\d)?)$/.test(c.key));
   const away = device.kind === "display" && device.online && !device.screen;   // its screen is only on its own API
-  const main = away || switches.length > 0 || coverButtons.length > 0 || mainSliders.length > 0 || camera || !!player;
+  const main = away || switches.length > 0 || coverButtons.length > 0 || mainSliders.length > 0 || camera || !!player || !!device.ac;
   // A media player's controls are its player card
   const settings = settingsOf(device);
-  const otherControls = device.controls.filter(c => !settings.includes(c) && !switches.includes(c as never) && !coverButtons.includes(c) && !mainSliders.includes(c as never) && !moves.includes(c) && !(device.screen && SCREEN_KEYS.includes(c.key)) && !(player && isMediaKey(c.key)));
+  const otherControls = device.controls.filter(c => !settings.includes(c) && !switches.includes(c as never) && !coverButtons.includes(c) && !mainSliders.includes(c as never) && !moves.includes(c) && !(device.screen && SCREEN_KEYS.includes(c.key)) && !(player && isMediaKey(c.key)) && !(device.ac && onRemote(c)));
   const buttons = otherControls.filter(c => c.type === "button"), tiled = otherControls.filter(c => c.type !== "button");
   const sensors = device.readings.filter(r => r.group !== "diagnostic");
   const diagnostics = device.readings.filter(r => r.group === "diagnostic");
@@ -372,6 +379,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         )}
         {camera && !device.screen && <CameraView sharper={device.liveLarge} mp4={device.live === "mp4"} live={`/api/management/integrations/${integration.id}/live?device=${encodeURIComponent(device.id)}`} picture={`/api/management/integrations/${integration.id}/snapshot?device=${encodeURIComponent(device.id)}`} name={device.name} />}
         {mediaPanel}
+        {device.ac && <AcRemote device={device} disabled={disabled} set={climate} press={press} busy={busyKey} />}
         {moves.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {moves.map(c => (

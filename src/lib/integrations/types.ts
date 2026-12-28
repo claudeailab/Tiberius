@@ -1,6 +1,8 @@
 // Shared by the server and the pages (no Node imports here): the platforms Tiberius connects to, how each one signs
 // in, and the device shape every provider returns.
 
+import type { AcAbout } from "./ac";
+
 export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "elevenlabs" | AiProvider;
 // AI services: a sign-in and a model, no devices (ai.ts)
 export type AiProvider = "anthropic" | "openai";
@@ -306,7 +308,7 @@ export type LinkCount = { local: number; total: number; radios?: Partial<Record<
 
 // What a device is, for the Type column and filter
 export const DEVICE_KINDS = {
-  switch: "Switch", plug: "Plug", light: "Light", cover: "Cover", camera: "Camera", remote: "Remote", sensor: "Sensor", vacuum: "Vacuum", media: "Media player", display: "Display", network: "Network", person: "Person", other: "Other",
+  switch: "Switch", plug: "Plug", light: "Light", cover: "Cover", camera: "Camera", ac: "Air conditioner", remote: "Remote", sensor: "Sensor", vacuum: "Vacuum", media: "Media player", display: "Display", network: "Network", person: "Person", other: "Other",
 } as const;
 export type DeviceKind = keyof typeof DEVICE_KINDS;
 
@@ -352,6 +354,7 @@ export interface Device {
   screen?: boolean;       // wall display (with live): the picture is its screen, touched through …/screen
   learn?: boolean;        // Broadlink remote: can learn IR codes
   media?: MediaState;     // media player: what is playing
+  ac?: AcAbout;           // air conditioner by infrared (ac.ts): what each mode can have
   speakers?: Speaker[];   // Spotify: the HomePods that aren't connected to it yet
   map?: boolean;          // vacuum: the page shows …/map?device={id} (the floor plan it built)
   weather?: Weather;      // the Weather integration: now and the next days, for the forecast cards

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Blinds, Box, Cctv, CloudSun, DoorClosed, DoorOpen, Lightbulb, MonitorSmartphone, Power, Radar, Radio, Router, Thermometer, Bot, Music, Tv, UserRound } from "lucide-react";
+import { AirVent, Blinds, Box, Cctv, CloudSun, DoorClosed, DoorOpen, Lightbulb, MonitorSmartphone, Power, Radar, Radio, Router, Thermometer, Bot, Music, Tv, UserRound } from "lucide-react";
 import { BlindsOpen, SocketUk } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Range } from "@/components/ui/range";
@@ -24,6 +24,7 @@ type NumberDef = Extract<DeviceControl, { type: "number" }>;
 export const CATEGORIES: { title: string; kinds: DeviceKind[] }[] = [
   { title: "Lights", kinds: ["light"] },
   { title: "Switches and plugs", kinds: ["switch", "plug"] },
+  { title: "Air conditioners", kinds: ["ac"] },
   { title: "Covers", kinds: ["cover"] },
   { title: "Sensors", kinds: ["sensor"] },
   { title: "Cameras", kinds: ["camera"] },
@@ -43,7 +44,7 @@ const reading = (d: Device, label: RegExp) => d.readings.find(r => label.test(r.
 const battery = (d: Device) => d.readings.find(r => /^battery( level)?$/i.test(r.label));
 const sliderOf = (d: Device, key: RegExp) => d.controls.find((c): c is NumberDef => c.type === "number" && key.test(c.key));
 // The card's icon: what the device is (a door sensor shows its door open or closed)
-const KIND_ICONS = { light: Lightbulb, plug: SocketUk, switch: Power, cover: Blinds, sensor: Radar, camera: Cctv, remote: Radio, vacuum: Bot, media: Music, display: Tv, network: Router, person: UserRound, other: Box, client: MonitorSmartphone, open: DoorOpen, closed: DoorClosed, climate: Thermometer };
+const KIND_ICONS = { light: Lightbulb, plug: SocketUk, switch: Power, cover: Blinds, sensor: Radar, camera: Cctv, ac: AirVent, remote: Radio, vacuum: Bot, media: Music, display: Tv, network: Router, person: UserRound, other: Box, client: MonitorSmartphone, open: DoorOpen, closed: DoorClosed, climate: Thermometer };
 export const kindIcon = (kind: DeviceKind) => KIND_ICONS[kind];
 export function DeviceIcon({ device: d }: { device: Device }) {
   const door = tracked(d).find(r => /door|window|contact/i.test(`${r.key} ${r.label}`));

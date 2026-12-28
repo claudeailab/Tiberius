@@ -1627,4 +1627,14 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - "HomePod + Echo Dot" as an entry of the list was refused: with 10 speakers there would be one for each combination. Switches to hide players were refused too: a player that is never used is removed.
 - To test without one: a stand-in Shelly is a small HTTP + WebSocket server (`tests/added.test.ts` has the HTTP part), and the inventory with its address goes into `webapp_integration_links`.
 - One schema still said 100 characters for a value: a choice of ten speakers was refused. Lengths are now `MAX_VALUE`; test a list with as many entries as a big home has.
-- One volume for all is the loudest speaker's, the others in proportion: an average would make a quiet room jump. Turned with an Echo Dot's own buttons, only the Dot's page knew: a device shown inside another needs its news passed on (`onJoiners`).
+- Turned with an Echo Dot's own buttons, only the Dot's page knew: a device shown inside another needs its news passed on (`onJoiners`).
+
+## All speakers didn't align (v0.1.274)
+
+- The slider for all kept the difference between the speakers (6 and 10), and the user expected them level. All get the same volume now.
+- Even then a Dot answered 10 to 9: it has 30 steps. The stand-in Dot took any volume, so no test showed it. A stand-in must round as the real one does.
+
+## A hundred buttons for an air conditioner (v0.1.274)
+
+- Shelly's list gives an air conditioner a code for every temperature, mode and fan speed. The stand-in had six codes, so the page looked fine here and was a wall of buttons at the user's. Give a stand-in as much as the real thing has.
+- After a code is sent the controller is asked for its status: whether it tells by itself isn't in Shelly's documentation.

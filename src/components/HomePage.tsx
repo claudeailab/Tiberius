@@ -10,6 +10,7 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { WeatherIcon } from "@/components/dashboards/weather-icons";
 import { CATEGORIES, DeviceIcon, statesOf } from "@/components/integrations/DeviceCard";
+import { acText } from "@/lib/integrations/ac";
 import { DevicesUnread, deviceHref, onlySwitch, toggle, type DeviceItem, type DeviceUpdate } from "@/components/integrations/device-ui";
 import { runSavedScene } from "@/components/automations/scene-run";
 import { sceneIcon } from "@/lib/automations/scene-icons";
@@ -43,6 +44,7 @@ function powerNow(all: Device[]): number | null {
 // What a device's row says on the right, before its switch
 function valueOf(d: Device): { text: string; tone?: string } | null {
   if (!d.online) return { text: "Offline", tone: "text-destructive" };
+  if (d.ac) return { text: acText(d) };
   if (d.media) return { text: d.media.title || mediaStateText(d.media) };
   if (powerSwitchesOf(d).length > 1) return { text: `${powerSwitchesOf(d).filter(c => c.on).length} of ${powerSwitchesOf(d).length} on` };
   const position = d.kind === "cover" ? d.controls.find(c => c.type === "number" && /(:position|^percent_control(_\d)?)$/.test(c.key)) : undefined;

@@ -76,7 +76,7 @@ export function PlaysOn({ media: m, run, disabled, speakers = [], manage, onChan
   return (
     <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) setAsked(null); }}>
       <DialogTrigger asChild>
-        {trigger ?? <Button variant="outline" disabled={disabled} aria-label={`${MEDIA_LABELS.source}: ${name ?? "not chosen"}`} className="h-auto min-h-9 w-full justify-start gap-2 whitespace-normal text-left font-normal"><ListMusic aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 wrap-anywhere">{name ?? "Choose where it plays"}</span></Button>}
+        {trigger ?? <Button variant="outline" disabled={disabled} aria-label={`${MEDIA_LABELS.source}: ${name ?? "not chosen"}`} className="h-auto min-h-9 w-full py-2 justify-start gap-2 whitespace-normal text-left font-normal"><ListMusic aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 wrap-anywhere">{name ?? "Choose where it plays"}</span></Button>}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader><DialogTitle>{MEDIA_LABELS.source}</DialogTitle><DialogDescription className={cn(options.length > 0 && "sr-only")}>{options.length ? "Tick where it plays." : "Spotify lists no player now. Open it on one."}</DialogDescription></DialogHeader>

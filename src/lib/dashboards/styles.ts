@@ -93,6 +93,7 @@ export function stylesOf(ref: EntityRef | undefined, devices: DeviceMap): Style[
     if (d.media) list.push(of("Player", "media"));
     if (d.live) list.push(of("Live", "camera"));
     if (d.map) list.push(of("Map", "vacuum"));
+    if (d.ac) list.push(of("Remote", "thermostat"));
   }
   if (r.control?.type === "number" && isTemperature(r.control)) list.push(of("Thermostat", "thermostat"));
   if (r.reading && r.number !== null) list.push(of("Graph", "sensor", { graph: true }));
@@ -145,7 +146,7 @@ export function startCard(ref: EntityRef, devices: DeviceMap): Draft {
   if (d.kind === "cover") return style(ref, devices, "Full", "Slider", "Buttons", "Name and state");
   if (d.kind === "remote" && d.controls.length > 4) return style(ref, devices, "All controls");
   if (powerSwitchesOf(d).length > 1) return style(ref, devices, "All controls");
-  return style(ref, devices, "Player", "Live", "Map", "Switch", "Full", "Buttons", "Name and state");
+  return style(ref, devices, "Player", "Live", "Map", "Remote", "Switch", "Full", "Buttons", "Name and state");
 }
 
 // Everything a device can put on a page, as cards: what was asked for first (`first`), the device itself and what it

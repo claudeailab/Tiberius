@@ -428,7 +428,7 @@ async function startAt(i: Integration, id: string, was: Playing) {
   return play({ uris: [was.uri, ...was.next] });
 }
 
-// Every speaker that plays now, each in its share (allTo)
+// Every speaker that plays now, all to the same volume
 async function setVolumes(i: Integration, value: unknown): Promise<unknown> {
   if (typeof value !== "number" || value < 0 || value > 100) throw new Error("Choose a volume from 0 to 100");
   const name = playerName(i), also = togetherNow(i.config as SpotifyConfig, name)?.also;
