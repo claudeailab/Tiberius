@@ -10,12 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { pageTitle, pageWrapper, cardGrid } from "@/lib/ui-conventions";
+import { pageTitle, cardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import { CARD_TYPES, type FlowGraph, type FlowSummary } from "@/lib/automations/flow-types";
 import { CARD_ICONS, KIND_STYLE } from "@/components/automations/flow-ui";
 import { createFlow, duplicateFlow } from "@/components/automations/flow-create";
+import { paged } from "@/components/paged";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
@@ -24,7 +25,7 @@ const FIRST: FlowGraph = { cards: [{ id: "start", type: "manual", params: {}, x:
 
 // Automations → Flows: one line with the title and Add Flow, and one card per flow (on or off in place, what starts it, its
 // last run), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
-export function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
+function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
   const router = useRouter(), edit = useMay()("flows:edit");
   const [flows, setFlows] = useServerState(initial);
   const [adding, setAdding] = useState(false);
@@ -62,7 +63,7 @@ export function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
 
   const on = flows.filter(f => f.enabled).length;
   return (
-    <div className={pageWrapper}>
+    <>
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className={pageTitle}>Flows</h1>
         {flows.length > 0 && <span className="text-sm text-muted-foreground">{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</span>}
@@ -111,6 +112,8 @@ export function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
       ) : (
         <EmptyState icon={Workflow} title="No flows yet" description="A flow does something when something happens: when a door opens, at sunset, every morning." action={edit && <Button onClick={add} loading={adding}><Plus className="h-4 w-4 mr-1.5" />Add Flow</Button>} />
       )}
-    </div>
+    </>
   );
 }
+
+export const FlowsScreen = paged("flows", FlowsList, "Flows");

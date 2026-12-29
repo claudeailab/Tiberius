@@ -5,7 +5,7 @@
 // All data in shots is generic: no real people, places, companies, domains or IPs, and no names from anyone's home.
 // A scene that needs other data can change the test database (MariaDB container `testdb`) in `before` and undo it in `after`.
 import { chromium } from "playwright";
-import { readFileSync, writeFileSync } from "fs";
+import { writeFileSync } from "fs";
 import { execSync } from "child_process";
 import crypto from "crypto";
 import { ON_VILLA, VILLA } from "./villa.mjs";
@@ -114,41 +114,6 @@ function sampleRows() {
   return Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t")));
 }
 
-// A dashboard with gauges, graphs, blinds and a wall display, its devices and their past answered here
-function livelyHome() {
-  sql("INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('shelly', 'Home', 'x', 'connected', NOW())");
-  const id = Number(sql("SELECT MAX(id) FROM webapp_integrations")), d = o => ({ online: true, via: "local", model: "Sample", details: [], changedAt: null, readings: [], controls: [], ...o });
-  const blind = (key, name, value) => d({ id: key, name, kind: "cover", readings: [{ key: "state", label: "State", value: value === 0 ? "Closed" : value === 100 ? "Open" : "Partly open", group: "sensor", track: true, quiet: true }], controls: [...["Open", "Stop", "Close"].map(x => ({ type: "button", key: `cover:0:${x.toLowerCase()}`, label: x })), { type: "number", key: "cover:0:position", label: "Position", value, min: 0, max: 100, step: 1, unit: "%" }] });
-  const devices = [blind("a", "Living Room", 100), blind("b", "Bedroom", 40), blind("c", "Kitchen", 0), blind("e", "Office", 60),
-    d({ id: "m", name: "Home", kind: "plug", power: 1450, readings: [{ key: "power", label: "Power", value: "1450 W", group: "sensor" }, { key: "temp", label: "Temperature", value: "21.6 °C", group: "sensor" }] }),
-    d({ id: "disp", name: "Hall Display", model: "Shelly Wall Display XL", kind: "display", screen: true, live: "mjpeg", controls: [{ type: "button", key: "ui:on", label: "Screen on" }, { type: "button", key: "ui:off", label: "Screen off" }] })];
-  const integration = { id, number: 1, provider: "shelly", name: "Home", method: "key", status: "connected", hosts: [], checkedAt: new Date().toISOString() };
-  const r = (deviceId, o = {}) => ({ integrationId: id, deviceId, ...o }), k = (key, type, x, y, w, h, o) => ({ id: key, type, x, y, w, h, alert: "auto", ...o }), at = { control: "cover:0:position" };
-  const layout = { grid: 24, pages: [
-    { id: "e", name: "Energy", cards: [k("g1", "gauge", 0, 0, 8, 7, { name: "Power now", entity: r("m", { reading: "power" }), min: 0, max: 3000 }), k("g2", "gauge", 8, 0, 8, 7, { name: "Indoors", entity: r("m", { reading: "temp" }), min: 0, max: 40, color: "teal" }), k("s1", "sensor", 16, 0, 8, 7, { name: "Power", entity: r("m", { reading: "power" }) }), k("h1", "history", 0, 7, 24, 8, { name: "Power today", entities: [r("m", { reading: "power" })] })] },
-    { id: "b", name: "Blinds", cards: ["a", "b", "c", "e"].map((x, n) => k(`b${n}`, "tile", n % 2 * 12, Math.floor(n / 2) * 7, 12, 7, { name: devices[n].name, entity: r(x, at), parts: ["slider", "buttons"], look: "window" })) }] };
-  const past = Array.from({ length: 118 }, (_, i) => [Date.now() - (118 - i) * 72e4, Math.round(900 + 600 * Math.sin(i / 9) + 200 * Math.sin(i / 2))]);
-  return { id, devices, layout, async answer(p, dash) {
-    await p.route("**/api/live**", x => x.abort());
-    await p.route("**/api/management/devices**", x => x.fulfill({ json: { groups: [{ integration, devices }] } }));
-    await p.route("**/history**", x => x.fulfill({ json: { series: { [`${id}:m:r:power@24`]: past } } }));
-    await p.route("**/events", x => x.fulfill({ contentType: "text/event-stream", body: "event: hello\ndata: {}\n\n" }));
-    await p.route("**/devices/disp?*", x => x.fulfill({ json: { integration, device: devices.at(-1), events: [], total: 0 } }));
-    await p.route("**/snapshot**", x => x.fulfill({ contentType: "image/svg+xml", headers: { "X-Picture": "1" }, body: displayPicture }));
-    if (dash) await p.route(`**/api/kiosk/${dash.token}`, x => x.fulfill({ json: { name: "Home", layout, devices: Object.fromEntries(devices.map(device => [`${id}:${device.id}`, { integration, device }])), onMap: [], zones: [], scenes: [], failed: {}, prefs: { timezone: "UTC", dateFormat: "DD/MM/YYYY", timeFormat: "24h" } } }));
-  } };
-}
-const displayPicture = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" font-family="sans-serif" fill="#fff"><rect width="1280" height="800" fill="#10202c"/><text x="70" y="150" font-size="96" font-weight="bold">18:42</text><text x="70" y="205" font-size="34" opacity=".7">Living room 21.6 °C</text>${["Lights", "Blinds", "Heating", "Music", "Doors", "Scenes"].map((n, i) => `<rect x="${70 + i % 3 * 390}" y="${270 + Math.floor(i / 3) * 245}" width="360" height="215" rx="28" fill="${i % 4 ? "#1d3646" : "#2f7fd6"}"/><text x="${105 + i % 3 * 390}" y="${440 + Math.floor(i / 3) * 245}" font-size="44" font-weight="bold">${n}</text>`).join("")}</svg>`;
-// A UniFi console: its hardware and the network's clients
-function unifiDevices() {
-  const d = (id, name, model, readings, more = {}) => ({ id, name, model, kind: "network", online: true, via: "local", controls: [], readings: readings.map(([key, label, value]) => ({ key, label, value, group: "sensor", track: key === "network" })), changedAt: null, details: [], ...more });
-  const clients = [["Alex's phone", "Living Room AP · Home"], ["Desktop computer", "Office Switch, port 2"], ["Doorbell", "Garden AP · Home"], ["Kitchen speaker", "Living Room AP · Home"], ["Living room TV", "Living Room AP · Home"], ["Office laptop", "Office Switch, port 4"], ["Printer", "Office Switch, port 7"], ["Sam's phone", "Bedroom AP · Home"], ["Games console", null], ["Guest phone", null], ["Mia's tablet", null]];
-  return [
-    d("1", "Gateway", "UniFi Dream Machine Pro", [["internet", "Internet", "Connected"], ["clients", "Clients", "8"]]), d("2", "Office Switch", "UniFi Switch 24 PoE", [["clients", "Clients", "3"]]),
-    d("3", "Living Room AP", "UniFi U6 Pro", [["clients", "Clients", "3"]]), d("4", "Bedroom AP", "UniFi U6 Lite", [["clients", "Clients", "1"]]), d("5", "Garden AP", "UniFi U6 Mesh", [["clients", "Clients", "1"]]),
-    ...clients.map(([name, where], n) => d(`client-00:00:5e:00:53:${String(n + 10)}`, name, "Network client", [["network", "Network", where ? "Connected" : "Not connected"], ...(where ? [["where", "Connected to", where]] : [])], { ip: `192.0.2.${20 + n}`, ...(where ? {} : { seen: new Date(Date.now() - (n - 7) * 864e5).toISOString() }) })),
-  ];
-}
 function sampleDevices(ids) {
   const summary = (provider, name, method, extra = {}) => ({ id: Number(ids[provider]), provider, name, method, status: "connected", statusMessage: "Connected", checkedAt: new Date().toISOString(), ...extra });
   const sw = (key, label, on) => ({ type: "switch", key, label, on });
@@ -218,30 +183,6 @@ function sampleDevices(ids) {
 // The sample dashboards are drawn on 4 columns; dashboards have 24 (rows a quarter as tall)
 const fine = layout => ({ grid: 24, pages: layout.pages.map(p => ({ ...p, cards: p.cards.map(c => ({ ...c, x: c.x * 6, y: c.y * 4, w: c.w * 6, h: c.h * 4 })) })) });
 
-// A dashboard over the sample devices; its wall screen reads them on the server (unreachable here), so the screen's
-// refresh is answered with them
-async function addSampleDashboard(ids) {
-  const e = (provider, deviceId, k) => ({ integrationId: Number(ids[provider]), deviceId, ...k });
-  const layout = fine({ pages: [
-    { id: "home", name: "Home", cards: [
-      { id: "clock", type: "clock", x: 0, y: 0, w: 2, h: 2, alert: "never", show: "both" },
-      { id: "kitchen", type: "tile", x: 2, y: 0, w: 1, h: 1, alert: "auto", entity: e("shelly", "s1", { control: "light:0" }), parts: ["toggle"], color: "state" },
-      { id: "blinds", type: "tile", x: 3, y: 0, w: 1, h: 1, alert: "never", entity: e("shelly", "s4", { control: "cover:0:position" }), name: "Living Room Blinds", parts: ["slider"], color: "state" },
-      { id: "lamp", type: "button", x: 2, y: 1, w: 1, h: 1, alert: "auto", entity: e("tuya", "t1", { control: "switch_led" }), name: "Desk Lamp", action: "toggle", icon: "lightbulb", color: "state" },
-      { id: "outlet", type: "tile", x: 3, y: 1, w: 1, h: 1, alert: "never", entity: e("broadlink", "192.0.2.31", { control: "bg:idcbrightness" }), name: "Outlet LEDs", parts: ["slider"], color: "amber" },
-      { id: "strip", type: "entities", x: 0, y: 2, w: 2, h: 2, alert: "never", name: "Power Strip", entities: ["switch_1", "switch_2", "switch_3", "switch_usb1"].map(control => e("tuya", "t2", { control })) },
-      { id: "pump", type: "gauge", x: 2, y: 2, w: 1, h: 2, alert: "never", entity: e("shelly", "s2", { reading: "r0" }), name: "Garden Pump", min: 0, max: 1000, bands: { green: 0, yellow: 600, red: 850 } },
-      { id: "socket", type: "tile", x: 3, y: 2, w: 1, h: 2, alert: "on", entity: e("broadlink", "192.0.2.31", { control: "bg:pwr1" }), name: "Kitchen Outlet", parts: ["toggle"], color: "state" },
-    ] },
-    { id: "garden", name: "Garden", cards: [{ id: "g1", type: "tile", x: 0, y: 0, w: 1, h: 1, alert: "on", entity: e("shelly", "s2", { control: "switch:0" }), parts: ["toggle"] }] },
-    { id: "bedroom", name: "Bedroom", cards: [{ id: "b1", type: "tile", x: 0, y: 0, w: 1, h: 1, alert: "offline", entity: e("shelly", "s3") }] },
-    { id: "living", name: "Living Room", cards: [{ id: "l1", type: "tile", x: 0, y: 0, w: 1, h: 1, alert: "never", entity: e("tuya", "t3", { control: "switch_1" }), parts: ["toggle"] }] },
-  ] });
-  const { id } = await (await auth.request.post(base + "/api/management/dashboards", { data: { name: "Hallway Panel" } })).json();
-  await auth.request.put(`${base}/api/management/dashboards/${id}`, { data: { layout } });
-  const token = sql(`SELECT token FROM webapp_dashboards WHERE id=${id}`);
-  return { id, token, layout };
-}
 
 // A dashboard with these cards, on the 24-column grid
 async function addDashboard(name, cards) {
@@ -528,63 +469,7 @@ const talk = events => ({ path: "/management", run: async q => {
   await q.getByRole("button", { name: "Speak again" }).waitFor();
 } });
 const scenes = [
-  // Configuration → Security: groups, two of them from Entra ID
-  { image: "security", path: "/security?tab=groups", admin: true, ...people, run: async () => {} },
-  // The Microsoft button needs M365 set up and at least one Entra ID user
-  { image: "logo", path: "/login", admin: false, run: async p => { await p.evaluate(() => document.activeElement?.blur()); } },
   { image: "themes-simple", path: "/settings/visual", admin: true, run: p => p.getByRole("button", { name: "Fine-tune" }).waitFor() },
-  // Integrations and Devices (phone): the platforms can't be reached from a test app, so the integrations are added through
-  // the API (their checks fail), marked connected in the database, and the device lists are answered with sample devices
-  { image: "integrations", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: "/integrations", run: answer },
-        { path: "/devices", run: answer },
-        { path: `/devices/${num("integrations", this.ids.tuya)}-t2`, run: answer },
-      ]);
-    } },
-  { image: "devices", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: "/devices", run: answer },
-        { path: `/devices/${num("integrations", this.ids.shelly)}-s2`, run: answer },
-        { path: "/integrations", run: async page => {
-          await page.getByRole("button", { name: "Add Integration" }).click();
-          await page.getByRole("dialog").getByText("Shelly", { exact: true }).click();
-        } },
-      ]);
-    } },
-  { image: "device-capabilities", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: `/devices/${num("integrations", this.ids.shelly)}-s4`, run: answer },
-        { path: `/integrations/${num("integrations", this.ids.shelly)}`, run: answer },
-        { path: "/integrations", run: async page => {
-          await page.getByRole("button", { name: "Add Integration" }).click();
-          await page.getByRole("dialog").getByText("Broadlink", { exact: true }).click();
-          await page.getByRole("dialog").locator("textarea").fill("192.0.2.30\n192.0.2.31\n192.0.2.32");
-        } },
-      ]);
-    } },
-  { image: "bg-outlets", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: `/integrations/${num("integrations", this.ids.broadlink)}`, run: answer },
-        { path: `/devices/${num("integrations", this.ids.broadlink)}-192.0.2.31`, run: answer },
-      ]);
-    } },
   { image: "local-first", path: "/api/health", admin: true,
     async before() { this.ids = await addSampleIntegrations(); },
     after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
@@ -595,41 +480,6 @@ const scenes = [
         { path: `/devices/${num("integrations", this.ids.shelly)}-s1`, run: answer },
         { path: `/devices/${num("integrations", this.ids.tuya)}-t3`, run: answer },
       ]);
-    } },
-  { image: "dashboards", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); this.dash = await addSampleDashboard(this.ids); },
-    after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      await p.goto(`${base}/kiosk/${numberOf(this.dash.token)}`, { waitUntil: "networkidle" });
-      await answerKiosk(p, this.dash, sampleDevices(this.ids).groups);
-    } },
-  { image: "dashboard-cards", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); this.dash = await addSampleDashboard(this.ids); },
-    after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.dash.id)}`, { waitUntil: "networkidle" });
-      await sampleDevices(this.ids)(p);
-      await p.locator(".react-grid-item", { hasText: "Kitchen Lights" }).first().click({ position: { x: 12, y: 12 } });
-    } },
-  { image: "flows", path: "/api/health", admin: true,
-    async before() {
-      const card = (id, type, x, y, params) => ({ id, type, x, y, params });
-      const graph = {
-        cards: [card("w", "sun", 0, 0, { event: "sunset", offset: -15 }), card("a", "days", 300, 0, { days: [0, 1, 2, 3, 4] }),
-          card("t1", "device_set", 600, -90, { device: "1:s1", key: "light:0", value: true }), card("t2", "delay", 600, 90, { seconds: 1800 }),
-          card("t3", "notify", 900, 90, { title: "Garden", message: "The lights are on for the evening" })],
-        wires: [{ from: "w", to: "a" }, { from: "a", to: "t1", branch: "yes" }, { from: "a", to: "t2", branch: "no" }, { from: "t2", to: "t3" }],
-      };
-      const { id } = await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Evening lights", enabled: true, graph } })).json();
-      this.id = id;
-    },
-    after: () => { sql("DELETE FROM webapp_flow_runs"); sql("DELETE FROM webapp_flows"); },
-    async run(p) {
-      await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
-        devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], variables: [], ais: [], unread: [], home: true,
-      } }));
-      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
     } },
   // A flow that reminds until the window is closed; then the window with every card
   ...["wait-until", "add-card"].map(image => ({ image, path: "/api/health", admin: true,
@@ -661,7 +511,7 @@ const scenes = [
       await p.evaluate(() => document.activeElement?.blur());
     } })),
   // A vacuum's states in the card's list; the devices' list; then the card whose notification an AI writes. All answers are given here
-  ...["flow-values", "flow-lists", "ai-notification"].map(image => ({ image, path: "/api/health", admin: true,
+  ...["flow-values", "ai-notification"].map(image => ({ image, path: "/api/health", admin: true,
     async before() {
       this.ais = addAis();
       const card = (id, type, x, y, params) => ({ id, type, x, y, params });
@@ -681,7 +531,7 @@ const scenes = [
       await p.setViewportSize({ width: 1100, height: 688 });
       await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
       await p.locator(".react-flow__node").nth(image === "ai-notification" ? 1 : 0).click();
-      if (image !== "ai-notification") { await p.getByRole("combobox", { name: image === "flow-values" ? "Value" : "Device" }).click(); return; }
+      if (image !== "ai-notification") { await p.getByRole("combobox", { name: "Value" }).click(); return; }
       await p.getByRole("button", { name: "Show an Example" }).click();
       await p.getByRole("status").filter({ hasText: "sparkles" }).waitFor();
     } })),
@@ -764,100 +614,6 @@ const scenes = [
       await p.setViewportSize({ width: 1280, height: 800 });
       await answer(p);
     } },
-  // Home as it opens, with two devices that haven't answered yet: the stream of device-stream.ts, which doesn't end
-  { image: "instant-pages", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "home").before.call(this); },
-    after: () => scenes.find(s => s.image === "home").after(),
-    async run(p) {
-      await p.addInitScript(() => {
-        const plain = window.fetch;
-        window.fetch = async (url, o) => {
-          const res = await plain(url, o);
-          if (url !== "/api/management/devices") return res;
-          const { groups } = await res.json(), late = { reolink: ["0"], tuya: ["t1"] };
-          const line = `data: ${JSON.stringify({ groups: groups.map(g => ({ ...g, waiting: late[g.integration.provider] ?? [] })) })}\n\n`;
-          return new Response(new ReadableStream({ start: c => c.enqueue(new TextEncoder().encode(line)) }));
-        };
-      });
-      await p.goto(base + "/", { waitUntil: "load" });
-      await scenes.find(s => s.image === "home").run.call(this, p);
-      await p.getByLabel("Updating").first().waitFor();
-    } },
-  { image: "frigate-roborock", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: `/integrations/${num("integrations", this.ids.shelly)}`, run: answer },
-        { path: "/integrations", run: page => page.getByRole("button", { name: "Add Integration" }).click() },
-        { path: "/integrations", run: async page => {
-          await page.getByRole("button", { name: "Add Integration" }).click();
-          await page.getByRole("dialog").getByText("Roborock", { exact: true }).click();
-        } },
-      ]);
-    } },
-  { image: "media-control", path: "/api/health", admin: true,
-    async before() { this.ids = await addMediaIntegrations(); this.dash = await addMediaDashboard(this.ids, mediaGroups(this.ids)); },
-    after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      await answerArtwork(p);
-      await answerVacuumMap(p);
-      await p.goto(`${base}/kiosk/${numberOf(this.dash.token)}`, { waitUntil: "load" });
-      await answerKiosk(p, this.dash, this.dash.groups, "Living Room Panel");
-    } },
-  { image: "spotify", path: "/api/health", admin: true,
-    async before() { this.ids = await addMediaIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = answerMedia(mediaGroups(this.ids));
-      return phones(p, [
-        { path: `/devices/${num("integrations", this.ids.spotify)}-sp`, run: answer },
-        { path: "/integrations", run: async page => {
-          await page.getByRole("button", { name: "Add Integration" }).click();
-          await page.getByRole("dialog").getByText("Spotify", { exact: true }).click();
-        } },
-      ]);
-    } },
-  // A HomePod: what plays with its controls, then its sounds
-  { image: "homepod", path: "/api/health", admin: true,
-    async before() { this.ids = await addMediaIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = answerMedia(mediaGroups(this.ids)), path = `/devices/${num("integrations", this.ids.homepod)}-0a1b2c3d4e5f`;
-      return phones(p, [
-        { path, run: answer },
-        { path, run: async page => {
-          await answer(page);
-          await page.getByText("Test sound").first().evaluate(e => { e.scrollIntoView({ block: "start" }); scrollBy(0, -innerHeight / 4); });
-        } },
-      ]);
-    } },
-  // Spotify playing on a HomePod: its page on a computer
-  { image: "spotify-goes-on", path: "/api/health", admin: true,
-    async before() { this.ids = await addMediaIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      await p.setViewportSize({ width: 1440, height: 900 });
-      await p.goto(`${base}/devices/${num("integrations", this.ids.homepod)}-0a1b2c3d4e5f`, { waitUntil: "load" });
-      await answerMedia(mediaGroups(this.ids))(p);
-      await p.waitForTimeout(800);
-    } },
-  // Spotify on HomePods: the key and the sign-in's end in Spotify's settings, then the HomePods in the list of where it plays
-  { image: "homepod-spotify", path: "/api/health", admin: true,
-    async before() { this.ids = await addMediaIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const groups = mediaGroups(this.ids), spotify = groups.find(g => g.integration.provider === "spotify"), path = `/devices/${num("integrations", this.ids.spotify)}-sp`;
-      Object.assign(spotify.integration, { link: { local: 0, total: 1 }, soloist: true, signInEnds: "2027-06-21T10:00:00Z", reminderEmail: "alex@example.com", reminderDays: 14 });
-      spotify.devices[0].details.push({ label: "Sign in again by", value: "21/06/2027" });
-      spotify.devices[0].speakers = [{ name: "Living Room HomePod", state: "pair", text: "Waiting for the Spotify app" }];
-      const answer = answerMedia(groups);
-      return phones(p, [
-        { path, run: async page => { await answer(page); await page.getByRole("button", { name: "Edit" }).click(); await page.getByText("Soloist key").scrollIntoViewIfNeeded(); await page.getByRole("dialog").evaluate(d => { const s = [d, ...d.querySelectorAll("*")].find(e => e.scrollHeight > e.clientHeight + 20 && getComputedStyle(e).overflowY !== "visible"); if (s) s.scrollTop = s.scrollHeight; }); } },
-        { path, run: async page => { await answer(page); await page.getByRole("combobox", { name: /plays/i }).first().click(); } },
-      ]);
-    } },
   { image: "vacuum-map", path: "/api/health", admin: true,
     async before() { this.ids = await addMediaIntegrations(); this.dash = await addMediaDashboard(this.ids, mediaGroups(this.ids)); },
     after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
@@ -869,60 +625,6 @@ const scenes = [
           await answerVacuumMap(page); await answerMedia(this.dash.groups)(page);
           await page.getByRole("button", { name: "Add cards" }).click();
           await page.getByRole("dialog").getByRole("button", { name: /Robot Vacuum/ }).first().click();
-        } },
-      ]);
-    } },
-  { image: "live-updates", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: "/devices", run: answer },
-        { path: `/devices/${num("integrations", this.ids.tuya)}-t3`, run: async page => { await answer(page); await page.getByText("Protocol", { exact: true }).scrollIntoViewIfNeeded(); } },
-        { path: `/devices/${num("integrations", this.ids.shelly)}-s2`, run: answer },
-      ]);
-    } },
-  // The glass themes, one per phone: Liquid Glass on Devices, Spatial on a wall screen, Expressive's customization
-  { image: "glass-themes", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); this.dash = await addSampleDashboard(this.ids); },
-    after: () => { sql("DELETE FROM webapp_user_themes"); sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const theme = (page, value) => page.request.post(`${base}/api/theme`, { data: { design: value } });
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: "/devices", run: async page => { await theme(page, "liquid"); await answer(page); } },
-        { path: "/api/health", run: async page => {
-          await theme(page, "spatial");
-          await page.goto(`${base}/kiosk/${numberOf(this.dash.token)}`, { waitUntil: "networkidle" });
-          await answerKiosk(page, this.dash, answer.groups);
-        } },
-        { path: "/settings/visual", run: async page => {
-          await theme(page, "expressive");
-          await page.reload({ waitUntil: "networkidle" });
-          await page.getByRole("heading", { name: "Colours" }).evaluate(e => { e.scrollIntoView({ block: "start" }); scrollBy(0, -innerHeight / 3); });
-        } },
-      ]);
-    } },
-  // One user's theme on two devices
-  { image: "theme-everywhere", path: "/api/health", admin: true,
-    before: () => auth.request.post(`${base}/api/theme`, { data: { design: "expressive" } }),
-    after: () => sql("DELETE FROM webapp_user_themes"),
-    run: p => phones(p, ["/settings", "/settings/visual"]) },
-  // Tuya's Search for Devices: the button on the integration's page, and what it found
-  { image: "tuya-search", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      const page = `/integrations/${num("integrations", this.ids.tuya)}`;
-      return phones(p, [
-        { path: page, run: answer },
-        { path: page, run: async q => {
-          await answer(q);
-          await q.route("**/search", r => r.fulfill({ json: { message: "No new devices in the Tuya account; found 1 of 1 on the local network (heard 2 broadcasts; found 1 of 1)" } }));
-          await q.getByRole("button", { name: "Search for Devices" }).click();
-          await q.waitForTimeout(600);
         } },
       ]);
     } },
@@ -942,19 +644,6 @@ const scenes = [
     },
     after: removeAis,
     run: async p => { await p.goto(`${base}/integrations/anthropic`, { waitUntil: "networkidle" }); } },
-  // Claude's backup token: waiting, and in use after the sign-in ended
-  { image: "claude-backup", path: "/api/health", admin: true,
-    before() { this.ids = addAis(); },
-    after: removeAis,
-    run(p) {
-      const page = used => ({ path: "/api/health", run: async q => {
-        removeAis(); const ids = addAis();
-        const integration = { id: ids.anthropic, provider: "anthropic", name: "Anthropic", method: "oauth", status: "connected", signedIn: true, account: "alex@example.com", model: "opus", effort: "high", signInEnds: "2027-01-20T10:00:00.000Z", backup: { ends: "2027-12-23T10:00:00.000Z", used }, checkedAt: new Date().toISOString() };
-        await q.route(`**/api/management/integrations/${ids.anthropic}/devices`, r => r.fulfill({ json: { integration, devices: [], models: [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high", "xhigh", "max"] }] } }));
-        await q.goto(`${base}/integrations/${num("integrations", ids.anthropic)}`, { waitUntil: "networkidle" });
-      } });
-      return phones(p, [page(false), page(true)]);
-    } },
   // The flow chat: the AI's answer is given here. The chat is shown only with an AI connected: addAis()
   { image: "flow-ai", path: "/api/health", admin: true,
     async before() { this.ais = addAis(); this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "New flow", enabled: true, graph: { cards: [], wires: [] } } })).json()).id; },
@@ -1001,25 +690,6 @@ const scenes = [
         } },
       ]);
     } },
-  // A file in the chat and a formatted answer
-  { image: "flow-chat-files", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "flow-ai").before.call(this); },
-    after: () => scenes.find(s => s.image === "flow-ai").after(),
-    async run(p) {
-      const card = (id, type, x, y, params) => ({ id, type, x, y, params });
-      const graph = { cards: [card("w", "time", 0, 0, { at: 1350, days: [] }), card("d", "days", 280, 0, { days: [0, 1, 2, 3, 4] }), card("n", "notify", 560, 0, { title: "Bedtime", message: "Time to sleep" })], wires: [{ from: "w", to: "d" }, { from: "d", to: "n", branch: "yes" }] };
-      const answer = [{ type: "result", result: { name: "Bedtime reminder", graph } }, { type: "text", text: "I rebuilt the flow from your file:\n\n- **When:** every day at `22:30`\n- **And:** only on weekdays\n- **Then:** a notification\n\nCheck it and press Save." }];
-      await p.route("**/api/automations/flows/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: answer.map(e => JSON.stringify(e) + "\n").join("") }));
-      await p.setViewportSize({ width: 1440, height: 900 });
-      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
-      await p.getByRole("button", { name: "AI", exact: true }).click();
-      const file = [{ id: "a1", type: "inject", name: "22:30", crontab: "30 22 * * *", wires: [["b2"]] }, { id: "b2", type: "switch", name: "Weekday?", wires: [["c3"], []] }, { id: "c3", type: "notify", name: "Bedtime", wires: [] }];
-      await p.locator("input[type=file]").setInputFiles({ name: "bedtime.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-      await p.getByRole("button", { name: "Remove bedtime.json" }).waitFor();
-      await p.getByLabel("Message to the AI").fill("Rebuild this flow");
-      await p.keyboard.press("Enter");
-      await p.getByText("Check it and press Save").waitFor();
-    } },
   // Small cards beside large ones, with one card's size and alignment open
   { image: "dashboard-grid", path: "/api/health", admin: true,
     async before() {
@@ -1049,28 +719,6 @@ const scenes = [
       await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.id)}`, { waitUntil: "networkidle" });
       await sampleDevices(this.ids)(p);
       await p.locator(".react-grid-item", { hasText: "Kitchen Lights" }).first().click({ position: { x: 12, y: 12 } });
-    } },
-  // The same page where it is built and on a wall screen, side by side
-  { image: "dashboard-same", path: "/api/health", admin: true,
-    async before() { this.ids = sampleRows(); this.dash = await addSampleDashboard(this.ids); },
-    after: () => { sql("DELETE FROM webapp_dashboard_numbers"); sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      const answer = sampleDevices(this.ids), shots = [];
-      await p.setViewportSize({ width: 1240, height: 1000 });
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.dash.id)}`, { waitUntil: "load" });
-      await answer(p);
-      shots.push((await p.screenshot()).toString("base64"));
-      await p.goto(`${base}/kiosk/${numberOf(this.dash.token)}`, { waitUntil: "load" });
-      await answerKiosk(p, this.dash, answer.groups);
-      shots.push((await p.screenshot()).toString("base64"));
-      const dark = await p.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
-      await p.setViewportSize({ width: 960, height: 600 });
-      await p.goto(base + "/api/health");
-      await p.evaluate(({ shots, dark }) => {
-        document.documentElement.innerHTML = `<body style="margin:0;height:100vh;display:flex;gap:1.5rem;align-items:center;justify-content:center;background:${dark ? "#16161a" : "#e9e9ef"}">${
-          shots.map(s => `<img src="data:image/png;base64,${s}" style="width:47.5%;border-radius:.75rem;box-shadow:0 1rem 2.5rem -.5rem rgb(0 0 0/.35)">`).join("")}</body>`;
-      }, { shots, dark });
-      await p.waitForFunction(() => [...document.images].every(i => i.complete));
     } },
   // A dashboard built by the AI, with the talk beside it; and a battery's gauge with where it turns yellow and red
   { image: "dashboard-ai", path: "/api/health", admin: true,
@@ -1121,34 +769,6 @@ const scenes = [
       await p.locator("[data-card=g3]").click();
       await p.getByRole("button", { name: "Colours", exact: true }).click();
     } },
-  // The menu, the chat and the page as the same panels, with the chat's menu open
-  { image: "panels", path: "/api/health", admin: true,
-    async before() {
-      this.ais = addAis();
-      const graph = { cards: [{ id: "w", type: "sun", x: 0, y: 0, params: { event: "sunset", offset: 0 } }, { id: "n", type: "notify", x: 280, y: 0, params: { title: "Home", message: "The lights are on" } }], wires: [{ from: "w", to: "n" }] };
-      this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Evening lights", enabled: true, graph } })).json()).id;
-      await auth.request.put(base + "/api/management/ai-uses", { data: { place: "flow", id: Number(this.ais.openai) } });
-    },
-    after: () => scenes.find(s => s.image === "flow-ai").after(),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
-      await p.getByRole("button", { name: "AI", exact: true }).click();
-      await p.getByRole("button", { name: /^Who answers/ }).click();
-    } },
-  // The page buttons' panel: name, size and order of each
-  { image: "page-buttons", path: "/api/health", admin: true,
-    async before() {
-      const ai = scenes.find(s => s.image === "dashboard-ai");
-      await ai.before.call(this); removeAis();
-      await auth.request.put(`${base}/api/management/dashboards/${this.id}`, { data: { name: "Hallway Panel", layout: { grid: 24, buttons: 140, ...ai.layout.call(this) } } });
-    },
-    after: () => scenes.find(s => s.image === "dashboard-grid").after(),
-    async run(p) {
-      await scenes.find(s => s.image === "dashboard-ai").open.call(this, p);
-      await p.locator("nav[aria-label='Dashboard pages'] [aria-current=page]").click();
-      await p.getByRole("group", { name: "Page buttons" }).waitFor();
-    } },
   // The dashboard editor: a pressed card with every type it can be
   { image: "dashboard-editor", path: "/api/health", admin: true,
     before() { return scenes.find(s => s.image === "dashboard-grid").before.call(this); },
@@ -1163,107 +783,6 @@ const scenes = [
       const add = p.getByRole("group", { name: "On the card" }).getByRole("button", { name: "Buttons" });
       if (await add.getAttribute("aria-pressed") !== "true") await add.click();   // on the card already in the dark pass
       await p.waitForTimeout(800);
-    } },
-  // A card on its way to its new place
-  { image: "dashboard-drag", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "dashboard-grid").before.call(this); },
-    after: () => scenes.find(s => s.image === "dashboard-grid").after(),
-    async run(p) {
-      await answerWeather(p);
-      await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.id)}`, { waitUntil: "networkidle" });
-      await sampleDevices(this.ids)(p);
-      const { x, y, width, height } = await p.locator("[data-card=blinds]").boundingBox();
-      await p.mouse.move(x + width / 3, y + 14); await p.mouse.down();
-      await p.mouse.move(x - width / 2, y + height, { steps: 12 });
-      await p.waitForTimeout(500);
-    } },
-  // Choosing what a card shows: devices under their areas
-  { image: "card-chooser", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "home").before.call(this).then(async () => { this.dash = await addDashboard("My Home", []); }); },
-    after: () => { sql("DELETE FROM webapp_dashboards"); return scenes.find(s => s.image === "home").after(); },
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.dash.id)}`, { waitUntil: "networkidle" });
-      await sampleDevices(this.ids)(p);
-      await p.getByRole("button", { name: "Add cards" }).first().click();
-      await p.getByRole("dialog").getByRole("button", { name: /Kitchen Lights/ }).first().click();
-      await p.waitForTimeout(600);
-    } },
-  // Adding cards: power use, a meter, and its cards with two of them chosen
-  { image: "add-cards", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "dashboard-grid").before.call(this); },
-    after: () => scenes.find(s => s.image === "dashboard-grid").after(),
-    async run(p) {
-      await answerWeather(p);
-      await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-      // Each graph around the value it ends with
-      const now = Date.now(), at = { power: 96.8, energy: 512, "m1:power": 96.8, "m2:power": 0, "m1:voltage": 231, "m1:current": 0.8 };
-      await p.route("**/dashboards/history", r => r.fulfill({ json: { series: Object.fromEntries(r.request().postDataJSON().items.map(({ ref: e, hours }) => {
-        const end = at[e.reading] ?? 20, swing = e.reading === "energy" ? 0 : end * (/voltage/.test(e.reading) ? 0.01 : 0.3);
-        const points = Array.from({ length: 48 }, (_, n) => [now - (47 - n) * 1800_000, end + (e.reading === "energy" ? (n - 47) * 0.05 : swing * Math.sin((n - 47) / 5) * Math.cos(n / 9))]);
-        return [`${e.integrationId}:${e.deviceId}${e.control ? `:c:${e.control}` : e.reading ? `:r:${e.reading}` : ""}@${hours}`, points];
-      })) } }));
-      await p.setViewportSize({ width: 1440, height: 900 });
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.id)}`, { waitUntil: "networkidle" });
-      const answer = sampleDevices(this.ids);
-      answer.groups[0].devices.push({ id: "s9", name: "House Meter", model: "Shelly EM Gen3", kind: "switch", online: true, via: "local", changedAt: null, power: 96.8, energy: 512000, details: [],
-        controls: [{ type: "switch", key: "switch:0", label: "Power", on: false }],
-        readings: [["power", "Power", "96.8 W"], ["energy", "Energy total", "512 kWh"], ["m1:power", "Channel 1 power", "96.8 W"], ["m2:power", "Channel 2 power", "0 W"], ["m1:voltage", "Voltage", "231 V"], ["m1:current", "Current", "0.8 A"]].map(([key, label, value]) => ({ key, label, value, group: "sensor" })) });
-      await answer(p);
-      await p.getByRole("button", { name: "Add cards" }).click();
-      const window = p.getByRole("dialog");
-      await window.getByRole("combobox", { name: "Kind" }).click();
-      await p.getByRole("option", { name: /^Power use/ }).click();
-      await window.getByRole("group", { name: "Devices" }).getByRole("button", { name: /House Meter/ }).click();
-      for (const name of ["House Meter Power", "House Meter Energy total"]) await window.getByRole("button", { name, exact: true }).click();
-      await p.mouse.move(5, 5);
-      await p.waitForTimeout(900);
-    } },
-  // A camera in its large window (a drawn garden)
-  { image: "camera-large", path: "/api/health", admin: true,
-    before() { this.ids = sampleRows(); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const integration = { id: Number(this.ids.reolink), provider: "reolink", name: "Front Door Camera", method: "local", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() };
-      const device = { id: "0", name: "Garden Camera", model: "RLC-810A", kind: "camera", online: true, via: "local", live: true, changedAt: null, controls: [], readings: [], details: [] };
-      await p.route("**/api/live", r => r.abort());
-      await p.route("**/live?*", r => r.abort());
-      await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-      await p.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
-      await p.setViewportSize({ width: 1280, height: 720 });
-      await p.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
-      await p.locator("img[alt^=Live]").waitFor();
-      await p.getByRole("button", { name: /^Open .* large$/ }).click();
-      await p.mouse.move(860, 420);
-      await p.keyboard.down("Control"); await p.mouse.wheel(0, -100); await p.keyboard.up("Control");
-    } },
-  // A camera by its address: the form, and the camera's page (a drawn garden)
-  { image: "camera-address", path: "/api/health", admin: true,
-    before() { this.ids = sampleRows(); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    run(p) {
-      const integration = { id: Number(this.ids.reolink), provider: "rtsp", name: "Camera", method: "local", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() };
-      const device = { id: "0", name: "Garden", kind: "camera", online: true, via: "local", live: "mp4", changedAt: null, controls: [], readings: [], details: [{ label: "IP address", value: "192.0.2.20" }] };
-      const add = async page => {
-        await page.getByRole("button", { name: "Add Integration" }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Camera", exact: true }).click();
-        await page.getByLabel("Name", { exact: true }).fill("Garden");
-        await page.getByLabel(/^Stream address/).fill("rtsp://192.0.2.20:554/live");
-        await page.getByLabel(/^Username/).fill("viewer");
-        await page.getByLabel(/^Password/).fill("sample-only");
-        await page.getByLabel(/^Password/).blur();
-      };
-      const open = async page => {
-        await page.route("**/api/live", r => r.abort());
-        await page.route("**/live?*", r => r.abort());
-        await page.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
-        await page.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
-        await page.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
-        await page.locator("img[alt^=Live]").waitFor();
-      };
-      return phones(p, [{ path: "/integrations", run: add }, { path: "/api/health", run: open }]);
     } },
   // Everything a device reports (a made-up doorbell)
   { image: "device-report", path: "/api/health", admin: true,
@@ -1327,117 +846,6 @@ const scenes = [
       await p.locator("img[alt^='Screen of']").waitFor();
       await p.waitForTimeout(500);
     } },
-  // A device page in four columns (a made-up vacuum and home)
-  { image: "full-width", path: "/api/health", admin: true,
-    before() { sampleRows(); sql("INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('roborock', 'Roborock', 'x', 'connected')"); this.id = sql("SELECT id FROM webapp_integrations WHERE provider='roborock'"); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const at = m => new Date(Date.now() - m * 60000).toISOString();
-      const items = (group, list) => list.map(([label, value], n) => ({ key: group + n, label, value, group }));
-      const integration = { id: Number(this.id), provider: "roborock", name: "Roborock", method: "code", status: "connected", statusMessage: "1 device", checkedAt: at(0) };
-      const device = { id: "rr1", name: "Robot Vacuum", model: "Q5 Pro", kind: "vacuum", online: true, via: "local", map: true, changedAt: at(4),
-        controls: [...[["start", "Start"], ["pause", "Pause"], ["dock", "Return to dock"], ["find", "Find"]].map(([key, label]) => ({ type: "button", key, label })),
-          { type: "select", key: "fan", label: "Suction", value: "b", options: [{ value: "b", label: "Balanced" }] }, { type: "select", key: "mop", label: "Mop mode", value: "s", options: [{ value: "s", label: "Standard" }] }],
-        readings: [...items("sensor", [["State", "Room cleaning"], ["Battery", "82 %"], ["Cleaning time", "12 min"], ["Cleaned area", "14 m²"], ["Current room", "Kitchen"], ["Error", "None"]]),
-          ...items("diagnostic", [["Main brush left", "182 h"], ["Side brush left", "82 h"], ["Filter left", "32 h"], ["Wi-Fi signal", "-49 dBm"]])],
-        details: [["Model", "Q5 Pro"], ["IP address", "192.0.2.60"], ["Firmware", "02.04.66"]].map(([label, value]) => ({ label, value })) };
-      const events = [["Room cleaning", 12, "admin"], ["Charging", 95, null], ["Returning to dock", 98, null], ["Room cleaning", 140, "admin"]].map(([text, m, userEmail], id) => ({ id, text: `Status changed to ${text}`, userEmail, at: at(m) }));
-      await p.route("**/api/live", r => r.abort());
-      await answerVacuumMap(p);
-      await p.route("**/devices/rr1?*", r => r.fulfill({ json: { integration, device, events, total: events.length } }));
-      await p.setViewportSize({ width: 1600, height: 1060 });
-      await p.goto(`${base}/devices/${num("integrations", this.id)}-rr1`, { waitUntil: "networkidle" });
-    } },
-  // A device's Activity, one page at a time (a made-up light)
-  { image: "activity-pages", path: "/api/health", admin: true,
-    before() { sampleRows(); this.id = sql("SELECT id FROM webapp_integrations WHERE provider='shelly'"); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const integration = { id: Number(this.id), provider: "shelly", name: "Home", method: "local", status: "connected", statusMessage: "4 devices", checkedAt: new Date().toISOString() };
-      const device = sampleDevices({ shelly: this.id }).groups[0].devices.find(d => d.id === "s1");
-      const events = Array.from({ length: 10 }, (_, n) => ({ id: n, text: `Turned ${n % 2 ? "on" : "off"}`, userEmail: n % 3 ? null : "admin", at: new Date(Date.now() - (n * n * 9 + 4) * 60000).toISOString() }));
-      await p.route("**/api/live", r => r.abort());
-      await p.route("**/devices/s1?*", r => r.fulfill({ json: { integration, device, events, total: 47 } }));
-      await p.setViewportSize({ width: 1600, height: 1000 });
-      await p.goto(`${base}/devices/${num("integrations", this.id)}-s1`, { waitUntil: "networkidle" });
-    } },
-  // Long names and states in full on an integration's device cards (made-up devices)
-  { image: "full-names", path: "/api/health", admin: true,
-    before() { sampleRows(); this.id = sql("SELECT id FROM webapp_integrations WHERE provider='tuya'"); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const integration = { id: Number(this.id), provider: "tuya", name: "Smart Life", method: "cloud", status: "connected", statusMessage: "7 devices", checkedAt: new Date().toISOString() };
-      const buttons = [["start", "Start"], ["pause", "Pause"], ["stop", "Stop"], ["dock", "Return to dock"]].map(([key, label]) => ({ type: "button", key, label }));
-      const dev = (id, name, kind, state, controls = [], more = []) => ({ id, name, kind, model: "Generic", online: true, via: "local", changedAt: integration.checkedAt, controls, details: [],
-        readings: [...(state ? [{ key: "state", label: "State", value: state, group: "sensor", track: true }] : []), ...more] });
-      const sw = (key, label, on) => ({ type: "switch", key, label, on });
-      const devices = [
-        dev("v1", "Ground Floor Robot Vacuum", "vacuum", "Charger disconnected", buttons), dev("v2", "Upstairs Vacuum", "vacuum", "Returning to dock", buttons),
-        dev("p1", "Living Room Media Cabinet Socket", "plug", null, [sw("a", "Socket 1", true), sw("b", "Socket 2", false)]), dev("p2", "Garden Lights Power Strip", "plug", null, [sw("a", "Socket 1", true), sw("b", "Socket 2", true), sw("c", "USB 1", false)]),
-        dev("c1", "Living Room Balcony Blinds", "cover", "Partially open", [{ type: "number", key: "percent_control", label: "Position", value: 40, min: 0, max: 100, step: 1, unit: "%" }]),
-        dev("o1", "Kitchen Refrigerator", "other", "Compressor running normally"), dev("o2", "Utility Room Washing Machine", "other", "Rinse and spin cycle"),
-      ];
-      await p.route("**/api/live", r => r.abort());
-      await p.route("**/api/management/integrations/*/devices", r => r.fulfill({ json: { integration, devices } }));
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/integrations/${num("integrations", this.id)}`, { waitUntil: "networkidle" });
-    } },
-  // Suggestions while an address is typed, then the picked one on the map
-  { image: "zone-search", path: "/api/health", admin: true,
-    before: () => auth.request.post(base + "/api/location/zones", { data: { name: "Home", latitude: 40.0000, longitude: -30.0000, radius: 120, home: true } }),
-    after: () => sql("DELETE FROM webapp_zones"),
-    run(p) {
-      const type = async q => {
-        await q.route("**/api/location/zones/search**", r => r.fulfill({ json: { results: [
-          { name: "Main Street 1, Sample Town", latitude: 40.0021, longitude: -30.0014 }, { name: "Main Street 12, Sample Town", latitude: 40.0044, longitude: -29.9962 }, { name: "Main Square, Example City", latitude: 40.0112, longitude: -29.9905 },
-        ] } }));
-        await q.getByRole("button", { name: "Add Zone" }).click();
-        await q.getByRole("combobox", { name: "Search an address" }).fill("main str");
-        await q.getByRole("option").first().waitFor();
-      };
-      return phones(p, [
-        { path: "/zones", run: type },
-        { path: "/zones", run: async q => { await type(q); await q.getByRole("option").first().click(); await q.waitForTimeout(2500); } },
-      ]);
-    } },
-  // Zones as variables add them; and a file with a home drawn by AI, about to be imported
-  { image: "zone-variables", path: "/api/health", admin: true,
-    async before() { for (const [name, latitude, longitude, radius] of [["Home", 40.0000, -30.0000, 120], ["Office", 40.0026, -29.9950, 200], ["School", 39.9978, -29.9942, 150]]) await auth.request.post(base + "/api/location/zones", { data: { name, latitude, longitude, radius, home: name === "Home" } }); },
-    after: () => sql("DELETE FROM webapp_zones"),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/zones`, { waitUntil: "networkidle" });
-    } },
-  { image: "floorplan-code", path: "/api/health", admin: true,
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/settings/backup`, { waitUntil: "networkidle" });
-      const import_ = p.getByRole("button", { name: "Import", exact: true });
-      if (await import_.count()) await import_.first().click();
-      const file = { format: "tiberius", version: 1, exported: "2026-12-28T09:00:00.000Z", zones: [{ id: 1, name: "Home", latitude: 40, longitude: -30, radius: 120, home: true }, { id: 2, name: "Office", latitude: 40.0026, longitude: -29.995, radius: 200, home: false }], floorplans: [{ id: 1, name: "Villa", imageId: null, ratio: 1.5, items: [], home: VILLA("day") }, { id: 2, name: "Garden", imageId: null, ratio: 1.5, items: [] }] };
-      await p.locator("input[type=file]").setInputFiles({ name: "tiberius.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-      await p.getByText("Villa").waitFor();
-    } },
-  // Two people on the map, one at Home, with what their phones tell
-  { image: "people", path: "/api/health", admin: true,
-    async before() {
-      await auth.request.post(base + "/api/location/zones", { data: { name: "Home", latitude: 40.0000, longitude: -30.0000, radius: 120, home: true } });
-      const add = (email, name, phone, latitude, longitude) => {
-        sql(`INSERT INTO webapp_users (email, display_name) VALUES ('${email}', '${name}')`);
-        sql(`INSERT INTO webapp_people (user_id, phone, latitude, longitude, accuracy, altitude, located_at, seen_at) SELECT id, '${JSON.stringify(phone).replaceAll('"', '\\"')}', ${latitude}, ${longitude}, 12, 14, NOW(), NOW() FROM webapp_users WHERE email = '${email}'`);
-      };
-      const phone = { language: "en-GB", timezone: "UTC", notifications: true };
-      add("alex@example.com", "Alex", { ...phone, model: "iPhone", system: "iOS 26.1", app: "Home Screen app", screen: "393 × 852" }, 40.0002, -29.9997);
-      add("sam@example.com", "Sam", { ...phone, model: "Pixel 10", system: "Android 16", app: "Home Screen app", screen: "412 × 915", battery: 82, network: "Mobile data" }, 40.0026, -29.9950);
-      sql("INSERT INTO webapp_people_zones (user_id, zone_id, inside, since) SELECT u.id, z.id, 1, NOW() - INTERVAL 95 MINUTE FROM webapp_users u JOIN webapp_zones z WHERE u.email = 'alex@example.com'");
-    },
-    after: () => { sql("DELETE FROM webapp_users WHERE email IN ('alex@example.com', 'sam@example.com')"); sql("DELETE FROM webapp_zones"); },
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/people`, { waitUntil: "networkidle" });
-      await p.getByRole("button", { name: /^Sam/ }).click();
-      await p.waitForTimeout(1800);
-    } },
   // People on a wall screen: who's home, each person and the map
   { image: "people-cards", path: "/api/health", admin: true,
     async before() { this.dash = await addDashboard("Hallway Panel", [
@@ -1454,121 +862,6 @@ const scenes = [
         zones: [{ id: 1, name: "Home", latitude: 40.0000, longitude: -30.0000, radius: 120, home: true }, { id: 2, name: "Office", latitude: 40.0048, longitude: -29.9914, radius: 110, home: false }],
         onMap: [{ id: 1, name: "Alex", latitude: 40.0001, longitude: -29.9999 }, { id: 2, name: "Sam", latitude: 40.0036, longitude: -30.0016 }, { id: 3, name: "Mia", latitude: 40.0049, longitude: -29.9912 }] });
       await p.waitForTimeout(1500);
-    } },
-  // Spotify's card with its list of players open, over a blind's slider
-  { image: "spotify-card", path: "/api/health", admin: true,
-    async before() {
-      this.ids = await addMediaIntegrations();
-      const e = (integrationId, deviceId) => ({ integrationId: Number(integrationId), deviceId });
-      this.dash = await addDashboard("Living Room Panel", [
-        { id: "music", type: "media", entity: e(this.ids.spotify, "sp"), x: 0, y: 0, w: 24, h: 13 },
-        { id: "blinds", type: "tile", parts: ["slider", "buttons"], entity: e(991, "s4"), x: 0, y: 13, w: 24, h: 7 },
-      ]);
-    },
-    after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      const blinds = { id: "s4", name: "Living Room Blinds", kind: "cover", online: true, via: "local", details: [], changedAt: null, readings: [{ key: "state", label: "State", value: "Stopped", track: true }],
-        controls: [...["Open", "Stop", "Close"].map(x => ({ type: "button", key: `cover:0:${x.toLowerCase()}`, label: x })), { type: "number", key: "cover:0:position", label: "Position", value: 40, min: 0, max: 100, step: 1, unit: "%" }] };
-      await answerArtwork(p);
-      await p.goto(`${base}/kiosk/${numberOf(this.dash.token)}`, { waitUntil: "load" });
-      await answerKiosk(p, this.dash, [...mediaGroups(this.ids), { integration: { id: 991, provider: "shelly", name: "Home" }, devices: [blinds] }], "Living Room Panel");
-      await p.getByRole("combobox", { name: /Plays on/ }).click();
-    } },
-  // Devices behind a hub or gateway, with what they speak
-  { image: "radio-chips", path: "/api/health", admin: true,
-    before() { this.ids = sampleRows(); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const of = (provider, name) => ({ id: Number(this.ids[provider]), provider, name, method: "key", status: "connected", statusMessage: "Connected", checkedAt: new Date().toISOString() });
-      const d = (id, name, model, kind, via, radio, value) => ({ id, name, model, kind, online: true, via, radio, changedAt: null, details: [], controls: value ? [] : [{ type: "switch", key: "switch", label: "Power", on: true }], readings: value ? [{ key: "state", label: "State", value, group: "sensor", track: true }] : [] });
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/devices`, { waitUntil: "load" });
-      await answerMedia([
-        { integration: of("shelly", "Home"), devices: [d("1", "Balcony Door", "Shelly BLU Door/Window", "sensor", "cloud", "bluetooth", "Closed"), d("2", "Bedroom Window", "Shelly BLU Door/Window", "sensor", "cloud", "bluetooth", "Open"), d("3", "Hall Relay", "Shelly Plus 1", "switch", "local"), d("4", "Garden Pump", "Shelly Plug S", "plug", "cloud")] },
-        { integration: of("tuya", "Smart Life"), devices: [d("5", "Garage Sensor", "Door sensor", "sensor", "cloud", "zigbee", "Closed"), d("6", "Leak Sensor", "Water sensor", "sensor", "cloud", "hub", "Dry"), d("7", "Desk Lamp", "Smart Bulb", "light", "local")] },
-      ])(p);
-    } },
-  // Home showing a dashboard, with its menu open
-  { image: "home-choice", path: "/api/health", admin: true,
-    async before() {
-      const e = deviceId => ({ integrationId: 991, deviceId }), head = (id, text, x, y) => ({ id, type: "text", size: "heading", text, x, y, w: 12, h: 1 });
-      const tile = (id, x, y, parts = ["switch"]) => ({ id, type: "tile", parts, entity: e(id), x, y, w: 6, h: 4 });
-      await addDashboard("Hallway Panel", []);
-      this.dash = await addDashboard("My Home", [head("a", "Living Room", 0, 0), tile("l1", 0, 1), tile("l2", 6, 1), { ...tile("s4", 0, 5, ["slider"]), w: 12 }, head("b", "Kitchen", 12, 0), tile("k1", 12, 1), tile("k2", 18, 1), { ...tile("rr1", 12, 5, ["buttons"]), w: 12 }]);
-      await auth.request.put(base + "/api/home", { data: { dashboardId: this.dash.id } });
-    },
-    after: () => sql("DELETE FROM webapp_dashboards"),
-    async run(p) {
-      const one = (id, name, kind, on) => ({ id, name, kind, online: true, via: "local", details: [], changedAt: null, readings: [], controls: [{ type: "switch", key: "switch", label: "Power", on }] });
-      const blinds = { ...one("s4", "Living Room Blinds", "cover"), readings: [{ key: "state", label: "State", value: "Stopped", track: true }], controls: [{ type: "number", key: "cover:0:position", label: "Position", value: 40, min: 0, max: 100, step: 1, unit: "%" }] };
-      await p.goto(`${base}/`, { waitUntil: "load" });
-      await answerKiosk(p, this.dash, [{ integration: { id: 991, provider: "shelly", name: "Home" }, devices: [one("l1", "Floor Lamp", "light", true), one("l2", "Desk Lamp", "light", false), blinds, one("k1", "Counter Lights", "light", true), one("k2", "Coffee Machine", "plug", false), vacuum("rr1", "Robot Vacuum", "Cleaning")] }], "My Home");
-      await p.getByRole("combobox", { name: "What Home shows" }).click();
-    } },
-  // Vacuums, each with the same four buttons
-  { image: "vacuum-buttons", path: "/api/health", admin: true,
-    async before() { this.dash = await addDashboard("Hallway Panel", ["cleaning", "paused", "returning", "docked"].map((id, n) => ({ id, type: "tile", parts: ["buttons"], entity: { integrationId: 991, deviceId: id }, x: n % 2 * 12, y: n < 2 ? 0 : 10, w: 12, h: 10 }))); },
-    after: () => sql("DELETE FROM webapp_dashboards"),
-    async run(p) {
-      await p.goto(`${base}/kiosk/${numberOf(this.dash.token)}`, { waitUntil: "load" });
-      await answerKiosk(p, this.dash, [{ integration: { id: 991, provider: "roborock", name: "Roborock" }, devices: [vacuum("cleaning", "Downstairs", "Cleaning"), vacuum("paused", "Upstairs", "Paused"), vacuum("returning", "Kitchen", "Returning"), vacuum("docked", "Garage", "Docked")] }]);
-    } },
-  // A dashboard with two pages, their buttons hidden on screens
-  { image: "no-page-buttons", path: "/api/health", admin: true,
-    async before() {
-      const card = (id, x) => ({ id, type: "clock", show: id === "t" ? "time" : "date", x, y: 0, w: 12, h: 10, alert: "never" });
-      this.dash = await addDashboard("Hallway Panel", []);
-      await auth.request.put(`${base}/api/management/dashboards/${this.dash.id}`, { data: { layout: { grid: 24, bar: false, pages: [{ id: "home", name: "Home", cards: [card("t", 0), card("d", 12)] }, { id: "two", name: "Upstairs", cards: [] }] } } });
-    },
-    after: () => sql("DELETE FROM webapp_dashboards"),
-    async run(p) {
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.dash.id)}`, { waitUntil: "networkidle" });
-      await p.locator("nav[aria-label='Dashboard pages'] [aria-current=page]").click();
-    } },
-  // Gauges and graphs, open blinds on the page buttons, and the buttons' sizes: one dashboard
-  ...["dashboard-motion", "blinds-notice", "button-sizes"].map(image => ({ image, path: "/api/health", admin: true,
-    async before() {
-      this.home = livelyHome();
-      const { id } = await (await auth.request.post(base + "/api/management/dashboards", { data: { name: "Home" } })).json();
-      await auth.request.put(`${base}/api/management/dashboards/${id}`, { data: { layout: this.home.layout } });
-      this.dash = { id, token: sql(`SELECT token FROM webapp_dashboards WHERE id=${id}`) };
-    },
-    after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await this.home.answer(p, this.dash);
-      await p.goto(base + (image === "button-sizes" ? `/dashboards/${num("dashboard_numbers", this.dash.id)}` : `/kiosk/${numberOf(this.dash.token)}`), { waitUntil: "load" });
-      await p.waitForTimeout(2500);
-      if (image === "blinds-notice") await p.getByRole("button", { name: /Blinds/ }).first().click();
-      if (image === "button-sizes") {
-        await p.locator("[data-page][aria-current=page]").click();
-        for (const [name, v] of [["Width", 250], ["Height", 170]]) await p.getByLabel(`${name} of all buttons`).fill(String(v));
-      }
-      await p.waitForTimeout(1500);
-    } })),
-  { image: "display-in-place", path: "/api/health", admin: true,
-    before() { this.home = livelyHome(); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await this.home.answer(p);
-      await p.route("**/screen?*", x => x.fulfill({ json: { ok: true } }));
-      await p.goto(`${base}/devices/1-disp`, { waitUntil: "load" });
-      const at = await p.locator("[data-screen]").boundingBox();
-      await p.mouse.move(at.x + at.width * 0.5, at.y + at.height * 0.47);
-      await p.mouse.down();
-    } },
-  // A UniFi console's clients, on their own tab
-  { image: "unifi-clients", path: "/api/health", admin: true,
-    before() { sql("INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('unifi', 'UniFi', 'x', 'connected', NOW())"); this.id = Number(sql("SELECT MAX(id) FROM webapp_integrations")); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const integration = { id: this.id, number: 1, provider: "unifi", name: "UniFi", method: "local", status: "connected", statusMessage: null, checkedAt: new Date().toISOString(), address: "192.0.2.1" };
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.route("**/api/live", r => r.abort());
-      await p.route("**/api/management/integrations/*/devices*", r => r.fulfill({ json: { integration, devices: unifiDevices() } }));
-      await p.goto(`${base}/integrations/1?tab=clients`, { waitUntil: "load" });
-      await p.locator("table").getByText("Alex's phone").waitFor();
     } },
   // What docker-compose.yml can bring
   { image: "compose-integrations", path: "/api/health", admin: true,
@@ -1622,26 +915,6 @@ const scenes = [
       await p.goto(`${base}/integrations/1`, { waitUntil: "load" });
       await p.getByText("Desk Switch").or(p.getByText("Hall Lamp")).first().waitFor();
     } })),
-  // Sockets as buttons, on a dashboard
-  { image: "sockets", path: "/api/health", admin: true,
-    async before() {
-      const names = [["Kitchen Socket", [1, 0]], ["Bedroom Socket", [0, 0]], ["Living Room Socket", [1, 1]], ["Desk Plug", [1], 41.3], ["Power Strip", [1, 0, 1, 0]], ["Hall Lights", [1, 0]]];
-      const integration = { id: 901, number: 1, provider: "tuya", name: "Smart Life", method: "api", status: "connected", statusMessage: "", checkedAt: new Date().toISOString() };
-      this.devices = Object.fromEntries(names.map(([name, on, power], n) => [`901:p${n}`, { integration, device: { id: `p${n}`, name, model: "Socket", kind: name === "Hall Lights" ? "light" : "plug", online: true, via: "local", power, details: [], changedAt: null, readings: [],
-        controls: on.map((v, i) => ({ type: "switch", key: `switch_${i + 1}`, label: `Socket ${i + 1}`, on: !!v })) } }]));
-      this.layout = { grid: 24, pages: [{ id: "home", name: "Home", cards: names.map((_, n) => ({ id: `k${n}`, alert: "never", type: "device", entity: { integrationId: 901, deviceId: `p${n}` }, x: n % 3 * 8, y: Math.floor(n / 3) * 7, w: 8, h: 7 })) }] };
-      this.id = (await (await auth.request.post(base + "/api/management/dashboards", { data: { name: "Home" } })).json()).id;
-      await auth.request.put(`${base}/api/management/dashboards/${this.id}`, { data: { name: "Home", layout: this.layout } });
-      this.token = sql(`SELECT token FROM webapp_dashboards WHERE id=${this.id}`);
-    },
-    after: () => sql("DELETE FROM webapp_dashboards"),
-    async run(p) {
-      await p.route(`**/api/kiosk/${this.token}`, r => r.fulfill({ json: { name: "Home", layout: this.layout, devices: this.devices, onMap: [], zones: [], scenes: [], failed: {}, prefs: { timezone: "UTC", dateFormat: "DD/MM/YYYY", timeFormat: "24h" } } }));
-      await p.setViewportSize({ width: 1280, height: 640 });
-      await p.goto(`${base}/kiosk/${numberOf(this.token)}`, { waitUntil: "load" });
-      await p.getByText("Power Strip").waitFor();
-      await p.waitForTimeout(800);
-    } },
   // What is on or wrong on each page, on its button
   { image: "page-notices", path: "/api/health", admin: true,
     async before() {
@@ -1713,8 +986,8 @@ const scenes = [
       }, { shot, dark });
       await p.waitForFunction(() => [...document.images].every(i => i.complete));
     } },
-  // The Weather integration's page, with a made-up forecast; and with everything else it reports
-  ...["weather", "everything"].map(image => ({ image, path: "/api/health", admin: true,
+  // The Weather integration's page, with a made-up forecast
+  { image: "weather", path: "/api/health", admin: true,
     before() { sql("INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('weather', 'Weather', 'x', 'connected', NOW())"); this.id = sql("SELECT id FROM webapp_integrations WHERE provider='weather'"); },
     after: () => sql("DELETE FROM webapp_integrations"),
     async run(p) {
@@ -1730,8 +1003,7 @@ const scenes = [
       await p.route("**/devices/weather?*", r => r.fulfill({ json: { integration: { id: Number(this.id), provider: "weather", name: "Weather", method: "home", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() }, device, events: [], total: 0, behind: [] } }));
       await p.goto(`${base}/devices/${num("integrations", this.id)}-weather`, { waitUntil: "load" });
       await p.getByText("Feels like").waitFor();
-      if (image === "everything") await p.getByText(/^Everything else it reports/).first().click();
-    } })),
+    } },
   { image: "add-integration", path: "/api/health", admin: true,
     before: () => { sampleRows(); },
     after: () => sql("DELETE FROM webapp_integrations"),
@@ -1740,37 +1012,11 @@ const scenes = [
       await p.goto(`${base}/integrations`, { waitUntil: "load" });
       await p.getByRole("button", { name: "Add Integration" }).click();
     } },
-  { image: "theme-mode", path: "/settings/visual", admin: true,
-    after: () => sql("DELETE FROM webapp_user_themes"),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.getByRole("heading", { name: "Mode" }).waitFor();
-    } },
-  ...["configuration-settings", "settings-card"].map(image => ({ image, path: "/settings/backup", admin: true,
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.getByRole("navigation", { name: "Settings" }).waitFor();
-    } })),
   // In the iPhone app, which says that this is the iPhone in the list
   { image: "notifications-app", path: "/api/health", admin: true,
     before: () => sql("INSERT INTO webapp_iphones (user_id,token,public_key,label) VALUES (1,'shot','k','iPhone'); REPLACE INTO webapp_notification_prefs (user_id,prefs) VALUES (1,'{\\\"offline\\\":true,\\\"integrations\\\":true}')"),
     after: () => sql("DELETE FROM webapp_iphones WHERE token='shot'; DELETE FROM webapp_notification_prefs"),
     run: p => phones(p, [{ path: "/settings/notifications", run: onIphone }], { userAgent: APP }) },
-  // In the iPhone app, which says which Tiberius it has
-  { image: "several-homes", path: "/api/health", admin: true,
-    run: p => phones(p, [{ path: "/account", run: async page => {
-      await page.evaluate(() => { window.__tiberiusHomes = [{ id: "1", name: "Home", here: true }, { id: "2", name: "Beach house", here: false }]; dispatchEvent(new Event("tiberius-homes")); });
-      await page.getByRole("button", { name: "Beach house" }).waitFor();
-    } }], { userAgent: APP }) },
-  { image: "dashboard-links", path: "/api/health", admin: true,
-    before: async () => { sql("DELETE FROM webapp_dashboard_numbers"); for (const name of ["Hallway Panel", "Kitchen Tablet"]) await auth.request.post(base + "/api/management/dashboards", { data: { name } }); },
-    after: () => { sql("DELETE FROM webapp_dashboards"); },
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/dashboards`, { waitUntil: "load" });
-      await p.getByRole("button", { name: "Copy local link of Hallway Panel" }).click();
-      await p.getByText(/^http.*kiosk\/1$/).evaluate(e => { e.textContent = "http://192.0.2.10:8028/kiosk/1"; });
-    } },
   { image: "floorplan", path: "/api/health", admin: true,
     async before() {
       const { plan, image } = await drawPlan();
@@ -1783,15 +1029,6 @@ const scenes = [
       await p.goto(`${base}/floorplans/${num("floorplans", this.plan)}`, { waitUntil: "networkidle" });
       await p.locator('[data-item="b2"]').click();
     },
-    after: () => sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0") },
-  { image: "floorplans", path: "/api/health", admin: true,
-    before: async () => {
-      for (const [name, flip] of [["Ground Floor", false], ["Upstairs", true]]) {
-        const { plan, image } = await drawPlan(name, flip);
-        await auth.request.put(`${base}/api/management/floorplans/${plan}`, { data: { name, plan: { imageId: image, ratio: 1.75, items: ON_PLAN.slice(0, flip ? 9 : 15).map(([d, , , x, y]) => ({ id: d, entity: { integrationId: 900, deviceId: d }, x, y })) } } });
-      }
-    },
-    async run(p) { await p.setViewportSize({ width: 1280, height: 720 }); await p.goto(base + "/floorplans", { waitUntil: "networkidle" }); },
     after: () => sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0") },
   { image: "floorplan-3d", path: "/api/health", admin: true,
     async before() {
@@ -1806,22 +1043,6 @@ const scenes = [
       await p.goto(`${base}/floorplans/${num("floorplans", this.plan)}`, { waitUntil: "networkidle" });
       await p.getByRole("button", { name: "AI", exact: true }).click();
       await p.getByText("The rest is as it was").waitFor();
-    },
-    after: () => { sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_ai_talks; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0"); removeAis(); } },
-  { image: "floorplan-anything", path: "/api/health", admin: true,
-    async before() {
-      addAis();
-      this.plan = await draw3d([], { lights: false, home: JSON.parse(readFileSync(new URL("./anything.json", import.meta.url), "utf8")), talk: [
-        { role: "user", text: "Light orange rectangular tiles in the kitchen, green hexagons in the bathroom, and the kitchen door should open into the kitchen" }, { role: "assistant", text: "Both floors are done, and the door opens into the kitchen now." },
-        { role: "user", text: "A bunk bed with a ladder, a pinball machine in the hall, a mandala on the living room floor and a hot tub on the terrace" }, { role: "assistant", text: "All four are there. The hot tub has steps, and the table stands on the mandala." }] });
-    },
-    async run(p) {
-      removeAis(); addAis();
-      await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: [planGroup()] } }));
-      await p.setViewportSize({ width: 1440, height: 900 });
-      await p.goto(`${base}/floorplans/${num("floorplans", this.plan)}`, { waitUntil: "networkidle" });
-      await p.getByRole("button", { name: "AI", exact: true }).click();
-      await p.getByText("All four are there").waitFor();
     },
     after: () => { sql("DELETE FROM webapp_floorplans; DELETE FROM webapp_ai_talks; DELETE FROM webapp_dashboard_images WHERE dashboard_id<0"); removeAis(); } },
   // The villa: in the evening with its lamps on (dark), and by day (light). For the README and the documentation; goes to docs/src/assets
@@ -1860,15 +1081,6 @@ const scenes = [
       talk([{ type: "heard", text: "Will it rain in Rome tomorrow?" }, { type: "answer", text: "Yes, light rain in the afternoon, and about 14 degrees." }]),
       talk([{ type: "heard", text: "Delete the party scene." }, { type: "confirm", id: "shot", what: ["Delete the scene Party"] }]),
     ]) },
-  // Voice remembers: a wish, a joke and another one
-  { image: "voice-memory", path: "/api/health", admin: true,
-    before: withVoice,
-    after: () => sql("DELETE FROM webapp_integrations"),
-    run: p => phones(p, [
-      talk([{ type: "heard", text: "Tell me a joke." }, { type: "answer", text: "Why did the scarecrow win an award? He was outstanding in his field." }]),
-      talk([{ type: "heard", text: "Stop telling me that one, and call me Captain." }, { type: "answer", text: "Aye aye, Captain. You won't hear it again." }]),
-      talk([{ type: "heard", text: "Tell me a joke." }, { type: "answer", text: "Captain, why did the robot vacuum resign? It was tired of being pushed around." }]),
-    ]) },
   // A speaker in the room: its form, its page, and what was said to it on the light's page
   { image: "speaker", path: "/api/health", admin: true,
     before() { this.ids = sampleRows(); },
@@ -1893,33 +1105,6 @@ const scenes = [
     before() { this.ids = sampleRows(); },
     after: () => sql("DELETE FROM webapp_integrations"),
     async run(p) { await p.setViewportSize({ width: 1440, height: 900 }); const { group, page } = devicePages(this.ids); await chatting(page(...speakerIn(group))).run(p); } },
-  // Another name on the network
-  { image: "network-name", path: "/api/health", admin: true,
-    before() { this.ids = sampleRows(); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const { group, page } = devicePages(this.ids);
-      await p.route("**/esphome?device=*", r => r.fulfill({ json: { name: "Kitchen speaker", host: "192.0.2.70", hostname: "echo-dot", canRename: true } }));
-      await chatting(page(...speakerIn(group))).run(p);
-      await p.getByRole("button", { name: /Edit/ }).first().click();
-      await p.getByLabel("Network name").fill("kitchen-speaker");
-      await p.waitForTimeout(500);
-    } },
-  // A Shelly IR Controller with the remotes added to it, and one of them
-  { image: "infrared", path: "/api/health", admin: true,
-    before() {
-      sampleRows();
-      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('shelly', 'Shelly', '${encrypt({ provider: "shelly", method: "key", host: "192.0.2.1", authKey: "shot" })}', 'connected')`);
-      this.ids = { shelly: Number(sql("SELECT MAX(id) FROM webapp_integrations")) };
-    },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    run(p) {
-      const { group, page } = devicePages({ reolink: this.ids.shelly }), shelly = group("shelly", "Shelly"), made = { report: { more: [], missed: [] }, online: true, kind: "remote" };
-      const behind = [["TV", "TV remote"], ["Air conditioner", "Air conditioner remote"], ["Ceiling fan", "Fan remote"]].map(([name, model], n) => ({ id: `r${n}`, name, model, kind: "remote", online: true }));
-      const controller = page(shelly, { ...made, name: "IR controller", model: "Shelly IR Controller Gen4", via: "local", adds: "Remotes", controls: [{ type: "button", key: "sys:restart", label: "Restart" }], details: [{ label: "Generation", value: "Gen 4" }] }, [], { behind });
-      const remote = page(shelly, { ...made, name: "TV", model: "TV remote", radio: "infrared", through: { id: "device", name: "IR controller" }, controls: ["Power", "Mute", "Volume up", "Volume down", "Channel up", "Channel down", "Input", "Menu", "Back", "Ok"].map((label, n) => ({ type: "button", key: `ir:${n}`, label })), readings: [{ key: "last", label: "Last button sent", value: "Volume up", group: "sensor" }], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }] }, []);
-      return phones(p, [controller, remote]);
-    } },
   // An air conditioner's remote, cooling and heating
   { image: "ac", path: "/api/health", admin: true,
     before() {
@@ -1936,26 +1121,6 @@ const scenes = [
         controls: [{ type: "switch", key: "ac:power", label: "Power", on: true }, { type: "number", key: "ac:temp", label: "Target temperature", value: temp, min: 18, max: 28, step: 1, unit: "°C" }, { type: "select", key: "ac:mode", label: "Mode", value: mode, options: modes },
           { type: "select", key: "ac:wind", label: "Fan speed", value: wind, options: [{ value: "auto", label: "Automatic" }, ...options(["Low", "Medium", "High"])] }, { type: "button", key: "ir:1", label: "Smart" }, { type: "button", key: "ir:2", label: "Power mode" }] }, []);
       return phones(p, [remote("Living room", "cool", 22, "low"), remote("Bedroom", "heat", 25, "auto")]);
-    } },
-  // An air conditioner told in its own protocol: known from one code, and tried from the list
-  { image: "air-protocol", path: "/api/health", admin: true,
-    before() {
-      sampleRows();
-      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('shelly', 'Shelly', '${encrypt({ provider: "shelly", method: "key", host: "192.0.2.1", authKey: "shot" })}', 'connected')`);
-      this.ids = { shelly: Number(sql("SELECT MAX(id) FROM webapp_integrations")) };
-    },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    run(p) {
-      const { group, page } = devicePages({ reolink: this.ids.shelly }), shelly = group("shelly", "Shelly"), temps = Array.from({ length: 11 }, (_, n) => 18 + n), winds = ["auto", "low", "medium", "high"];
-      const options = names => names.map(label => ({ value: label.toLowerCase(), label })), modes = [...options(["Cool", "Heat", "Dry"]), { value: "fan", label: "Fan only" }];
-      const versions = ["YAW1F", "YBOFB"].map(v => ({ id: v, name: `Gree · Remote ${v}` })), extras = ["Swing", "Turbo", "Quiet", "Sleep", "Display light"];
-      const remote = (name, mode, temp, wind, sure) => page(shelly, { report: { more: [], missed: [] }, online: true, kind: "ac", name, model: "Infrared remote", radio: "infrared", through: { id: "device", name: "IR controller" }, readings: [], details: [{ label: "Connection", value: "Infrared, sent by IR controller" }],
-        infrared: { use: "YAW1F", chosen: sure, sure, stored: false, power: "set", codes: [], versions: sure ? versions.slice(0, 1) : versions },
-        ac: { whole: true, modes: { cool: { temps, winds }, heat: { temps, winds }, dry: { temps: [], winds: ["auto"] }, fan: { temps: [], winds } } },
-        controls: [{ type: "switch", key: "ac:power", label: "Power", on: true }, { type: "number", key: "ac:temp", label: "Target temperature", value: temp, min: 18, max: 28, step: 1, unit: "°C" }, { type: "select", key: "ac:mode", label: "Mode", value: mode, options: modes },
-          { type: "select", key: "ac:wind", label: "Fan speed", value: wind, options: [{ value: "auto", label: "Automatic" }, ...options(["Low", "Medium", "High"])] }, ...extras.map((label, n) => ({ type: "switch", key: `ac:${n}`, label, on: n === 4 }))] }, []);
-      const low = remote("Bedroom", "cool", 24, "auto", false);   // its card is below the dial
-      return phones(p, [remote("Living room", "cool", 22, "low", true), { ...low, run: async q => { await low.run(q); await q.getByText("Air conditioner protocol").evaluate(e => e.closest("section").scrollIntoView({ block: "center" })); } }]);
     } },
   // Bitfocus Companion: its page with the address and a token. The real address of this server is never in the picture. Goes to docs/src/assets too
   { image: "companion", path: "/api/health", admin: true,
@@ -1992,48 +1157,6 @@ const scenes = [
         await q.getByText("Timing").waitFor();
       };
       return phones(p, [player, { ...player, run: list }]);
-    } },
-  // HomePods join Spotify: the window after the sign-in on a phone, before and while they are chosen
-  { image: "homepod-connect", path: "/api/health", admin: true,
-    before() {
-      sampleRows();
-      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('spotify', 'Spotify', '${encrypt({ provider: "spotify", clientId: "shot" })}', 'connected')`);
-      this.id = Number(sql("SELECT MAX(id) FROM webapp_integrations"));
-    },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    run(p) {
-      const { group } = devicePages({ reolink: this.id }), names = ["Bedroom", "Kitchen", "Living Room"];
-      const shows = ready => ({ path: "/api/health", run: async q => {
-        await q.route("**/api/live", r => r.abort());
-        await q.route(`**/integrations/${this.id}/devices`, r => r.fulfill({ json: { integration: group("spotify", "Spotify"), devices: [] } }));
-        let reads = 0;   // all wait when it opens; then some are ticked off
-        await q.route("**/connect", r => { const now = reads++ > 1 ? ready : 0; return r.fulfill({ json: { phase: ready ? "playing" : null, speakers: names.map((name, n) => ({ name, state: n < now ? "ready" : "pair", text: "" })) } }); });
-        await q.goto(`${base}/integrations/${num("integrations", this.id)}?signin=ok`, { waitUntil: "load" });
-        await q.getByRole("button", { name: ready ? "Open Spotify again" : "Connect", exact: true }).waitFor();
-        if (ready) await q.getByLabel("Connected", { exact: true }).nth(ready - 1).waitFor();
-        await q.locator("[data-sonner-toast]").waitFor({ state: "detached", timeout: 9000 }).catch(() => {});
-      } });
-      return phones(p, [shows(0), shows(2)]);
-    } },
-  // A conversation with a speaker: its switch, the AI that answers, and where that is chosen
-  { image: "conversation", path: "/api/health", admin: true,
-    before() {
-      this.ids = sampleRows();
-      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "", language: "en", voices: [] })}', 'connected')`);
-      this.ears = Number(sql("SELECT MAX(id) FROM webapp_integrations"));
-    },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    run(p) {
-      const { group, page } = devicePages(this.ids), id = this.ears;
-      const ears = { path: "/api/health", run: async q => {
-        await q.route("**/api/live", r => r.abort());
-        await q.route(`**/integrations/${id}/devices`, r => r.fulfill({ json: { integration: { ...group("elevenlabs", "ElevenLabs"), method: "key", voice: "v1", language: "en", answers: "4:haiku" }, devices: [],
-          speech: { voices: [{ value: "v1", label: "Alice - Clear", sample: true }], usage: { used: 4602, of: 10000 }, ais: [{ value: "4:haiku", label: "Anthropic · Haiku 5.5" }], thinks: "Anthropic · Haiku 5.5" } } }));
-        await q.goto(`${base}/integrations/${num("integrations", this.ears)}`, { waitUntil: "load" });
-        await q.getByText("Who thinks").waitFor();
-      } };
-      const speaker = page(...speakerIn(group));
-      return phones(p, [chatting(speaker), chatting(speaker, "Device info"), ears]);
     } },
   // The front picture of the README and the documentation: a dashboard as Home, on a full-size screen. Goes to docs/src/assets
   { image: "showcase", path: "/api/health", admin: true,

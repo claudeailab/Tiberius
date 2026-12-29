@@ -17,6 +17,7 @@ import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import { PhoneDialog } from "./PhoneDialog";
 import type { Placed } from "./ZoneMap";
+import { paged } from "@/components/paged";
 
 // Leaflet needs the browser (window), so the map loads on the client only
 const ZoneMap = dynamic(() => import("./ZoneMap"), { ssr: false, loading: () => <div className="h-full w-full animate-pulse bg-muted" /> });
@@ -26,7 +27,7 @@ const hasPlace = (p: Person): p is Placed => !!p.position;
 
 // Location → People: everyone who uses Tiberius from a phone, on the map and in a list beside it (below on a phone);
 // pressing one shows all their phone tells. Read again while the page is open
-export function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[] }) {
+function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[] }) {
   const [people, setPeople] = useServerState(initial);
   const [selected, setSelected] = useState<number | null>(initial.find(hasPlace)?.id ?? initial[0]?.id ?? null);
   const [found, setFound] = useState(0);   // counts the presses: the map goes to that person
@@ -157,3 +158,5 @@ function PersonRow({ person: p, zones, open, onOpen, onRemove }: { person: Perso
     </div>
   );
 }
+
+export const PeopleScreen = paged("people", PeoplePage, "People");

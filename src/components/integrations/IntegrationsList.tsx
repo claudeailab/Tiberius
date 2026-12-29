@@ -19,6 +19,7 @@ import { countOf, deviceHref } from "@/components/integrations/device-ui";
 import { LinkChips, StatusPill } from "@/components/integrations/StatusPill";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
 import { countOfThem, isAi, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary, type ProviderKey } from "@/lib/integrations/types";
+import { paged } from "@/components/paged";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
@@ -143,3 +144,5 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
     </>
   );
 }
+
+export const IntegrationsScreen = paged("integrations", IntegrationsList, "Integrations");

@@ -1,18 +1,13 @@
-import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { opened } from "@/lib/pages";
 import { pageWrapper } from "@/lib/ui-conventions";
-import { shownTheme } from "@/lib/user-theme";
-import { getWebappInfo } from "@/lib/webapp";
 import { SettingsPage } from "@/components/configuration/SettingsPage";
-import { ThemeSettings } from "@/components/configuration/ThemeSettings";
+import { VisualScreen } from "@/components/configuration/VisualScreen";
 
 export default async function Page() {
-  const [user, webapp, jar] = await Promise.all([requireUser(), getWebappInfo(), cookies()]);
-  const { theme, design, glass } = await shownTheme(jar);
   return (
     <div className={pageWrapper}>
       <SettingsPage tab="Visual">
-        <ThemeSettings admin={user.isAdmin} initial={{ mode: glass[design].dark ? "dark" : theme, design, glass, colours: webapp.colours, ownColours: webapp.ownColours }} />
+        <VisualScreen {...await opened("visual")} />
       </SettingsPage>
     </div>
   );

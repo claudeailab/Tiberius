@@ -13,15 +13,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DeleteDashboard } from "@/components/dashboards/DeleteDashboard";
-import { pageTitle, pageWrapper, cardGrid } from "@/lib/ui-conventions";
+import { readPage } from "@/lib/page-memory";
+import { pageTitle, cardGrid } from "@/lib/ui-conventions";
 import type { Addresses } from "@/lib/dashboards/access";
 import { DashboardLinks } from "./DashboardLinks";
+import { paged } from "@/components/paged";
 
 type Item = { id: number; name: string; number: number; pages: number; cards: number };
 
 // Dashboards for wall screens: one card each (it opens the editor, or the dashboard itself for who may only use it), with its links, Open and Delete. The AI chat is in the
 // dashboard itself (its AI button), not here
-export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; addresses: Addresses }) {
+function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; addresses: Addresses }) {
   const router = useRouter(), edit = useMay()("dashboards:edit");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -38,7 +40,7 @@ export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; 
   }
 
   return (
-    <div className={pageWrapper}>
+    <>
       {/* One line: title, total, New Dashboard (phones: icon) */}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className={pageTitle}>Dashboards</h1>
@@ -63,7 +65,7 @@ export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; 
               </div>
               <div className="relative z-10 flex gap-1.5">
                 <DashboardLinks name={d.name} number={d.number} addresses={addresses} className="h-9 min-w-0 flex-1 px-2" />
-                {edit && <DeleteDashboard id={d.id} name={d.name} onDeleted={() => router.refresh()} />}
+                {edit && <DeleteDashboard id={d.id} name={d.name} onDeleted={() => readPage("dashboards")} />}
               </div>
             </div>
           ))}
@@ -88,6 +90,8 @@ export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; 
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
+
+export const DashboardsScreen = paged("dashboards", DashboardsList, "Dashboards");

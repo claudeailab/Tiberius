@@ -1,11 +1,12 @@
 import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
 
+import type { PageName } from "@/lib/pages";
 import { may, type Access, type Section } from "@/lib/permissions";
 
-export interface NavItem { href: string; label: string; icon: React.ElementType; exact?: boolean; section?: Section; app?: boolean }   // section: only who has it sees it, and its page lets in nobody else. app: only in the iPhone app
+export interface NavItem { href: string; label: string; icon: React.ElementType; exact?: boolean; section?: Section; app?: boolean; page?: PageName }   // section: only who has it sees it, and its page lets in nobody else. app: only in the iPhone app. page: what it shows (pages.ts), kept by the browser so that it opens at once
 
 // The first page: the house as it is now
-export const HOME: NavItem = { href: "/", label: "Home", icon: LayoutDashboard, exact: true };
+export const HOME: NavItem = { href: "/", label: "Home", icon: LayoutDashboard, exact: true, page: "home" };
 
 const shownTo = (access: Access) => (item: NavItem) => !item.section || may(access, item.section);
 
@@ -14,34 +15,40 @@ export const sectionsFor = (access: Access) => SECTIONS.map(s => ({ ...s, items:
 const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Management", items: [
-      { href: "/devices", label: "Devices", icon: Cpu, section: "devices" },
-      { href: "/integrations", label: "Integrations", icon: PlugZap, section: "integrations" },
-      { href: "/dashboards", label: "Dashboards", icon: MonitorSmartphone, section: "dashboards" },
-      { href: "/floorplans", label: "Floorplans", icon: Map, section: "floorplans" },
+      { href: "/devices", label: "Devices", icon: Cpu, section: "devices", page: "devices" },
+      { href: "/integrations", label: "Integrations", icon: PlugZap, section: "integrations", page: "integrations" },
+      { href: "/dashboards", label: "Dashboards", icon: MonitorSmartphone, section: "dashboards", page: "dashboards" },
+      { href: "/floorplans", label: "Floorplans", icon: Map, section: "floorplans", page: "floorplans" },
     ],
   },
   {
     title: "Automations", items: [
-      { href: "/flows", label: "Flows", icon: Workflow, section: "flows" },
-      { href: "/scenes", label: "Scenes", icon: Palette, section: "scenes" },
+      { href: "/flows", label: "Flows", icon: Workflow, section: "flows", page: "flows" },
+      { href: "/scenes", label: "Scenes", icon: Palette, section: "scenes", page: "scenes" },
     ],
   },
   {
     title: "Location", items: [
-      { href: "/areas", label: "Areas", icon: House, section: "areas" },
-      { href: "/zones", label: "Zones", icon: MapPin, section: "zones" },
-      { href: "/people", label: "People", icon: UsersRound, section: "people" },
+      { href: "/areas", label: "Areas", icon: House, section: "areas", page: "areas" },
+      { href: "/zones", label: "Zones", icon: MapPin, section: "zones", page: "zones" },
+      { href: "/people", label: "People", icon: UsersRound, section: "people", page: "people" },
     ],
   },
   {
     title: "Configuration", items: [
       { href: "/audit", label: "Audit", icon: ClipboardList, section: "audit" },
       { href: "/connect", label: "Connect", icon: Cable, section: "connect" },
-      { href: "/security", label: "Security", icon: ShieldCheck, section: "security" },
-      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/security", label: "Security", icon: ShieldCheck, section: "security", page: "security" },
+      { href: "/settings", label: "Settings", icon: Settings, page: "visual" },
     ],
   },
 ];
+
+export const MENU_PAGES: NavItem[] = [HOME, ...SECTIONS.flatMap(s => s.items)];
+// The pages that have nothing in them that changes: a link to one fetches it whole while the link is on screen, so that a
+// press opens it without the server
+const WHOLE = new Set([...MENU_PAGES.map(i => i.href), "/management", "/account", "/whats-new"]);
+export const fetchWhole = (href: string) => WHOLE.has(href) || undefined;
 
 // Configuration → Settings: a tab each, a page each on a phone. First one's own, then what is the same for everyone
 export const settingsFor = (access: Access, app: boolean) => SETTINGS.filter(shownTo(access)).filter(t => app || !t.app);

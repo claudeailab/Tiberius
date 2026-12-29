@@ -117,11 +117,10 @@ export async function readNow(i: Integration, tell: (d: Device) => void = () => 
   } finally { r.tell.delete(tell); }
 }
 
-// For a page that is being made: every device as last known, while they are asked for how they are now
-export async function openDevices(): Promise<IntegrationDevices[]> {
-  const list = await withDevices();
-  return list.map(openIntegration);
-}
+// Every device as last known, for a page that asks them itself once it is open
+export const devicesAsKnown = async () => (await withDevices()).map(knownDevices);
+
+// For a page that is being made: as last known, while they are asked for how they are now
 export function openIntegration(i: Integration): IntegrationDevices {
   readNow(i, undefined, false, OPENED).catch(() => {});
   return knownDevices(i);

@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useDateTime } from "@/components/DateTimeProvider";
+import { readPage } from "@/lib/page-memory";
 import { pagePanel } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 import { CARD_TYPES, outputsOf, variablesIn, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
@@ -411,6 +412,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   async function removeFlow() {
     setDeleting(true);
     const res = await fetch(`/api/automations/flows/${initial.id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) await readPage("flows");
     setDeleting(false);
     if (!res?.ok) { failed("Couldn't delete the flow"); return; }
     toast.success(`Deleted ${name}`);

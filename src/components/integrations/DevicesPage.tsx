@@ -26,6 +26,7 @@ import { pageTitle } from "@/lib/ui-conventions";
 import { clientConnected, clientState, isNetworkClient, whereOf } from "@/lib/integrations/state";
 import { LIST_SIZE, LIST_SIZES } from "@/lib/pagination";
 import { addressSort } from "@/lib/addresses";
+import { paged } from "@/components/paged";
 
 // Management → Devices: every integration's devices in one list built for hundreds of them. Read when the page opens
 // and on Refresh; changes then arrive as they happen (the device hub, over the live stream).
@@ -66,7 +67,7 @@ function compare(a: DeviceItem, b: DeviceItem, key: SortKey, areaOf: (x: DeviceI
   }
 }
 
-export function DevicesPage({ devices, areas }: { devices: IntegrationDevices[]; areas: Area[] }) {
+function DevicesPage({ devices, areas }: { devices: IntegrationDevices[]; areas: Area[] }) {
   const router = useRouter();
   const { groups, unread, read, change, updating } = useDeviceGroups(devices);
   const [refreshing, setRefreshing] = useState(false);
@@ -312,3 +313,5 @@ export function DevicesPage({ devices, areas }: { devices: IntegrationDevices[];
     </>
   );
 }
+
+export const DevicesScreen = paged("devices", DevicesPage, "Devices");

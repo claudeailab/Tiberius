@@ -12,7 +12,11 @@ export async function getUserPermissions(userId: number): Promise<string[]> {
     db.select({ keys: permission_groups.permissions }).from(user_groups).innerJoin(permission_groups, eq(user_groups.groupId, permission_groups.id)).where(eq(user_groups.userId, userId)),
     db.select({ keys: user_access.permissions }).from(user_access).where(eq(user_access.userId, userId)),
   ]);
-  const keys = [...own, ...groups].flatMap(r => parsed(r.keys));
+  return permissionsOf([...own, ...groups]);
+}
+// The same from rows already read. keys: as they are saved, NULL for none
+export function permissionsOf(rows: { keys: string | null }[]): string[] {
+  const keys = rows.flatMap(r => parsed(r.keys));
   return Object.keys(accessOf(keys)).length ? [...new Set(keys)] : [];
 }
 

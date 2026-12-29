@@ -1,10 +1,7 @@
-import { requireAccess } from "@/lib/auth";
-import { listFlows } from "@/lib/automations/flows";
-import { FlowsList } from "@/components/automations/FlowsList";
+import { opened } from "@/lib/pages";
+import { pageWrapper } from "@/lib/ui-conventions";
+import { FlowsScreen } from "@/components/automations/FlowsList";
 
-export const dynamic = "force-dynamic";
-
-export default async function FlowsPage() {
-  await requireAccess("flows");
-  return <FlowsList flows={await listFlows()} />;
+export default async function Page() {
+  return <div className={pageWrapper}><FlowsScreen {...await opened("flows")} /></div>;
 }

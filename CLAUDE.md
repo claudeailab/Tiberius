@@ -22,7 +22,7 @@
 - **This repository is public**: code, commit messages, pictures and Actions logs. Never commit or print anything of the user's own: names, emails, addresses, device ids, network details, keys (see `references/conventions.md` → Public repository)
 - Aggressively minimize GitHub Actions runtime: one job builds Next.js once and packages amd64 + arm64 without emulation (no `RUN` in the Dockerfile's final stage), `node_modules` and `.next/cache` caches, path filters, concurrency groups
 - **Every date and time follows Settings → Timezone** (timezone, date format, time format): pages, emails, notifications, audit text, inputs — including anything built later. Use only `src/lib/datetime.ts`; `npm run build` fails otherwise (`scripts/check-datetime.mjs`)
-- **Every new feature gets a What's New entry** with light and dark screenshots, newest on top (see `references/conventions.md` → Account Menu and What's New)
+- **Every new feature is in What's New**, one entry for each subject: more of the same goes into the entry there is, a small improvement gets none. Light and dark screenshots, newest on top (see `references/conventions.md` → Account Menu and What's New)
 - **Every new or changed feature or setting updates its page in `docs/`** in the same commit (see `references/conventions.md` → Documentation)
 - **After every resolved issue**: update the webapp skill (`references/steps.md` and `references/conventions.md`) so the fix is captured for future sessions
 

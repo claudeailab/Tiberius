@@ -5,7 +5,9 @@ import * as schema from "./schema";
 // One pool per process. Next.js bundles this module into several server chunks (route handlers, server rendering,
 // instrumentation); each copy used to create its own pool, so one process held 3 pools and up to 30 connections.
 // globalThis is shared by every chunk in the process, so the first copy creates the pool and the others reuse it.
-// maxIdle + idleTimeout close connections that sit unused (mysql2's default keeps every one open forever).
+// The connections stay open: a page asks several things at once, and a new connection can take a second (the server looks
+// up the name of who connects, unless it has skip_name_resolve), which every page would wait for.
+const CONNECTIONS = 10, KEEP = 5 * 60_000;
 function createPool() {
   const pool = mysql.createPool({
     host: process.env.TIBERIUS_DB_HOST!,
@@ -14,9 +16,7 @@ function createPool() {
     password: process.env.TIBERIUS_DB_PASSWORD!,
     database: process.env.TIBERIUS_DB_NAME!,
     waitForConnections: true,
-    connectionLimit: 10,
-    maxIdle: 2,
-    idleTimeout: 60_000,
+    connectionLimit: CONNECTIONS,
     enableKeepAlive: true,
     // MySQL's sha256_password and caching_sha2_password logins send the password encrypted with a key the server hands
     // out. Without this mysql2 (3.27) refuses to ask for it, and such a database can't be used without TLS
@@ -33,6 +33,17 @@ const pool = (shared.__webappDbPool ??= createPool());
 
 export const db = drizzle(pool, { schema, mode: "default" });
 export type DB = typeof db;
+
+// Opens every connection, and asks each something every 5 minutes, so that the server doesn't close one for being idle
+// and one that was lost is opened again before a page needs it
+export function keepConnected() {
+  // Asked for in one go, so that each gets a connection of its own
+  const all = () => {
+    for (let i = 0; i < CONNECTIONS; i++) pool.getConnection().then(async c => { try { await c.ping(); c.release(); } catch { c.destroy(); } }).catch(() => {});
+  };
+  all();
+  setInterval(all, KEEP).unref();
+}
 
 // True when the database is not answering (not started yet, restarting, network down), as opposed to answering
 // with an error such as a wrong password or a missing database

@@ -37,7 +37,7 @@ export async function register() {
 
   // Create tables if they don't exist
   try {
-    const { db, isDbUnreachable } = await import("./lib/db");
+    const { db, isDbUnreachable, keepConnected } = await import("./lib/db");
 
     // After a Docker (host) restart every container starts at once and the database often is not answering yet.
     // A failed query here used to break the app for good (Next.js never runs this hook again; every request answered
@@ -57,6 +57,7 @@ export async function register() {
         }
       }
     }
+    keepConnected();
     const stmts = [
       `CREATE TABLE IF NOT EXISTS \`webapp_settings\` (
         \`key\` varchar(255) NOT NULL,

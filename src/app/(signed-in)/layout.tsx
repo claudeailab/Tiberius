@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { may } from "@/lib/permissions";
 import { AccessProvider } from "@/components/AccessProvider";
 import AppSidebar from "@/components/AppSidebar";
+import { PagesReady } from "@/components/PagesReady";
 import { PageScroll } from "@/components/PageScroll";
 import { LocationShare } from "@/components/location/LocationShare";
 import { AppTouch } from "@/components/iphone/AppTouch";
@@ -21,6 +22,7 @@ export default async function UserLayout({ children }: { children: React.ReactNo
       <main className="ui-main min-w-0 flex-1 max-md:overflow-x-clip">
         <DateTimeProvider prefs={dateTime}>{children}</DateTimeProvider>
       </main>
+      <PagesReady />
       <PageScroll />
       <LocationShare />
       <AppTouch />

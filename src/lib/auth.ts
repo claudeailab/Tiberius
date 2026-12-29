@@ -3,11 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest, NextResponse } from "next/server";
 import { db } from "./db";
-import { sessions, user_themes, users } from "./db/schema";
+import { permission_groups, sessions, user_access, user_groups, user_themes, users } from "./db/schema";
 import { ownTheme } from "./design-themes";
 import { ADMINISTRATOR, accessOf, may, type Need } from "./permissions";
-import { getUserPermissions } from "./user-groups";
-import { and, eq, lt, notInArray } from "drizzle-orm";
+import { permissionsOf } from "./user-groups";
+import { and, eq, inArray, lt, notInArray } from "drizzle-orm";
 import crypto from "crypto";
 import { SECURITY_CONVENTIONS } from "./security-conventions";
 
@@ -16,47 +16,40 @@ const SESSION_MAX_AGE = 7 * 24 * 60 * 60;
 const { sessionCookie, formerAdminCookie } = SECURITY_CONVENTIONS;
 const COOKIES = [sessionCookie, formerAdminCookie];
 
-// Kept for the page being rendered (React's cache): the layout, the page and its parts each check the session, which
-// costs one lookup per page instead of one per check. API routes look up afresh.
-const getSession = cache(async () => {
-  const cookieStore = await cookies();
-  for (const name of COOKIES) {
-    const token = cookieStore.get(name)?.value;
-    if (!token) continue;
-    const [session] = await db.select({ userId: sessions.userId, expiresAt: sessions.expiresAt }).from(sessions).where(eq(sessions.id, token)).limit(1);
-    if (session && session.expiresAt >= new Date()) return session;
-  }
-  return null;
-});
-
 // Who is signed in on this browser, and may be here; null when nobody is. What they may do is looked up each time, so a
-// change of it counts at once
+// change of it counts at once. Everything in one trip to the database, as every page and every API begins with it: two
+// questions asked together, both by the session itself. Kept for the page being rendered (React's cache), where the
+// layout, the page and its parts each ask; API routes look up afresh
 export const currentUser = cache(async () => {
-  const session = await getSession();
-  if (!session) return null;
-
-  const [row] = await db
-    .select({
+  const jar = await cookies(), tokens = COOKIES.flatMap(name => jar.get(name)?.value || []);
+  if (!tokens.length) return null;
+  const [found, groups] = await Promise.all([
+    db.select({
+      token: sessions.id,
+      expiresAt: sessions.expiresAt,
       id: users.id,
       email: users.email,
       username: users.username,
       displayName: users.displayName,
       disabled: users.disabled,
+      keys: user_access.permissions,
       // Not as one nested object: Drizzle drops a joined one whole when its first column is NULL
       theme: user_themes.theme,
       design: user_themes.design,
       glass: user_themes.glass,
-    })
-    .from(users)
-    .leftJoin(user_themes, eq(user_themes.userId, users.id))
-    .where(eq(users.id, session.userId))
-    .limit(1);
-
+    }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).leftJoin(user_themes, eq(user_themes.userId, users.id)).leftJoin(user_access, eq(user_access.userId, users.id))
+      .where(inArray(sessions.id, tokens)),
+    db.select({ token: sessions.id, keys: permission_groups.permissions }).from(sessions)
+      .innerJoin(user_groups, eq(user_groups.userId, sessions.userId)).innerJoin(permission_groups, eq(permission_groups.id, user_groups.groupId))
+      .where(inArray(sessions.id, tokens)),
+  ]);
+  const now = new Date(), row = tokens.map(t => found.find(r => r.token === t)).find(r => r && r.expiresAt >= now);
   if (!row || row.disabled) return null;
-  const permissions = await getUserPermissions(row.id);
+  const permissions = permissionsOf([row, ...groups.filter(g => g.token === row.token)]);
   if (!permissions.length) return null;
   return { id: row.id, email: row.username ?? row.email, displayName: row.displayName, theme: ownTheme(row), isAdmin: permissions.includes(ADMINISTRATOR), access: accessOf(permissions) };
 });
+export type User = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 
 // Where someone who isn't signed in goes: the login page (API routes use api-auth.ts, which answers 401)
 export async function requireUser(signedOut = "/login") {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Mic, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAccess } from "@/components/AccessProvider";
-import { HOME, sectionsFor, type NavItem } from "@/lib/nav";
+import { HOME, fetchWhole, sectionsFor, type NavItem } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
 import { WebappBrandText } from "@/components/WebappBrandText";
 import { BrandMark } from "@/components/BrandMark";
@@ -37,6 +37,7 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
       <Link
         key={item.href}
         href={item.href}
+        prefetch={fetchWhole(item.href)}
         onClick={press(item.href)}
         className={cn(
           "ui-nav-item group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors [@media(max-height:48rem)]:py-1",

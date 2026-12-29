@@ -8,18 +8,18 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 
 // The bin button of a dashboard or a floorplan (its card in the list, its own page), which asks first. kind: "Dashboard"
-export function DeleteButton({ url, kind, name, description, onDeleted, className }: { url: string; kind: string; name: string; description: string; onDeleted: () => void; className?: string }) {
+export function DeleteButton({ url, kind, name, description, onDeleted, className }: { url: string; kind: string; name: string; description: string; onDeleted: () => unknown; className?: string }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function remove() {
     setBusy(true);
     const res = await fetch(url, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) await onDeleted();
     setBusy(false);
     if (!res?.ok) { toast.error(`Couldn't delete the ${kind.toLowerCase()}`); return; }
     setOpen(false);
     toast.success(`Deleted ${name}`);
-    onDeleted();
   }
 
   return (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Check, ChevronRight, ChevronsUpDown, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWhole } from "@/lib/nav";
 import { LinkChevron } from "@/components/ui/link-pending";
 
 // iOS inset grouped lists (Settings on a phone, the System tab): a rounded group with an optional header above and
@@ -63,7 +64,7 @@ export function ListRow({ label, sublabel, media, value, checked, menu, chevron,
     </>
   );
   const cls = cn("inset-row flex w-full items-center gap-3 pl-4 text-left", (href || onClick) && "transition-colors hover:bg-accent/60 active:bg-accent", className);
-  if (href) return <Link href={href} className={cn("relative isolate", cls)}>{body}</Link>;
+  if (href) return <Link href={href} prefetch={fetchWhole(href)} className={cn("relative isolate", cls)}>{body}</Link>;
   if (onClick) return <button type="button" onClick={onClick} className={cls}>{body}</button>;
   return <div className={cls}>{body}</div>;
 }

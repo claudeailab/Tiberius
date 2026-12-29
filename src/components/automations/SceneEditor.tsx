@@ -1,6 +1,7 @@
 "use client";
 
 import { PlayerList } from "@/components/integrations/PlaysOn";
+import { readPage } from "@/lib/page-memory";
 import { optionLabel } from "@/lib/integrations/media";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -150,6 +151,7 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
   async function remove() {
     setBusy("delete");
     const res = await fetch(`/api/automations/scenes/${scene.id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) await readPage("scenes");
     setBusy(null);
     if (!res?.ok) { failed("Couldn't delete the scene"); return; }
     toast.success(`Deleted ${title}`);

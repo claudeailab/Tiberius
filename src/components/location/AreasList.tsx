@@ -17,10 +17,11 @@ import { attentionText, isOn, powerSwitchesOf } from "@/lib/integrations/state";
 import { areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { isNetworkClient } from "@/lib/integrations/state";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
+import { paged } from "@/components/paged";
 
 // Location → Areas: one card per room (its devices, what is on, what wants attention), as many per row as fit.
 // The devices come with the page as last known, are asked again as it opens, then follow their changes.
-export function AreasList({ areas, devices }: { areas: Area[]; devices: IntegrationDevices[] }) {
+function AreasList({ areas, devices }: { areas: Area[]; devices: IntegrationDevices[] }) {
   const router = useRouter(), edit = useMay()("areas:edit");
   const [adding, setAdding] = useState(false);
   const { groups, unread, updating } = useDeviceGroups(devices);
@@ -79,3 +80,5 @@ export function AreasList({ areas, devices }: { areas: Area[]; devices: Integrat
     </>
   );
 }
+
+export const AreasScreen = paged("areas", AreasList, "Areas");

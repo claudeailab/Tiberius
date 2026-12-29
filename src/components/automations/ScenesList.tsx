@@ -14,12 +14,13 @@ import { sceneIcon } from "@/lib/automations/scene-icons";
 import { cn } from "@/lib/utils";
 import type { Scene } from "@/lib/automations/scene-types";
 import { runSavedScene } from "./scene-run";
+import { paged } from "@/components/paged";
 
 const devicesIn = (s: Scene) => new Set(s.actions.map(a => `${a.integrationId}:${a.deviceId}`)).size;
 
 // Automations → Scenes: one compact card per scene (the whole card opens its editor; Run sets it at once). A new scene is
 // made empty and opens, as a flow does: its devices, and the AI chat, are in the scene itself
-export function ScenesList({ scenes }: { scenes: Scene[] }) {
+function ScenesList({ scenes }: { scenes: Scene[] }) {
   const router = useRouter(), edit = useMay()("scenes:edit");
   const [running, setRunning] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -77,3 +78,5 @@ export function ScenesList({ scenes }: { scenes: Scene[] }) {
     </>
   );
 }
+
+export const ScenesScreen = paged("scenes", ScenesList, "Scenes");

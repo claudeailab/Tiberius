@@ -15,10 +15,11 @@ import { EntraGroupsDialog } from "@/components/security/EntraGroupsDialog";
 import { useUserPages, type UserPage } from "@/lib/use-user-pages";
 import { menuContent, menuItem, pageTitle } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
+import { paged } from "@/components/paged";
 
 type Adding = "user" | "entra-users" | "group" | "entra-groups" | null;
 
-export function SecurityPage({ tab: first, users: initial, groups, selfId }: { tab: "users" | "groups"; users: UserPage; groups: Group[]; selfId: number }) {
+function SecurityPage({ tab: first, users: initial, groups, selfId }: { tab: "users" | "groups"; users: UserPage; groups: Group[]; selfId: number }) {
   const router = useRouter();
   const users = useUserPages(initial);
   const [tab, setTab] = useState<string>(first);
@@ -67,3 +68,5 @@ function AddMenu({ what, round, onAdd }: { what: "User" | "Group"; round: boolea
     </Menu.Root>
   );
 }
+
+export const SecurityScreen = paged<"security", { tab: "users" | "groups" }>("security", SecurityPage, "Security");

@@ -1,15 +1,7 @@
-import { requireAccess } from "@/lib/auth";
-import { listScenes } from "@/lib/automations/scenes";
+import { opened } from "@/lib/pages";
 import { pageWrapper } from "@/lib/ui-conventions";
-import { ScenesList } from "@/components/automations/ScenesList";
+import { ScenesScreen } from "@/components/automations/ScenesList";
 
-export const dynamic = "force-dynamic";
-
-export default async function ScenesPage() {
-  await requireAccess("scenes");
-  return (
-    <div className={pageWrapper}>
-      <ScenesList scenes={await listScenes()} />
-    </div>
-  );
+export default async function Page() {
+  return <div className={pageWrapper}><ScenesScreen {...await opened("scenes")} /></div>;
 }

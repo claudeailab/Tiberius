@@ -1,14 +1,13 @@
-import { requireAccess } from "@/lib/auth";
-import { listGroups, listUsers } from "@/lib/user-groups";
+import { opened } from "@/lib/pages";
 import { pageWrapper, pageInner } from "@/lib/ui-conventions";
-import { SecurityPage } from "@/components/security/SecurityPage";
+import { SecurityScreen } from "@/components/security/SecurityPage";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const [admin, users, groups, { tab }] = await Promise.all([requireAccess("security"), listUsers(), listGroups(), searchParams]);
+  const [page, { tab }] = await Promise.all([opened("security"), searchParams]);
   return (
     <div className={pageWrapper}>
       <div className={pageInner}>
-        <SecurityPage tab={tab === "groups" ? "groups" : "users"} users={users} groups={groups} selfId={admin.id} />
+        <SecurityScreen {...page} tab={tab === "groups" ? "groups" : "users"} />
       </div>
     </div>
   );

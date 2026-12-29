@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/BrandMark";
 import { WebappBrandText } from "@/components/WebappBrandText";
 import { Spinner } from "@/components/ui/spinner";
-import { HOME, PAGE_PARENTS, PAGE_TITLES } from "@/lib/nav";
+import { fetchWhole, HOME, PAGE_PARENTS, PAGE_TITLES } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
 import { standalone } from "@/lib/standalone";
 
@@ -86,7 +86,7 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
     const deeper = p && (path.startsWith(p.path + "/") || (list.test(p.path) && one.test(path)) || (!isTab && p.path === tab.href));
     const back = p && (p.path.startsWith(path + "/") || (one.test(p.path) && list.test(path)) || (isTab && p.path !== path));
     const nav = !p ? "load" : p.tab !== tab.href ? "tab" : deeper ? "push" : back ? "pop" : "tab";
-    document.documentElement.dataset.nav = nav;
+    document.documentElement.setAttribute("data-nav", nav);
     prev.current = { path, tab: tab.href };
     const main = document.querySelector<HTMLElement>("main");
     if (main) { main.style.translate = ""; main.style.transition = ""; }
@@ -217,7 +217,7 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
       <header data-mobile-bar data-scrolled={scrolled || undefined} className="mobile-bar">
         <div className="relative flex h-11 items-center px-2">
           {parent ? (
-            <Link href={parent.href} className="press flex min-w-0 items-center gap-0.5 rounded-full py-1.5 pr-3 pl-1 text-[1.0625rem] text-brand">
+            <Link href={parent.href} prefetch={fetchWhole(parent.href)} className="press flex min-w-0 items-center gap-0.5 rounded-full py-1.5 pr-3 pl-1 text-[1.0625rem] text-brand">
               <ChevronLeft className="h-7 w-7 shrink-0" strokeWidth={2.25} />
               <span className={cn("truncate transition-opacity duration-200", title && "opacity-0")}>{parent.label}</span>
             </Link>
@@ -252,6 +252,7 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
               <Link
                 key={t.href}
                 href={t.href}
+                prefetch={fetchWhole(t.href)}
                 aria-current={active ? "page" : undefined}
                 aria-label={t.label}
                 onClick={e => {

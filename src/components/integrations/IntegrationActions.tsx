@@ -11,6 +11,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IntegrationForm } from "@/components/integrations/IntegrationForm";
 import { failed } from "@/components/integrations/device-ui";
+import { readPage } from "@/lib/page-memory";
 import { cn } from "@/lib/utils";
 import { ANOTHER, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
@@ -53,6 +54,7 @@ export function IntegrationActions({ integration: i, alone, onSaved }: { integra
   async function remove() {
     setBusy(true);
     const res = await fetch(`/api/management/integrations/${i.id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) await readPage("integrations");
     setBusy(false);
     if (!res?.ok) { failed("Couldn't remove the integration"); return; }
     toast.success(`Removed ${i.name}`);

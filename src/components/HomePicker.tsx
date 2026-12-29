@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { readPage } from "@/lib/page-memory";
 import { cn } from "@/lib/utils";
 
 export interface HomeChoice { current: { id: number; number: number; name: string } | null; dashboards: { id: number; name: string }[]; automatic: boolean; rooms: boolean }   // automatic: they may have the page made from the areas. rooms: an area has devices
@@ -15,18 +16,18 @@ const AUTOMATIC = "automatic", NEW = "new";
 export function useSetHome() {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [loading, reload] = useTransition();
 
   async function choose(value: string) {
     setSaving(true);
     const body = value === NEW ? {} : { dashboardId: value === AUTOMATIC ? null : Number(value) };
     const res = await fetch("/api/home", { method: value === NEW ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-    setSaving(false);
     const json = await res?.json().catch(() => null) as { error?: string; number?: number; empty?: boolean } | null;
-    if (!res?.ok) { toast.error(json?.error ?? "Home wasn't changed"); return; }
-    reload(() => { if (json?.empty) router.push(`/dashboards/${json.number}`); else router.refresh(); });
+    if (!res?.ok) toast.error(json?.error ?? "Home wasn't changed");
+    else if (json?.empty) router.push(`/dashboards/${json.number}`);
+    else await readPage("home");
+    setSaving(false);
   }
-  return { choose, create: () => choose(NEW), busy: saving || loading };
+  return { choose, create: () => choose(NEW), busy: saving };
 }
 
 // What Home shows, for the signed-in user: the page made from the areas, a dashboard, or a new one; nothing with one thing to choose. ask: said in place of the choice

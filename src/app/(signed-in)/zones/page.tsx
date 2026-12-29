@@ -1,16 +1,7 @@
-import { requireAccess } from "@/lib/auth";
-import { listZones } from "@/lib/location/zones";
+import { opened } from "@/lib/pages";
 import { pageWrapper } from "@/lib/ui-conventions";
-import { ZonesPage } from "@/components/location/ZonesPage";
-
-export const dynamic = "force-dynamic";
+import { ZonesScreen } from "@/components/location/ZonesPage";
 
 export default async function Page() {
-  await requireAccess("zones");
-  return (
-    // Full width: the map takes the room
-    <div className={pageWrapper}>
-      <ZonesPage zones={await listZones()} />
-    </div>
-  );
+  return <div className={pageWrapper}><ZonesScreen {...await opened("zones")} /></div>;
 }

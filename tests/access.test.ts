@@ -20,12 +20,14 @@ test("the menu shows what someone has access to, and a heading only with somethi
 });
 
 test("every page of a section, and those under it, asks for that section", () => {
-  for (const { href, section } of everyone(EVERYTHING)) {
+  const shows = readFileSync("src/lib/pages.ts", "utf8");
+  for (const { href, section, page } of everyone(EVERYTHING)) {
     if (!section) continue;
+    if (page) assert.ok(shows.includes(`  ${page}: { needs: ["${section}"], `), `${page} in pages.ts`);   // what a page of the menu shows is asked for by its name
     const pages = files(`src/app/(signed-in)${href}`, "page.tsx");
     assert.ok(pages.length, href);
     // A device's page also opens from an area, a floorplan or an integration
-    for (const f of pages) assert.match(readFileSync(f, "utf8"), href === "/devices" && f.includes("[device]") ? /requireAccess\(\.\.\.DEVICES_SHOWN\)/ : new RegExp(`requireAccess\\("${section}(:edit)?"\\)`), f);
+    for (const f of pages) assert.match(readFileSync(f, "utf8"), href === "/devices" && f.includes("[device]") ? /requireAccess\(\.\.\.DEVICES_SHOWN\)/ : new RegExp(`requireAccess\\("${section}(:edit)?"\\)|opened\\("${page}"\\)`), f);
   }
 });
 

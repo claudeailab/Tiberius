@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AreaForm } from "@/components/location/AreaForm";
 import { DeviceCards } from "@/components/integrations/DeviceGrid";
 import { DevicesUnread, type DeviceItem } from "@/components/integrations/device-ui";
+import { readPage } from "@/lib/page-memory";
 import { listTitle, pageTitle } from "@/lib/ui-conventions";
 import { isNetworkClient, isOn } from "@/lib/integrations/state";
 import { DEVICE_KINDS, type IntegrationDevices } from "@/lib/integrations/types";
@@ -55,6 +56,7 @@ export function AreaPage({ initial, areas, devices }: { initial: Area; areas: Ar
   async function remove() {
     setBusy(true);
     const res = await fetch(`/api/location/areas/${area.id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) await readPage("areas");
     setBusy(false);
     if (!res?.ok) { failed("Couldn't delete the area"); return; }
     toast.success(`Deleted ${area.name}`);

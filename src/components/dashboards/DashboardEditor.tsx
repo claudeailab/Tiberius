@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ChevronLeft, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDateTime } from "@/components/DateTimeProvider";
+import { readPage } from "@/lib/page-memory";
 import { titleOf } from "@/lib/dashboards/entities";
 import { noticesOf } from "@/lib/dashboards/notices";
 import { buttonSize, commonSize, COLS, MAX_CARDS, MAX_PAGES, entityKey, freePlace, graphRefs, isEmpty, newCard, type Card, type Draft, type Layout } from "@/lib/dashboards/types";
@@ -205,7 +206,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {ais.length > 0 && <Button variant="outline" onClick={() => narrow() ? setChatSheet(true) : setChatOpen(o => !o)} aria-label="AI" aria-pressed={chatOpen} title="AI" className={cn(HEAD, chatOpen && "lg:bg-accent")}><Sparkles className="h-4 w-4 text-brand @5xl:mr-1.5" /><span className="@max-5xl:hidden">AI</span></Button>}
           <DashboardLinks name={name} number={initial.number} addresses={initial.addresses} className={HEAD} label="@max-5xl:hidden" openClassName="max-md:h-9 max-md:w-9" />
-          <DeleteDashboard className="max-md:h-9 max-md:w-9" id={initial.id} name={name} onDeleted={() => router.push("/dashboards")} />
+          <DeleteDashboard className="max-md:h-9 max-md:w-9" id={initial.id} name={name} onDeleted={async () => { await readPage("dashboards"); router.push("/dashboards"); }} />
           <Button onClick={() => { setSelected(null); setAdding(true); }} disabled={page.cards.length >= MAX_CARDS} title={page.cards.length >= MAX_CARDS ? `A page holds ${MAX_CARDS} cards` : undefined} aria-label="Add cards" className="@max-md:h-9 @max-md:w-9 @max-md:px-0"><Plus className="h-4 w-4 @md:mr-1.5" /><span className="@max-md:hidden">Add cards</span></Button>
         </div>
       </div>

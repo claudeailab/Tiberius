@@ -1782,3 +1782,15 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## "Doorbell isn't kept ready: socket hang up (ECONNRESET)" (v0.1.293)
 
 - One refused connection was logged as an error although the next try is a minute later, and nothing said that it worked again. Home Assistant's history of the same doorbell had no gap: look there first. Why the camera refused it isn't known.
+
+## "I click a link, and it takes 2-3 seconds" (v0.1.294)
+
+- Reproduced with a stand-in between Tiberius and the database (each answer 10 ms later, each NEW connection 1 s): Devices, Areas, People, Security and Home took 1.1 to 1.25 s, every time, and of four quick presses two were never shown. With a fast database next to it: 0.06 to 0.18 s, which is why it was never seen here. **Measure navigation with a slow database and a slow network, never only on this server.**
+- Two causes. The pool kept 2 connections and closed the rest after a minute, so nearly every page waited for new ones. And every press waited for the server: the session, the user, the permissions (three trips one after the other), then the page's own questions, with nothing on screen until the last.
+- Fix: the connections stay open, who is signed in is one trip, and the pages of the menu are in the browser before the press, with what they showed last (conventions.md, "A press on the menu never waits"). Same slow database: 0.03 to 0.22 s, all four quick presses shown; a computer four times slower 0.08 to 0.49 s.
+- Next strips its own request headers (`rsc`, …) from `headers()`: whether a page is opened by its address is read from `accept` (`text/html`).
+- Fetching the real data ahead with `<Link prefetch>` was rejected: `router.refresh()` empties it all, lists would be old, and each fetch would ask every device.
+
+## What's New: one entry for each subject (v0.1.294)
+
+- 106 entries became 34, as the user asked not to make "a big deal about every little thing". More of the same goes into the entry there is.

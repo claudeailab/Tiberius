@@ -16,6 +16,7 @@ import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import { AddressSearch } from "./AddressSearch";
 import { RADIUS, distance, type Zone } from "@/lib/location/zone-types";
+import { paged } from "@/components/paged";
 
 // Leaflet needs the browser (window), so the map loads on the client only
 const ZoneMap = dynamic(() => import("./ZoneMap"), { ssr: false, loading: () => <div className="h-full w-full animate-pulse bg-muted" /> });
@@ -25,7 +26,7 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 
 // Location → Zones: the map with every zone as a circle, the list beside it (below on a phone). Home is where Tiberius
 // is (sunrise and sunset in flows, the Weather integration); without it the page asks for it first.
-export function ZonesPage({ zones: initial }: { zones: Zone[] }) {
+function ZonesPage({ zones: initial }: { zones: Zone[] }) {
   const edit = useMay()("zones:edit");
   const [zones, setZones] = useServerState(initial);
   const [selected, setSelected] = useState<number | null>(initial.find(z => z.home)?.id ?? null);
@@ -208,3 +209,5 @@ function Radius({ value, onChange }: { value: number; onChange: (v: number) => v
     </div>
   );
 }
+
+export const ZonesScreen = paged("zones", ZonesPage, "Zones");
