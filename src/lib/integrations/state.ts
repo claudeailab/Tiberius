@@ -32,12 +32,16 @@ export function countOf(devices: Device[]) {
 // Readings that are states (door, motion, objects), not measurements or diagnostics
 export const trackedOf = (d: Device) => d.readings.filter(r => r.track && r.group !== "diagnostic");
 
+// The same for the whole device. A wall display's motion sensor, buttons and wall switch are there to wake and work the
+// display itself: someone walking by says nothing about the light on its relay. A card of that one state still shows it
+export const deviceAttention = (d: Device, r: Reading) => d.kind === "display" && /^(motion|input)\b/.test(r.key) ? null : attentionOf(r);
+
 // A state in words: a count says what it counts ("Person 1"), any other state speaks for itself ("Open")
 export const stateText = (r: Reading) => /^\d+$/.test(r.value) ? `${r.label} ${r.value}` : r.value;
 
 // What wants attention on a device, in one phrase: "Entrance Door open", "Hall Camera: Person 1, Car 2"
 export function attentionText(d: Device): string | null {
-  const now = trackedOf(d).filter(r => attentionOf(r));
+  const now = trackedOf(d).filter(r => deviceAttention(d, r));
   if (!now.length) return null;
   return now.length === 1 && stateText(now[0]) === now[0].value ? `${d.name} ${now[0].value.toLowerCase()}` : `${d.name}: ${now.map(r => stateText(r) === r.value ? `${r.label} ${r.value.toLowerCase()}` : stateText(r)).join(", ")}`;
 }
@@ -81,7 +85,7 @@ export const isOn = (d: Device) => d.online && powerSwitchesOf(d).some(c => c.on
 
 // A relay named after the light it switches is a light to the person looking for it
 const LIGHT = /light(s|ing)?\b|\b(lamps?|bulbs?|chandeliers?|spots?|leds?)\b|φως|φώτ|φωτ|λάμπ|λαμπ/i;
-export const isLight = (d: Pick<Device, "kind" | "name">, control = "") => d.kind === "light" || (["switch", "plug"].includes(d.kind) && LIGHT.test(`${d.name} ${control}`));
+export const isLight = (d: Pick<Device, "kind" | "name">, control = "") => d.kind === "light" || (["switch", "plug"].includes(d.kind) && LIGHT.test(`${d.name} ${control}`)) || (d.kind === "display" && LIGHT.test(control));   // a display's relay has a name of its own
 
 // Something wrong that a device tells itself: a fault, an error, or its battery nearly empty; null: nothing
 const WRONG = /^(problem|fault|error|jammed|stuck|critical|low battery|wheels jammed|robot trapped)$/i, NOTHING = /^(none|no|ok|normal|off|clear|fine|0|—|no (error|fault|problem)s?)?$/i;
@@ -106,7 +110,7 @@ export function alerting(d: Device | undefined, rule: AlertRule): boolean {
   if (!d || rule === "never") return false;
   if (rule === "offline") return !d.online;
   if (!d.online) return false;
-  const attention = trackedOf(d).some(r => attentionOf(r) === true);
+  const attention = trackedOf(d).some(r => deviceAttention(d, r) === true);
   if (rule === "on") return isOn(d) || attention || trackedOf(d).some(r => r.quiet && /open/i.test(r.value));
   if (rule === "off") return powerSwitchesOf(d).length > 0 && !isOn(d);
   return attention || (d.kind === "light" && isOn(d));

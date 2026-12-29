@@ -116,10 +116,10 @@ function AreaDevices({ area, areas, all: everything, missing, onClose, onSaved }
 
   return (
     <DevicePicker
-      title={`Devices in ${area.name}`} description="A device is in one area at most: one from another area moves here." items={all} first={area.name}
-      inside={chosen.flatMap(key => { const item = known.get(key), from = elsewhere.get(key); return item ? [{ key, name: item.device.name, item, note: from && `Moves from ${from}` }] : []; })}
-      insideTitle={`In ${area.name}`} insideNote={silent ? `${silent} more not answering` : undefined} note={key => elsewhere.get(key)}
-      onAdd={x => setChosen(c => [...c, deviceKey(x.integration.id, x.device.id)])} onRemove={key => setChosen(c => c.filter(k => k !== key))} onClose={onClose}
+      title={`Devices in ${area.name}`} description="Press the devices that are in this room. One from another area moves here." items={all} chosen={new Set(chosen)}
+      summary={`${chosen.length} device${chosen.length === 1 ? "" : "s"} in ${area.name}${silent ? `, ${silent} of them not answering` : ""}`}
+      note={key => { const from = elsewhere.get(key); return from && (chosen.includes(key) ? `Moves from ${from}` : `in ${from}`); }}
+      onFlip={(x, on) => { const key = deviceKey(x.integration.id, x.device.id); setChosen(c => on ? [...c, key] : c.filter(k => k !== key)); }} onClose={onClose}
     >
       <Button variant="outline" onClick={onClose}>Cancel</Button>
       <Button onClick={save} loading={busy}>Save</Button>

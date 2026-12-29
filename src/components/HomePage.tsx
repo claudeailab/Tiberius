@@ -17,7 +17,7 @@ import { runSavedScene } from "@/components/automations/scene-run";
 import { sceneIcon } from "@/lib/automations/scene-icons";
 import type { Scene } from "@/lib/automations/scene-types";
 import { mediaStateText } from "@/lib/integrations/media";
-import { attentionOf, attentionText, isNetworkClient, isOn, powerSwitchesOf, stateText, trackedOf } from "@/lib/integrations/state";
+import { attentionText, deviceAttention, isNetworkClient, isOn, powerSwitchesOf, stateText, trackedOf } from "@/lib/integrations/state";
 import { formatPower, type Device, type IntegrationDevices } from "@/lib/integrations/types";
 import { areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
@@ -33,7 +33,7 @@ const reading = (d: Device, label: RegExp) => d.online ? d.readings.find(r => la
 const isClimate = (d: Device) => d.kind === "sensor" && !!reading(d, /temperature/i) && !statesOf(d).length;
 // What a home should tell about by itself: something left open, or a leak, smoke, gas. Not motion or a person in view
 const WARNS = /door|window|contact|leak|water|smoke|gas|carbon|tamper/i;
-const warns = (d: Device) => d.online && d.kind !== "camera" && trackedOf(d).some(r => WARNS.test(`${r.key} ${r.label}`) && attentionOf(r));
+const warns = (d: Device) => d.online && d.kind !== "camera" && trackedOf(d).some(r => WARNS.test(`${r.key} ${r.label}`) && deviceAttention(d, r));
 
 // The home's power now: the devices that meter themselves, or a meter that sees more than all of them (the mains)
 function powerNow(all: Device[]): number | null {
@@ -53,8 +53,8 @@ function valueOf(d: Device): { text: string; tone?: string } | null {
   if (position?.type === "number" && position.value !== null) return { text: position.value <= position.min ? "Closed" : position.value >= position.max ? "Open" : `${Math.round((position.value - position.min) / ((position.max - position.min) || 1) * 100)}% open` };
   const temperature = isClimate(d) && reading(d, /temperature/i);
   if (temperature) return { text: [temperature.value, reading(d, /humidity/i)?.value].filter(Boolean).join(" · ") };
-  const state = trackedOf(d).find(r => attentionOf(r)) ?? trackedOf(d)[0];
-  if (state) return { text: stateText(state), tone: attentionOf(state) ? "text-warning" : undefined };
+  const state = trackedOf(d).find(r => deviceAttention(d, r)) ?? trackedOf(d)[0];
+  if (state) return { text: stateText(state), tone: deviceAttention(d, state) ? "text-warning" : undefined };
   return d.power !== undefined && isOn(d) ? { text: formatPower(d.power) } : null;
 }
 

@@ -235,10 +235,10 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
       <ChatSheet open={!wide && chatOpen} onOpenChange={setChatOpen} chat={chat} hint="Say what the scene should set" />
       {/* Every device with something to set, but network clients */}
       {picking && <DevicePicker
-        title={`Devices in ${name.trim() || title}`} description="Devices with something a scene can set."
+        title={`Devices in ${name.trim() || title}`} description="Press the devices this scene sets."
         items={groups && [...items.values()].filter(x => !isNetworkClient(x.device) && settable(x.device).length > 0)}
-        inside={devices.map(key => ({ key, item: items.get(key), name: items.get(key)?.device.name ?? actions.find(a => keyOf(a.integrationId, a.deviceId) === key)?.deviceName ?? key }))}
-        insideTitle="In this scene" onAdd={addDevice} onRemove={removeDevice} onClose={() => setPicking(false)}
+        chosen={new Set(devices)} summary={`${count} device${count === 1 ? "" : "s"} in this scene`}
+        onFlip={(x, on) => on ? addDevice(x) : removeDevice(keyOf(x.integration.id, x.device.id))} onClose={() => setPicking(false)}
       ><Button onClick={() => setPicking(false)}>Done</Button></DevicePicker>}
 
       <Dialog open={removing} onOpenChange={setRemoving}>

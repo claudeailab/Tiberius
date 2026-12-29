@@ -2,7 +2,7 @@
 // whether it counts as an alert, and the entities a device offers to pick from.
 import { acText } from "@/lib/integrations/ac";
 import { ALL_VOLUMES, mediaKey, optionLabel } from "@/lib/integrations/media";
-import { alerting, attentionOf, controlOf, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
+import { alerting, attentionOf, controlOf, deviceAttention, isOn, powerSwitchesOf, stateText, trackedOf, type AlertRule } from "@/lib/integrations/state";
 import type { Device, DeviceControl, IntegrationSummary, Reading } from "@/lib/integrations/types";
 import { COLORS, PEOPLE, refKey, type Card, type EntityRef } from "./types";
 
@@ -52,7 +52,7 @@ function deviceState(d: Device): string {
   if (s.length > 1) return `${s.filter(c => c.on).length} of ${s.length} on`;
   if (d.person) return d.person.state;
   if (d.weather) return d.readings[0].value;   // "Partly cloudy", not that the sun is up
-  const t = trackedOf(d).find(r => attentionOf(r)) ?? trackedOf(d)[0];
+  const t = trackedOf(d).find(r => deviceAttention(d, r)) ?? trackedOf(d)[0];
   if (t) return stateText(t);
   const r = d.readings.find(x => x.group !== "diagnostic");
   return r ? r.value : "Online";
@@ -88,7 +88,7 @@ export function resolve(ref: EntityRef | undefined, devices: DeviceMap): Resolve
     const { number, unit } = parseNumber(r.value);
     return { ...base, reading: r, name: `${d.name} ${r.label}`, state: r.value, number, unit, on: null, attention: attentionOf(r) };
   }
-  const t = trackedOf(d).map(attentionOf);
+  const t = trackedOf(d).map(r => deviceAttention(d, r));
   return {
     ...base, name: d.name, state: deviceState(d), number: d.power ?? null, unit: d.power !== undefined ? "W" : "",
     on: powerSwitchesOf(d).length ? isOn(d) : null, attention: t.includes(true) ? true : t.includes(false) ? false : null,

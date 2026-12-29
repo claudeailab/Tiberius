@@ -1817,3 +1817,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - "There is no indication whatsoever if the import was successful": the toast came and went at once, because `toast.dismiss(undefined)` closes every toast (sonner), and there was nothing to draw. Never call it without an id. The result now stays on the page.
 - The list of an area's devices scrolled sideways, and "Light 2" stood beside its group's title: CSS columns in a box of limited height. Now `DevicePicker`, for areas and scenes.
 - The full screen button of dashboards is removed, from the list and the editor, with what the wall screen did for it.
+
+## Walking past a wall display "turned on" a light (v0.1.300)
+
+- The light is on the display's relay, so on the floorplan it is the display itself. Its motion ("Detected") made the whole device want attention: an orange icon and a red 1 on the page's button. Now `deviceAttention()`; `tests/display-motion.test.ts`. The same light, when really on, wasn't counted among the lights on: now it is.
+
+## Devices of an area or a scene by type (v0.1.300)
+
+- The window of v0.1.299 is replaced by columns by type. Its search for "bedroom 1" also found Bedroom 2, whose model has a 1: names go first now (`tests/device-columns.test.ts`).
