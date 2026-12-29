@@ -1807,3 +1807,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - The names come from the account's list, read again in the background when it is older than 10 minutes, and shown from the read after that; Check didn't ask for it. Now it does (`tests/check-names.test.ts`).
 - A Shelly's own name (`sys.device.name`) is not used in its place: the app may have another one on purpose, and one of the user's lights still carries the name of another room on the device.
+
+## "My phone" on the People page is gone (v0.1.298)
+
+- The button and its window are removed at the user's request, with the zones `POST /api/location/here` answered only for them. Location sharing is unchanged; `docs/` pictures of People (`people`, `phone-3`) were taken again.

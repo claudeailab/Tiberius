@@ -8,5 +8,6 @@ export async function POST(req: NextRequest) {
   const user = await requireUser();
   const parsed = hereInput.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid report" }, { status: 400 });
-  return NextResponse.json({ zones: await report(user.id, parsed.data) });
+  await report(user.id, parsed.data);
+  return NextResponse.json({ ok: true });
 }

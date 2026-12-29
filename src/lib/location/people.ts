@@ -77,13 +77,10 @@ const located = (p: Position | null) => ({
 const placed = (zones: Zone[], p: Pick<Position, "latitude" | "longitude" | "accuracy">) => zones.map(z => ({ id: z.id, name: z.name, gap: metres(p, z) - z.radius }))
   .filter(z => z.gap <= 0 ? p.accuracy <= 1000 : z.gap > p.accuracy).map(z => ({ id: z.id, name: z.name, inside: z.gap <= 0 }));
 
-// What a phone with Tiberius open says. Answers with the zones it is in
+// What a phone with Tiberius open says
 export const report = (userId: number, { phone, position, problem }: Here) => queued(async () => {
   await save(userId, { phone: JSON.stringify(phone), ...(position ? { ...located(position), problem: null } : problem ? { problem } : {}) });
-  if (!position) return [];
-  const now = placed(await listZones(), position);
-  await learn(userId, now, false);
-  return now.filter(z => z.inside).map(z => z.name);
+  if (position) await learn(userId, placed(await listZones(), position), false);
 });
 
 // A zone was added, moved or resized: who is in it by where everyone last was. Starts no flow, nobody moved

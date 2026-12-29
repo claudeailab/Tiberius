@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { ChevronDown, Smartphone, Trash2, UserRound, UsersRound } from "lucide-react";
+import { ChevronDown, Trash2, UserRound, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import { distance, metres, type Zone } from "@/lib/location/zone-types";
 import { listBox, pageTitle } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
-import { PhoneDialog } from "./PhoneDialog";
 import type { Placed } from "./ZoneMap";
 import { paged } from "@/components/paged";
 
@@ -31,7 +30,6 @@ function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[
   const [people, setPeople] = useServerState(initial);
   const [selected, setSelected] = useState<number | null>(initial.find(hasPlace)?.id ?? initial[0]?.id ?? null);
   const [found, setFound] = useState(0);   // counts the presses: the map goes to that person
-  const [phone, setPhone] = useState(false);
   const [removing, setRemoving] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -67,9 +65,6 @@ function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[
         <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
           {people.length} {people.length === 1 ? "person" : "people"}{home && people.length ? ` · ${atHome || "Nobody"} at ${home.name}` : ""}
         </span>
-        <Button variant="outline" onClick={() => setPhone(true)} aria-label="My phone" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          <Smartphone className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">My phone</span>
-        </Button>
       </div>
 
       {!people.length ? (
@@ -89,7 +84,6 @@ function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[
         </div>
       )}
 
-      {phone && <PhoneDialog onHeard={read} onClose={() => setPhone(false)} />}
       <Dialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null); }}>
         <DialogContent>
           <DialogHeader>
