@@ -1873,3 +1873,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - The live voice can be tested without OpenAI: a second page in the browser answers the offer and plays OpenAI's part over the data channel. `ws` is sent elsewhere by replacing `https.request` with one that has its own `createConnection`.
 - A speaker had fewer tools than a chat (`NOT_ALOUD`), and more waited for a yes than the user wanted. Both lists are gone; what is critical is one list in `system.ts`.
 - A longer wait in Tiberius alone would have done nothing on an Echo Dot: its own software gave up after 15 s. Read the other side's code (TECHO5 and its tests run on a computer with Go) before saying that it works. In a test, remove an integration through the API: a row deleted in the database leaves its connection open.
+
+## A natural conversation with ElevenLabs, and how long it listens (v0.1.307)
+
+- It felt unnatural because of Tiberius, not of ElevenLabs: the whole answer was awaited before the first word was read, and the microphone was closed meanwhile. Both are gone (`aloud.ts`, `ear.ts`).
+- How long something waits is a person's choice: a list with a sensible first value, never a number in the code. What the choice changes on a device is put back with it.
+- A list beside a long hint needs `shrink-0`, else its value is cut ("15…"). `scan-pages.mjs` counts a value's lines now, not its height.

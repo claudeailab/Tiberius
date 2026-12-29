@@ -232,7 +232,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "Chat: ask for anything",
-    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate instead of typing, or have a spoken conversation: with OpenAI Voice you talk as with a person, and can interrupt it. It asks only before something critical. It needs Anthropic or OpenAI in Integrations, and talking needs OpenAI Voice or ElevenLabs.",
+    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate instead of typing, or have a spoken conversation about anything, and interrupt it by talking. It asks only before something critical. It needs Anthropic or OpenAI in Integrations, and talking needs OpenAI Voice or ElevenLabs.",
     image: "chat",
   },
 ];

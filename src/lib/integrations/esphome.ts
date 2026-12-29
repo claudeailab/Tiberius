@@ -1,3 +1,4 @@
+import { PATIENCE } from "@/lib/integrations/types";
 import { answered } from "./answers";
 import net from "net";
 import { DEFAULT_DATETIME, type DateTimePrefs } from "@/lib/datetime";
@@ -38,7 +39,7 @@ interface Link {
 }
 const links = shared("esphome links", () => new Map<string, Link>());                  // "integration:device"
 const listeners = shared("esphome listeners", () => new Map<number, PushEmit>());
-const hearing = shared("esphome hearing", (): { who: string | null } => ({ who: null }));   // the AI that answers, with its model, as of the last read; null: ears or an AI are missing
+const hearing = shared("esphome hearing", (): { who: string | null; patience: number } => ({ who: null, patience: 0 }));   // the AI that answers, with its model, as of the last read; null: ears or an AI are missing. patience: seconds, 0 before the first read
 
 const renaming = shared("esphome renaming", () => new Map<string, { from: string; to: string; until: number; restarts: boolean }>());   // devices on their way to a new network name
 
@@ -220,13 +221,21 @@ export async function renameEsphome(integrationId: number, deviceId: string, to:
   } catch (err) { renaming.delete(l.key); return describeError(err); }
 }
 
-// A conversation waits for minutes, but an Echo Dot (TECHO5) stops listening after 15 s and makes a sound each time it goes
-// on. Unless somebody chose otherwise there, it listens as long as it can, and goes on without a sound
+// A conversation may listen for minutes, but an Echo Dot (TECHO5) stops after 15 s and makes a sound each time it goes on.
+// When it is to be longer, it listens as long as it can and goes on without a sound, unless somebody chose otherwise there.
+// Put back when that is over
+const OWN = { limit: 15, tone: "Default" }, LONG = { limit: 60, tone: "None" };
 const listens = (l: Link) => l.entities.filter(e => /^max_listen_\d+$/.test(e.about.text(1)));
 function patient(l: Link) {
-  if (!l.device.talks) return;
-  for (const e of listens(l)) if (l.states.get(e.id)?.message.float(2) === 15) send(l, 51, { 1: { fixed: e.about.num(2) }, 2: { float: 60 }, 3: e.about.num(14) || undefined });
-  for (const e of l.entities) if (/^follow_up_tone_\d+$/.test(e.about.text(1)) && l.states.get(e.id)?.message.text(2) === "Default") send(l, 54, { 1: { fixed: e.about.num(2) }, 2: "None", 3: e.about.num(9) || undefined });
+  if (!hearing.patience) return;
+  const long = !!l.device.talks && hearing.patience > OWN.limit, [from, to] = long ? [OWN, LONG] : [LONG, OWN];
+  for (const e of listens(l)) {
+    const tone = l.entities.find(x => x.about.text(1) === e.about.text(1).replace("max_listen", "follow_up_tone"));
+    const limitIs = l.states.get(e.id)?.message.float(2) === from.limit, toneIs = !!tone && l.states.get(tone.id)?.message.text(2) === from.tone;
+    if (!long && !(limitIs && toneIs)) continue;           // not what was set here
+    if (limitIs) send(l, 51, { 1: { fixed: e.about.num(2) }, 2: { float: to.limit }, 3: e.about.num(14) || undefined });
+    if (tone && toneIs) send(l, 54, { 1: { fixed: tone.about.num(2) }, 2: to.tone, 3: tone.about.num(9) || undefined });
+  }
 }
 
 function voiceOf(l: Link) {
@@ -238,6 +247,7 @@ function voiceOf(l: Link) {
     address: () => { const a = (l.socket?.localAddress ?? "").replace(/^::ffff:/, ""); return `http://${a.includes(":") ? `[${a}]` : a}:${process.env.PORT || 3000}`; },
     announce: flagsOf(l) & ANNOUNCES ? (url, text, listen) => send(l, 119, { 1: url, 2: text, 4: listen }) : null,
     limit: () => Math.min(...listens(l).map(e => l.states.get(e.id)?.message.float(2) || 15)) * 1000,
+    patience: () => (hearing.patience || PATIENCE) * 1000,
     talks: () => !!l.device.talks,
     told: (problem, by) => { l.voiceProblem = problem; if (by) { hearing.who = by.who; l.answered = `${by.who}, in\u00a0${by.seconds.toFixed(1)}\u00a0s`; } tell(l); },
   });
@@ -359,10 +369,18 @@ function connect(i: Integration, c: EsphomeConfig) {
   return c.devices.map(d => links.get(`${i.id}:${d.id}`)!);
 }
 
+// What the speakers go by, also right after somebody chose otherwise
+export async function readHearing() {
+  const ears = await findEars().catch(() => null);
+  hearing.who = ears && await thinker(ears).then(t => t?.label ?? null, () => null);
+  hearing.patience = ears?.config.patience ?? PATIENCE;
+  for (const l of links.values()) if (l.ready) patient(l);
+}
+
 export async function listEsphome(i: Integration, c: EsphomeConfig): Promise<Device[]> {
   const mine = connect(i, c);
   clock.prefs = await getDateTimePrefs().catch(() => clock.prefs);
-  hearing.who = await findEars().then(async ears => ears ? (await thinker(ears))?.label ?? null : null).catch(() => null);
+  await readHearing();
   await Promise.all(mine.map(l => l.settled.then(() => { if (l.ready) answered(deviceOf(l).device); })));
   return mine.map(l => {
     logProblem(`${l.key}:there`, `[integration:esphome] ${l.device.name}`, l.ready ? null : l.problem);

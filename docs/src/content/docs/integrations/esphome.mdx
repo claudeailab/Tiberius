@@ -99,13 +99,13 @@ Everything since version 0.1.272 is kept. From before that, only the last messag
 
 Switch on **Conversation** under **Most used** on the speaker's page. Say the wake word once, then keep talking: the speaker listens again after every answer.
 
-An Echo Dot stops listening after 15 seconds by itself, so Tiberius sets its **Max listening time** to 60 seconds and its **Follow-up tone** to None, and starts the listening again without a sound. If you choose something else for the two, that stays.
+It ends when nobody speaks for 15 seconds, or when you say "thanks", "that's all" or "goodbye". Then it waits for its wake word again.
 
-It ends when nobody speaks for 5 minutes, or when you say "thanks", "that's all" or "goodbye". Then it waits for its wake word again.
+To have more time, choose it with **Listens for** on the speaker's page: up to 10 minutes, for all your speakers and chats. An Echo Dot stops after 15 seconds by itself, so Tiberius then sets its **Max listening time** to 60 seconds and its **Follow-up tone** to None, and goes on listening without a sound. Both are put back when you choose 15 seconds again.
 
 While it listens, it also hears a television or other people. The AI is told to ignore that, but what is heard goes to OpenAI or ElevenLabs and is paid for.
 
-A speaker listens and speaks one after the other: wait for its answer to end. In a [chat](../../guides/chat/#conversation) with OpenAI Voice you can interrupt it.
+A speaker listens and speaks one after the other: wait for its answer to end. In a [chat](../../guides/chat/#conversation) you can interrupt it.
 
 ### Which AI answers
 

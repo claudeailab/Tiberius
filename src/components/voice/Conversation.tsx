@@ -6,37 +6,40 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { NEEDS, Ready } from "./Dictate";
-import { SILENCE, openLive, type Line, type Live, type Spoken } from "./live";
-import { chime, micProblem, play, record, soundOver, writeDown, type Recording } from "./record";
+import { isEcho, reader, type Reader } from "./aloud";
+import { NEEDS, Patience, Ready } from "./Dictate";
+import { openEar, type Ear, type Turn } from "./ear";
+import { openLive, type Line, type Live, type Spoken } from "./live";
+import { chime, keepAwake, soundOver, writeDown } from "./record";
 
 export type { Spoken };
 type Phase = "off" | "starting" | "listening" | "writing" | "thinking" | "speaking";
-const QUIET = 1500, LONGEST = 120, ROUND = 45_000;   // ms, s, ms: silence is recorded in rounds, so that little of it is sent along
 
 // Why a live conversation is over, when the person didn't end it
-export const OVER = { silence: "The conversation ended: nothing was said for 5 minutes", bye: "", lost: "The conversation ended: the connection was lost", limit: "The conversation reached its longest time. Start a new one" };
+export const OVER = { silence: "The conversation ended: nobody said anything", bye: "", lost: "The conversation ended: the connection was lost", limit: "The conversation reached its longest time. Start a new one" };
 
-// Talking with a chat, hands-free, until the person ends it or says nothing for five minutes. With OpenAI Voice both talk
-// freely (live.ts). With ElevenLabs one after the other: it listens, sends what was said once it is quiet, reads the answer
-// aloud and listens again. ask: sends it, and gives the answer when that is complete; aloud: what goes with it (voice/types.ts).
-// before: what the chat has already
-export function useConversation(ask: (text: string, aloud: true | string) => Promise<Spoken>, before: () => Line[]) {
-  const ready = useContext(Ready);
+// Talking with a chat, hands-free, until the person ends it or says nothing for as long as is chosen in the voice integration.
+// With OpenAI Voice both talk freely (live.ts). With ElevenLabs it listens, sends what was said once it is quiet, and reads the
+// answer aloud while it is still being written; whoever speaks meanwhile interrupts it (ear.ts, aloud.ts). ask: sends it, and
+// gives the answer when that is complete, and what there is of it to soFar; aloud: what goes with it (voice/types.ts). before:
+// what the chat has already
+export function useConversation(ask: (text: string, aloud: true | string, soFar?: (text: string) => void) => Promise<Spoken>, before: () => Line[]) {
+  const ready = useContext(Ready), patience = useContext(Patience);
   const [phase, setPhase] = useState<Phase>("off"), [heard, setHeard] = useState(""), [muted, setMuted] = useState(false);
-  const context = useRef<AudioContext | null>(null), recording = useRef<Recording | null>(null), asking = useRef<AbortController | null>(null), silence = useRef<(() => void) | null>(null);
+  const context = useRef<AudioContext | null>(null), ear = useRef<Ear | null>(null), turn = useRef<Turn | null>(null), aloud = useRef<Reader | null>(null), asking = useRef<AbortController | null>(null), awake = useRef<(() => void) | null>(null);
   const live = useRef<Live | null>(null);
   const round = useRef(0), orb = useRef<HTMLButtonElement>(null), latest = useRef({ ask, before });
   useEffect(() => { latest.current = { ask, before }; });
 
   const quit = useCallback(() => {
     round.current++;
-    recording.current?.cancel();
+    ear.current?.close();
     asking.current?.abort();
-    silence.current?.();
+    aloud.current?.stop();
+    awake.current?.();
     live.current?.end();
     live.current = null;
-    recording.current = asking.current = silence.current = null;
+    ear.current = turn.current = aloud.current = asking.current = awake.current = null;
   }, []);
   const end = useCallback(() => {
     quit();
@@ -60,53 +63,72 @@ export function useConversation(ask: (text: string, aloud: true | string) => Pro
         const talk = await openLive(sound, (text, said) => latest.current.ask(text, said), latest.current.before(), {
           phase: p => { if (on()) setPhase(p); }, lines: l => { if (on()) setHeard(l.at(-1)?.text.trim() ?? ""); }, level,
           over: why => { if (!on()) return; live.current = null; if (OVER[why]) toast(OVER[why]); end(); },
-        }, going.signal);
+        }, going.signal, patience * 1000);
         if (on()) live.current = talk; else talk.end();
         return;
       }
-      let since = Date.now();   // when something was last said
+      const listens = await openEar(sound, level);
+      if (!on()) { listens.close(); return; }
+      ear.current = listens;
+      awake.current = keepAwake();
+      const signal = (asking.current = new AbortController()).signal;
+      // A noise that was no speech is no reason to end it
+      const written = async (said: Blob) => writeDown(said, signal).catch((err: Error) => { if (err.message === "Nothing was heard") return ""; throw err; });
+      let since = Date.now(), next = "";   // when something was last said; what was said while it spoke
       while (on()) {
-        setPhase("listening");
-        const r = await record(sound, level, { longest: LONGEST, quiet: QUIET, nothing: ROUND });
-        if (!on()) { r.cancel(); return; }
-        recording.current = r;
-        const said = await r.sound;
-        if (!on()) return;
-        recording.current = null;
-        if (!said) { if (Date.now() - since < SILENCE) continue; toast(OVER.silence); break; }
-        setPhase("writing");
-        const going = asking.current = new AbortController();
-        // A noise that was no speech is no reason to end it
-        const words = await writeDown(said, going.signal).catch((err: Error) => { if (err.message === "Nothing was heard") return ""; throw err; });
-        if (!on()) return;
-        if (!words) continue;
-        since = Date.now();
+        let words = next;
+        next = "";
+        if (!words) {
+          setPhase("listening");
+          const t = turn.current = listens.listen({ nothing: Math.max(1000, patience * 1000 - (Date.now() - since)) }), said = await t.sound;
+          if (!on()) return;
+          if (!said) { toast(OVER.silence); break; }
+          setPhase("writing");
+          words = await written(said);
+          if (!on()) return;
+          if (!words) continue;
+        }
         setHeard(words);
         setPhase("thinking");
-        const did = await latest.current.ask(words, true);
+        let wrong = "";
+        const reads = aloud.current = reader(sound, async text => {
+          const res = await fetch("/api/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal }).catch(() => null);
+          if (res?.ok) return res.arrayBuffer();
+          if (!signal.aborted) wrong = (await res?.json().catch(() => null))?.error ?? "The answer couldn't be read aloud";
+          return null;
+        }, () => { if (on()) setPhase("speaking"); });
+        const answer = latest.current.ask(words, true, text => reads.more(text)), heardAll = answer.then(did => { reads.more(did.say, true); return reads.over; });
+        // Whoever speaks meanwhile is heard. The work goes on: what they said comes after it
+        let own = true;
+        const interrupts = (async () => {
+          while (on() && own) {
+            const t = turn.current = listens.listen({ nothing: Infinity, firm: true });
+            if (!await t.began || !on()) return;
+            reads.pause();
+            setPhase("listening");
+            const said = await t.sound, more = said && on() ? await written(said) : "";
+            if (!on()) return;
+            if (more && !isEcho(more, reads.said())) { next = next ? `${next} ${more}` : more; setHeard(next); setPhase("thinking"); reads.stop(); own = false; return; }
+            setPhase(reads.said() ? "speaking" : "thinking");
+            reads.go();
+          }
+        })();
+        await heardAll;
+        own = false;
+        if (!turn.current?.speaks()) turn.current?.drop();   // else somebody is just saying something
+        await interrupts;
+        const did = await answer;
         if (!on()) return;
-        setPhase("speaking");
-        const res = did.say ? await fetch("/api/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: did.say }), signal: going.signal }).catch(() => null) : null;
-        if (!on()) return;
-        if (res?.ok) {
-          const file = await res.arrayBuffer();
-          await new Promise<void>(over => {
-            silence.current = over;   // stopped before it began
-            play(sound, file, over).then(stop => { if (on() && silence.current === over) silence.current = stop; else stop(); }, () => over());
-          });
-          silence.current = null;
-        } else {
-          if (res) toast.error((await res.json().catch(() => null))?.error ?? "The answer couldn't be read aloud");
-          if (on()) { chime(sound, did.failed ? "failed" : "done"); await new Promise(r => setTimeout(r, 500)); }
-        }
-        if (did.bye) break;
+        if (wrong) toast.error(wrong);
+        if (!reads.said() && !next) { chime(sound, did.failed ? "failed" : "done", true); await new Promise(r => setTimeout(r, 500)); }
+        if (did.bye && !next) break;
         since = Date.now();
       }
     } catch (err) {
-      if (on()) toast.error(err instanceof DOMException || !(err instanceof Error) ? micProblem(err) : err.message, { duration: 10_000, closeButton: true });
+      if (on()) toast.error(err instanceof Error ? err.message : "The microphone didn't start", { duration: 10_000, closeButton: true });
     }
     if (on()) end();
-  }, [ready, end]);
+  }, [ready, patience, end]);
 
   useEffect(() => {
     const hidden = () => { if (document.hidden && round.current && context.current?.state === "running") end(); };   // never listening unseen
@@ -117,7 +139,7 @@ export function useConversation(ask: (text: string, aloud: true | string) => Pro
   const orbIs = useCallback((e: HTMLButtonElement | null) => { orb.current = e; }, []);   // the loudness goes straight to it
   // The round button: in a live conversation the microphone on or off; else it sends at once what was said, or ends what is
   // being read so that it listens
-  const press = () => { if (ready === "live") { live.current?.mute(!muted); setMuted(!muted); } else if (phase === "listening") recording.current?.stop(); else if (phase === "speaking") silence.current?.(); };
+  const press = () => { if (ready === "live") { live.current?.mute(!muted); setMuted(!muted); } else if (phase === "listening") turn.current?.send(); else if (phase === "speaking") aloud.current?.stop(); };
   return { on: phase !== "off", shown: ready !== null, live: ready === "live", muted, phase, heard, start, end, press, orbIs };
 }
 export type Conversing = ReturnType<typeof useConversation>;
@@ -128,7 +150,7 @@ export function ConversationButton({ talk, className }: { talk: Conversing; clas
 }
 
 const SAYS: Record<Exclude<Phase, "off">, [string, string]> = {
-  starting: ["One moment…", ""], listening: ["Listening…", "Sent when you stop talking"], writing: ["One moment…", ""], thinking: ["Thinking…", ""], speaking: ["Speaking…", "Press the button to talk"],
+  starting: ["One moment…", ""], listening: ["Listening…", "Sent when you stop talking"], writing: ["One moment…", ""], thinking: ["Thinking…", ""], speaking: ["Speaking…", "Talk to interrupt it"],
 };
 const LIVE = { ...SAYS, listening: ["Listening…", "Just talk"], thinking: ["Working on it…", "You can go on talking"], speaking: ["Speaking…", "Interrupt it whenever you like"] } as typeof SAYS;
 

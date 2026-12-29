@@ -12,7 +12,7 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
-import { SPOKEN, type IntegrationDevices } from "@/lib/integrations/types";
+import { PATIENCE, PATIENCES, SPOKEN, patienceName, type IntegrationDevices } from "@/lib/integrations/types";
 import { cn } from "@/lib/utils";
 import { pageTitle } from "@/lib/ui-conventions";
 
@@ -67,14 +67,14 @@ export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
     setChecking(false);
   }
 
-  async function choose(change: { voice?: string; language?: string; answers?: string }) {
+  async function choose(change: { voice?: string; language?: string; answers?: string; patience?: number }) {
     const before = group.integration, mine = ++changes.current;
     sample.current?.pause();
     setGroup(g => ({ ...g, integration: { ...g.integration, ...change } }));
     const res = await fetch(`/api/management/integrations/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }).catch(() => null);
     const json = await res?.json().catch(() => null) as IntegrationDevices & { error?: string } | null;
     if (mine !== changes.current) return;
-    if (res?.ok && json) { setGroup(json); return; }
+    if (res?.ok && json) { setGroup(json); if (change.patience) router.refresh(); return; }   // the chats know it from the page around them
     setGroup(g => ({ ...g, integration: before }));
     failed(json?.error ?? "Couldn't save");
   }
@@ -103,7 +103,7 @@ export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
       {speech && !thinks.length && <p className="mb-3 text-sm text-warning">Something has to think too: connect <Link href="/integrations" className="font-medium underline">Anthropic or OpenAI</Link>. The microphone button comes then.</p>}
 
       <div className="ui-card flex max-w-xl flex-col gap-4 rounded-xl border border-edge bg-card p-4 shadow-xs">
-        <p className="text-sm text-muted-foreground">{openai ? "Press the microphone, or the conversation button in any chat, and talk as with a person. You can interrupt it." : "Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want. With the conversation button in a chat you go on talking."}</p>
+        <p className="text-sm text-muted-foreground">{openai ? "Press the microphone, or the conversation button in any chat, and talk as with a person. You can interrupt it." : "Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want. For a conversation, open any chat and press the button beside the microphone. Talk to interrupt it."}</p>
         {thinks.length > 0 && (
           <Row label="Who thinks" hint={`${speech?.thinks && !thinks.some(a => a.value === i.answers) ? `Now ${speech.thinks}. ` : ""}A smaller model answers sooner.`}>
             <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The first account" }, ...thinks]} />
@@ -115,6 +115,9 @@ export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
         </Row>
         <Row label="Language" hint="What you speak.">
           <Choice label="Language" value={i.language ?? ""} onChange={l => choose({ language: l })} options={[{ value: "", label: "Any" }, ...LANGUAGES]} />
+        </Row>
+        <Row label="Listens for" hint="A conversation ends when nobody speaks for this long. For chats and speakers.">
+          <Choice label="Listens for" value={`${i.patience ?? PATIENCE}`} onChange={p => choose({ patience: Number(p) })} options={PATIENCES.map(p => ({ value: `${p}`, label: patienceName(p) }))} />
         </Row>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span>{usage ? `${usage.plan ? `${usage.plan} plan${usage.problem ? ` (${usage.problem})` : ""} · ` : ""}${count.format(usage.used)} of ${count.format(usage.of)} credits used${usage.voices ? ` · ${usage.voices.used} of ${usage.voices.of} voice slots` : ""}${usage.renews ? ` · renews on ${formatDate(usage.renews)}` : ""}` : openai ? "Paid by use: about $0.05 for a minute of conversation" : "Uses your ElevenLabs account"}</span>

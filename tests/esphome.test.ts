@@ -135,7 +135,7 @@ test("what is said to a speaker", () => {
 });
 
 test("a speaker's question ends by itself when it is quiet, and a stop drops it", () => {
-  const steps: number[] = [], s = satellite({ id: "t", name: "Speaker", step: e => steps.push(e), stream: null, address: () => "", announce: null, limit: () => Infinity, talks: () => false, told: () => {} });
+  const steps: number[] = [], s = satellite({ id: "t", name: "Speaker", step: e => steps.push(e), stream: null, address: () => "", announce: null, limit: () => Infinity, patience: () => 15_000, talks: () => false, told: () => {} });
   const loud = Buffer.alloc(3200), still = Buffer.alloc(3200);
   for (let n = 0; n < loud.length; n += 2) loud.writeInt16LE(Math.round(6000 * Math.sin(n / 5)), n);
   s.start("Alexa");

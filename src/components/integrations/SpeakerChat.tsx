@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowUp, Bookmark, Search, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
@@ -24,7 +25,7 @@ interface Asking { text: string; status: string; error?: string; confirm?: { id:
 // What was said to a speaker and what it answered, newest at the bottom, and a line to type in instead of speaking.
 // problem: why it doesn't answer now
 export function useTalk(address: string | null, speaker: string) {   // null: who may not talk to it has no chat
-  const url = address ?? "";
+  const url = address ?? "", router = useRouter();
   const [talk, setTalk] = useState<Talk | null>(null);
   const [find, setFind] = useState("");
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -113,13 +114,13 @@ export function useTalk(address: string | null, speaker: string) {   // null: wh
     return true;
   }
 
-  async function choose(answers: string) {
+  async function choose(change: { answers: string } | { patience: number }) {
     const thinks = talk?.thinks;
     if (!thinks) return false;
-    const now = thinks.ais.find(a => a.value === answers)?.label ?? thinks.now;
-    setTalk(t => t && { ...t, thinks: { ...thinks, value: answers, now } });
-    const res = await fetch(`/api/management/integrations/${thinks.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers }) }).catch(() => null);
+    setTalk(t => t && { ...t, thinks: { ...thinks, ...("answers" in change ? { value: change.answers, now: thinks.ais.find(a => a.value === change.answers)?.label ?? thinks.now } : change) } });
+    const res = await fetch(`/api/management/integrations/${thinks.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }).catch(() => null);
     if (!res?.ok) failed((await res?.json().catch(() => null))?.error ?? "Couldn't save");
+    else if ("patience" in change) router.refresh();   // the chats know it from the page around them
     await read();
     return !!res?.ok;
   }

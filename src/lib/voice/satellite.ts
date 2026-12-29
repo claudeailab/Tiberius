@@ -24,6 +24,7 @@ export interface Speaker {
   announce: ((url: string, text: string, listen: boolean) => void) | null;   // says something nobody asked for just now; listen: and waits for an answer
   address: () => string;                                                  // Tiberius, as the speaker reaches it: "http://192.0.2.10:8028"
   limit: () => number;                                                    // ms after which it stops listening by itself; Infinity: it doesn't
+  patience: () => number;                                                 // ms a conversation waits for somebody to go on
   talks: () => boolean;                                                   // it listens on after every answer, without its wake word
   told: (problem: string | null, by?: { who: string; seconds: number }) => void;   // how the last one went, and the AI that answered it
 }
@@ -32,7 +33,6 @@ const RATE = 16_000, WINDOW = RATE / 20 * 2;                              // 50 
 const FAINT = 0.002;                                                      // quieter than any voice
 const LONGEST = 20_000;                                                   // ms of one question
 const SLOWEST = 80_000;                                                   // ms to an answer: a speaker stops waiting after 90 s
-const SILENCE = 5 * 60_000;                                               // ms a conversation waits for somebody to go on
 const FOLLOWS = 60_000;                                                   // ms in which it was told to listen on
 const MARGIN = 3000;                                                      // ms before a speaker's own limit: it must not end first
 const NOTHING = "stt-no-text-recognized";                                 // what a speaker knows as "nobody said anything"
@@ -91,7 +91,8 @@ export function satellite(s: Speaker) {
     home.catch(() => {});                                                 // told when it is needed
     asked = 0;
     if (!follows) waited = 0;
-    const nothing = !follows ? 9000 : s.talks() ? Math.min(SILENCE - waited, Math.max(5000, s.limit() - MARGIN)) : 8000;
+    // Its own limit is no trouble in the last round: both end it there
+    const left = s.patience() - waited, nothing = !follows ? 9000 : !s.talks() ? 8000 : left <= s.limit() ? Math.max(1000, left) : Math.max(5000, s.limit() - MARGIN);
     turn = { stop: new AbortController(), parts: [], rest: Buffer.alloc(0), ms: 0, spoke: 0, loudest: 0, hears: listener({ quiet: follows ? 1000 : 2200, nothing }), follows, speaks: false, listening: true, wake, late: setTimeout(() => heard(), nothing + LONGEST + 5000), home };
     s.step(STEP.begin);
     s.step(STEP.listen);
@@ -105,7 +106,7 @@ export function satellite(s: Speaker) {
       turn.ms += 50;
       const loud = level(turn.rest.subarray(0, WINDOW)), now = turn.hears(loud, turn.ms);
       turn.loudest = Math.max(turn.loudest, loud);
-      if (now === "nothing" && turn.follows && s.talks() && (waited += turn.ms) < SILENCE) return again();
+      if (now === "nothing" && turn.follows && s.talks() && (waited += turn.ms) < s.patience()) return again();
       if (now === "nothing") { quit(); return fail(NOTHING, "Nobody said anything"); }
       if (now === "waiting") {                                            // only the last second before somebody speaks is kept
         for (let had = turn.parts.reduce((n, p) => n + p.length, 0); had - turn.parts[0].length > WINDOW * 20; had -= turn.parts.shift()!.length);

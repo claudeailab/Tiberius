@@ -1,3 +1,4 @@
+import { PATIENCE } from "@/lib/integrations/types";
 import { requireUser } from "@/lib/auth";
 import { may } from "@/lib/permissions";
 import { AccessProvider } from "@/components/AccessProvider";
@@ -19,7 +20,7 @@ export default async function UserLayout({ children }: { children: React.ReactNo
   await learnAddress(await headers());   // for the public links of the dashboards
   return (
     <AccessProvider access={user.access}>
-    <DictationProvider ready={!!ears} live={!!ears && isOpenAiVoice(ears)}>
+    <DictationProvider ready={!!ears} live={!!ears && isOpenAiVoice(ears)} patience={ears?.config.patience ?? PATIENCE}>
     <div className="flex min-h-screen md:h-dvh md:min-h-0 md:gap-2.5 md:p-2.5">
       <AppSidebar user={user} voice={voice && may(user.access, "devices")} />
       <main className="ui-main min-w-0 flex-1 max-md:overflow-x-clip">

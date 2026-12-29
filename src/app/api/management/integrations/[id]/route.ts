@@ -8,6 +8,7 @@ import { deleteIntegration, getIntegration, listIntegrations, setIntegrationStat
 import { forgetLinks } from "@/lib/integrations/links";
 import { restartHomepodSpotify } from "@/lib/integrations/homepod";
 import { aiEnded, aiModels, effortFor, isAiIntegration, isSignedIn, revokeAi, saveAi, savedAi, usedNow } from "@/lib/integrations/ai";
+import { readHearing } from "@/lib/integrations/esphome";
 import { chooseSpeech, isEars, savedSpeech } from "@/lib/integrations/speech";
 import { EFFORTS } from "@/lib/integrations/types";
 import { SignInEnded, describeError } from "@/lib/errors";
@@ -59,6 +60,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const did = await chooseSpeech(i, await req.json().catch(() => null));
     if (!did) return NextResponse.json({ error: "This can't be chosen any more. Press Check" }, { status: 400 });
     await logAudit({ userEmail: user.email, action: "update", resource: "integration", detail: `${i.config.provider}: ${i.name}, ${did}`, ip: getClientIp(req) });
+    await readHearing();
     return NextResponse.json(await savedSpeech(i));
   }
   if (!i || !isAiIntegration(i)) return NextResponse.json({ error: "Not found" }, { status: 404 });

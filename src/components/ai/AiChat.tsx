@@ -48,7 +48,7 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
   useEffect(() => { page.current = { now, onResult, prepare, goesOn, ai: answering.ai }; });
 
   // aloud: said in a conversation. Gives what is read aloud of the answer
-  const ask = useCallback(async (text: string, picture?: File, aloud?: true | string): Promise<Spoken> => {
+  const ask = useCallback(async (text: string, picture?: File, aloud?: true | string, soFar?: (text: string) => void): Promise<Spoken> => {
     const question = text.trim(), spoken: Spoken = { say: "" };
     if (!question) return spoken;
     if (running.current) return { say: "It still works on what was asked before. Ask again when that is finished", failed: true };
@@ -58,7 +58,7 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
     const update = (f: (m: Message<T>) => Message<T>) => setMessages(list => list.map((m, n) => n === list.length - 1 ? f(m) : m));
     const take = (e: ChatEvent<T>) => {
       if (e.type === "status") setStatus(e.text);
-      else if (e.type === "text") { spoken.say = joined(spoken.say, e.text); update(m => ({ ...m, text: joined(m.text, e.text) })); }
+      else if (e.type === "text") { spoken.say = joined(spoken.say, e.text); soFar?.(spoken.say); update(m => ({ ...m, text: joined(m.text, e.text) })); }
       else if (e.type === "bye") spoken.bye = true;
       else if (e.type === "noted") update(m => ({ ...m, noted: [...m.noted ?? [], e.note] }));
       else if (e.type === "error") { spoken.say = `${spoken.say} ${e.error}`; spoken.failed = true; update(m => ({ ...m, error: e.error })); }
@@ -117,7 +117,7 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
   };
   return { messages, status, ask, undo, unnote, clear, stop: () => { if (goesOn) void fetch(`${url}/assistant?stop=1`, { method: "DELETE" }).catch(() => {}).finally(goesOn); running.current?.abort(); }, answering };
 }
-export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File, aloud?: true | string) => Promise<Spoken>; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear: () => void; stop: () => void; answering: Answering }
+export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File, aloud?: true | string, soFar?: (text: string) => void) => Promise<Spoken>; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear: () => void; stop: () => void; answering: Answering }
 
 const kb = (characters: number) => `${Math.ceil(characters / 1000)} KB`;
 
@@ -151,7 +151,7 @@ function MessageBox({ ask, before, stop, busy, pictures, className, children }: 
   const [picture, setPicture] = useState<File | null>(null);
   const [listening, setListening] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const talk = useConversation((said, aloud) => ask(said, undefined, aloud), before);
+  const talk = useConversation((said, aloud, soFar) => ask(said, undefined, aloud, soFar), before);
   const empty = !text.trim() && !files.length && !picture;
   const send = () => {
     if (empty || busy) return;

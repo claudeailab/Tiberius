@@ -8,12 +8,12 @@ import { HAS_CHAT } from "@/lib/voice/may-talk";
 
 const body = z.object({ text: z.string().trim().min(1).max(60_000) });
 
-// An answer in a chat's conversation mode, read aloud, where the ears can't hold a conversation by themselves (live/route.ts)
+// A piece of an answer in a chat's conversation mode, read aloud, where the ears can't hold a conversation by themselves (live/route.ts)
 export async function POST(req: NextRequest) {
   const user = await requireAccess(...HAS_CHAT);
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || !readAloud(parsed.data.text)) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  if (isRateLimited(`say:${user.id}`, 30, 60_000)) return NextResponse.json({ error: "Too much at once. Wait a minute" }, { status: 429 });
+  if (isRateLimited(`say:${user.id}`, 60, 60_000)) return NextResponse.json({ error: "Too much at once. Wait a minute" }, { status: 429 });
   const ears = await findEars();
   if (!ears) return NextResponse.json({ error: NO_EARS }, { status: 409 });
   try {

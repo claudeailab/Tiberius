@@ -53,8 +53,9 @@ export async function record(context: AudioContext, onLevel: (level: number) => 
 // ---- What is heard back ----
 
 const NOTES = { done: [[660, 0], [990, 0.11]], ask: [[784, 0]], failed: [[330, 0], [247, 0.14]] } as const;
-export function chime(context: AudioContext, kind: keyof typeof NOTES) {
-  soundFor("playback");
+// listens: the microphone is open too
+export function chime(context: AudioContext, kind: keyof typeof NOTES, listens = false) {
+  if (!listens) soundFor("playback");
   context.resume().catch(() => {});
   for (const [pitch, after] of NOTES[kind]) {
     const t = context.currentTime + 0.02 + after, tone = context.createOscillator(), volume = context.createGain();
@@ -77,16 +78,22 @@ export async function writeDown(sound: Blob, signal?: AbortSignal): Promise<stri
   return json.text;
 }
 
-// Answers with a way to stop it. over: it was heard to the end
-export async function play(context: AudioContext, file: string | ArrayBuffer, over?: () => void): Promise<() => void> {
+// Answers with a way to stop it
+export async function play(context: AudioContext, file: string): Promise<() => void> {
   soundFor("playback");
   await context.resume();
   const from = context.createBufferSource();
-  from.buffer = await context.decodeAudioData(typeof file === "string" ? Uint8Array.from(atob(file), c => c.charCodeAt(0)).buffer : file);
-  if (over) from.onended = over;
+  from.buffer = await context.decodeAudioData(Uint8Array.from(atob(file), c => c.charCodeAt(0)).buffer);
   from.connect(context.destination);
   from.start();
   return () => { try { from.stop(); } catch { /* over */ } };
+}
+
+// A phone that locks its screen would end a conversation. Answers with what lets it lock again
+export function keepAwake(): () => void {
+  let over = false, lock: WakeLockSentinel | null = null;
+  navigator.wakeLock?.request("screen").then(l => { if (over) void l.release(); else lock = l; }, () => {});
+  return () => { over = true; void lock?.release().catch(() => {}); };
 }
 
 // The iPhone's other sounds (music in another app) may go on

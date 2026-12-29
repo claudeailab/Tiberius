@@ -1,5 +1,6 @@
 "use client";
 
+import { PATIENCE } from "@/lib/integrations/types";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { toast } from "sonner";
@@ -9,7 +10,10 @@ import { micProblem, record, soundOver, writeDown, type Recording } from "./reco
 
 // no: nothing can write down what is said; ears: one after the other; live: it can also hold a conversation (live.ts). null: not a page of the app
 export const Ready = createContext<"no" | "ears" | "live" | null>(null);
-export const DictationProvider = ({ ready, live, children }: { ready: boolean; live: boolean; children: React.ReactNode }) => <Ready.Provider value={live ? "live" : ready ? "ears" : "no"}>{children}</Ready.Provider>;
+export const Patience = createContext<number>(PATIENCE);   // seconds a conversation listens while nobody speaks
+export const DictationProvider = ({ ready, live, patience, children }: { ready: boolean; live: boolean; patience: number; children: React.ReactNode }) => (
+  <Ready.Provider value={live ? "live" : ready ? "ears" : "no"}><Patience.Provider value={patience}>{children}</Patience.Provider></Ready.Provider>
+);
 export const NEEDS = "Connect OpenAI Voice or ElevenLabs in Integrations";
 
 export const LISTENING = "Listening…";

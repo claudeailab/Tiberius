@@ -1,12 +1,11 @@
 // A live conversation, in the browser: the microphone goes straight to OpenAI and its voice comes back, both at the same time
 // (WebRTC). What is asked for goes to the page's chat (ask), and the voice says what came of it
 import { pieces } from "@/lib/voice/live";
-import { soundFor, soundOver } from "./record";
+import { keepAwake, soundFor, soundOver } from "./record";
 
 // What came of what was said. say: its words; none: it was done, or not. bye: the person ended the conversation
 export interface Spoken { say: string; failed?: boolean; bye?: boolean }
 export interface Line { role: "user" | "assistant"; text: string }
-export const SILENCE = 5 * 60_000;                          // ms: then it ends by itself
 const SETTLES = 350, WAITS = 1500;                          // ms until what was said is all written down, once it is passed on
 const STILL = 20_000, AGAIN = 45_000;                       // ms of work before the voice says that it goes on
 
@@ -20,12 +19,13 @@ interface On {
 }
 type FromIt = { type: string; delta?: string; delegation?: { id: string }; reason?: string; error?: { message?: string } };
 
-export async function openLive(sound: AudioContext, ask: (text: string, before: string) => Promise<Spoken>, before: Line[], on: On, signal: AbortSignal): Promise<Live> {
+// silence: ms without a word until it ends by itself
+export async function openLive(sound: AudioContext, ask: (text: string, before: string) => Promise<Spoken>, before: Line[], on: On, signal: AbortSignal, silence: number): Promise<Live> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("The microphone works only at Tiberius's HTTPS address");
   soundFor("play-and-record");
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const peer = new RTCPeerConnection(), voice = new Audio(), meters: (() => void)[] = [], wave = new Float32Array(1024);
-  let open = true, look: ReturnType<typeof setInterval> | undefined, lock: { release: () => Promise<void> } | null = null;
+  let open = true, look: ReturnType<typeof setInterval> | undefined, sleep = () => {};
   const shut = () => {
     open = false;
     clearInterval(look);
@@ -33,7 +33,7 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
     voice.pause();
     voice.srcObject = null;
     meters.forEach(m => m());
-    void lock?.release().catch(() => {});
+    sleep();
     on.level(0);
     soundOver();
   };
@@ -142,8 +142,7 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
     await ready.finally(() => clearTimeout(late));
     signal.throwIfAborted();
 
-    // A phone that locks its screen would end it
-    lock = await (navigator as { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen").catch(() => null) ?? null;
+    sleep = keepAwake();
     last = performance.now();
     let phase = "";
     look = setInterval(() => {
@@ -153,7 +152,7 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
       const is = now - sounded < 700 ? "speaking" : jobs ? "thinking" : "listening";
       if (is !== phase) on.phase(phase = is);
       if (bye && now - last > 2500) end("bye");
-      else if (!jobs && now - last > SILENCE) end("silence");
+      else if (!jobs && now - last > silence) end("silence");
     }, 100);
     return { end: () => end(), tell: content => send({ type: "session.commentary.append", delegation_id: null, content }), mute: is => { muted = is; for (const t of mic.getAudioTracks()) t.enabled = !is; } };
   } catch (err) { shut(); peer.close(); throw err; }

@@ -8,7 +8,7 @@ import { logProblem } from "./log";
 import * as openai from "./openai-voice";
 import { OPENAI_VOICES, isOpenAiVoice, type OpenAiVoice } from "./openai-voice";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration, type IntegrationConfig } from "./store";
-import { SPOKEN, aiName, providerInfo, type AiChoice, type IntegrationDevices } from "./types";
+import { PATIENCES, SPOKEN, aiName, patienceName, providerInfo, type AiChoice, type IntegrationDevices } from "./types";
 
 // What hears and speaks: OpenAI Voice or ElevenLabs. Everything that talks or listens (lib/voice, the chats, the speakers) asks
 // here and doesn't know which one it is. Who thinks is an AI integration (Anthropic or OpenAI)
@@ -114,13 +114,13 @@ export async function voiceReady(): Promise<boolean> {
   return !!await findEars() && (await connectedAis()).length > 0;
 }
 
-const choice = z.object({ voice: z.string().max(100), language: z.enum(["", ...SPOKEN]), answers: z.string().max(200) }).partial();
+const choice = z.object({ voice: z.string().max(100), language: z.enum(["", ...SPOKEN]), answers: z.string().max(200), patience: z.number().refine(n => PATIENCES.includes(n)) }).partial();
 
 // Chosen on its page. Answers with what changed, for the audit log; null: it isn't there (any more)
 export async function chooseSpeech(i: Ears, input: unknown): Promise<string | null> {
   const parsed = choice.safeParse(input);
   if (!parsed.success) return null;
-  const { voice, language, answers } = parsed.data, did: string[] = [];
+  const { voice, language, answers, patience } = parsed.data, did: string[] = [];
   if (voice !== undefined) {
     const v = voicesOf(i).find(x => x.value === voice);
     if (!v && (voice || isOpenAiVoice(i))) return null;
@@ -132,6 +132,7 @@ export async function chooseSpeech(i: Ears, input: unknown): Promise<string | nu
     if (answers && !a) return null;
     did.push(a ? `${a.label} thinks` : "the first account thinks");
   }
+  if (patience !== undefined) did.push(`listens for ${patienceName(patience)}`);
   if (!did.length) return null;
   await save(i, parsed.data);
   return did.join(", ");

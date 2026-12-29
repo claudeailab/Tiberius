@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { TabBody, TabCard } from "@/components/ui/tab-card";
 import { grouped, mostUsed, shortLabel, updateOf } from "@/lib/integrations/speaker";
 import { mediaKey } from "@/lib/integrations/media";
-import type { Device, DeviceControl } from "@/lib/integrations/types";
+import { PATIENCES, patienceName, type Device, type DeviceControl } from "@/lib/integrations/types";
 import { useWide } from "@/lib/use-narrow";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +56,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
     <div key={label} className={row}>
       <span className="min-w-0 text-sm font-medium">{label}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</span>
       <Select value={value} onValueChange={onChange} disabled={off}>
-        <SelectTrigger aria-label={label} className="w-auto min-w-28 max-w-[55%] gap-2"><SelectValue placeholder="Choose">{shownAs}</SelectValue></SelectTrigger>
+        <SelectTrigger aria-label={label} className="w-auto min-w-28 max-w-[55%] shrink-0 gap-2"><SelectValue placeholder="Choose">{shownAs}</SelectValue></SelectTrigger>
         <SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
       </Select>
     </div>
@@ -68,7 +68,8 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
       <div className="divide-y divide-border">
         {used.selects.map(c => pick(c.label, null, c.value, c.options, undefined, v => choose(c, v), disabled))}
         {/* "Anthropic · Opus 5.6" is only the model once chosen */}
-        {thinks && may("devices:edit") && pick("Who thinks", "For all speakers and the microphone", thinks.value || CHATS, [{ value: CHATS, label: "The first account" }, ...thinks.ais], thinks.now.split(" · ").slice(1).join(" · ") || thinks.now, v => chat.choose(v === CHATS ? "" : v), false)}
+        {thinks && may("devices:edit") && pick("Who thinks", "For all speakers and the microphone", thinks.value || CHATS, [{ value: CHATS, label: "The first account" }, ...thinks.ais], thinks.now.split(" · ").slice(1).join(" · ") || thinks.now, v => chat.choose({ answers: v === CHATS ? "" : v }), false)}
+        {thinks && may("devices:edit") && pick("Listens for", "Without a word, in every conversation", `${thinks.patience}`, PATIENCES.map(p => ({ value: `${p}`, label: patienceName(p) })), undefined, v => chat.choose({ patience: Number(v) }), false)}
         {used.toggles.map(toggle)}
       </div>
       {used.buttons.length > 0 && (

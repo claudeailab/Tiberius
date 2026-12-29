@@ -1,3 +1,4 @@
+import { PATIENCE } from "@/lib/integrations/types";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAccess } from "@/lib/api-auth";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if (!f) return gone();
   const query = req.nextUrl.searchParams, ears = await findEars(), saved = ears && (await savedSpeech(ears)).speech;
   const talk = await talkOf(f.speaker, { before: Number(query.get("before")) || undefined, find: query.get("find")?.trim().slice(0, 100) || undefined });
-  return NextResponse.json({ ...talk, thinks: ears && saved?.thinks ? { id: ears.id, value: saved.ais.some(a => a.value === ears.config.answers) ? ears.config.answers! : "", now: saved.thinks, ais: saved.ais } : null } satisfies Talk);
+  return NextResponse.json({ ...talk, thinks: ears && saved?.thinks ? { id: ears.id, patience: ears.config.patience ?? PATIENCE, value: saved.ais.some(a => a.value === ears.config.answers) ? ears.config.answers! : "", now: saved.thinks, ais: saved.ais } : null } satisfies Talk);
 }
 
 const asked = z.union([z.object({ text: z.string().trim().min(1).max(MAX_TYPED), aloud: spoken.optional() }), z.object({ id: z.uuid(), yes: z.boolean() })]);

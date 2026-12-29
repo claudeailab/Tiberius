@@ -1,3 +1,4 @@
+import { isEcho, nextPiece } from "@/components/voice/aloud";
 import { EVERYTHING } from "@/lib/permissions";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -168,4 +169,22 @@ test("only Tiberius itself comes in as a speaker", () => {
   assert.equal(insideName(new Headers(its)), "Kitchen é");
   assert.equal(insideName(new Headers()), null);
   assert.equal(insideName(new Headers({ ...its, "x-tiberius-inside": "0".repeat(64) })), null);
+});
+
+test("an answer is read as it is written, a sentence at a time", () => {
+  assert.equal(nextPiece("It is 21.5 degrees", 0, false), 0);
+  assert.equal(nextPiece("It is 21.5 degrees. The win", 0, false), 19);
+  assert.equal(nextPiece("Yes. And", 0, false), 0);                     // too short to begin with
+  assert.equal(nextPiece("Yes. And", 0, true), 8);
+  const long = "This is a sentence of a story. ".repeat(80);
+  let at = 0, n = 0;
+  for (let to = nextPiece(long, at, true); to > at && n < 20; to = nextPiece(long, at, true)) { assert.ok(to - at <= 500); at = to; n++; }
+  assert.ok(at > 1300 && at <= 1500, `${at}`);
+  assert.equal(nextPiece("x".repeat(700), 0, true), 500);
+});
+
+test("what the microphone hears of the answer itself is nobody", () => {
+  assert.ok(isEcho("The lights are on.", "Good evening! The lights are on, and it's warm."));
+  assert.ok(!isEcho("Stop", "Say stop to end it"));
+  assert.ok(!isEcho("Turn the lights off", "The lights are on"));
 });

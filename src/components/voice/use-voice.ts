@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Did, VoiceEvent } from "@/lib/voice/types";
 import { OVER } from "./Conversation";
-import { Ready } from "./Dictate";
+import { Patience, Ready } from "./Dictate";
 import { openLive, type Line, type Live, type Spoken } from "./live";
 import { chime, micProblem, play, record, soundOver, type Recording } from "./record";
 
@@ -33,7 +33,7 @@ const why = (err: unknown) => err instanceof Error && !/fetch|network|load faile
 
 // Pressing the button listens at once: a browser gives sound and the microphone only to a press
 export function useVoice() {
-  const ready = useContext(Ready), live = useRef<Live | null>(null);
+  const ready = useContext(Ready), patience = useContext(Patience), live = useRef<Live | null>(null);
   const [now, setNow] = useState<VoiceNow>({ phase: "off" });
   const context = useRef<AudioContext | null>(null), recording = useRef<Recording | null>(null), asking = useRef<AbortController | null>(null), silence = useRef<(() => void) | null>(null);
   const round = useRef(0);                              // each press is a new one: what comes from the one before is dropped
@@ -79,7 +79,7 @@ export function useVoice() {
         const talk = await openLive(sound, answer, [], {
           phase: p => set({ live: p }), lines: lines => set({ lines }), level,
           over: reason => { if (!current()) return; live.current = null; if (OVER[reason]) toast(OVER[reason]); quit(); setNow({ phase: "off" }); },
-        }, mineOnly.signal);
+        }, mineOnly.signal, patience * 1000);
         if (!current()) { talk.end(); return; }
         live.current = talk;
         set({ phase: "live", live: "listening" });
@@ -121,7 +121,7 @@ export function useVoice() {
     if (!current()) return;
     asking.current = null;
     set({ phase: "over", status: undefined });
-  }, [quit, ready]);
+  }, [quit, ready, patience]);
 
   // Yes or no to what lets someone in, or can't be taken back
   const settle = useCallback(async (yes: boolean) => {

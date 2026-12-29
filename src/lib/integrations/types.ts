@@ -270,6 +270,11 @@ export function providerInfo(key: string): ProviderInfo | undefined {
 // The languages that can be chosen, all heard and spoken; "": found out from what is said
 export const SPOKEN = ["en", "ar", "bg", "zh", "hr", "cs", "da", "nl", "fil", "fi", "fr", "de", "el", "hi", "hu", "id", "it", "ja", "ko", "ms", "no", "pl", "pt", "ro", "ru", "sk", "es", "sv", "ta", "tr", "uk", "vi"] as const;
 export interface SpeechUsage { used: number; of: number; renews?: string; plan?: string; problem?: string; voices?: { used: number; of: number } }   // ElevenLabs: credits and when they start again; voices: places for voices
+// Seconds a conversation listens while nobody speaks: at first what an Echo Dot does by itself
+export const PATIENCE = 15;
+export const PATIENCES = [15, 30, 60, 120, 300, 600];
+export const patienceName = (s: number) => s < 60 ? `${s} seconds` : `${s / 60} minute${s === 60 ? "" : "s"}`;
+
 // What its page offers. ais: every model that can think, "4:opus"; thinks: the one that does now
 export interface Speech { voices: { value: string; label: string; sample: boolean }[]; usage: SpeechUsage | null; ais: { value: string; label: string }[]; thinks: string | null }
 
@@ -439,6 +444,7 @@ export interface IntegrationSummary {
   effort?: string;            // Anthropic, OpenAI: how much it thinks; none: as its maker sets it
   voice?: string;             // ElevenLabs, OpenAI Voice; "": answers on the screen only (ElevenLabs)
   language?: string;          // the same: one of SPOKEN, or ""
+  patience?: number;          // the same: seconds a conversation listens while nobody speaks, one of PATIENCES
   answers?: string;           // the same: who thinks, one of Speech.ais; "": the first account
   token?: boolean;            // Bitfocus Companion: it has an access token
   signInEnds?: string;        // Spotify, Anthropic: when the sign-in ends (ISO), and the email before that

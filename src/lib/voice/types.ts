@@ -22,8 +22,8 @@ export type VoiceEvent =
 
 // One message of the chat on a speaker's page. who: the AI that answered, or who typed it; null: said aloud
 export interface TalkLine { id: number; role: "user" | "assistant"; text: string; who: string | null; at: string }
-// thinks: the AIs to choose from, and where the choice is kept (the voice integration); null: something is missing
-export interface Talk { said: TalkLine[]; more: boolean; notes: string[]; thinks: { id: number; value: string; now: string; ais: { value: string; label: string }[] } | null }
+// thinks: the AIs to choose from, how long a conversation listens, and where both are kept (the voice integration); null: something is missing
+export interface Talk { said: TalkLine[]; more: boolean; notes: string[]; thinks: { id: number; patience: number; value: string; now: string; ais: { value: string; label: string }[] } | null }
 export const MAX_TYPED = 2000;                               // characters of one typed question
 
 // Said in a conversation: true, or what was said just before by both, when the voice talks by itself (live.ts)
