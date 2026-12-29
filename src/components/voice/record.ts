@@ -18,12 +18,13 @@ export function micProblem(err: unknown): string {
   return "The microphone didn't start";
 }
 
-export async function record(context: AudioContext, onLevel: (level: number) => void): Promise<Recording> {
+// longest: seconds of one recording. quiet, nothing: see listener()
+export async function record(context: AudioContext, onLevel: (level: number) => void, { longest = MAX_SECONDS, ...pauses }: { longest?: number; quiet?: number; nothing?: number } = {}): Promise<Recording> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("The microphone works only at Tiberius's HTTPS address");
   soundFor("play-and-record");
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const type = FORMATS.find(f => MediaRecorder.isTypeSupported(f)), recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48_000 } : undefined);
-  const parts: Blob[] = [], from = context.createMediaStreamSource(stream), meter = context.createAnalyser(), wave = new Float32Array(1024), hears = listener(), began = performance.now();
+  const parts: Blob[] = [], from = context.createMediaStreamSource(stream), meter = context.createAnalyser(), wave = new Float32Array(1024), hears = listener(pauses), began = performance.now();
   meter.fftSize = 1024;
   from.connect(meter);
   let keep = true;
@@ -32,7 +33,7 @@ export async function record(context: AudioContext, onLevel: (level: number) => 
     meter.getFloatTimeDomainData(wave);
     const level = Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length), at = performance.now() - began, now = hears(level, at);
     onLevel(Math.min(1, level * 8));
-    if (now === "nothing") end(false); else if (now === "done" || at > MAX_SECONDS * 1000) end(true);
+    if (now === "nothing") end(false); else if (now === "done" || at > longest * 1000) end(true);
   }, 50);
   const sound = new Promise<Blob | null>(done => {
     recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
@@ -67,12 +68,22 @@ export function chime(context: AudioContext, kind: keyof typeof NOTES) {
   }
 }
 
-// Answers with a way to stop it
-export async function play(context: AudioContext, mp3: string): Promise<() => void> {
+// What was said in a chat, as words; it says why when there are none
+export async function writeDown(sound: Blob, signal?: AbortSignal): Promise<string> {
+  const form = new FormData();
+  form.set("sound", sound);
+  const res = await fetch("/api/voice/dictate", { method: "POST", body: form, signal }).catch(() => null), json = await res?.json().catch(() => null) as { text?: string; error?: string } | null;
+  if (!res?.ok || !json?.text) throw new Error(json?.error ?? "What you said couldn't be written down. Try again");
+  return json.text;
+}
+
+// Answers with a way to stop it. over: it was heard to the end
+export async function play(context: AudioContext, mp3: string | ArrayBuffer, over?: () => void): Promise<() => void> {
   soundFor("playback");
   await context.resume();
-  const bytes = Uint8Array.from(atob(mp3), c => c.charCodeAt(0)), from = context.createBufferSource();
-  from.buffer = await context.decodeAudioData(bytes.buffer);
+  const from = context.createBufferSource();
+  from.buffer = await context.decodeAudioData(typeof mp3 === "string" ? Uint8Array.from(atob(mp3), c => c.charCodeAt(0)).buffer : mp3);
+  if (over) from.onended = over;
   from.connect(context.destination);
   from.start();
   return () => { try { from.stop(); } catch { /* over */ } };

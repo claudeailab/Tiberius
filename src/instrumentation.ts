@@ -1,6 +1,8 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  (await import("./lib/server-log")).keepLog();
+
   // Fix the server start time now, not on the first health check
   (await import("./lib/boot")).bootTime();
 
@@ -646,6 +648,7 @@ export async function register() {
 
     // Once: what was said to the AI about flows, scenes and dashboards before it had a memory
     setTimeout(() => { import("./lib/ai-chat/memory").then(m => m.learnFromTalks()).catch(err => console.error("[ai] older chats not read for its memory:", err)); }, 90_000);
+    import("./lib/ai-chat/talks").then(m => m.dropLeftTalks()).catch(err => console.error("[ai] talks of people who are gone not deleted:", err));
     const cleanSessions = () => { import("./lib/auth").then(m => m.deleteEndedSessions()).catch(err => console.error("[auth] ended sessions not deleted:", err)); };
     setTimeout(cleanSessions, 60_000);
     setInterval(cleanSessions, MS_PER_DAY);

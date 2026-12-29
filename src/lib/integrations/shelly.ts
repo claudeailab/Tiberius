@@ -3,11 +3,12 @@ import { shared } from "@/lib/shared";
 import { getIntegration, updateIntegration, type Integration, type ShellyConfig } from "./store";
 import { isBluetooth, shellyModel } from "./shelly-models";
 import {
-  ADDED_KEY, NOT_PRESSED, PRESS_WORDS, addedAction, addedDevices, addedTo, addressesOf, bleEvent, clock, heardRow, isBleButton, knownTo, namesIn, press, pressedAddresses, pressedAt, problem, problemsOf, readAdded, virtualsOf, withoutAdded,
+  ADDED_KEY, NOT_PRESSED, PRESS_WORDS, addedAction, addedDevices, addedTo, addressesOf, bleEvent, clock, heardRow, isBleButton, knownTo, namesIn, press, severalButtons, pressedAddresses, pressedAt, problem, problemsOf, readAdded, virtualsOf, withoutAdded,
   changeAir, type AirChange, type ShellyAdded, type ShellyKnown,
 } from "./shelly-added";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { DISPLAY_KEY, displayAction, displayButton, displayControls, displayOf, displayPicture, isDisplay, readDisplay, showDisplay, touchDisplay, touching, type Touch } from "./shelly-display";
+import { SETTLED, addressesIn, advertsIn, hearSensor, heardDirectly, listenOn, withHeard, withValues } from "./shelly-bluetooth";
 import { expectChange } from "./history";
 import { lastFromCloud, type PushEmit } from "./hub";
 import { keepSocket, type KeptSocket } from "./socket";
@@ -528,7 +529,7 @@ const lastSaid = shared("shelly bluetooth said", () => new Map<string, Status>()
 
 // A device, and those added to it
 function devicesFrom(i: Integration, d: ShellyLink, status: Status | undefined, via: "local" | "cloud"): Device[] {
-  if (isBluetooth(d) && status) lastSaid.set(d.id, status);
+  if (isBluetooth(d) && status) { lastSaid.set(d.id, status); status = withHeard(d.id, status); }
   const added = addedTo(i.id, d), device = toDevice(d, status, via, added, knownTo(i.id, d));
   return [device, ...addedDevices(d, device, status ?? {}, added, addr => (heardBy.get(`${i.id}:${addr}`)?.id ?? d.id) !== d.id, linkDataNow(i.id).infrared)];
 }
@@ -575,7 +576,7 @@ export function toDevice(d: ShellyLink, status: Status | undefined, via: "local"
     if (pressed || (through && isBleButton(d.code))) readings.push({ key: "press", label: "Last press", value: pressed || NOT_PRESSED, group: "sensor", track: true });
   }
   const connection = via === "local" ? `Local network: ${ip}`
-    : isBluetooth(d) ? "Bluetooth: a Shelly near it passes on what it says, through the Shelly cloud"
+    : isBluetooth(d) ? (heardDirectly(d.id) ? `Bluetooth: ${heardDirectly(d.id)} hears it and tells Tiberius on the local network` : "Bluetooth: a Shelly near it passes on what it says, through the Shelly cloud")
     : !d.ip ? "Cloud: the cloud gave no address for it"
     : `Cloud: it didn't answer at ${d.ip} (asleep on battery, or a local password is set; tried again in a few minutes)`;
   const details = [
@@ -690,10 +691,36 @@ export function watchShelly(i: Integration, emit: PushEmit) {
     });
   };
 
+  // What a Shelly near a BLU sensor heard it say: shown at once, before the cloud says the same
+  const settle = new Map<string, ReturnType<typeof setTimeout>>();
+  const nearby = (by: ShellyLink, e: { event?: unknown; data?: unknown }) => {
+    for (const { addr, advert } of advertsIn(e)) {
+      const own = links.find(l => isBluetooth(l) && addressesIn(l).includes(addr));
+      const said = own && hearSensor(own.id, by.name, advert);
+      if (!own || !said) continue;
+      const show = () => { const s = cloudStatuses.get(own.id) ?? lastSaid.get(own.id); if (s) emit.devices(devicesFrom(i, own, s, "cloud")); };
+      const before = cloudStatuses.get(own.id) ?? lastSaid.get(own.id);
+      if (before) {
+        const now = { ...withValues(before, said.values), _dev_info: { ...before._dev_info!, id: own.id, online: true }, _updated: Math.floor(Date.now() / 1000) };
+        cloudStatuses.set(own.id, now);
+        lastSaid.set(own.id, now);
+        clearTimeout(settle.get(own.id));
+        settle.set(own.id, setTimeout(show, SETTLED).unref());   // what the cloud said since then counts
+      }
+      for (const [event, idx] of said.presses) press(`ble:${addr}`, event, idx > 0 || severalButtons(own.code) ? idx + 1 : undefined, show);
+      show();
+    }
+  };
+  const sensors = () => [...new Set(links.filter(isBluetooth).flatMap(addressesIn))].sort();
+  const listen = (l: Live) => { if (l.status) void listenOn(l.ip, sensors()); };
+  const hourly = setInterval(() => local.forEach(listen), 60 * 60_000).unref();
+
   const ask = (s: KeptSocket) => s.send({ id: 1, src, method: "Shelly.GetStatus" });
 
   const sync = (inventory: ShellyLink[]) => {
+    const before = sensors().join();
     links = inventory;
+    if (sensors().join() !== before) local.forEach(listen);
     const wanted = new Map(inventory.filter(d => d.ip && d.gen && d.gen !== "G1").map(d => [d.id, d]));
     for (const [id, l] of local) {
       if (wanted.get(id)?.ip !== l.ip) { l.socket.close(); local.delete(id); }
@@ -731,10 +758,12 @@ export function watchShelly(i: Integration, emit: PushEmit) {
             if (!first) { show(); return; }
             localResult(i.id, id, true);
             report();
+            listen(entry);
             emit.changed();   // connected: read once (the integration's status)
             if (isDisplay(link.code)) readDisplay(link).then(show, () => {});
           } else if (m.method === "NotifyEvent") {
-            const events = Array.isArray(m.params?.events) ? m.params.events as { component?: unknown; event?: unknown; idx?: unknown }[] : [];
+            const events = Array.isArray(m.params?.events) ? m.params.events as { component?: unknown; event?: unknown; idx?: unknown; data?: unknown }[] : [];
+            for (const e of events) nearby(link, e);
             if (events.some(e => ADDED_EVENT.test(String(e.event)))) look(true);
             if (!isDisplay(link.code)) { for (const e of events) pressed(link, e, show); return; }
             // A display's side buttons, and its screen's settings changed on the display itself
@@ -817,6 +846,8 @@ export function watchShelly(i: Integration, emit: PushEmit) {
   return () => {
     if (syncs.get(i.id) === sync) syncs.delete(i.id);
     cloud?.close();
+    clearInterval(hourly);
+    for (const t of settle.values()) clearTimeout(t);
     for (const l of local.values()) l.socket.close();
     local.clear();
   };

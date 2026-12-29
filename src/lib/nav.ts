@@ -1,4 +1,4 @@
-import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
+import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, MessagesSquare, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
 
 import type { PageName } from "@/lib/pages";
 import { may, type Access, type Section } from "@/lib/permissions";
@@ -27,6 +27,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   },
   {
     title: "Automations", items: [
+      { href: "/chat", label: "Chat", icon: MessagesSquare, section: "chat", page: "chat" },
       { href: "/flows", label: "Flows", icon: Workflow, section: "flows", page: "flows" },
       { href: "/scenes", label: "Scenes", icon: Palette, section: "scenes", page: "scenes" },
     ],
@@ -69,6 +70,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "/integrations": "Integrations",
   "/dashboards": "Dashboards",
   "/floorplans": "Floorplans",
+  "/chat": "Chat",
   "/flows": "Flows",
   "/scenes": "Scenes",
   "/areas": "Areas",

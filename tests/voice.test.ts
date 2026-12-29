@@ -1,3 +1,4 @@
+import { EVERYTHING } from "@/lib/permissions";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hints, problemOf, readAloud } from "@/lib/integrations/elevenlabs";
@@ -51,11 +52,14 @@ const garage = device({ id: "garage", name: "Garage Door", kind: "cover", contro
 const phone = device({ id: "client-1", name: "Phone", kind: "network", readings: [{ key: "network", label: "Network", value: "Connected" }] });
 
 test("what the AI is told: every device once, its state, and nothing about itself unless asked", () => {
-  const h = home(lamp, garage, phone), text = described(h);
+  const h = home(lamp, garage, phone), text = described(h, EVERYTHING);
   assert.match(text, /1:lamp \| Ceiling \| light \| Kitchen \| on "Light" switch=off; level "Brightness" number=30 % from 0 to 100/);
   assert.doesNotMatch(text, /-60 dBm/);
   assert.match(text, /On the network now: Phone/);
   assert.doesNotMatch(text, /1:client-1/);
+  const few = described(h, { "scenes": "edit" });
+  assert.match(few, /Scenes: .*Movie/);
+  assert.match(few, /Areas: this user may not see them[\s\S]*People: this user may not see them/);
   assert.match(everything(h, ["1:lamp", "1:none"]), /-60 dBm[\s\S]*no such device/);
   assert.deepEqual(namesOf(h), ["Kitchen", "Movie", "Ceiling", "Garage Door"]);
 });

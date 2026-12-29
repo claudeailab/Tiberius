@@ -56,7 +56,7 @@ export function useVoice() {
       else if (e.type === "answer") { set({ answer: e.text, status: undefined }); }
       else if (e.type === "sound") { const stop = await play(sound, e.mp3).catch(() => null); if (current()) silence.current = stop; else stop?.(); }
       else if (e.type === "note") set({ note: e.text });
-      else { set({ error: e.error }); chime(sound, "failed"); }
+      else if (e.type === "error") { set({ error: e.error }); chime(sound, "failed"); }
     };
     try {
       const form = new FormData();

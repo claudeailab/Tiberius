@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
 import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
-import { PARAMS, compare, deviceValues, startsOf, toText, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
-import { areaSends, groupSends } from "@/lib/automations/group";
+import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
+import { areaSends, groupSends, sendOf } from "@/lib/automations/group";
 import { REWRITE } from "@/lib/transfer/file";
 import type { Device, Reading } from "@/lib/integrations/types";
 
@@ -188,4 +188,69 @@ test("several devices in one card", () => {
   assert.ok(PARAMS.area_power.safeParse({ area: 0, what: "lights", on: false }).success && !PARAMS.area_power.safeParse({ area: 0, what: "all", on: false }).success);
   const to = { device: (i: number, d: string) => ({ integrationId: i + 10, deviceId: d }) } as never;
   assert.deepEqual(REWRITE.flows({ id: 1, name: "A", enabled: true, graph: { cards: [card("a", "group_set", 0, 0, group)], wires: [] } } as never, to).graph.cards[0].params.devices, ["11:a", "12:b"]);
+});
+
+const at = (ref: string, name: string, kind: Device["kind"], values: Catalog["devices"][number]["values"]) => ({ ref, name, kind, integration: "Home", online: true, values });
+const lamp = (key: string, label: string) => ({ key, label, kind: "switch" as const, value: true, power: true as const });
+const SEVERAL: Catalog = { ...HOME, areas: [{ id: 3, name: "Kitchen" }], devices: [...HOME.devices,
+  at("1:hall", "Hall light", "light", [lamp("s", "Light"), { key: "b", label: "Brightness", kind: "number", value: 40, min: 0, max: 100, step: 1, scale: 0, unit: "%" }]),
+  at("1:wall", "Wall display", "display", [lamp("switch:0", "Ceiling light")]), at("1:strip", "Strip", "plug", [lamp("1", "Left"), lamp("2", "Right")]), at("1:win", "Window", "sensor", HOME.devices[0].values)] };
+
+test("a group can start, be checked, be waited for and be set, all in one card", () => {
+  const one = (type: string, params: Record<string, unknown>) => {
+    const when = CARD_TYPES[type as CardType].kind === "when";
+    const r = buildFlow({ name: "A", cards: [...when ? [] : [{ id: "s", type: "manual", params: {} }], { id: "x", type, params }, { id: "n", type: "notify", params: { title: "", message: "Left: {Which ones} ({How many})" } }], wires: [...when ? [] : [{ from: "s", to: "x" }], { from: "x", to: "n", ...CARD_TYPES[type as CardType].kind === "and" || params.limit ? { branch: "yes" } : {} }] }, SEVERAL);
+    return r.ok ? "" : r.errors.join();
+  };
+  const doors = { parts: [{ device: "1:door", key: "state" }, { device: "1:win", key: "state" }], match: "all", op: "is", value: "Closed" };
+  for (const type of ["group_is", "group_changes"]) for (const params of [{ lights: 0, match: "any", op: "is", value: "on" }, { lights: 3, match: "none", op: "is", value: "on" }, doors]) assert.equal(one(type, params), "", type);
+  assert.equal(one("wait_until", { what: "group", ...doors, stays: 60, limit: 600 }), "");
+  assert.match(one("group_is", { match: "any", op: "is", value: "on" }), /one of the two/);
+  assert.match(one("group_is", { ...doors, lights: 0 }), /one of the two/);
+  assert.match(one("group_is", { lights: 9, match: "any", op: "is", value: "on" }), /no area 9/);
+  assert.match(one("group_is", { lights: 0, match: "any", op: "above", value: "5" }), /on or off/);
+  assert.match(one("group_is", { ...doors, parts: [{ device: "1:door", key: "nope" }] }), /has no value/);
+  assert.equal(one("group_set", { name: "All", devices: ["1:hall"], parts: [{ device: "1:strip", key: "2" }], do: "off" }), "");
+  assert.equal(one("group_set", { name: "Dim", parts: [{ device: "1:hall", key: "b" }], do: "set", value: 30 }), "");
+  assert.match(one("group_set", { name: "Dim", parts: [{ device: "1:hall", key: "b" }], do: "set", value: 300 }), /from 0 to 100/);
+  assert.match(one("group_set", { name: "", do: "off" }), /at least one/);
+  assert.match(one("group_set", { name: "", devices: ["1:hall"], do: "set", value: 1 }), /needs parts/);
+});
+
+test("a value can come from another device or a variable", () => {
+  const one = (type: string, params: Record<string, unknown>) => { const r = buildFlow({ name: "A", cards: [{ id: "s", type: "manual", params: {} }, { id: "x", type, params }], wires: [{ from: "s", to: "x" }] }, SEVERAL); return r.ok ? "" : r.errors.join(); };
+  const than = { device: "1:temp", key: "t", plus: 2 };
+  assert.equal(one("device_is", { device: "1:temp", key: "t", op: "above", other: than }), "");
+  assert.equal(one("device_set", { device: "1:hall", key: "b", other: { variable: "Brightness before" } }), "");
+  assert.equal(one("variable_set", { name: "Brightness before", how: "set", other: { device: "1:hall", key: "b" } }), "");
+  assert.match(one("device_is", { device: "1:temp", key: "t", op: "above", other: { device: "1:door", key: "state" } }), /isn't a number/);
+  assert.match(one("device_is", { device: "1:temp", key: "t", op: "above", other: { device: "1:gone", key: "t" } }), /no device/);
+  assert.match(one("device_is", { device: "1:temp", key: "t", op: "above" }), /needs a value/);
+  assert.deepEqual(variablesIn([{ type: "device_set", params: { other: { variable: "Brightness before" } } }]).map(v => v.name), ["Brightness before"]);
+});
+
+test("a part of a device has its own name in a group", () => {
+  const [display, strip, hall] = ["1:wall", "1:strip", "1:hall"].map(ref => SEVERAL.devices.find(d => d.ref === ref)!);
+  assert.deepEqual([partName(display, "switch:0"), partName(strip, "2"), partName(hall, "s"), partName(hall, "b")], ["Ceiling light", "Strip: Right", "Hall light", "Hall light"]);
+});
+
+test("a group's devices, area and other value are taken along by an export", () => {
+  const to = { device: (i: number, d: string) => ({ integrationId: i + 10, deviceId: d }), area: (id: number) => id + 100 } as never;
+  const moved = (params: Record<string, unknown>) => REWRITE.flows({ id: 1, name: "A", enabled: true, graph: { cards: [card("a", "group_is", 0, 0, params)], wires: [] } } as never, to).graph.cards[0].params;
+  assert.deepEqual(moved({ parts: [{ device: "1:a", key: "k" }], other: { device: "2:b", key: "t", plus: 1 } }), { parts: [{ device: "11:a", key: "k" }], other: { device: "12:b", key: "t", plus: 1 } });
+  assert.deepEqual([moved({ lights: 3 }), moved({ lights: 0 })], [{ lights: 103 }, { lights: 0 }]);
+});
+
+test("one thing is set as people say it", () => {
+  const d = device("light", [], [{ type: "switch", key: "s", label: "Light", on: true }, { type: "number", key: "t", label: "Target", value: 215, min: 100, max: 300, step: 5, scale: 1, unit: "°C" }]);
+  assert.deepEqual(["toggle", "on", false].map(v => sendOf(d, "s", v).value), [false, true, false]);
+  assert.deepEqual([sendOf(d, "t", 22.5).value, sendOf(d, "t", "19").valueLabel], [225, "19 °C"]);
+  assert.throws(() => sendOf(d, "t", 40), /10 to 30/);
+});
+
+test("a variable can keep a text with values in it", () => {
+  const one = (value: string, values?: unknown[]) => { const r = buildFlow({ name: "A", cards: [{ id: "s", type: "manual", params: {} }, { id: "x", type: "variable_set", params: { name: "Left on", how: "set", value, values } }], wires: [{ from: "s", to: "x" }] }, SEVERAL); return r.ok ? "" : r.errors.join(); };
+  assert.equal(one("{Which ones} at {Time}", []), "");
+  assert.match(one("{Kitchen: Temperature}", []), /isn't in values/);
+  assert.deepEqual(variablesIn([{ type: "variable_set", params: { name: "Left on", how: "set", value: "{Which ones}", values: [] } }]), [{ name: "Left on", words: [] }]);
 });

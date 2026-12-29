@@ -17,6 +17,7 @@ export type VoiceEvent =
   | { type: "answer"; text: string }
   | { type: "sound"; mp3: string }                           // the answer, base64
   | { type: "note"; text: string }                           // why there is no sound
+  | { type: "bye" }                                          // the person ended the conversation
   | { type: "error"; error: string };
 
 // One message of the chat on a speaker's page. who: the AI that answered, or who typed it; null: said aloud

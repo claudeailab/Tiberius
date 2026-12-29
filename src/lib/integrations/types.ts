@@ -19,7 +19,7 @@ export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low",
 export interface AiUsage { plan?: string; workspace?: string; credits?: string; limits: { label: string; used: number; resets?: string }[] }
 export interface AiChoice { id: number; provider: AiProvider; name: string; account?: string; model: string }   // one that can be used now
 // Where an account can be chosen for itself; without a choice the default one is used. Voice is chosen with its model (Speech.ais)
-export const AI_PLACES = { flow: "Flows", scene: "Scenes", dashboard: "Dashboards", floorplan: "Floorplans" } as const;
+export const AI_PLACES = { chat: "Chat", flow: "Flows", scene: "Scenes", dashboard: "Dashboards", floorplan: "Floorplans" } as const;
 export type AiPlace = keyof typeof AI_PLACES;
 // Its name, and whose account it is when there are several of the same maker
 export const aiName = (a: AiChoice, all: AiChoice[]) => a.account && a.account !== a.name && all.some(b => b.id !== a.id && b.provider === a.provider) ? `${a.name} · ${a.account}` : a.name;

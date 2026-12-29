@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAccess } from "@/lib/api-auth";
+import { asThem } from "@/lib/as-them";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
 import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenlabs";
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
     const text = await hear(ears, sound, namesOf(home), signal);
     if (!text) { send({ type: "error", error: "I didn't hear anything" }); return; }
     send({ type: "heard", text });
-    const { words } = await answerVoice({ said: text, home, who, email: user.email, ip, user: user.id, access: user.access, asker: `user:${user.id}`, send, signal });
+    const { words } = await answerVoice({ said: text, home, who, email: user.email, ip, user: user.id, access: user.access, page: { headers: asThem(req), admin: user.isAdmin }, asker: `user:${user.id}`, send, signal });
     if (!words) return;
     send({ type: "answer", text: words });
     // No sound is no reason to lose the answer

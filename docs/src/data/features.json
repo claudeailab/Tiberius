@@ -132,6 +132,11 @@
 		"title": "AI",
 		"items": [
 			{
+				"name": "One chat for everything",
+				"text": "Checks your whole system, finds flows that work against each other, updates firmware, and changes whatever you ask. It asks before it unlocks or deletes.",
+				"needs": "ai"
+			},
+			{
 				"name": "Ask for it",
 				"text": "Describe a flow, scene, dashboard or your home and Claude or ChatGPT builds it from your own devices. Changes can be undone.",
 				"needs": "ai"
@@ -149,6 +154,11 @@
 			{
 				"name": "Your own plan",
 				"text": "It uses the Claude or ChatGPT plan you already have. You sign in; there is no API key."
+			},
+			{
+				"name": "Talk with every chat",
+				"text": "Dictate a message, or have a conversation: you talk, it answers aloud and listens again.",
+				"needs": "voice"
 			},
 			{
 				"name": "Talk to it",

@@ -8,11 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, MAX_CASES, WEEK, numberOf, valueText, type CardType, type Catalog, type DeviceValue, type TextValue } from "@/lib/automations/flow-types";
+import { CARD_TYPES, MAX_CASES, WEEK, numberOf, valueText, type CardType, type Catalog, type DeviceValue, type Other, type TextValue } from "@/lib/automations/flow-types";
 import { DevicePick } from "@/components/automations/DevicePick";
-import { GroupInput } from "@/components/automations/GroupInput";
+import { GroupCheck, GroupInput, groupValue } from "@/components/automations/GroupInput";
 import { PickMenu } from "@/components/automations/PickMenu";
-import { ClockInput, Days, Field, HookAddress, NumberInput, OptionalWait, SendTo, SunOffset, TextWithValues, TryIt, ValueInput, VariablePick, WaitInput, variableValue, type Params } from "@/components/automations/card-inputs";
+import { ClockInput, Days, Field, HookAddress, NumberInput, OptionalWait, SendTo, SunOffset, TextWithValues, TryIt, ValueFrom, ValueInput, VariablePick, WaitInput, variableValue, type Params } from "@/components/automations/card-inputs";
 import { AI_NEEDED, CARD_ICONS, KIND_STYLE, WAIT_FOR, canSet } from "@/components/automations/flow-ui";
 
 type Case = { id: string; op: string; value: string };
@@ -39,7 +39,8 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
   const [byVariable, setByVariable] = useState(!!params.name);   // "Choose by value": of a variable, not a device
   const isDevice = type === "device_changes" || type === "device_is" || type === "device_set" || waits === "device" || (chooses && !byVariable);
   const isVariable = type === "variable_changes" || type === "variable_is" || waits === "variable" || (chooses && byVariable);
-  const compared = isVariable ? variableValue(catalog, params.name) : value;   // what "is", "above"… is about
+  const isGroup = type === "group_changes" || type === "group_is" || waits === "group";
+  const compared = isGroup ? groupValue(catalog, params) : isVariable ? variableValue(catalog, params.name) : value;   // what "is", "above"… is about
   const happens = type === "device_changes" || type === "variable_changes";
   const valueChoices = (device?.values ?? []).filter(v => type === "device_set" ? canSet(v) : v.kind !== "button");
 
@@ -61,11 +62,11 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
   const pickDevice = (ref: string) => {
     const values = devices.find(d => d.ref === ref)?.values.filter(v => type === "device_set" ? canSet(v) : v.kind !== "button") ?? [];
     const v = values.find(x => x.main) ?? (values.length === 1 ? values[0] : undefined);
-    onChange({ ...params, device: ref, key: undefined, value: undefined, ...(chooses ? { cases: [] } : {}), ...(v ? withValue(v) : {}) });
+    onChange({ ...params, device: ref, key: undefined, value: undefined, other: undefined, ...(chooses ? { cases: [] } : {}), ...(v ? withValue(v) : {}) });
   };
 
   // The value list's choice resets what depends on it
-  const pickValue = (key: string) => { const v = device?.values.find(x => x.key === key); if (v) set(withValue(v)); };
+  const pickValue = (key: string) => { const v = device?.values.find(x => x.key === key); if (v) set({ other: undefined, ...withValue(v) }); };
   function withValue(v: DeviceValue): Params {
     const { key } = v;
     if (type === "device_set") return { key, value: v?.kind === "switch" ? true : v?.kind === "option" ? v.options?.[0]?.value : v?.kind === "number" ? v.value ?? v.min : undefined };
@@ -83,13 +84,13 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
 
   const ops = happens
     ? [{ value: "becomes", label: "Becomes" }, { value: "changes", label: "Changes" }, ...(isVariable || value?.kind === "number" ? [{ value: "above", label: "Goes above" }, { value: "below", label: "Goes below" }] : [])]
-    : [{ value: "is", label: "Is" }, { value: "is_not", label: "Is not" }, ...(isVariable || value?.kind === "number" ? [{ value: "above", label: "Above" }, { value: "below", label: "Below" }] : [])];
+    : [{ value: "is", label: "Is" }, { value: "is_not", label: "Is not" }, ...(isVariable || compared?.kind === "number" ? [{ value: "above", label: "Above" }, { value: "below", label: "Below" }] : [])];
 
   const words = said && said.device === params.device ? said.words : {};
   const [span, setSpan] = useState(params.seconds === 3600 ? "3600" : params.seconds === 0 ? "0" : "other");
-  const withValues = (field: "message" | "payload" | "url" | "body") => ({
+  const withValues = (field: "message" | "payload" | "url" | "body" | "value") => ({
     value: String(params[field] ?? ""), values: (params.values as TextValue[] | undefined) ?? [], catalog,
-    texts: ["title", "message", "payload", "url", "body"].filter(f => f !== field).map(f => String(params[f] ?? "")),
+    texts: ["title", "message", "payload", "url", "body", "value"].filter(f => f !== field).map(f => String(params[f] ?? "")),
     onChange: (text: string, values?: TextValue[]) => set({ [field]: text, ...(values ? { values } : {}) }),
   });
 
@@ -105,7 +106,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
 
       {type === "wait_until" && (
         <Field label="Until"><PickMenu label="Until" value={params.what as keyof typeof WAIT_FOR} placeholder="Choose" onChange={what => onChange({ ...WAIT_FOR[what], again: params.again, limit: params.limit })}
-          items={[{ value: "device", label: "A device is…" }, { value: "variable", label: "A variable is…" }, { value: "time", label: "It is a time" }, { value: "sun", label: "Sunrise or sunset" }, { value: "person", label: "Someone is there, or nobody" }]} /></Field>
+          items={[{ value: "device", label: "A device is…" }, { value: "group", label: "A group is…" }, { value: "variable", label: "A variable is…" }, { value: "time", label: "It is a time" }, { value: "sun", label: "Sunrise or sunset" }, { value: "person", label: "Someone is there, or nobody" }]} /></Field>
       )}
       {chooses && <Field label="By"><Segmented value={byVariable ? "variable" : "device"} options={[{ value: "device", label: "A device" }, { value: "variable", label: "A variable" }]} onChange={x => { setByVariable(x === "variable"); onChange({ cases: x === "variable" ? [{ id: "a", op: "is", value: "on" }] : [] }); }} /></Field>}
 
@@ -125,28 +126,32 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
             <Field label={value.speakers ? value.label : "Option"}>{value.speakers ? <PlayerList of={{ options: value.options ?? [], speakers: value.speakers }} value={String(params.value ?? "")} onChange={x => set({ value: x })} /> : <PickMenu label="Option" value={params.value as string | undefined} items={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" />}</Field>
           )}
           {value && type === "device_set" && value.kind === "number" && (
-            <Field label="Value" hint={value.min !== undefined ? `From ${value.min} to ${value.max}${value.unit ? ` ${value.unit}` : ""}` : undefined}>
+            <ValueFrom key={`${params.device} ${params.key}`} catalog={catalog} other={params.other as Other | undefined} number onChange={other => set({ other })}><Field label="Value" hint={value.min !== undefined ? `From ${value.min} to ${value.max}${value.unit ? ` ${value.unit}` : ""}` : undefined}>
               <span className="flex items-center gap-2">
                 <NumberInput key={`${params.device} ${params.key}`} label="Value" min={value.min} max={value.max} value={params.value as number | undefined} onChange={n => set({ value: n })} />
                 {value.unit && <span className="shrink-0 text-sm text-muted-foreground">{value.unit}</span>}
               </span>
-            </Field>
+            </Field></ValueFrom>
           )}
         </>
       )}
+      {isGroup && <GroupCheck catalog={catalog} params={params} starts={type === "group_changes"} set={set} first={firstWanted} />}
       {(isVariable || type === "variable_set") && (
         <Field label="Variable" hint={type === "variable_set" ? "A value your flows keep, also over a restart. Give it a name to make one." : "“Set a variable” gives it its value. Never set, it is off, and 0."}>
           <VariablePick catalog={catalog} value={params.name} onChange={name => set({ name })} />
         </Field>
       )}
-      {compared && (isDevice || isVariable) && type !== "device_set" && !chooses && (
+      {compared && (isDevice || isVariable || isGroup) && type !== "device_set" && !chooses && (
         <>
           <Field label="Condition"><PickMenu label="Condition" value={params.op as string} items={ops} onChange={op => set({ op, by: undefined, ...(op === "changes" ? { stays: undefined } : !params.value ? { value: firstWanted(compared) } : {}) })} placeholder="Choose" /></Field>
-          {params.op !== "changes" && <Field label="Value"><ValueInput key={`${params.device} ${params.key} ${said?.device}`} v={compared} op={String(params.op)} value={params.value} said={words} onChange={x => set({ value: x })} /></Field>}
+          {params.op !== "changes" && (() => {
+            const field = <Field label="Value"><ValueInput key={`${params.device} ${params.key} ${said?.device}`} v={compared} op={String(params.op)} value={params.value} said={words} onChange={x => set({ value: x })} /></Field>;
+            return happens || type === "group_changes" || (params.lights !== undefined && !params.other) ? field : <ValueFrom catalog={catalog} other={params.other as Other | undefined} number={compared.kind === "number" || params.op === "above" || params.op === "below"} onChange={other => set({ other })}>{field}</ValueFrom>;
+          })()}
           {type === "device_changes" && params.op === "changes" && value?.kind === "number" && (
             <Field label={`By at least${value.unit ? ` (${value.unit})` : ""}`} hint="Empty: any change."><NumberInput label="By at least" optional min={0.000001} value={params.by as number | undefined} onChange={by => set({ by })} /></Field>
           )}
-          {((type === "device_changes" && params.op !== "changes") || type === "wait_until") && <Field label="And stays so"><OptionalWait key={String(params.op === "changes")} label="Stays so for" off="Even briefly" on="For a while" first={300} seconds={params.stays as number | undefined} onChange={stays => set({ stays })} /></Field>}
+          {((type === "device_changes" && params.op !== "changes") || type === "group_changes" || type === "wait_until") && <Field label="And stays so"><OptionalWait key={String(params.op === "changes")} label="Stays so for" off="Even briefly" on="For a while" first={300} seconds={params.stays as number | undefined} onChange={stays => set({ stays })} /></Field>}
         </>
       )}
       {compared && chooses && !!(params.name || params.key) && (
@@ -246,7 +251,8 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
             <PickMenu label="Area" value={params.area as number | undefined} items={[{ value: 0, label: "The whole home", first: true }, ...(catalog?.areas ?? []).map(a => ({ value: a.id, label: a.name }))]} onChange={area => set({ area, ...(area ? {} : { what: "lights" }) })} placeholder="Choose an area" />
           </Field>
           {params.area !== 0 && <Field label="Which"><Segmented value={(params.what as string) ?? "lights"} options={[{ value: "lights", label: "Lights" }, { value: "switches", label: "Switches" }, { value: "all", label: "All" }]} onChange={what => set({ what })} /></Field>}
-          <Field label="Turn"><Segmented value={params.on ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ on: x === "on" })} /></Field>
+          <Field label="Turn"><Segmented value={params.on === "toggle" ? "toggle" : params.on ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }, { value: "toggle", label: "On or off" }]} onChange={x => set({ on: x === "toggle" ? "toggle" : x === "on", ...(x === "on" ? {} : { level: undefined }) })} /></Field>
+          {params.on === true && params.what !== "switches" && <Field label="Brightness (%)" hint="Empty: as it was."><NumberInput label="Brightness" whole optional min={1} max={100} value={params.level as number | undefined} onChange={level => set({ level })} /></Field>}
         </>
       )}
       {type === "group_set" && <GroupInput catalog={catalog} params={params} set={set} />}
@@ -272,9 +278,10 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       {type === "repeat" && <Field label="Times" hint="“Each time” leads to what is repeated, one turn after the other. “Afterwards” goes on when all are done."><NumberInput label="Times" whole min={2} max={100} value={params.times as number | undefined} onChange={times => set({ times })} /></Field>}
       {type === "variable_set" && (
         <>
-          <Field label="Do"><Segmented value={(params.how as string) ?? "set"} options={[{ value: "set", label: "Set" }, { value: "add", label: "Add" }, { value: "toggle", label: "On or off" }]} onChange={how => set({ how, value: how === "set" ? "on" : how === "add" ? "1" : undefined })} /></Field>
-          {params.how === "add" ? <Field label="Add" hint="Less than 0 takes away."><NumberInput label="Add" value={numberOf(params.value) ?? undefined} onChange={n => set({ value: n === undefined ? undefined : String(n) })} /></Field>
-            : params.how !== "toggle" && <Field label="To"><ValueInput v={variableValue(catalog, params.name)} op="is" value={params.value} said={{}} onChange={x => set({ value: x })} /></Field>}
+          <Field label="Do"><Segmented value={params.values ? "text" : (params.how as string) ?? "set"} options={[{ value: "set", label: "Set" }, { value: "text", label: "Text" }, { value: "add", label: "Add" }, { value: "toggle", label: "On or off" }]} onChange={how => set({ how: how === "text" ? "set" : how, value: how === "set" ? "on" : how === "add" ? "1" : how === "text" ? "" : undefined, other: undefined, values: how === "text" ? [] : undefined })} /></Field>
+          {!!params.values && <TextWithValues label="Text" rows={3} maxLength={255} {...withValues("value")} />}
+          {params.how !== "toggle" && !params.values && <ValueFrom key={String(params.how)} catalog={catalog} other={params.other as Other | undefined} number={params.how === "add"} onChange={other => set({ other })}>{params.how === "add" ? <Field label="Add" hint="Less than 0 takes away."><NumberInput label="Add" value={numberOf(params.value) ?? undefined} onChange={n => set({ value: n === undefined ? undefined : String(n) })} /></Field>
+            : <Field label="To"><ValueInput v={variableValue(catalog, params.name)} op="is" value={params.value} said={{}} onChange={x => set({ value: x })} /></Field>}</ValueFrom>}
         </>
       )}
       {type === "web_request" && (
@@ -301,7 +308,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       )}
       {type === "ai_notify" && (
         <>
-          <Field label="What should it tell you?" hint={catalog && !catalog.ais.length ? <span className="text-destructive">{AI_NEEDED}</span> : "It knows what started the flow, every device's state and history, and the time. It can't change anything."}>
+          <Field label="What should it tell you?" hint={catalog && !catalog.ais.length ? <span className="text-destructive">{AI_NEEDED}</span> : "It knows what started the flow, every device's state and history, what the flows did, the time and the internet. It can't change anything."}>
             <Textarea aria-label="What should it tell you?" rows={5} value={String(params.instructions ?? "")} maxLength={2000} placeholder="Tell me the vacuum has finished, how long it took and whether its bin or tanks need me. Keep it cheerful." onChange={e => set({ instructions: e.target.value })} />
           </Field>
           <Field label="Title" hint="Empty: the app's name."><Input aria-label="Title" value={String(params.title ?? "")} maxLength={100} onChange={e => set({ title: e.target.value })} /></Field>

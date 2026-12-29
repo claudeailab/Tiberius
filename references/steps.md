@@ -1850,3 +1850,18 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - After starting with a new database, the app still said `known`, and the server took a missing row for one its person had removed: nobody could be notified, though iOS allowed it. What was removed is now written down (`webapp_iphones_removed`); every other iPhone is added when the app is opened.
 - People said "Not allowed" for an iPhone that allows them: the page reports the phone before the app has told it (`appNotifications()` is undefined, or "off" until Apple's address is there). Nothing is said before it is known, and `LocationShare` reports again when the app says something else.
+
+## The AI could control devices but not check them (v0.1.305)
+
+- The flow AI said that a group can only be controlled, and made ten checks for ten lamps. There was no card for it. A new card that acts gets its When and And side in the same change, and the rules of the AI tell it to look through every card and tool before it says that something can't be done.
+- Each AI had its own list of tools: only the voice could act. They share `hands.ts` now.
+- The editors read their lists once when they opened: a scene the AI had just made was "A removed scene". `FlowEditor` and `DashboardEditor` read them again after each answer.
+- `home` told everyone in a chat where people are, also who has no access to People. `described()` takes the person's access.
+
+## The Chat, talking in every chat, a door ten seconds late (v0.1.305)
+
+- A door showed after about ten seconds, with Home Assistant in under two: BLU sensors came through the Shelly cloud, Home Assistant hears their Bluetooth through the Shellys. Tiberius does too now (`shelly-bluetooth.ts`). Later, older news of the cloud must not undo what was heard.
+- Per-feature tools always leave a gap the user finds. The `api` tool reaches every route there is, with the person's own rights.
+- An act that waits for a yes ran with the signal of the request that had ended: it has its own.
+- A connection lost before the answer began dropped the question: `begun` in `AiChat`.
+- The image carried the whole repository, because `soloist.ts` read a file at a path made while running. See Docker Image in `conventions.md`.

@@ -42,11 +42,11 @@ export interface Asker { ai: number; model?: string; effort?: string; home: Home
 
 // ---- What waits for a yes ----
 
-export interface Waiting { id: string; what: string[]; act: () => Promise<Did>; at: number }
+export interface Waiting { id: string; what: string[]; act: () => Promise<Did>; until: number }
 const waiting = shared("voice waiting", () => new Map<string, Waiting>());   // by who was asked: a speaker, or "user:3"
 const WAITS = 2 * 60_000;
-export function wait(who: string, what: string[], act: Waiting["act"]): Waiting {
-  const w = { id: crypto.randomUUID(), what, act, at: Date.now() };
+export function wait(who: string, what: string[], act: Waiting["act"], lasts = WAITS): Waiting {
+  const w = { id: crypto.randomUUID(), what, act, until: Date.now() + lasts };
   waiting.set(who, w);
   return w;
 }
@@ -55,7 +55,7 @@ export function answered(who: string, id?: string): Waiting | null {
   const w = waiting.get(who);
   if (!w || (id && w.id !== id)) return null;
   waiting.delete(who);
-  return Date.now() - w.at < WAITS ? w : null;
+  return Date.now() < w.until ? w : null;
 }
 
 // ---- Building ----

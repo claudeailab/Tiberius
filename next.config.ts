@@ -11,7 +11,8 @@ const nextConfig: NextConfig = {
   // The pages of the menu are fetched whole and hold nothing that changes (lib/pages.ts): kept for a day, not 5 minutes
   experimental: { staleTimes: { static: 86_400 }, lightningCssFeatures: { include: ["hex-alpha-colors"] } },
   // Read when the first infrared signal is made: the library, with its licence and its source (LGPL-2.1)
-  outputFileTracingIncludes: { "*": ["vendor/irremoteesp8266/**"] },
+  // And what the AI of the chats reads about Tiberius itself (lib/voice/system.ts); one route is enough, they share a folder
+  outputFileTracingIncludes: { "*": ["vendor/irremoteesp8266/**"], "/api/chat/assistant": ["src/lib/**/*.ts", "src/app/api/**/*.ts", "docs/src/content/docs/**/*.mdx"] },
   outputFileTracingExcludes: { "*": ["node_modules/sharp/**", "node_modules/@img/**"] },
   async headers() {
     return [

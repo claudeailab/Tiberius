@@ -225,6 +225,7 @@ export function press(at: string, event: unknown, button: number | undefined, sh
 }
 
 const BUTTONS = /^SB(BT|RC)-/, SEVERAL = /^SB(BT-\d04|RC-)/;
+export const severalButtons = (code?: string) => SEVERAL.test(code ?? "");
 export const isBleButton = (code?: string) => BUTTONS.test(code ?? "");
 
 // The Bluetooth address and the button behind an event of an added component; null: not one of those
@@ -232,7 +233,7 @@ export function bleEvent(added: ShellyAdded[], e: { component?: unknown; idx?: u
   const c = added.find(a => a.key === e.component);
   if (!c?.addr || !/^bthome(device|sensor):/.test(c.key)) return null;
   const model = added.find(a => kindOf(a) === "bthomedevice" && a.addr && bare(a.addr) === bare(c.addr!))?.model, n = num(e.idx) ?? 0;
-  return { addr: bare(c.addr), ...(n > 0 || SEVERAL.test(model ?? "") ? { button: n + 1 } : {}) };
+  return { addr: bare(c.addr), ...(n > 0 || severalButtons(model) ? { button: n + 1 } : {}) };
 }
 
 // ── When it was heard ──

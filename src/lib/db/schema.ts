@@ -190,7 +190,7 @@ export const dashboards = mysqlTable("webapp_dashboards", {
 
 // What was said to the AI about a flow, a scene or a dashboard (messages JSON), to go on from there; removed with it
 export const ai_talks = mysqlTable("webapp_ai_talks", {
-  kind: varchar("kind", { length: 20 }).notNull(),   // flow, scene, dashboard, floorplan
+  kind: varchar("kind", { length: 20 }).notNull(),   // flow, scene, dashboard, floorplan, chat (a person's own)
   targetId: int("target_id").notNull(),
   messages: mediumtext("messages").notNull(),
 }, t => [primaryKey({ columns: [t.kind, t.targetId] })]);

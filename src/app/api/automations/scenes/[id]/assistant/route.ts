@@ -17,13 +17,13 @@ const find = async (ctx: Ctx) => getScene(Number((await ctx.params).id) || 0);
 const body = question.extend({ ...sceneInput.shape, name: z.string().max(100) });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireAccess("scenes:edit");
+  const user = await requireAccess("scenes:edit");
   const scene = await find(ctx);
   if (!scene) return NextResponse.json({ error: "This scene was removed" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   const { name, icon, actions, ...asked } = parsed.data;
-  return answer<SceneNow>(req, "scene", scene.id, asked, q => assistScene(q, { name, icon, actions }));
+  return answer<SceneNow>(req, user, "scene", scene.id, asked, q => assistScene(q, { name, icon, actions }));
 }
 
 // Forgets the talk

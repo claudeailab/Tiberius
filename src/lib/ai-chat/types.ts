@@ -19,6 +19,7 @@ export type ChatEvent<T> =
   | { type: "text"; text: string }
   | { type: "result"; result: T }
   | { type: "noted"; note: Noted }
+  | { type: "bye" }                      // a spoken conversation is over: the person said so
   | { type: "error"; error: string };
 
 // Words as they are kept and shown: no blank start, no gaps between what was said before and after a step

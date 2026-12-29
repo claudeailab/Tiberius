@@ -203,7 +203,7 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
           if (++calls > q.rounds) { finish("unfinished"); return; }
           const r = await q.run(p?.tool ?? "", p?.arguments);
           q.text("\n");                                    // what follows is a new paragraph
-          return { contentItems: [{ type: "inputText", text: r.text }], success: !r.failed };
+          return { contentItems: [{ type: "inputText", text: r.text }, ...(r.pictures ?? []).map(p => ({ type: "inputImage", imageUrl: `data:${p.type};base64,${p.data.toString("base64")}` }))], success: !r.failed };
         }
         else if (m.method === "turn/completed") {
           const e = p?.turn?.error, why = typeof e?.codexErrorInfo === "string" ? e.codexErrorInfo : "";

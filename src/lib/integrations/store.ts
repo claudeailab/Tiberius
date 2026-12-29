@@ -162,6 +162,7 @@ export async function dropYouTubeMusic() {
 export async function deleteIntegration(id: number) {
   const gone = await getIntegration(id);
   if (gone?.config.provider === "matter") await (await import("./matter")).forgetMatter(id);   // before its keys go
+  if (gone?.config.provider === "shelly") void (await import("./shelly-bluetooth")).stopListening((await (await import("./links")).linkData(id)).shelly ?? []);
   if (gone?.config.provider === "mqtt") (await import("./mqtt")).forgetMqtt(id);
   if (gone?.config.provider === "unifi") (await import("./unifi")).forgetUnifi(id);
   if (gone?.config.provider === "rtsp") (await import("./rtsp")).forgetRtsp(id);

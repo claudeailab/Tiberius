@@ -7,7 +7,7 @@ type Entry = { key: string; label: string; whole?: boolean };   // whole: there 
 // In the order of the menu (nav.ts). What everyone has isn't here: Home, their account, Visual, their own notifications
 const LIST = [
   { title: "Management", items: [{ key: "devices", label: "Devices" }, { key: "integrations", label: "Integrations" }, { key: "dashboards", label: "Dashboards" }, { key: "floorplans", label: "Floorplans" }] },
-  { title: "Automations", items: [{ key: "flows", label: "Flows" }, { key: "scenes", label: "Scenes" }] },
+  { title: "Automations", items: [{ key: "chat", label: "Chat", whole: true }, { key: "flows", label: "Flows" }, { key: "scenes", label: "Scenes" }] },
   { title: "Location", items: [{ key: "areas", label: "Areas" }, { key: "zones", label: "Zones" }, { key: "people", label: "People" }] },
   { title: "Configuration", items: [{ key: "audit", label: "Audit", whole: true }, { key: "connect", label: "Connect", whole: true }, { key: "security", label: "Security", whole: true }, { key: "backup", label: "Backup", whole: true }, { key: "timezone", label: "Timezone", whole: true }] },
 ] as const;

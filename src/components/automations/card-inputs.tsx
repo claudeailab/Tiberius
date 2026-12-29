@@ -14,7 +14,7 @@ import { PickMenu } from "@/components/automations/PickMenu";
 import { copyText } from "@/lib/copy";
 import { formatTimeOfDay, parseTimeOfDay } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { DAY_NAMES, TEXT_FACTS, newKey, textUses, valueText, wordsOf, type Catalog, type DeviceValue, type TextValue } from "@/lib/automations/flow-types";
+import { DAY_NAMES, TEXT_FACTS, newKey, textUses, valueText, wordsOf, type Catalog, type DeviceValue, type Other, type TextValue } from "@/lib/automations/flow-types";
 
 // The fields the cards' settings are made of
 
@@ -141,6 +141,26 @@ export function ValueInput({ v, op, value, said, onChange }: { v: DeviceValue; o
   if (v.speakers) return <PlayerList of={{ options: v.options ?? [], speakers: v.speakers }} value={String(value ?? "")} onChange={onChange} />;
   if (v.kind === "option") return <PickMenu label="Option" value={value as string | undefined} items={v.options ?? []} onChange={onChange} placeholder="Choose" />;
   return <WordInput words={wordsOf(v, said)} value={String(value ?? "")} now={String(v.value ?? "")} onChange={onChange} />;
+}
+
+// Where a value comes from: written on the card (children), or what another device or a variable is when the card runs
+export function ValueFrom({ catalog, other, number, onChange, children }: { catalog: Catalog | null; other: Other | undefined; number: boolean; onChange: (o: Other | undefined) => void; children: React.ReactNode }) {
+  const [from, setFrom] = useState(!other ? "value" : other.variable !== undefined ? "variable" : "device");
+  const device = catalog?.devices.find(d => d.ref === other?.device);
+  return (
+    <>
+      <Field label="Value from"><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }, { value: "variable", label: "A variable" }]} onChange={x => { setFrom(x); onChange(x === "value" ? undefined : x === "variable" ? { variable: "" } : { device: "" }); }} /></Field>
+      {from === "value" && children}
+      {from === "variable" && <Field label="Variable"><VariablePick catalog={catalog} value={other?.variable} onChange={variable => onChange({ variable, plus: other?.plus })} /></Field>}
+      {from === "device" && (
+        <Field label="Device">
+          <DevicePick devices={catalog?.devices ?? []} value={other?.device || undefined} onChange={ref => { const values = catalog?.devices.find(d => d.ref === ref)?.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")) ?? []; onChange({ device: ref, key: (values.find(v => v.main) ?? values[0])?.key, plus: other?.plus }); }} filter={number ? d => d.values.some(v => v.kind === "number") : undefined} />
+          {device && <PickMenu label="What" value={other?.key} placeholder="Choose what" onChange={(key: string) => onChange({ ...other, key })} items={device.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")).map(v => ({ value: v.key, label: v.label, note: v.value !== null ? `now ${valueText(v, v.value)}` : undefined }))} />}
+        </Field>
+      )}
+      {from !== "value" && number && <Field label="Plus" hint="Less than 0 takes away. Empty: exactly that."><NumberInput label="Plus" optional value={other?.plus} onChange={plus => onChange({ ...other, plus })} /></Field>}
+    </>
+  );
 }
 
 // An AI's notification as it would be now, without sending it

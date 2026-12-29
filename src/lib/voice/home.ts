@@ -1,6 +1,6 @@
 // What the voice assistant is told about the home, and what it may do in it
 import { buildScene, sceneDevices, type SceneDevices } from "@/lib/automations/scene-build";
-import type { FlowGraph } from "@/lib/automations/flow-types";
+import type { FlowGraph, Part } from "@/lib/automations/flow-types";
 import { areaSends, groupSends, type GroupDo } from "@/lib/automations/group";
 import { getFlow, listFlows } from "@/lib/automations/flows";
 import { testFlow } from "@/lib/automations/engine";
@@ -16,6 +16,7 @@ import { loadAllDevices } from "@/lib/integrations";
 import { actionText } from "@/lib/integrations/history";
 import { clientConnected, isNetworkClient, settingsOf, shownValue } from "@/lib/integrations/state";
 import type { Device, DeviceControl } from "@/lib/integrations/types";
+import { may, type Access, type Section } from "@/lib/permissions";
 import { listDashboards } from "@/lib/dashboards/store";
 import { listFloorplans } from "@/lib/floorplan/store";
 import { listAreas } from "@/lib/location/areas";
@@ -65,20 +66,22 @@ function line(ref: string, d: Device, area: string | undefined, all = false): st
 const areaOf = (h: HomeNow, ref: string) => h.areas.find(a => a.devices.includes(ref))?.name;
 const names = (list: Named[]) => list.map(x => `${x.id} ${x.name}`).join("; ") || "none";
 
-export function described(h: HomeNow): string {
+// Only what this person's own pages show them: asking an AI isn't a way around that
+export function described(h: HomeNow, access: Access): string {
+  const seen = (section: Section, said: () => string) => may(access, section) ? said() : "this user may not see them";
   const all = [...h.devices], clients = all.filter(([, { device }]) => isNetworkClient(device));
   return `<home>
 Now: ${h.now}
 Devices (ref | name | kind | area | what can be set and what it shows):
 ${all.filter(([, { device }]) => !isNetworkClient(device)).map(([ref, { device }]) => line(ref, device, areaOf(h, ref))).join("\n") || "none"}
-Scenes: ${names(h.scenes)}
-Flows: ${names(h.flows.map(f => f.enabled ? f : { ...f, name: `${f.name} (turned off)` }))}
-Areas: ${names(h.areas)}
-Dashboards: ${names(h.dashboards)}
-Floorplans: ${names(h.floorplans)}
-Zones: ${names(h.zones)}
-People: ${h.people.map(p => `${p.name}: ${p.state}`).join("; ") || "none"}
-On the network now: ${clients.filter(([, { device }]) => clientConnected(device)).map(([, { device }]) => device.name).join("; ") || "nothing known"}
+Scenes: ${seen("scenes", () => names(h.scenes))}
+Flows: ${seen("flows", () => names(h.flows.map(f => f.enabled ? f : { ...f, name: `${f.name} (turned off)` })))}
+Areas: ${seen("areas", () => names(h.areas))}
+Dashboards: ${seen("dashboards", () => names(h.dashboards))}
+Floorplans: ${seen("floorplans", () => names(h.floorplans))}
+Zones: ${seen("zones", () => names(h.zones))}
+People: ${seen("people", () => h.people.map(p => `${p.name}: ${p.state}`).join("; ") || "none")}
+On the network now: ${seen("devices", () => clients.filter(([, { device }]) => clientConnected(device)).map(([, { device }]) => device.name).join("; ") || "nothing known")}
 </home>`;
 }
 
@@ -122,10 +125,14 @@ const sceneAsks = async (h: HomeNow, id: number) => (await getScene(id))?.action
 // Whether a flow would do such a thing by itself
 export async function flowAsks(h: HomeNow, cards: FlowGraph["cards"], depth = 0): Promise<boolean> {
   for (const { type, params } of cards) {
-    const p = params as { device?: string; devices?: string[]; do?: string; area?: number; what?: string; on?: boolean; key?: string; scene?: number; flow?: number };
+    const p = params as { device?: string; devices?: string[]; parts?: Part[]; do?: string; area?: number; what?: string; on?: boolean; key?: string; scene?: number; flow?: number };
     if (type === "device_set") {
       const d = h.devices.get(p.device ?? "")?.device;
       if (d && letsIn(d, d.controls.find(c => c.key === p.key)?.label ?? "")) return true;
+    }
+    if (type === "group_set") for (const x of p.parts ?? []) {
+      const d = h.devices.get(x.device)?.device;
+      if (d && letsIn(d, d.controls.find(c => c.key === x.key)?.label ?? "")) return true;
     }
     const several = type === "group_set" ? p.devices ?? [] : type === "area_power" && p.area ? h.areas.find(a => a.id === p.area)?.devices ?? [] : [];
     for (const ref of several) {

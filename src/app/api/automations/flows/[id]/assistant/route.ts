@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   const { name, graph, ...asked } = parsed.data;
-  return answer<FlowNow>(req, "flow", f.id, asked, q => assist({ ...q, user: user.id }, { name, graph }));
+  return answer<FlowNow>(req, user, "flow", f.id, asked, q => assist(q, { name, graph }));
 }
 
 // Forgets the talk

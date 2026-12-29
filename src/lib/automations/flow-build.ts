@@ -1,7 +1,7 @@
 // A flow written by the AI, checked against what this Tiberius really has, and laid out on the canvas
 import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
-import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, newKey, numberOf, outputsOf, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
+import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, newKey, numberOf, outputsOf, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
 
 const written = z.object({
   name: z.string().trim().min(1).max(100),
@@ -51,19 +51,37 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     const problem = v.device ? usable("device_changes", { ...v, op: "changes" }, catalog) : null;
     if (problem) return `values: ${problem}`;
   }
+  // What it takes from another device instead of a value: there, and a number where numbers are compared or set
+  const other = p.other as Other | undefined;
+  if (other) {
+    delete p.value;
+    if (other.device) {
+      const problem = usable("device_changes", { device: other.device, key: other.key, op: "changes" }, catalog);
+      if (problem) return `other: ${problem}`;
+      const v = catalog.devices.find(d => d.ref === other.device)?.values.find(x => x.key === other.key);
+      if (v && v.kind !== "number" && (other.plus || p.op === "above" || p.op === "below")) return `other: ${v.label} isn't a number`;
+    }
+  }
   if (type === "notify" || type === "ai_notify") {
     const ids = catalog.recipients.flatMap(r => [r.id, ...r.phones.map(x => x.id)]), lost = (p.to as string[] | undefined)?.find(x => !ids.includes(x));
     if (lost) return `to: there is no ${lost}`;
   }
   switch (type) {
-    // {Kitchen: Temperature} in what a person reads must be one of its values
-    case "notify": {
+    // {Kitchen: Temperature} in what a person reads, or a variable keeps, must be one of its values
+    case "notify": case "variable_set": {
       const known = new Set<string>([...TEXT_FACTS, ...((p.values as TextValue[] | undefined) ?? []).map(v => v.name)]);
-      const lost = [...`${String(p.title)} ${String(p.message)}`.matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
+      const lost = [...(type === "notify" ? `${String(p.title)} ${String(p.message)}` : String(p.value ?? "")).matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
       return lost ? `{${lost[1]}} isn't in values` : null;
     }
     case "choose": return p.name ? null : (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
-    case "wait_until": return p.what === "device" ? usable("device_is", p, catalog) : p.what === "person" ? usable("person_is", p, catalog) : p.what === "sun" ? usable("sun", p, catalog) : null;
+    case "wait_until": return p.what === "device" ? usable("device_is", p, catalog) : p.what === "group" ? usable("group_is", p, catalog) : p.what === "person" ? usable("person_is", p, catalog) : p.what === "sun" ? usable("sun", p, catalog) : null;
+    case "group_changes": case "group_is": {
+      if (p.lights !== undefined) {
+        if (p.lights && !catalog.areas.some(a => a.id === p.lights)) return `lights: there is no area ${String(p.lights)}`;
+        return p.op !== "is" && p.op !== "is_not" ? 'lights are on or off: op must be "is" or "is_not"' : other || p.value === "on" || p.value === "off" ? null : 'value must be "on" or "off"';
+      }
+      return (p.parts as Part[]).map(x => usable("device_is", { ...x, op: p.op, value: p.value, other }, catalog)).find(Boolean) ?? null;
+    }
     case "device_changes": case "device_is": case "device_set": {
       const d = catalog.devices.find(x => x.ref === p.device);
       // Its integration doesn't answer now: a card that was there already is kept as it is
@@ -74,6 +92,7 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       const options = () => `one of: ${(v.options ?? []).map(o => `"${o.value}" (${o.label})`).join(", ")}${v.speakers ? `. ${v.speakers.how}: ${JSON.stringify(v.speakers)}` : ""}`;
       if (type === "device_set") {
         if (v.kind === "button") { delete p.value; return null; }
+        if (other && (v.kind !== "number" || v.scale !== undefined)) return null;
         if (v.kind === "switch") return typeof p.value === "boolean" || p.value === "toggle" ? null : 'value must be true, false or "toggle"';
         if (v.kind === "option") return optionLabel(v, p.value) !== undefined ? null : `value must be ${options()}`;
         if (v.kind === "number" && v.scale !== undefined) {
@@ -83,6 +102,7 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       }
       if (v.kind === "button") return `${v.label} is a button: it has no state to watch or check`;
       if (p.op === "changes") { delete p.value; return p.by === undefined || v.kind === "number" ? null : `"by" needs a number value; ${v.label} isn't one`; }
+      if (other) return p.op !== "above" && p.op !== "below" || v.kind === "number" ? null : `op "${p.op}" needs a number value; ${v.label} isn't one`;
       if (p.value === undefined || p.value === "") return `op "${String(p.op)}" needs a value`;
       if (p.op === "above" || p.op === "below") return v.kind === "number" && numberOf(p.value) !== null ? null : `op "${p.op}" needs a number, on a number value`;
       if (v.kind === "switch") return p.value === "on" || p.value === "off" ? null : 'value must be "on" or "off"';
@@ -92,12 +112,21 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     }
     case "group_set": {
       if (p.level && p.do !== "on") return 'level goes with do "on" only';
-      const covers = p.do === "open" || p.do === "close", found = (p.devices as string[]).filter(ref => !catalog.unread.includes(Number(ref.split(":")[0]))).map(ref => ({ ref, d: catalog.devices.find(x => x.ref === ref) }));
+      const parts = (p.parts as Part[] | undefined) ?? [];
+      if (p.do === "set") {
+        if (p.devices) return 'do "set" needs parts: each device with the key that is set';
+        return parts.map(x => usable("device_set", { ...x, value: p.value, other }, catalog)).find(Boolean) ?? null;
+      }
+      const covers = p.do === "open" || p.do === "close";
+      if (covers && parts.length) return "blinds are given in devices, not in parts";
+      const part = parts.map(x => usable("device_set", { ...x, value: true }, catalog)).find(Boolean);
+      if (part) return part;
+      const found = ((p.devices as string[] | undefined) ?? []).filter(ref => !catalog.unread.includes(Number(ref.split(":")[0]))).map(ref => ({ ref, d: catalog.devices.find(x => x.ref === ref) }));
       const lost = found.find(x => !x.d), wrong = found.find(x => x.d && (covers ? x.d.kind !== "cover" : !x.d.values.some(v => v.kind === "switch")));
       return lost ? `there is no device "${lost.ref}"` : wrong ? `${wrong.d!.name} can't be ${covers ? "opened or closed" : "turned on or off"}` : null;
     }
     case "scene": return catalog.scenes.some(s => s.id === p.scene) ? null : `there is no scene ${String(p.scene)}`;
-    case "area_power": return !p.area || catalog.areas.some(a => a.id === p.area) ? null : `there is no area ${String(p.area)}`;
+    case "area_power": return p.level && p.on !== true ? "level goes with on true only" : !p.area || catalog.areas.some(a => a.id === p.area) ? null : `there is no area ${String(p.area)}`;
     case "flow_run": return catalog.flows.some(f => f.id === p.flow) ? null : `there is no flow ${String(p.flow)}`;
     case "flow_enable": case "flow_stop": case "flow_fails": return !p.flow || catalog.flows.some(f => f.id === p.flow) ? null : `there is no flow ${String(p.flow)}`;
     case "person_moves": case "person_is":

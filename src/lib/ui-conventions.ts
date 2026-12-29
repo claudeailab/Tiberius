@@ -5,6 +5,9 @@ export const pageWrapper = `${pagePanel} w-full px-4 pt-1 pb-6 md:px-8 md:py-6`;
 // that a short one has its page buttons at the bottom too
 export const dashboardPage = `${pageWrapper} flex flex-col pb-0! max-md:min-h-[calc(100dvh-env(safe-area-inset-top)-7.625rem-max(0.75rem,env(safe-area-inset-bottom)-0.5rem))]`;
 
+// The Chat: exactly as tall as its panel (on a phone: down to the tab bar), as its messages scroll and not the page
+export const chatPage = `${pageWrapper} flex flex-col max-md:pb-0 max-md:h-[calc(100dvh-env(safe-area-inset-top)-7.625rem-max(0.75rem,env(safe-area-inset-bottom)-0.5rem))]`;
+
 // Every page of Configuration: a centred column
 export const pageInner = "mx-auto w-full max-w-5xl";
 

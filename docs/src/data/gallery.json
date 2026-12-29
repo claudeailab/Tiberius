@@ -110,6 +110,12 @@
   "title": "Automations",
   "pictures": [
    {
+    "name": "gallery/chat",
+    "title": "Chat",
+    "text": "Ask for anything, in one place",
+    "needs": "ai"
+   },
+   {
     "name": "gallery/flow",
     "title": "Flow",
     "text": "Cards joined by lines, without code"

@@ -52,7 +52,7 @@ const TOOLS = [
   {
     name: "read_devices",
     description: "What devices are now, the ways each can be shown, and their values (value, label, what it is now, whether it is a number, the ways it can be shown).",
-    schema: { type: "object" as const, properties: { refs: { type: "array", items: text, description: "The devices' refs, up to 30" } }, required: ["refs"] },
+    schema: { type: "object" as const, properties: { refs: { type: "array", items: text, description: "The devices' refs, up to 100" } }, required: ["refs"] },
   },
   {
     name: "set_dashboard",
@@ -108,15 +108,15 @@ Scenes: ${scenes.map(s => `${s.id} ${s.name}`).join("; ") || "none"}
 Floorplans: ${plans.map(p => `${p.id} ${p.name}`).join("; ") || "none"}
 The weather card: ${integrations.some(i => i.config.provider === "weather") ? "can be used" : "shows nothing until the user adds Weather in Integrations"}`;
 
-  const run = (name: string, input: unknown): { text: string; failed?: boolean } => {
+  const run = async (name: string, input: unknown): Promise<{ text: string; failed?: boolean }> => {
     if (name === "read_devices") {
       q.send({ type: "status", text: "Looking at the devices…" });
-      const refs = z.object({ refs: z.array(z.string()).min(1).max(30) }).safeParse(input);
-      return refs.success ? { text: JSON.stringify(refs.data.refs.map(ref => describeDevice(ref, devices))) } : { text: "refs must be a list of 1 to 30 device refs", failed: true };
+      const refs = z.object({ refs: z.array(z.string()).min(1).max(100) }).safeParse(input);
+      return refs.success ? { text: JSON.stringify(refs.data.refs.map(ref => describeDevice(ref, devices))) } : { text: "refs must be a list of 1 to 100 device refs", failed: true };
     }
     if (name === "set_dashboard") {
       q.send({ type: "status", text: "Building the pages…" });
-      const built = buildDashboard(input, now.layout, devices, scenes, plans, () => randomBytes(5).toString("hex"));
+      const built = buildDashboard(input, now.layout, devices, ...await Promise.all([listScenes(), listFloorplans()]), () => randomBytes(5).toString("hex"));
       if (!built.ok) return { text: `Not used. Correct this and send it again:\n${built.errors.slice(0, 20).join("\n")}`, failed: true };
       now = { name: built.name, layout: built.layout };
       q.send({ type: "result", result: now });

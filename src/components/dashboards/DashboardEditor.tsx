@@ -58,7 +58,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
   const [adding, setAdding] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);   // only its AI button opens it
   const [chatSheet, setChatSheet] = useState(false);
-  const { devices, setDevices, context, areas } = useHome();
+  const { devices, setDevices, context, areas, readRest } = useHome();
   const [series, setSeries] = useState<Record<string, Series>>({});
   const [phone, setPhone] = useState(false);
   // On a phone the chosen card stays chosen when its sheet is closed: it can then be dragged
@@ -130,7 +130,11 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
   const narrow = () => matchMedia("(max-width: 63.999rem)").matches;
   const chat = useAiChat({ place: "dashboard", url: `/api/management/dashboards/${initial.id}`, said, ais, now: () => ({ name, layout }), onResult: showPages });
   const answering = chat.status !== null;
-  useLayoutEffect(() => { asked.current = answering ? { base: current.current, before: null } : null; }, [answering]);
+  // The AI can make scenes and floorplans too: read again with each answer
+  useLayoutEffect(() => {
+    if (asked.current && !answering) readRest();
+    asked.current = answering ? { base: current.current, before: null } : null;
+  }, [answering, readRest]);
 
   const page = layout.pages.find(p => p.id === pageId) ?? layout.pages[0];
   const card = page.cards.find(c => c.id === selected) ?? null;

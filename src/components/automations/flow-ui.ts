@@ -1,10 +1,10 @@
 // The flow editor's words: what the editor gets from the server, and each card as one sentence
 import {
-  Activity, Bell, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Hourglass, House, Link2, MailOpen, MapPin, Merge, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
+  Activity, Bell, Boxes, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Layers, Hourglass, House, Link2, MailOpen, MapPin, Merge, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
   ToggleRight, TriangleAlert, UserRound, Variable,
 } from "lucide-react";
 import { formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
-import { DAY_NAMES, PARAMS, newKey, numberOf, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard } from "@/lib/automations/flow-types";
+import { DAY_NAMES, PARAMS, newKey, numberOf, partName, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard, type Other, type Part } from "@/lib/automations/flow-types";
 
 export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: string; ring: string; dot: string }> = {
   when: { title: "When", badge: "bg-amber-500 text-white", tint: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/60", dot: "!bg-amber-500" },
@@ -13,8 +13,8 @@ export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: 
 };
 
 export const CARD_ICONS: Record<CardType, React.ElementType> = {
-  device_changes: Activity, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, variable_changes: Variable, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
-  device_is: Cpu, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, variable_is: Variable, limit: Gauge,
+  device_changes: Activity, group_changes: Layers, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, variable_changes: Variable, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
+  device_is: Cpu, group_is: Boxes, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, variable_is: Variable, limit: Gauge,
   device_set: ToggleRight, area_power: House, group_set: Group, scene: Palette, delay: Timer, wait_until: Hourglass, repeat: Repeat2, join: Merge, variable_set: Variable,
   flow_run: Play, flow_stop: OctagonX, flow_enable: Power, notify: Bell, ai_notify: Sparkles, web_request: Globe, mqtt_send: Send,
 };
@@ -49,13 +49,17 @@ export function defaultParams(type: CardType): Record<string, unknown> {
     case "group_set": return { name: "", devices: [], do: "off" };
     case "device_changes": return { op: "becomes" };
     case "device_is": return { op: "is", value: "" };
+    case "group_changes": case "group_is": return ANY_LIGHT;
     default: return {};
   }
 }
 
+const ANY_LIGHT = { lights: 0, match: "any", op: "is", value: "on" };
+
 // What "Wait until" can wait for, each with its first settings
 export const WAIT_FOR = {
   device: { what: "device", op: "is", value: "", again: "restart" },
+  group: { what: "group", ...ANY_LIGHT, match: "none", again: "restart" },
   variable: { what: "variable", op: "is", value: "on", again: "restart" },
   time: { what: "time", at: 7 * 60, again: "restart" },
   sun: { what: "sun", event: "sunset", offset: 0, again: "restart" },
@@ -70,15 +74,16 @@ export const canSet = (v: DeviceValue) => v.kind !== "text" && v.kind !== "onlin
 export function isComplete(c: Pick<FlowCard, "type" | "params">, catalog: Catalog | null): boolean {
   if (!PARAMS[c.type].safeParse(c.params).success) return false;
   const p = c.params;
-  const compared = (x: { op?: unknown; value?: unknown }) => x.op === "changes" || (x.op === "above" || x.op === "below" ? numberOf(x.value) !== null : !!String(x.value ?? "").trim());
+  const compared = (x: { op?: unknown; value?: unknown; other?: unknown }) => x.op === "changes" || !!x.other || (x.op === "above" || x.op === "below" ? numberOf(x.value) !== null : !!String(x.value ?? "").trim());
   if (c.type === "choose") return (p.cases as { op: string; value: string }[]).every(compared);
   if (p.op) return compared(p);
   if (c.type === "device_set") {
     const v = catalog?.devices.find(d => d.ref === p.device)?.values.find(x => x.key === p.key);
-    if (!v || v.kind === "button") return true;
+    if (!v || v.kind === "button" || p.other) return true;
     if (v.kind === "number") return typeof p.value === "number" && p.value >= (v.min ?? -Infinity) && p.value <= (v.max ?? Infinity);
     return p.value !== undefined;
   }
+  if (c.type === "group_set" && p.do === "set") return p.value !== undefined || !!p.other || !!catalog?.devices.find(d => d.ref === (p.parts as Part[] | undefined)?.[0]?.device)?.values.some(v => v.key === (p.parts as Part[])[0].key && v.kind === "button");
   return true;
 }
 
@@ -93,7 +98,19 @@ const days = (list: unknown) => {
 // A long text on a card: its start, so the card stays a card
 const short = (text: string) => text.length > 90 ? `${text.slice(0, 89).trimEnd()}…` : text;
 
-const OP_WORDS: Record<string, string> = { becomes: "becomes", changes: "changes", above: "goes above", below: "goes below", is: "is", is_not: "is not" };
+// The value taken from elsewhere, in words: "Hall: Temperature + 2"
+function otherText(c: Catalog | null, o: Other): string {
+  const d = c?.devices.find(x => x.ref === o.device), what = o.variable ?? (d ? `${d.name}: ${d.values.find(v => v.key === o.key)?.label ?? o.key}` : c ? "a removed device" : "…");
+  return `${what}${o.plus ? ` ${o.plus < 0 ? "−" : "+"} ${Math.abs(o.plus)}` : ""}`;
+}
+
+// The devices of a group in words: its name, else the first of them
+function partsText(c: Catalog | null, name: unknown, parts: Part[]): string {
+  const names = [...new Set(parts.map(x => { const d = c?.devices.find(y => y.ref === x.device); return d ? partName(d, x.key) : c ? "a removed device" : "…"; }))], n = names.length;
+  return name ? `${name} (${n} device${n === 1 ? "" : "s"})` : `${names.slice(0, 3).join(", ")}${n > 3 ? ` and ${n - 3} more` : ""}`;
+}
+
+const OP_WORDS: Record<string, string> = { becomes: "becomes", changes: "changes", above: "is above", below: "is below", is: "is", is_not: "is not" };
 
 // The card as a sentence ("Hall light: Power becomes on"); unfinished settings show what is missing
 export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog | null, prefs: DateTimePrefs): string {
@@ -112,8 +129,8 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
   };
   const compares = (label: string) => {
     const op = String(p.op), number = op === "above" || op === "below";
-    const wanted = op === "changes" ? p.by ? `by ${p.by} or more` : "" : value && !number ? valueText(value, p.value) || "…" : String(p.value || "…");
-    return `${label} ${OP_WORDS[op] ?? op}${wanted ? ` ${wanted}` : ""}${(number || p.by) && value?.unit ? ` ${value.unit}` : ""}${p.stays ? ` for ${spanText(Number(p.stays))}` : ""}`;
+    const wanted = p.other ? otherText(catalog, p.other as Other) : op === "changes" ? p.by ? `by ${p.by} or more` : "" : value && !number ? valueText(value, p.value) || "…" : String(p.value || "…");
+    return `${label} ${number && c.type.endsWith("_changes") ? `goes ${op}` : OP_WORDS[op] ?? op}${wanted ? ` ${wanted}` : ""}${(number || p.by) && !p.other && value?.unit ? ` ${value.unit}` : ""}${p.stays ? ` for ${spanText(Number(p.stays))}` : ""}`;
   };
   const sun = () => {
     const o = Number(p.offset ?? 0);
@@ -131,8 +148,19 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
       const t = deviceText();
       if (typeof t === "string") return t;
       if (value?.kind === "button") return `${t.name}: press ${t.label}`;
+      if (p.other) return `${t.name}: set ${t.label} to ${otherText(catalog, p.other as Other)}`;
       if (value?.kind === "switch") return `${t.name}: ${p.value === "toggle" ? "toggle" : `turn ${p.value ? "on" : "off"}`} ${t.label}`;
       return `${t.name}: set ${t.label} to ${value ? valueText(value, p.value) || "…" : String(p.value ?? "…")}`;
+    }
+    case "group_changes": case "group_is": {
+      const parts = (p.parts as Part[] | undefined) ?? [], area = catalog?.areas.find(a => a.id === p.lights)?.name;
+      if (p.lights === undefined && !parts.length) return "Choose the devices";
+      if (p.lights && !area) return named("area", p.lights);
+      const who = p.lights === undefined ? partsText(catalog, p.name, parts) : area ? `The lights of ${area}` : "The lights of the home";
+      const v = catalog?.devices.find(d => d.ref === parts[0]?.device)?.values.find(x => x.key === parts[0].key), number = p.op === "above" || p.op === "below", all = p.match === "all", starts = c.type === "group_changes" && p.match === "any";
+      const verb = starts && !number ? (p.op === "is" ? "becomes" : "is no longer") : `${starts ? "goes" : all ? "are" : "is"}${p.op === "is" ? "" : p.op === "is_not" ? " not" : ` ${p.op}`}`;
+      const wanted = p.other ? otherText(catalog, p.other as Other) : v && !number ? valueText(v, p.value) || "…" : `${p.value || "…"}${number && v?.unit ? ` ${v.unit}` : ""}`;
+      return `${who}: ${all ? "all" : p.match === "none" ? "none" : "any"} ${verb} ${wanted}${p.stays ? ` for ${spanText(Number(p.stays))}` : ""}`;
     }
     case "time": return `At ${formatTimeOfDay(Number(p.at ?? 0), prefs)} ${days(p.days)}`;
     case "interval": return `Every ${p.minutes ?? "…"} minute${p.minutes === 1 ? "" : "s"}`;
@@ -151,12 +179,12 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
       if (p.what === "variable") return variable(n => `Until ${compares(n)}`);
       if (p.what === "time") return `Until ${p.at === undefined ? "…" : formatTimeOfDay(Number(p.at), prefs)}`;
       if (p.what === "sun") return `Until ${sun()}`;
-      const what = p.what === "person" ? describe({ type: "person_is", params: p }, catalog, prefs) : describe({ type: "device_is", params: p }, catalog, prefs);
-      return /^(Choose|Reading|Its integration)/.test(what) ? what : `Until ${what.replace(/^(Anyone|Nobody)/, w => w.toLowerCase())}${p.what === "person" && p.stays ? ` for ${spanText(Number(p.stays))}` : ""}`;
+      const what = p.what === "group" ? describe({ type: "group_is", params: p }, catalog, prefs) : p.what === "person" ? describe({ type: "person_is", params: p }, catalog, prefs) : describe({ type: "device_is", params: p }, catalog, prefs);
+      return /^(Choose|Reading|Its integration)/.test(what) ? what : `Until ${what.replace(/^(Anyone|Nobody|The)\b/, w => w.toLowerCase())}${p.what === "person" && p.stays ? ` for ${spanText(Number(p.stays))}` : ""}`;
     }
     case "repeat": return `${p.times ?? "…"} times`;
     case "join": return "Until every way here is done";
-    case "variable_set": return variable(n => p.how === "toggle" ? `Turn ${n} on or off` : p.how === "add" ? `${n}: ${(numberOf(p.value) ?? 0) < 0 ? "take away" : "add"} ${String(p.value ?? "…").replace(/^-/, "") || "…"}` : `${n} is ${p.value || "…"}`);
+    case "variable_set": return variable(n => p.how === "toggle" ? `Turn ${n} on or off` : p.other ? `${n}: ${p.how === "add" ? "add" : "set to"} ${otherText(catalog, p.other as Other)}` : p.how === "add" ? `${n}: ${(numberOf(p.value) ?? 0) < 0 ? "take away" : "add"} ${String(p.value ?? "…").replace(/^-/, "") || "…"}` : `${n} is ${p.value || "…"}`);
     case "flow_stop": return p.flow ? `Stop ${catalog?.flows.find(f => f.id === p.flow)?.name ?? named("flow", p.flow)}` : "Stop this flow's other runs";
     case "web_request": return p.url ? short(`${p.method} ${String(p.url).replace(/^https?:\/\//i, "")}`) : "Write the address";
     case "manual": return "When Test or another flow starts it";
@@ -171,15 +199,18 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
       return p.person ? `${who} is ${p.is === "in" ? "at" : "not at"} ${zone}` : `${p.is === "in" ? "Anyone" : "Nobody"} is at ${zone}`;
     }
     case "area_power": {
-      if (p.area === 0) return `Turn all the lights of the home ${p.on ? "on" : "off"}`;
+      const turn = p.on === "toggle" ? "on or off" : p.on ? `on${p.level ? ` at ${p.level} %` : ""}` : "off";
+      if (p.area === 0) return `Turn all the lights of the home ${turn}`;
       const area = catalog?.areas.find(a => a.id === p.area);
-      return area ? `${area.name}: turn ${p.what === "lights" ? "the lights" : p.what === "switches" ? "switches and plugs" : "everything"} ${p.on ? "on" : "off"}` : named("area", p.area);
+      return area ? `${area.name}: turn ${p.what === "lights" ? "the lights" : p.what === "switches" ? "switches and plugs" : "everything"} ${turn}` : named("area", p.area);
     }
     case "group_set": {
-      const n = (p.devices as string[] | undefined)?.length ?? 0, names = (p.devices as string[] | undefined)?.slice(0, 3).map(ref => catalog?.devices.find(d => d.ref === ref)?.name ?? (catalog ? "a removed device" : READING)).join(", ");
-      if (!n) return "Choose the devices";
-      const what = p.do === "open" ? "open" : p.do === "close" ? "close" : p.do === "toggle" ? "turn on or off" : p.do === "on" ? `turn on${p.level ? ` at ${p.level} %` : ""}` : "turn off";
-      return `${p.name || names + (n > 3 ? ` and ${n - 3} more` : "")}: ${what}${p.name ? ` (${n} device${n === 1 ? "" : "s"})` : ""}`;
+      const members = [...((p.devices as string[] | undefined) ?? []).map(device => ({ device, key: "" })), ...(p.parts as Part[] | undefined) ?? []];
+      if (!members.length) return "Choose the devices";
+      const first = catalog?.devices.find(d => d.ref === members[0].device)?.values.find(v => v.key === members[0].key);
+      const what = p.do === "set" ? (first?.kind === "button" ? `press ${first.label}` : `set ${first?.label ?? "it"} to ${p.other ? otherText(catalog, p.other as Other) : first ? valueText(first, p.value) || "…" : String(p.value ?? "…")}`)
+        : p.do === "open" ? "open" : p.do === "close" ? "close" : p.do === "toggle" ? "turn on or off" : p.do === "on" ? `turn on${p.level ? ` at ${p.level} %` : ""}` : "turn off";
+      return `${partsText(catalog, p.name, members)}: ${what}`;
     }
     case "scene": return catalog?.scenes.find(s => s.id === p.scene)?.name ?? named("scene", p.scene);
     case "delay": return p.seconds === undefined ? "Wait …" : p.upTo ? `Wait ${spanText(Number(p.seconds))} to ${spanText(Number(p.upTo))}` : `Wait ${spanText(Number(p.seconds))}`;

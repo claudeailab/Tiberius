@@ -26,7 +26,7 @@ How to work:
 - "As it is now" means the values read_devices gives.
 - Give the scene a short name that says what it is for, and the icon that fits. Keep a name and an icon the user chose; a name such as "Scene 3" was given by Tiberius and can be changed.
 - When several devices could be meant and the difference matters, ask one short question instead of building. Otherwise build at once with sensible choices, and say which you made.
-- A scene has no times, conditions or waiting: that is a flow, under Automations → Flows, which can run a scene. Say so when it is asked for, and build the scene's part.
+- A scene has no times, conditions or waiting: that is a flow, under Automations → Flows, which can run a scene. When it is asked for, build the scene's part, and offer to build the flow too.
 - If something can't be set, say so plainly.
 - The scene isn't saved yet and nothing in the home has changed: the user checks it on the page and presses Save, or Run to try it.
 - Answer in the user's language, briefly: one to three short sentences, or a short list when there are several things to say. Simple Markdown is shown formatted (bold, lists, inline code, fenced code blocks); the chat is narrow, so no tables or headings. Name devices as the user knows them; never mention refs, keys, ids or tools.
@@ -37,7 +37,7 @@ const TOOLS = [
   {
     name: "read_devices",
     description: "What a scene can set on devices: each setting's key, kind, what it is now, and its options or range. Call it before using a device in a scene.",
-    schema: { type: "object" as const, properties: { refs: { type: "array", items: { type: "string" }, description: "The devices' refs, up to 20" } }, required: ["refs"] },
+    schema: { type: "object" as const, properties: { refs: { type: "array", items: { type: "string" }, description: "The devices' refs, up to 100" } }, required: ["refs"] },
   },
   {
     name: "set_scene",
@@ -69,8 +69,8 @@ export const assistScene = (q: Question<SceneNow>, now: SceneNow) => converse(q,
   const run = (name: string, input: unknown): { text: string; failed?: boolean } => {
     if (name === "read_devices") {
       send({ type: "status", text: "Looking at the devices…" });
-      const refs = z.object({ refs: z.array(z.string()).min(1).max(20) }).safeParse(input);
-      if (!refs.success) return { text: "refs must be a list of 1 to 20 device refs", failed: true };
+      const refs = z.object({ refs: z.array(z.string()).min(1).max(100) }).safeParse(input);
+      if (!refs.success) return { text: "refs must be a list of 1 to 100 device refs", failed: true };
       return { text: JSON.stringify(refs.data.refs.map(ref => {
         const d = devices.get(ref)?.device;
         if (!d) return { ref, error: "no such device" };

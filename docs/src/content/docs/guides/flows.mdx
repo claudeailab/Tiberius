@@ -24,6 +24,17 @@ With [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/o
 
 **Add Card** shows every card at once. Type in **Search** and press Enter to take the first one found. The names Node-RED uses work too: *inject*, *switch*, *trigger*, *catch*…
 
+## The AI can do everything, in every chat
+
+The **AI** chats of flows, scenes, dashboards and floorplans, the [Chat](../chat/), and [voice](../../integrations/elevenlabs/#what-you-can-ask-for), can all do the same. Whichever you are in, you can ask it to:
+
+- say how your home is now, what happened, and why a flow did nothing: *which lights are on?*, *why didn't this run last night?*
+- turn things on and off, and run scenes and flows
+- make or change another flow, scene, dashboard or floorplan, and areas and zones
+- play music by its name with Spotify, and look something up on the internet
+
+It asks for your yes before it unlocks or opens something, or deletes anything., or changes what is under **Configuration**. It can only see and do what you may yourself.
+
 ## The AI remembers how you like it
 
 Tell the AI once how you like things done, and it does so in every new flow. It needs [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/openai/).
@@ -47,14 +58,22 @@ Every list goes from A to Z. Type in **Search** at its top to find something in 
 
 ## Several devices in one card
 
-- **Control a group** turns the lights, plugs and switches you choose on or off, or opens and closes blinds. Give the group a name, press **Choose Devices** and press them. With **On** you can set the brightness of its lights.
+- **Control a group** turns the lights, plugs and switches you choose on or off, or opens and closes blinds. Give the group a name, press **Choose Devices** and press them. With **On** you can set the brightness of its lights. **A setting** gives them all the same value, such as a brightness or a temperature.
+- **A group is** checks many devices at once: any light is on, all doors are closed, none of the windows is open. **All lights** includes those you add later.
+- **A group changes** starts the flow when any of them, all of them or none of them is so, for example when the last light goes off. **Wait until** can wait for a group too.
 - **Turn an area on or off** does it for a room. **The whole home** is for all its lights, also those you add later.
 
-The AI does the same: "turn off all the lights at midnight" is one card.
+A lamp behind a wall display or a double switch counts as a lamp of its own. After a group card, the texts of the flow can say **Which ones** and **How many**: `Still on: {Which ones}` becomes `Still on: Kitchen light, Hall lamp`.
+
+The AI does the same: "at 11, tell me which lights are still on" is three cards.
+
+## Compare with another device
+
+Under **Value from**, choose **A device** or **A variable** instead of a fixed value, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another. **Plus** adds to that value, or takes away from it.
 
 ## Wait until something is so
 
-**Wait until** holds the flow until a device or a variable is as you say, until a time, until sunrise or sunset, or until someone is there or nobody is. If it is so already, the flow goes on at once.
+**Wait until** holds the flow until a device, a group or a variable is as you say, until a time, until sunrise or sunset, or until someone is there or nobody is. If it is so already, the flow goes on at once.
 
 <Shot name="wait-until" alt="A flow that reminds you every ten minutes until the window is closed" />
 
@@ -85,11 +104,11 @@ In **A device changes**:
 
 ## Variables
 
-A variable is a value your flows keep, such as *Guest mode* or *Visitors today*. **Set a variable** makes one: give it a name, then set it, add to it, or switch it on and off. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0. One that no card names any more is forgotten.
+A variable is a value your flows keep, such as *Guest mode* or *Visitors today*. **Set a variable** makes one: give it a name, then set it, add to it, switch it on and off, or keep a **Text** with values in it. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0. One that no card names any more is forgotten.
 
 ## Values in a text
 
-In **Send a notification**, **Send a web request** and **Send an MQTT message**, choose **Insert a value…** to put a device's value, a variable, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
+In **Send a notification**, **Send a web request**, **Send an MQTT message** and the **Text** of **Set a variable**, choose **Insert a value…** to put a device's value, a variable, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
 
 ## Other systems
 
@@ -145,7 +164,7 @@ Cards snap to the dots when you drag them. **Tidy Up** lines up the whole flow i
 
 </Steps>
 
-- The AI knows what started the flow, what the flow did so far, every device's state and last changes, and the time. It doesn't search the internet, and it can't change anything in your home.
+- The AI knows what started the flow, what the flow did so far, how the last runs of your flows went, every device's state and last changes, and the time. It can look something up on the internet. It can't change anything in your home.
 - That information goes to the AI you connected, each time the card runs, and counts towards your plan with it.
 - With several AIs connected, choose which one writes.
 - It takes some seconds. If the AI doesn't answer within 90 seconds, a plain notification with what started the flow is sent instead, and **Runs** says why.

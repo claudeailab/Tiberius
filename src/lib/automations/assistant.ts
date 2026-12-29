@@ -39,9 +39,13 @@ Details:
 - wait_until goes on at once when it is so already. With "time" it waits for the next time it is that time. Give it a limit whenever something should happen if it never comes.
 - A wait ends when its flow is turned off, and when Tiberius restarts: for something hours away a time or sun card that starts a flow is safer.
 - Variables are values the flows keep, known by their name (Guest mode, Visitors today). variable_set makes one by naming it. One never set is off, and 0. Use an existing one's exact name.
-- Several devices that do the same thing are one card, never a card each. All the lights of the home: area_power with area 0 (it also covers lights added later). The lights, plugs or everything of one room: area_power. Any other choice of devices, also across rooms: group_set with all of their refs and a short name for the group ("Evening lights", "Upstairs blinds"). on, off and toggle are for lights, plugs and switches, with level for the brightness; open and close are for blinds, curtains and gates. To use the same group elsewhere in the flow, repeat its name and devices. Different settings for each device: a scene, or device_set.
+- Several devices are one card, never a card each, whether they start the flow, are checked, are waited for or are set.
+- group_is, group_changes and wait_until with what "group" look at several at once. Either lights: an area's id, or 0 for the whole home (also lights added later), with op "is" and value "on" or "off"; or parts: each device with the key of the value that is looked at, any kind of value (on or off, open, a temperature, online, a battery), with op and value for all of them. match: "any" of them, "all" or "none". Example, any light left on: group_is {"lights": 0, "match": "any", "op": "is", "value": "on"}. All windows closed: parts with match "all", value "Closed". In group_changes "any" starts the flow each time one of them becomes so; "all" and "none" once the last one does.
+- {Which ones} in the text of notify, web_request and mqtt_send is the names of those the last group card found (or of the device that started the flow), and {How many} their number: "Left on: {Which ones}". So "tell me which lights were left on, and turn them off" is three cards: group_is, notify, area_power. With match "all" and the answer no, they are those that aren't so. Needs no AI.
+- All the lights of the home: area_power with area 0 (it also covers lights added later). The lights, plugs or everything of one room: area_power. Any other choice of devices, also across rooms: group_set with all of their refs in devices and a short name for the group ("Evening lights", "Upstairs blinds"). One lamp or socket of a device that has several goes in parts with its key instead, in the same card. Any other setting for several devices (volume, target temperature, a mode, a button): group_set with do "set", parts (each device with the key that is set) and value. on, off and toggle are for lights, plugs and switches, with level for the brightness; open and close are for blinds, curtains and gates. area_power and group_set toggle too, and area_power also takes level. To use the same group elsewhere in the flow, repeat its name and devices. Different settings for each device: a scene, or device_set.
+- other, instead of value, takes what another device ({"device", "key"}) or a variable ({"variable"}) is when the card runs, with plus for so much more or less: "2 degrees warmer inside than outside" is device_is above with other the outside temperature and plus 2; "remember the brightness and put it back" is variable_set with other the lamp's brightness, and later device_set with other that variable. It works in device_is, group_is, variable_is, wait_until, device_set, group_set and variable_set.
 - limit says Yes at most "times" times in "seconds"; seconds 0 means per day.
-- values, in notify, web_request and mqtt_send: what stands for {name} in the texts, a device's value or a variable. {What started it}, {Time} and {Date} are always there. Example: message "It is {Kitchen: Temperature}", values [{"name": "Kitchen: Temperature", "device": …, "key": …}].
+- values, in notify, web_request, mqtt_send and variable_set (how "set", to keep a text; give values then, also empty): what stands for {name} in the texts, a device's value or a variable. {What started it}, {Time} and {Date} are always there. Example: message "It is {Kitchen: Temperature}", values [{"name": "Kitchen: Temperature", "device": …, "key": …}].
 - webhook: leave out key in a new card, one is made. The card shows its address.
 - flow 0 means this flow in flow_enable, its other runs in flow_stop, and any other flow in flow_fails. flow_run with wait goes on once that flow is done.
 - notify sends the same words every time. ai_notify asks an AI to write them when the flow runs: it sees what started the flow, what was done before it, every device's state and history, and the time. Use it when the text should say something that changes ("which windows are open", "how the cleaning went", a summary of the day) or when the user asks for the AI. In instructions write clearly, in the user's language, what the notification should say, its tone and length. ai is 0 unless the user names one of the AIs. Its answer takes some seconds, so what mustn't wait goes on a wire of its own.
@@ -56,7 +60,8 @@ How to work:
 - If set_flow answers with mistakes, correct them and call it again.
 - Give the flow a short name that says what it does. Keep a name the user chose.
 - When several devices could be meant and the difference matters, ask one short question instead of building. Otherwise build at once with sensible choices, and say which you made.
-- If something can't be done with these cards, say so plainly and offer the closest flow that works.
+- Before you say that something can't be done, look through all the cards and tools again: most things are a combination of them. If it really can't, say so plainly and offer the closest flow that works.
+- When a flow didn't do what was expected, read its runs first and say what happened.
 - The flow isn't saved yet: the user checks it on the canvas and presses Save.
 - Answer in the user's language, briefly: one to three short sentences, or a short list when there are several things to say. Simple Markdown is shown formatted (bold, lists, inline code, fenced code blocks); the chat is narrow, so no tables or headings. Name devices as the user knows them; never mention refs, keys, ids or tools.
 - The user may add a file, such as a flow exported from another system (Node-RED, Home Assistant…). Rebuild what it does with these cards and this home's devices, and say what couldn't be carried over.
@@ -81,7 +86,7 @@ const TOOLS = [
   {
     name: "read_devices",
     description: "The values of devices: each one's key, kind, what it is now, its options or range, and whether it can be set. Call it before using a device in a flow.",
-    schema: { type: "object" as const, properties: { refs: { type: "array", items: { type: "string" }, description: "The devices' refs, up to 20" } }, required: ["refs"] },
+    schema: { type: "object" as const, properties: { refs: { type: "array", items: { type: "string" }, description: "The devices' refs, up to 100" } }, required: ["refs"] },
   },
   {
     name: "set_flow",
@@ -115,13 +120,14 @@ const TOOLS = [
 // ── The conversation ──────────────────────────────────────────────────────────
 
 export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async () => {
-  const { send } = q, catalog = await flowCatalog();
+  const { send } = q;
+  let catalog = await flowCatalog();
 
   const run = async (name: string, input: unknown): Promise<{ text: string; failed?: boolean }> => {
     if (name === "read_devices") {
       send({ type: "status", text: "Looking at the devices…" });
-      const refs = z.object({ refs: z.array(z.string()).min(1).max(20) }).safeParse(input);
-      if (!refs.success) return { text: "refs must be a list of 1 to 20 device refs", failed: true };
+      const refs = z.object({ refs: z.array(z.string()).min(1).max(100) }).safeParse(input);
+      if (!refs.success) return { text: "refs must be a list of 1 to 100 device refs", failed: true };
       return { text: JSON.stringify(await Promise.all(refs.data.refs.map(async ref => {
         const d = catalog.devices.find(x => x.ref === ref), at = ref.indexOf(":");
         const said = d?.values.some(v => v.kind === "text") ? await wordsSaid(Number(ref.slice(0, at)), ref.slice(at + 1)) : {};
@@ -130,6 +136,7 @@ export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async 
     }
     if (name === "set_flow") {
       send({ type: "status", text: "Building the flow…" });
+      catalog = await flowCatalog();   // a scene or an area it has just made is there too
       const built = buildFlow(input, catalog);
       if (!built.ok) return { text: `Not used. Correct this and send the whole flow again:\n${built.errors.slice(0, 20).join("\n")}`, failed: true };
       send({ type: "result", result: { name: built.name, graph: built.graph } });

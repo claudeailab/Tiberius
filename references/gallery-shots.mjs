@@ -3,7 +3,7 @@
 // Usage: node gallery-shots.mjs <folder> [page name regex]. What is in it: docs/src/data/gallery.json (a new page of the app goes in both).
 // One invented home for all of them: no real people, places or addresses.
 import { writeFileSync } from "fs";
-import { b, adminState, auth, sql, base, addAis, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, addNotices } from "./lib.mjs";
+import { b, adminState, auth, sql, base, addAis, addTalk, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, addNotices } from "./lib.mjs";
 
 const [folder, pick] = process.argv.slice(2), wanted = new RegExp(pick ?? "");
 const place = (table, id) => sql(`SELECT COUNT(*) FROM webapp_${table} WHERE id<=${id}`), ago = m => new Date(Date.now() - m * 6e4).toISOString();
@@ -11,7 +11,7 @@ const post = async (path, data) => { const r = await auth.request.post(base + pa
 const put = async (path, data) => { const r = await auth.request.put(base + path, { data }); if (!r.ok()) console.error(path, await r.text()); };
 
 // ---- The home ----
-const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "ai_memory", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
+const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "ai_memory", "ai_talks", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
 empty();
 for (const [p, n, of] of [["shelly", "Home", "4 devices"], ["tuya", "Smart Life", "3 devices"], ["reolink", "Front Door Camera", "1 device"], ["broadlink", "Living Room Remote", "2 devices"], ["roborock", "Roborock", "1 device"], ["unifi", "UniFi", "13 devices"], ["spotify", "Spotify", "1 device"], ["homepod", "Apple HomePod", "1 device"], ["matter", "Matter", "2 devices"], ["weather", "Weather", "Forecast up to date"]])
   sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${p}', '${n}', 'x', 'connected', '${of}', NOW())`);
@@ -75,7 +75,7 @@ const press = name => async p => { await p.getByRole("button", { name }).first()
 const user = sql("SELECT id FROM webapp_users WHERE username='alex.morgan'"), group = sql("SELECT id FROM webapp_permission_groups WHERE name='Household'"), at = (p, tab = "") => `/integrations/${place("integrations", ids[p])}${tab}`;
 const pages = [
   ["areas-home", "/", async p => { await p.waitForTimeout(500); }], ["devices", "/devices"], ["device-blinds", of("s4")], ["device-music", of("sp")], ["device-vacuum", of("vac")], ["device-camera", of("0")], ["integrations", "/integrations"], ["integration-network", at("unifi")], ["integration-ai", at("anthropic")],
-  ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["memory", "/flows/memory"], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
+  ["floorplans", "/floorplans"], ["chat", "/chat", async p => { addTalk(); await p.reload(); await p.waitForTimeout(900); }], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["memory", "/flows/memory"], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
   ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)], ["notifications", "/notifications", async p => { addNotices(); await p.reload(); await p.waitForTimeout(900); }],
   ["audit", "/audit"], ["microsoft-365", "/connect"], ["email", "/connect?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
   ...["visual", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],

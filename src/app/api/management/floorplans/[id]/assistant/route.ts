@@ -16,13 +16,13 @@ const image = z.number().int().positive().optional();
 const body = question.extend({ home: home.optional(), sketch: image, picture: image });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireAccess("floorplans:edit");
+  const user = await requireAccess("floorplans:edit");
   const plan = await find(ctx);
   if (!plan) return NextResponse.json({ error: "This floorplan was removed" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   const { home, sketch, picture, ...asked } = parsed.data;
-  return answer<HomeNow>(req, "floorplan", plan.id, asked, q => assist(q, plan.id, { home, sketch, picture }));
+  return answer<HomeNow>(req, user, "floorplan", plan.id, asked, q => assist(q, plan.id, { home, sketch, picture }));
 }
 
 // Forgets the talk

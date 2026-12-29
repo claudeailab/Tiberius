@@ -63,5 +63,5 @@ export async function soloist(expired = false): Promise<string> {
 // its own loader starts them. The loader comes from a table, never from a comparison: the build answers those with its own
 // machine's processor (x86), and the image for ARM comes from the same build (scripts/check-arch.mjs)
 export const SOUND = process.env.TIBERIUS_SOUND_DIR || "/opt/sound/lib";
-export const LOADER = path.join(SOUND, { x64: "ld-linux-x86-64.so.2", arm64: "ld-linux-aarch64.so.1" }[os.arch() as string] ?? "");
+export const LOADER = path.join(/* turbopackIgnore: true */ SOUND, { x64: "ld-linux-x86-64.so.2", arm64: "ld-linux-aarch64.so.1" }[os.arch() as string] ?? "");
 export const run = (program: string, args: string[]) => ["--library-path", SOUND, program, ...args];

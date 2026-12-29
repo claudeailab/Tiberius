@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { failed } from "@/components/integrations/device-ui";
+import { ConversationBar, ConversationButton, useConversation, type Spoken } from "@/components/voice/Conversation";
+import { Dictate, LISTENING, added } from "@/components/voice/Dictate";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -52,14 +54,16 @@ export function useTalk(address: string | null, speaker: string) {   // null: wh
   useLive("talk", m => { if (m.speaker === speaker && !running.current) read(); });
   useLive("connected", () => { if (!running.current) read(); });
 
-  async function ask(text: string) {
-    if (running.current) return;
+  // aloud: said in a conversation. Gives what is read aloud of the answer
+  async function ask(text: string, aloud?: boolean): Promise<Spoken> {
+    const spoken: Spoken = { say: "" };
+    if (running.current) return spoken;
     const mine = running.current = new AbortController();
     let last: Asking = { text, status: "Thinking…" };
     const set = (f: Partial<Asking>) => { last = { ...last, ...f }; setAsking(last); };
     set({});
     try {
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: mine.signal });
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, aloud }), signal: mine.signal });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The AI didn't answer");
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = "";
@@ -69,18 +73,23 @@ export function useTalk(address: string | null, speaker: string) {   // null: wh
         for (const line of lines) if (line) {
           const e = JSON.parse(line) as VoiceEvent;
           if (e.type === "status") set({ status: e.text });
-          else if (e.type === "confirm") set({ confirm: { id: e.id, what: e.what } });
-          else if (e.type === "error") set({ error: e.error });
+          else if (e.type === "confirm") { spoken.say = `${e.what.join(", ")}?`; set({ confirm: { id: e.id, what: e.what } }); }
+          else if (e.type === "answer") spoken.say = e.text;
+          else if (e.type === "bye") spoken.bye = true;
+          else if (e.type === "did" && e.failed.length) Object.assign(spoken, { say: e.failed.join(". "), failed: true });
+          else if (e.type === "error") { Object.assign(spoken, { say: e.error, failed: true }); set({ error: e.error }); }
         }
         if (done) break;
       }
     } catch (err) {
       set({ error: mine.signal.aborted ? "Stopped" : err instanceof Error && !/fetch|network|load failed/i.test(err.message) ? err.message : "The connection was lost. Send it again" });
+      Object.assign(spoken, { say: mine.signal.aborted ? "" : last.error, failed: true });
     }
     // Answered: it is in what was said now. Otherwise it stays, with the reason
     await read();
     running.current = null;
     setAsking(last.error || last.confirm ? last : null);
+    return spoken;
   }
 
   async function settle(yes: boolean) {
@@ -127,6 +136,8 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
   const edit = useMay()("devices:edit");
   const { talk, find, setFind, asking, ask, settle, forget, older, stop, dismiss } = chat;
   const [text, setText] = useState("");
+  const [listening, setListening] = useState(false);
+  const talking = useConversation(said => ask(said, true));
   const [open, setOpen] = useState<"find" | "notes" | "forget" | null>(null);
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -183,15 +194,17 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
         </div>
       </div>
 
-      {talk?.thinks && (
+      {talk?.thinks && (talking.on ? <div className="shrink-0 rounded-xl border border-input bg-card p-1.5"><ConversationBar talk={talking} /></div> : (
         <form onSubmit={e => { e.preventDefault(); send(); }} className="flex shrink-0 items-end gap-1.5 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
-          <textarea value={text} rows={1} maxLength={MAX_TYPED} onChange={e => setText(e.target.value)} aria-label={`Type to ${name}`} placeholder="Type instead of speaking…" enterKeyHint="send"
+          <textarea value={text} rows={1} maxLength={MAX_TYPED} onChange={e => setText(e.target.value)} aria-label={`Type to ${name}`} placeholder={listening ? LISTENING : "Type instead of speaking…"} enterKeyHint="send"
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
             className="block max-h-32 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground" />
+          <Dictate onListening={setListening} onWords={words => setText(t => added(t, words, MAX_TYPED))} className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8" />
+          {!waiting && <ConversationButton talk={talking} className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8" />}
           {waiting ? <Button type="button" size="icon" variant="outline" onClick={stop} aria-label="Stop" className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8"><Square className="h-3.5 w-3.5" /></Button>
             : <Button type="submit" size="icon" disabled={!text.trim()} aria-label="Send" className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8"><ArrowUp className="h-4 w-4" /></Button>}
         </form>
-      )}
+      ))}
 
       <Dialog open={open === "notes" && notes.length > 0} onOpenChange={o => { if (!o) setOpen(null); }}>
         <DialogContent>

@@ -1,0 +1,60 @@
+---
+title: Chat
+description: One chat that knows your whole system and does what you ask, from a check of every flow to new firmware.
+---
+import Shot from '../../../components/Shot.astro';
+
+**Automations → Chat** is the AI that manages all of Tiberius. Ask it, or tell it what you want done. It needs [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/openai/).
+
+<Shot name="chat" alt="The Chat: a check of every flow, and the firmware of three devices updated" />
+
+## What you can ask for
+
+| Ask for | For example |
+|:--|:--|
+| Checks | "Check the whole system and tell me what needs attention" |
+| Conflicts | "Do any of my flows work against each other?" |
+| Firmware | "Update every device that has an update" |
+| Why | "Why didn't the garden lights turn on last night?" |
+| Many changes at once | "Put every device without an area into the right one" |
+| Cameras | "Look at the driveway camera: is a car there?" |
+| Anything you can build | "Make a dashboard for the kitchen, and a flow that closes the blinds at sunset" |
+| Settings | "Set the time to 24 hours" |
+
+It works with every page of Tiberius, its log and these guides, so it can also tell you how something is done.
+
+## What it asks first
+
+It asks for your yes before it:
+
+- unlocks or opens something
+- deletes anything
+- changes what is under **Configuration**
+- changes something after it searched the internet
+
+Everything else it does at once. The [audit log](../../setup/users/) shows it under your name.
+
+## Who can use it
+
+Administrators have it. For others, turn on **Chat** in their [access](../../setup/users/). It sees and does only what that person may. Each person has a chat of their own.
+
+## Good to know
+
+- **It goes on without you.** Close the page or lock your phone: the answer is there when you come back. **Stop** ends it.
+- **Sign-ins stay with you.** Signing in to an account, scanning a code and downloading a file are done on their page. It tells you which.
+- **A firmware update** is started by the Chat and done by the device, which is away for a few minutes.
+- **The other AI chats**, in flows, scenes, dashboards and floorplans, can do the same.
+
+## Talk instead of typing
+
+Every chat has a microphone beside **Send**. Press it, talk, and press it again. Your words appear in the box: check them, then send.
+
+### Conversation
+
+The button beside the microphone starts a conversation, in every chat. Talk, and it answers aloud and listens again, hands-free.
+
+- **It is sent** when you stop talking.
+- **Press the round button** to send at once, or to stop its answer and talk.
+- **It ends** when you say goodbye, press **End**, say nothing for about 12 seconds, or leave the page. What the Chat is doing then goes on.
+
+Both need [ElevenLabs](../../integrations/elevenlabs/), and the iPhone app or Tiberius's [HTTPS address](../https/).

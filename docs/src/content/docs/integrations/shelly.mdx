@@ -42,6 +42,16 @@ Then run `docker compose up -d`. When you change your Shelly password, the key c
 </TabItem>
 </Tabs>
 
+## BLU sensors, without the wait
+
+A BLU door, motion or temperature sensor speaks only Bluetooth. The Shelly cloud passes on what it says, which can take about 10 seconds. So Tiberius lets your other Shellys listen for it, and a door shows the moment it opens.
+
+- **It sets itself up.** Each Shelly with Bluetooth (Gen2 and later) on your network gets a small script, `Tiberius Bluetooth`. It only passes on what your own sensors say. When Home Assistant's Bluetooth script runs on a Shelly, Tiberius uses that one instead.
+- **It needs** Bluetooth turned on there, no local password, and room for one more script: a Shelly runs only a few at a time.
+- **An encrypted sensor** still comes through the cloud.
+- **Which way it takes** is on the sensor's page, under **Connection**.
+- **Delete the integration** and the scripts go too.
+
 ## What you add to a Shelly
 
 Some Shellys take other devices. Add those in the Shelly app or on the Shelly's own web page, and they show in Tiberius by themselves:
@@ -191,4 +201,4 @@ The protocols come from [IRremoteESP8266](https://github.com/crankyoldgit/IRremo
 - **Colour lights** have a switch and brightness. The colour is shown but not set.
 - **Everything else it reports**, on the device's page, lists what has no reading of its own, and what couldn't be read with the reason.
 
-<p class="checked">Checked December 2026: <a href="https://shelly-api-docs.shelly.cloud/cloud-control-api/">Shelly Cloud API</a>, <a href="https://shelly-api-docs.shelly.cloud/gen2/DynamicComponents/">Shelly: dynamic components</a>, <a href="https://github.com/crankyoldgit/IRremoteESP8266">IRremoteESP8266 2.9.0</a></p>
+<p class="checked">Checked December 2026: <a href="https://bthome.io/format/">BTHome format</a>, <a href="https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Script/">Shelly: scripts</a>, <a href="https://shelly-api-docs.shelly.cloud/cloud-control-api/">Shelly Cloud API</a>, <a href="https://shelly-api-docs.shelly.cloud/gen2/DynamicComponents/">Shelly: dynamic components</a>, <a href="https://github.com/crankyoldgit/IRremoteESP8266">IRremoteESP8266 2.9.0</a></p>

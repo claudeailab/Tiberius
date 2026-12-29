@@ -115,6 +115,9 @@ const addNotices = () => {
   sql("DELETE FROM webapp_notices");
   rows.forEach(([area, title, body, since, ended], n) => sql(`INSERT INTO webapp_notices (fact,area,need,title,body,href,since,ended) VALUES ('shot|${n}|','${area}','devices','${title.replace(/'/g, "''")}','${body.replace(/'/g, "''")}','/devices',NOW() - INTERVAL ${since} MINUTE,${ended ? `NOW() - INTERVAL ${ended} MINUTE` : "NULL"})`));
 };
+// What everyone said in the Chat and was answered
+const TALK = [{ role: "user", text: "Look through my flows for conflicts" }, { role: "assistant", text: "I read all 14. One pair works against each other:\n\n- **Hall light at night** turns the hall light on at 23:00, and **Everything off** turns it off in the same minute. I suggest 22:55 for Everything off.\n\nThe other 12 are in order, and their last runs were done." }, { role: "user", text: "Do that, and update the firmware" }, { role: "assistant", text: "Everything off now runs at 22:55. Three devices had an update:\n\n| Device | Area | Now |\n|---|---|---|\n| Kitchen Lights | Kitchen | Updating |\n| Garden Lights | Garden | Updating |\n| Boiler | Utility room | Updating |\n\nEach is back in a few minutes." }];
+const addTalk = () => sql(`REPLACE INTO webapp_ai_talks (kind, target_id, messages) SELECT 'chat', id, CONVERT(UNHEX('${Buffer.from(JSON.stringify(TALK)).toString("hex")}') USING utf8mb4) FROM webapp_users`);
 const removeAis = () => sql("DELETE FROM webapp_integrations WHERE provider IN ('anthropic', 'openai')");
 
 function sampleRows() {
@@ -638,7 +641,7 @@ const scenes = [
     } },
   // What one person may do, section by section
   { image: "access", path: "/security", admin: true, ...people, run: async p => {
-    await p.setViewportSize({ width: 1280, height: 800 });
+    await p.setViewportSize({ width: 1360, height: 850 });
     await p.getByRole("button", { name: "Add User" }).click();
     await p.getByRole("menuitem", { name: "Local user" }).click();
     await p.getByLabel("Username").fill("casey"); await p.getByLabel("Display name").fill("Casey Bell"); await p.getByLabel("Password").fill("not-a-real-one");
@@ -675,6 +678,15 @@ const scenes = [
       await p.getByLabel("Message to the AI").fill("At sunset turn on the kitchen lights and tell me");
       await p.keyboard.press("Enter");
       await p.getByText("Check it and press Save").waitFor();
+    } },
+  // The Chat, with a talk that is given here
+  { image: "chat", path: "/api/health", admin: true,
+    before() { addAis(); addTalk(); },
+    after: () => { sql("DELETE FROM webapp_ai_talks WHERE kind = 'chat'"); removeAis(); },
+    async run(p) {
+      await p.setViewportSize({ width: 1100, height: 688 });
+      await p.goto(`${base}/chat`, { waitUntil: "networkidle" });
+      await p.getByText("back in a few minutes").waitFor();
     } },
   // What the AI remembers for every flow
   { image: "memory", path: "/api/health", admin: true,

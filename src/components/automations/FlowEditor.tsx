@@ -194,6 +194,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     return () => media.removeEventListener("change", update);
   }, []);
 
+  const readAgain = useRef(() => {});
   useEffect(() => {
     let again: ReturnType<typeof setTimeout> | undefined, gone = false, told = false, tries = 0;
     const read = () => fetch("/api/automations/flows/catalog", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null).then((c: Catalog | null) => {
@@ -212,6 +213,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
       requestAnimationFrame(() => requestAnimationFrame(() => flow.fitView(fitRef.current)));
     });
     read();
+    readAgain.current = () => { clearTimeout(again); read(); };
     return () => { gone = true; clearTimeout(again); };
   }, [flow]);
 
@@ -355,8 +357,15 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     setEditing(null);
     edited();
     refit();
+    readAgain.current();
   }, [refit, edited]);
   const chat = useAiChat({ place: "flow", url: `/api/automations/flows/${initial.id}`, said, ais, now: () => ({ name, graph: graph() }), onResult: showFlow });
+  // The AI can make scenes, areas and other flows too: the lists cards choose from are read again after each answer
+  const answering = chat.status !== null, answered = useRef(false);
+  useEffect(() => {
+    if (answered.current && !answering) readAgain.current();
+    answered.current = answering;
+  }, [answering]);
 
   async function save(quiet = false) {
     const incomplete = nodes.find(n => !isComplete(n.data, catalog));

@@ -1,11 +1,11 @@
-// What was said to the AI about each flow, scene, dashboard and floorplan, so that the talk goes on the next time it is opened
-import { and, eq } from "drizzle-orm";
+// What was said to the AI about each flow, scene, dashboard and floorplan, and by each person in the Chat, so that the talk goes on the next time it is opened
+import { and, eq, notInArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { ai_talks, dashboards, floorplans, flows, scenes } from "@/lib/db/schema";
+import { ai_talks, dashboards, floorplans, flows, scenes, users } from "@/lib/db/schema";
 import { stillNoted } from "./memory";
 import type { Said } from "./types";
 
-const ABOUT = { flow: flows, scene: scenes, dashboard: dashboards, floorplan: floorplans };
+const ABOUT = { flow: flows, scene: scenes, dashboard: dashboards, floorplan: floorplans, chat: users };   // chat: a person's own talk, by their id
 export type TalkAbout = keyof typeof ABOUT;
 
 const KEEP = 60, KEEP_CHARACTERS = 1_000_000;   // the newest messages, and pasted files can be long
@@ -29,3 +29,6 @@ export async function addToTalk(kind: TalkAbout, id: number, said: Said[]) {
 export async function deleteTalk(kind: TalkAbout, id: number) {
   await db.delete(ai_talks).where(about(kind, id));
 }
+
+// The talks of people who are gone, at each start
+export const dropLeftTalks = () => db.delete(ai_talks).where(and(eq(ai_talks.kind, "chat"), notInArray(ai_talks.targetId, db.select({ id: users.id }).from(users))));

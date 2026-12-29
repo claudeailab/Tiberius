@@ -16,13 +16,13 @@ const find = async (ctx: Ctx) => getDashboard(Number((await ctx.params).id));
 const body = question.extend({ name: z.string().max(100), layout });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireAccess("dashboards:edit");
+  const user = await requireAccess("dashboards:edit");
   const d = await find(ctx);
   if (!d) return NextResponse.json({ error: "This dashboard was deleted" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   const { name, layout: l, ...asked } = parsed.data;
-  return answer<DashboardNow>(req, "dashboard", d.id, asked, q => assist(q, { name, layout: l }));
+  return answer<DashboardNow>(req, user, "dashboard", d.id, asked, q => assist(q, { name, layout: l }));
 }
 
 // Forgets the talk

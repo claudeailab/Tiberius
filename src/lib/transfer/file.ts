@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { areaInput } from "@/lib/location/area-types";
 import { zoneInput } from "@/lib/location/zone-types";
-import { flowInput, type FlowGraph, type TextValue } from "@/lib/automations/flow-types";
+import { flowInput, type FlowGraph, type Other, type Part, type TextValue } from "@/lib/automations/flow-types";
 import { sceneInput } from "@/lib/automations/scene-input";
 import type { SceneAction } from "@/lib/automations/scene-types";
 import { floorplan, planName, type Floorplan } from "@/lib/floorplan/types";
@@ -82,6 +82,9 @@ function rewriteParams(p: Record<string, unknown>, to: To) {
   const next = { ...p };
   if (typeof p.device === "string") next.device = key(p.device, to);
   if (Array.isArray(p.devices)) next.devices = (p.devices as string[]).map(k => key(k, to));
+  if (Array.isArray(p.parts)) next.parts = (p.parts as Part[]).map(x => ({ ...x, device: key(x.device, to) }));
+  if (p.other && (p.other as Other).device) next.other = { ...p.other, device: key((p.other as Other).device!, to) };
+  if (p.lights) next.lights = to.area(Number(p.lights));         // 0: the whole home
   if (Array.isArray(p.values)) next.values = (p.values as TextValue[]).map(v => v.device ? { ...v, device: key(v.device, to) } : v);
   if (typeof p.broker === "number") next.broker = to.integration(p.broker);
   if (p.person) next.person = to.person(Number(p.person));   // 0: anyone

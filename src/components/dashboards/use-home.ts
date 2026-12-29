@@ -39,11 +39,12 @@ export function useHome() {
     }).catch(() => toast.error("The devices couldn't be read"));
   }, []);
   const readContext = useCallback(() => { fetch("/api/management/dashboards/context").then(async r => { if (r.ok) setContext(await r.json()); }).catch(() => {}); }, []);
-  useEffect(() => {
-    readDevices();
+  // What isn't told live: scenes, zones, plans and areas
+  const readRest = useCallback(() => {
     readContext();
     fetch("/api/location/areas").then(r => r.json()).then(j => setAreas(j.areas ?? [])).catch(() => {});
-  }, [readDevices, readContext]);
+  }, [readContext]);
+  useEffect(() => { readDevices(); readRest(); }, [readDevices, readRest]);
   // The live stream opened again after a break: read once for what was missed
   useLive("connected", () => { readDevices(); readContext(); });
   useLive("people", people => setContext(c => ({ ...c, people })));
@@ -54,7 +55,7 @@ export function useHome() {
     for (const device of m.devices) next[`${m.integration.id}:${device.id}`] = { integration: m.integration, device };
     return next;
   }));
-  return { devices, setDevices, context, areas };
+  return { devices, setDevices, context, areas, readRest };
 }
 
 // What cards and a floorplan do with those devices, through the API of who is signed in

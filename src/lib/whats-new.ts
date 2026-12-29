@@ -229,4 +229,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to open what it is about, or dismiss it. Earlier keeps the last 30 days.",
     image: "notices",
   },
+  {
+    date: "2026-12-29",
+    title: "Chat: ask for anything",
+    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate instead of typing, or have a spoken conversation. It asks before it unlocks or deletes anything. It needs Anthropic or OpenAI in Integrations, and talking needs ElevenLabs.",
+    image: "chat",
+  },
 ];

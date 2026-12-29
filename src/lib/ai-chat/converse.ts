@@ -7,10 +7,13 @@ import { askCodex } from "@/lib/integrations/codex";
 import { SignInEnded } from "@/lib/errors";
 import { getIntegration } from "@/lib/integrations/store";
 import { withMemory } from "./memory";
+import type { Who } from "@/lib/voice/hands";
 import type { TalkAbout } from "./talks";
 import { MAX_MESSAGE, type ChatEvent, type Said } from "./types";
 
 export interface Question<T> { ai: number; user?: number; about?: { kind: TalkAbout; id: number; follow?: true };   // follow: it follows the memory but doesn't add to it (voice, where nothing shows it)
+  who?: Who;   // in a chat: who asks. With it the AI can do everything else in Tiberius too (hands.ts)
+  aloud?: boolean;   // said, and the answer is read aloud
   before: Said[]; text: string; send: (e: ChatEvent<T>) => void; signal: AbortSignal; model?: string; effort?: string }   // model, effort: instead of the integration's own
 export interface Subject extends Pick<AiQuestion, "tools" | "run" | "rounds" | "pictures" | "web"> {
   system: string;
@@ -26,16 +29,22 @@ function recent(before: Said[], text: string) {
   return all;
 }
 
-export async function converse<T>({ ai: id, about, before, text, send, signal, ...other }: Question<T>, prepare: () => Promise<Subject>) {
+// In the conversation mode of a chat (components/voice/Conversation.tsx)
+const ALOUD = `<spoken>The user is talking with you: speech recognition wrote this down, so a word may be wrong, and your answer is read aloud. Then the user is listened to again. Answer as people talk, in one to three short sentences: no lists, tables, headings, formatting or symbols. Do the work as completely as ever; of a long result say the most important, and offer the rest. What is heard may not be meant for you, such as a television. When that is clear, or the user is finished ("thanks, that's all", "stop", "goodbye"), call end.</spoken>`;
+const END = { name: "end", description: "Ends the spoken conversation.", schema: { type: "object" as const, properties: {} } };
+
+export async function converse<T>({ ai: id, about, who, aloud, before, text, send, signal, ...other }: Question<T>, prepare: () => Promise<Subject>) {
   const ai = await getIntegration(id);
   const model = ai && isAiIntegration(ai) && (other.model ?? ai.config.model);
   if (!ai || !isAiIntegration(ai) || !model) { send({ type: "error", error: "This AI isn't connected any more. Reload the page" }); return; }
   send({ type: "status", text: "Getting ready…" });
   const { system: own, current, endings, other: another, ...subject } = await prepare();
-  const memory = about && another && about.kind !== "floorplan" ? await withMemory({ kind: about.kind, id: about.id }, send, another, about.follow) : null;
-  // Last, so that what comes before it stays the same for the provider's cache
-  const system = memory ? `${own}\n\n${memory.system}` : own, mine = new Set(memory?.tools.map(t => t.name));
-  const rest = memory ? { ...subject, tools: [...subject.tools, ...memory.tools], run: (async (name, given) => (mine.has(name) ? memory : subject).run(name, given)) as typeof subject.run } : subject;
+  const memory = about && another && about.kind !== "floorplan" && about.kind !== "chat" ? await withMemory({ kind: about.kind, id: about.id }, send, another, about.follow) : null;
+  // Loaded only now: they build with these same chats
+  const all = about && who ? await (await import("@/lib/voice/hands")).withHands(who, about, { ai: id, model: other.model, effort: other.effort }, signal, text => send({ type: "status", text })) : null;
+  // The memory last, so that what comes before it stays the same for the provider's cache
+  const more = [all, memory].filter(x => x !== null), system = [own, ...more.map(x => x.system)].join("\n\n");
+  const rest = { ...subject, tools: [...subject.tools, ...more.flatMap(x => x.tools), ...(aloud ? [END] : [])], rounds: subject.rounds + (all ? 12 : 0), run: (async (name, given) => aloud && name === "end" ? (send({ type: "bye" }), { text: "It ends after your answer" }) : (more.find(x => x.tools.some(t => t.name === name)) ?? subject).run(name, given)) as typeof subject.run };
   // The program takes one question: what was said before goes with it
   const said = recent(before, text).map(m => `<${m.role}>\n${m.text}\n</${m.role}>`).join("\n");
   const openai = ai.config.provider === "openai";
@@ -43,7 +52,7 @@ export async function converse<T>({ ai: id, about, before, text, send, signal, .
   const ask = async () => {
     const ended = await (openai ? askCodex : askClaude)(keeper(ai), {
       ...rest, run: (...call) => { begun = true; return rest.run(...call); }, signal, system, model, effort: other.model ? other.effort : ai.config.effort,
-      prompt: `${said ? `<conversation_so_far>\n${said}\n</conversation_so_far>\n\n` : ""}${current}\n\n${text}`,
+      prompt: `${said ? `<conversation_so_far>\n${said}\n</conversation_so_far>\n\n` : ""}${current}${all?.current && `\n${all.current}`}${aloud ? `\n${ALOUD}` : ""}\n\n${text}`,
       text: words => { begun = true; send({ type: "text", text: words }); }, busy: () => send({ type: "status", text: `${openai ? "ChatGPT" : "Claude"} is busy, trying again…` }),
     });
     if (ended !== "done") send({ type: "error", error: ended === "declined" ? "The AI declined to answer this. Try to say it differently" : endings[ended] });
