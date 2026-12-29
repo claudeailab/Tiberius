@@ -1683,17 +1683,19 @@ const scenes = [
     } },
   // A camera on a dashboard, with the setting that keeps its video open
   { image: "camera-ready", path: "/api/health", admin: true,
-    async before() { await scenes.find(x => x.image === "showcase").before.call(this); this.home.groups[0].integration.provider = "reolink"; },
-    after: () => scenes.find(x => x.image === "showcase").after(),
+    before() { this.ids = sampleRows(); },
+    after: () => sql("DELETE FROM webapp_integrations"),
     async run(p) {
+      const integration = { id: Number(this.ids.reolink), provider: "reolink", name: "Front Door Camera", method: "local", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() };
+      const device = { id: "0", name: "Garden Camera", model: "RLC-810A", kind: "camera", online: true, via: "local", live: true, changedAt: null, controls: [], readings: [], details: [["Model", "RLC-810A"], ["IP address", "192.0.2.20"]].map(([label, value]) => ({ label, value })) };
+      await p.route("**/api/live", r => r.abort());
+      await p.route("**/live?*", r => r.abort());
+      await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
+      await p.route("**/devices/0?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
       await p.setViewportSize({ width: 1280, height: 720 });
-      await this.home.answer(p, this.dash);
-      await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: this.home.groups } }));
-      await p.goto(`${base}/dashboards/${numberOf(this.dash.token)}`, { waitUntil: "load" });
-      await p.waitForTimeout(1500);
-      await p.locator("[data-card]").nth(2).click();
-      await p.getByRole("button", { name: "Loading" }).click();
-      await p.waitForTimeout(900);
+      await p.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
+      await p.locator("img[alt^=Live]").waitFor();
+      await p.getByRole("switch", { name: "Show at once" }).waitFor();
     } },
   { image: "wall-dashboard", path: "/api/health", admin: true,
     before() { return scenes.find(x => x.image === "showcase").before.call(this); },

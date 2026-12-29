@@ -4,6 +4,7 @@ import { DEVICES_SHOWN } from "@/lib/permissions";
 import { integrations } from "@/lib/db/schema";
 import { idOf } from "@/lib/numbers";
 import { openDevice } from "@/lib/integrations";
+import { heldReady } from "@/lib/integrations/camera-ready";
 import { deviceEvents } from "@/lib/integrations/history";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { getIntegration, isAlone, summarize } from "@/lib/integrations/store";
@@ -23,10 +24,10 @@ export default async function Page({ params }: { params: Promise<{ device: strin
   if (!integration) notFound();
   const deviceId = segment.slice(dash + 1);
   const known = openDevice(integration, deviceId);
-  const [alone, events] = await Promise.all([isAlone(integration), deviceEvents(integration.id, deviceId, 1, DEFAULT_PAGE_SIZE)]);
+  const [alone, ready, events] = await Promise.all([isAlone(integration), heldReady(integration.id, deviceId), deviceEvents(integration.id, deviceId, 1, DEFAULT_PAGE_SIZE)]);
   return (
     <div className={pageWrapper}>
-      <DevicePage key={`${integration.id}:${deviceId}`} integration={summarize(integration)} known={known && { ...known, ...events }} alone={alone} deviceId={deviceId} />
+      <DevicePage key={`${integration.id}:${deviceId}`} integration={summarize(integration)} known={known && { ...known, ...events }} alone={alone} ready={ready} deviceId={deviceId} />
     </div>
   );
 }

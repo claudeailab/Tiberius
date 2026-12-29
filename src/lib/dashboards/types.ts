@@ -75,7 +75,6 @@ export const card = z.preprocess(withParts, z.object({
   graph: z.boolean().optional(),                            // sensor
   volume: z.boolean().optional(),                           // media: its volume (shown when it fits)
   people: z.boolean().optional(),                           // map: where people are
-  ready: z.boolean().optional(),                            // camera: its video is kept open, so it shows at once (unless false)
   hours: z.number().int().min(1).max(168).optional(),      // sensor, history
   min: z.number().finite().optional(), max: z.number().finite().optional(),   // gauge
   bands: z.object({ low: z.boolean().optional(), yellow: z.number().finite(), red: z.number().finite() }).optional(),   // gauge: low: warns under its numbers (a battery), else from them up

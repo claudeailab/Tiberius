@@ -6,7 +6,7 @@ import { splitter, typeOf } from "./fmp4";
 
 // A camera's video, given to everyone who looks at it. The camera sends it once, however many screens show it. What came
 // since its last whole picture is kept, so who comes later sees something at once: a camera sends a whole picture only
-// every few seconds. A camera on a dashboard is held (camera-ready.ts): its video is there before anyone looks.
+// every few seconds. A camera is held (camera-ready.ts): its video is there before anyone looks.
 
 const LINGER = 30_000;                 // another page, or the next picture, finds the video still open
 const BEHIND = 16 * 1024 * 1024;       // more unsent than this: the page isn't keeping up

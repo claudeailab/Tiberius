@@ -596,12 +596,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-28",
-    title: "Cameras show at once on dashboards",
-    description: "Tiberius keeps the video of a dashboard's cameras open, so it is there when you look. To open one only when someone looks, press its card, then Loading. Works with Reolink cameras that aren't on a battery, and any camera with an RTSP address.",
-    image: "camera-ready",
-  },
-  {
-    date: "2026-12-28",
     title: "Dashboards open full screen with one press",
     description: "Press the full screen button at the top of a dashboard, or on it in the list, and it fills the screen at once. Esc brings you back. A dashboard opened by its link stays a normal page.",
     image: "full-screen",
@@ -641,5 +635,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Pages open at once",
     description: "Home, Devices, areas and every device open with what is known already, also right after an update, and change as each device answers. One that doesn't answer no longer holds up the rest. A small dot marks a device that takes longer than a second: until it goes, you see its last known state.",
     image: "instant-pages",
+  },
+  {
+    date: "2026-12-29",
+    title: "Every camera shows at once",
+    description: "Tiberius keeps the video of all your cameras open, not only of those on dashboards, so it is there wherever you look. To open one only when someone looks, turn off Show at once on its page, under Device info. Works with Reolink cameras that aren't on a battery, and any camera with an RTSP address.",
+    image: "camera-ready",
   },
 ];

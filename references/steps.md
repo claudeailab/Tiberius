@@ -1760,3 +1760,10 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Every switch a Tuya socket reported was drawn as an outlet, and a long name ran out of its button. The rule is in `powerSwitchesOf`, so cards, Home, dashboards, flows and voice agree. In a `SwitchTile` the icon gives its room to a long name: test with a name of five words.
 - The Local / Cloud chips came from a count of devices, so services without devices had none.
 - For colours, show only the thing itself, large: a mockup of whole pages made the chips too small to judge.
+
+## "Cameras still take a lot longer than Home Assistant that uses Frigate" (v0.1.291)
+
+- v0.1.276 held only the cameras on dashboards. On a camera's own page, an area or a floorplan the video was still opened first: 0.9 to 7.3 s measured with a whole picture every 4 and 10 s, against 0.5 to 1.2 s held. Now every camera is held.
+- Home Assistant's camera cards (`camera_view: auto`) show a still picture every 10 s, no video: compare the same thing.
+- One held camera: about 2% of a core, 37 to 39 MB resident (17 MB of its own).
+- Spotify: pressing Play already goes on where it last played. Look at what is there before offering it as something new.

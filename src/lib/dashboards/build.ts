@@ -15,7 +15,7 @@ const spec = z.object({
   ref: z.string().optional(), value: z.string().optional(), show: z.string().optional(),
   type: z.enum(PLAIN).optional(), text: z.string().max(2000).optional(), values: z.array(value).max(30).optional(), scene: z.number().int().optional(), floorplan: z.number().int().optional(),
   name: z.string().max(100).optional(), icon: z.string().optional(), color: z.string().optional(), alert: z.string().optional(),
-  people: z.boolean().optional(), ready: z.boolean().optional(),
+  people: z.boolean().optional(),
   hours: z.number().int().min(1).max(168).optional(), min: z.number().optional(), max: z.number().optional(), warn: z.object({ when: z.enum(["low", "high", "never"]), yellow: z.number().optional(), red: z.number().optional() }).optional(), days: z.number().int().min(0).max(7).optional(),
   w: z.number().int().min(1).max(COLS).optional(), h: z.number().int().min(1).max(MAX_ROWS).optional(),
 });
@@ -146,7 +146,6 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
     if (s.alert !== undefined) { if (!ALERT_RULES.some(r => r.value === s.alert)) errors.push(`${where}: alert is one of ${ALERT_RULES.map(r => r.value).join(", ")}`); else more.alert = savedRule(s.alert as AlertRule); }
     for (const k of ["hours", "min", "max", "days"] as const) if (s[k] !== undefined) more[k] = s[k];
     if (s.people !== undefined && range.type === "map") more.people = s.people;
-    if (s.ready !== undefined && range.type === "camera") more.ready = s.ready;
     if (s.warn) {
       const start = startBands(s.warn.when === "low", s.min ?? range.min ?? 0, s.max ?? range.max ?? 100);
       more.bands = s.warn.when === "never" ? undefined : { ...start, yellow: s.warn.yellow ?? start.yellow, red: s.warn.red ?? start.red };
@@ -229,7 +228,7 @@ export const describe = (name: string, l: Layout, devices: DeviceMap) => ({
       ...(c.entity ? { ...target(c.entity), device: resolve(c.entity, devices).name, show: stylesOf(c.entity, devices).find(s => inStyle(c, s))?.label ?? c.type }
         : { type: c.type === "text" ? c.size ?? "heading" : c.type === "entities" ? "list" : c.type === "history" ? "graph" : c.type === "button" ? "scene" : c.type }),
       ...(c.entities ? { values: c.entities.map(target) } : {}),
-      text: c.text, scene: c.sceneId, floorplan: c.planId, name: c.name || undefined, icon: c.icon || undefined, color: c.color || undefined, alert: ruleOf(c), hours: c.hours, days: c.days, people: c.people, ready: c.ready,
+      text: c.text, scene: c.sceneId, floorplan: c.planId, name: c.name || undefined, icon: c.icon || undefined, color: c.color || undefined, alert: ruleOf(c), hours: c.hours, days: c.days, people: c.people,
       min: c.min, max: c.max, warn: c.bands && { when: c.bands.low ? "low" : "high", yellow: c.bands.yellow, red: c.bands.red }, x: c.x, y: c.y, w: c.w, h: c.h,
     })),
   })),

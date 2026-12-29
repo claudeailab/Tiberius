@@ -36,6 +36,8 @@ import { AirProtocol } from "@/components/integrations/AirProtocol";
 import { sendAc } from "@/lib/integrations/ac";
 import { PLAY_FOUND, changesTrack, isMediaKey, mediaKey, sendMedia, startSong } from "@/lib/integrations/media";
 import type { MediaCommand, Song } from "@/lib/integrations/types";
+import { ShowAtOnce } from "@/components/integrations/ShowAtOnce";
+import { canHold } from "@/lib/integrations/camera-hold";
 import { AreaSelect } from "@/components/location/AreaSelect";
 import { Pack, type PackCard } from "@/components/Pack";
 import { cn } from "@/lib/utils";
@@ -94,7 +96,7 @@ const SCREEN_KEYS = ["ui:on", "ui:off"];
 // (with its history). While a read takes longer than a second, the dot of its state says so.
 // Its cards: what it does most (its switches, a cover's buttons, a camera's picture, its map); its other controls and
 // sensors; diagnostics and history; what it is. Pack arranges them to fit the screen.
-export function DevicePage({ integration, known, alone, deviceId }: { integration: IntegrationSummary; known: Loaded | null; alone: boolean; deviceId: string }) {
+export function DevicePage({ integration, known, alone, deviceId, ready }: { integration: IntegrationSummary; known: Loaded | null; alone: boolean; deviceId: string; ready: boolean }) {
   const { formatRecent } = useDateTime();
   const router = useRouter();
   // Back to the page the device was opened from (the list, an integration); straight from a link: to Devices
@@ -357,6 +359,7 @@ export function DevicePage({ integration, known, alone, deviceId }: { integratio
         <dt className="shrink-0 text-muted-foreground">Area</dt>
         <dd className="min-w-0 text-right"><AreaSelect integrationId={integration.id} deviceId={device.id} deviceName={device.name} /></dd>
       </div>
+      {canHold(integration.provider, device) && <ShowAtOnce integrationId={integration.id} deviceId={device.id} ready={ready} edit={edit} />}
       {device.through && (
         <div className="flex items-baseline justify-between gap-4 py-2">
           <dt className="shrink-0 text-muted-foreground">Added to</dt>

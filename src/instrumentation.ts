@@ -459,6 +459,19 @@ export async function register() {
       }
     }
 
+    // Until v0.1.290 a camera's card on a dashboard said whether its video is kept open: now the camera itself does
+    {
+      const { dashboards } = await import("./lib/db/schema");
+      const { eq, like } = await import("drizzle-orm");
+      for (const d of await db.select({ id: dashboards.id, layout: dashboards.layout }).from(dashboards).where(like(dashboards.layout, '%"ready":%'))) {
+        const layout = JSON.parse(d.layout) as { pages?: { cards?: { ready?: boolean; entity?: { integrationId: number; deviceId: string } }[] }[] };
+        const cards = (layout.pages ?? []).flatMap(p => p.cards ?? []), off = cards.flatMap(c => c.ready === false && c.entity ? [`${c.entity.integrationId}:${c.entity.deviceId}`] : []);
+        for (const c of cards) delete c.ready;
+        if (off.length) await (await import("./lib/integrations/camera-ready")).setReady(off, false);
+        await db.update(dashboards).set({ layout: JSON.stringify(layout) }).where(eq(dashboards.id, d.id));
+      }
+    }
+
     await (await import("./lib/voice/memory")).bringTalks();
 
     // Create the system admin and user accounts from env vars (once)
