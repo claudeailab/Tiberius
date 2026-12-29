@@ -1802,3 +1802,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## Dashes in the Matter code while typing (v0.1.296)
 
 - `spacedCode` (`matter-code.ts`) formats and says where the cursor goes; the field's value and cursor are set before the state, or React sends the cursor to the end. A dash comes with the digit after it, so Backspace always takes a digit back.
+
+## A device renamed in the maker's app kept its old name (v0.1.297)
+
+- The names come from the account's list, read again in the background when it is older than 10 minutes, and shown from the read after that; Check didn't ask for it. Now it does (`tests/check-names.test.ts`).
+- A Shelly's own name (`sys.device.name`) is not used in its place: the app may have another one on purpose, and one of the user's lights still carries the name of another room on the device.

@@ -20,11 +20,13 @@ const VIA = {
   cloud: { label: "Cloud", className: "bg-warning/12 text-warning", title: "Reached through the cloud" },
 } as const;
 
-const RADIO = (Object.keys(RADIOS) as Radio[]).map(key => ({ key, label: RADIOS[key], className: key === "infrared" ? "bg-infrared/14 text-infrared" : "bg-primary/15 text-brand",
+// The others are in the brand's blue
+const RADIO_COLOUR: Partial<Record<Radio, string>> = { infrared: "bg-infrared/14 text-infrared", thread: "bg-thread/14 text-thread" };
+const RADIO = (Object.keys(RADIOS) as Radio[]).map(key => ({ key, label: RADIOS[key], className: RADIO_COLOUR[key] ?? "bg-primary/15 text-brand",
   title: key === "hub" ? "Reached through its hub (Zigbee or Bluetooth)" : `Speaks ${RADIOS[key]} with a device near it, which passes on what it says` }));
 
 // How one device was reached on the last read: a green Local chip or a yellow Cloud chip; a small device behind a hub or
-// gateway has its radio instead (Bluetooth, Zigbee) in blue, or Infrared in orchid. small: only its icon on a narrow card (the nearest @container)
+// gateway has its radio instead (Bluetooth, Zigbee) in blue, Thread in violet, or Infrared in orchid. small: only its icon on a narrow card (the nearest @container)
 export function ViaChip({ device, small }: { small?: boolean; device: Pick<Device, "via" | "radio"> }) {
   const look = RADIO.find(r => r.key === device.radio) ?? (device.via && VIA[device.via]);
   if (!look) return null;
@@ -37,7 +39,7 @@ export function ViaChip({ device, small }: { small?: boolean; device: Pick<Devic
   );
 }
 
-// How Tiberius reaches an integration's devices (several accounts: all of theirs): "11 Local" in green, "2 Bluetooth" in blue, "1 Infrared" in orchid
+// How Tiberius reaches an integration's devices (several accounts: all of theirs): "11 Local" in green, "2 Bluetooth" in blue, "3 Thread" in violet, "1 Infrared" in orchid
 // and "4 Cloud" in yellow (a count of 0 is left out). A service without devices says just Local or Cloud
 export function LinkChips({ of }: { of: IntegrationSummary[] }) {
   const [{ provider }] = of;

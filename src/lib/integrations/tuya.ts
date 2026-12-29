@@ -542,16 +542,16 @@ function connectionNote(d: TuyaLink, local: boolean, searching: boolean) {
   return `Cloud: found at ${d.ip}, but it didn't answer there (tried again in a few minutes)`;
 }
 
-export async function listTuyaDevices(i: Integration): Promise<Device[]> {
+// check: the integration's Check. The account's list, with the names, is read now
+export async function listTuyaDevices(i: Integration, check = false): Promise<Device[]> {
   const c = i.config as TuyaConfig;
   const data = await linkData(i.id);
-  let tuya = data.tuya;
   let cloud: Promise<Map<string, TuyaDevice>> | null = null;
-  if (!tuya) {
-    const fresh = await refreshInventory(i, c);
-    tuya = fresh.tuya;
-    cloud = Promise.resolve(fresh.cloud);
-  } else if (Date.now() - (data.inventoryAt ?? 0) > INVENTORY_AGE && !refreshing.has(i.id)) {
+  // When the cloud doesn't answer a Check, the devices on the local network are still read
+  const known = data.tuya, fresh = !known || check ? await refreshInventory(i, c).catch(err => { if (!known) throw err; return null; }) : null;
+  const tuya = fresh?.tuya ?? known!;
+  if (fresh) cloud = Promise.resolve(fresh.cloud);
+  else if (Date.now() - (data.inventoryAt ?? 0) > INVENTORY_AGE && !refreshing.has(i.id)) {
     refreshing.add(i.id);
     refreshInventory(i, c).catch(() => {}).finally(() => refreshing.delete(i.id));
   }

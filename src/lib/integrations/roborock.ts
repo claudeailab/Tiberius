@@ -294,12 +294,13 @@ async function readCloud(c: RoborockConfig, d: RoborockLink, askAddress: boolean
 
 const usable = (d: RoborockLink) => d.pv === "1.0" && !!d.key;
 
-// force: search the local network now (the integration's Check), not only every half hour
+// force: the integration's Check. The account's list, with the names, is read and the local network searched now, not only every half hour
 export async function listRoborockDevices(i: Integration, force = false): Promise<Device[]> {
   const c = i.config as RoborockConfig;
   const data = await linkData(i.id);
   let links = data.roborock;
   if (!links) links = await refreshInventory(i, c);
+  else if (force) links = await refreshInventory(i, c).catch(() => links!);
   else if (Date.now() - Math.max(data.inventoryAt ?? 0, (inventoryTried.get(i.id) ?? 0) + 1_800_000 - INVENTORY_AGE) > INVENTORY_AGE && !refreshing.has(i.id)) {
     refreshing.add(i.id);
     // Not again before another half an hour when it fails: this runs on every read

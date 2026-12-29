@@ -37,11 +37,11 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
   switch (c.provider) {
     case "shelly":
       if (c.method === "oauth" && !c.accessToken) throw new NotConnected("Not signed in to Shelly yet. Sign in to connect.");
-      return listShellyDevices(i);
+      return listShellyDevices(i, search);
     case "spotify":
       if (!c.accessToken) throw new NotConnected("Not signed in to Spotify yet. Sign in to connect.");
       return listSpotifyDevices(i);
-    case "tuya": return listTuyaDevices(i);
+    case "tuya": return listTuyaDevices(i, search);
     case "roborock": return listRoborockDevices(i, search);
     // Local-only platforms: every device is reached on the local network
     case "reolink": return (await listReolinkDevices(i)).map(d => ({ ...d, via: "local" as const }));
@@ -58,8 +58,9 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
   }
 }
 
-// Reads the devices and records the outcome as the integration's status; the hub gets every read. search: the integration's Check also starts a
-// search of the local network for devices not found there yet (Roborock; Tuya has its own Search for Devices button).
+// Reads the devices and records the outcome as the integration's status; the hub gets every read. search: the integration's Check, which
+// also reads the account's list of devices with their names now (Shelly, Tuya, Roborock: else every so often), and searches the local
+// network for devices not found there yet (Roborock, HomePod; Tuya has its own Search for Devices button).
 // tell: given each device as it answers
 export async function loadDevices(i: Integration, search = false, tell?: (d: Device) => void): Promise<IntegrationDevices> {
   if (isAiIntegration(i)) return loadAi(i);

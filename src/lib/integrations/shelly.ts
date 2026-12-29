@@ -595,16 +595,17 @@ export function toDevice(d: ShellyLink, status: Status | undefined, via: "local"
   } };
 }
 
-export async function listShellyDevices(i: Integration): Promise<Device[]> {
+// check: the integration's Check. The names, of the devices and of their parts, are read now
+export async function listShellyDevices(i: Integration, check = false): Promise<Device[]> {
   clock.prefs = await getDateTimePrefs();
   const data = await linkData(i.id);
-  let inventory = data.shelly;
   let cloud: Promise<Map<string, Status>> | null = null;
-  if (!inventory) {
-    const fresh = await refreshInventory(i);
-    inventory = fresh.inventory;
-    cloud = Promise.resolve(fresh.statuses);
-  } else if (Date.now() - (data.inventoryAt ?? 0) > INVENTORY_AGE && !refreshing.has(i.id)) {
+  if (check) for (const key of namesAsked.keys()) if (key.startsWith(`${i.id}:`)) namesAsked.delete(key);
+  // When the cloud doesn't answer a Check, the devices on the local network are still read
+  const known = data.shelly, fresh = !known || check ? await refreshInventory(i).catch(err => { if (!known) throw err; return null; }) : null;
+  const inventory = fresh?.inventory ?? known!;
+  if (fresh) cloud = Promise.resolve(fresh.statuses);
+  else if (Date.now() - (data.inventoryAt ?? 0) > INVENTORY_AGE && !refreshing.has(i.id)) {
     refreshing.add(i.id);
     refreshInventory(i).catch(() => {}).finally(() => refreshing.delete(i.id));
   }
@@ -620,7 +621,7 @@ export async function listShellyDevices(i: Integration): Promise<Device[]> {
     const s = await localStatus(d);
     localResult(i.id, d.id, !!s);
     if (s) {
-      await readAdded(i.id, d, s);
+      await readAdded(i.id, d, s, check);
       answered(devicesFrom(i, d, s, "local")[0]);   // what is added to it may be heard by another one too: with all of them
     }
     return s;
