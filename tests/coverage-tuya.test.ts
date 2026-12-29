@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { applySpec, measuredBy, renamed, reportOf, toDevice, withShadow } from "@/lib/integrations/tuya";
+import { isOn, powerSwitchesOf } from "@/lib/integrations/state";
 import { withRemote } from "@/lib/integrations/tuya-remotes";
 
 const device = (id: string, values: Record<string, unknown>, category = "zndb") => toDevice({ id, name: "Meter", online: true, category, status: Object.entries(values).map(([code, value]) => ({ code, value })) }, "cloud");
@@ -36,4 +37,15 @@ test("values only the device's own list has become scaled readings, under the na
 test("only a socket's meter is asked to measure again, by numbers known to be safe", () => {
   const status = [["switch_1", 1], ["cur_current", 18], ["cur_power", 19], ["cur_voltage", 23]].map(([code, dp_id]) => ({ code: String(code), dp_id: Number(dp_id), type: "Integer", values: "{}" }));
   assert.deepEqual(measuredBy({ id: "s1", name: "Socket", status }), [18, 19]);
+});
+
+test("a socket's protection or a heater's backlight is a setting, not another outlet", () => {
+  const of = (controls: [string, boolean][]) => ({ ...toDevice({ id: "a", name: "A", online: true, category: "cz", status: [] }, "local"), controls: controls.map(([key, on]) => ({ type: "switch" as const, key, label: key, on })) });
+  const keys = (d: ReturnType<typeof of>) => powerSwitchesOf(d).map(c => c.key);
+  const socket = of([["switch_1", false], ["overcharge_switch", true], ["child_lock", false]]);
+  assert.deepEqual(keys(socket), ["switch_1"]);
+  assert.equal(isOn(socket), false);
+  assert.deepEqual(keys(of([["switch", true], ["backlight", true]])), ["switch"]);
+  assert.deepEqual(keys(of([["switch_1", true], ["switch_2", true], ["switch_usb1", true]])), ["switch_1", "switch_2", "switch_usb1"]);
+  assert.deepEqual(keys(of([["switch:0", true], ["switch:1", false]])), ["switch:0", "switch:1"]);
 });

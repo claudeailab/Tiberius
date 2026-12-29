@@ -179,7 +179,7 @@ export function DeviceCard({ integration, device: d, updating, onChange, access,
   );
 }
 
-// One outlet (or one of several switches) as a button: the wall socket itself, lit while it is on. What is in it follows its size
+// One outlet (or one of several switches) as a button: the wall socket itself, lit while it is on. What is in it follows its size; a long name takes its room from the icon
 function SwitchTile({ control: c, device: d, name, watts, onToggle }: { control: Extract<DeviceControl, { type: "switch" }>; device: Device; name?: string; watts: string | null; onToggle: (on: boolean) => void }) {
   const Icon = KIND_ICONS[isLight(d, c.label) ? "light" : d.kind];
   return (
@@ -187,8 +187,8 @@ function SwitchTile({ control: c, device: d, name, watts, onToggle }: { control:
       className={cn("min-h-18 min-w-0 rounded-xl border transition-colors [container-type:size] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
         c.on ? "border-primary bg-primary text-primary-foreground shadow-[0_0_1rem_color-mix(in_oklch,var(--color-primary)_50%,transparent)]" : "border-edge bg-muted/50 text-muted-foreground hover:bg-muted")}>
       <span className="flex h-full flex-col items-center justify-center gap-[4cqh] px-1">
-        {d.kind === "plug" ? <Socket on={c.on} /> : <Icon aria-hidden className="h-[min(46cqh,60cqw)] w-auto shrink-0" />}
-        <span className="flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 text-[clamp(0.75rem,min(17cqh,24cqw),1.125rem)] leading-tight">
+        {d.kind === "plug" ? <Socket on={c.on} /> : <Icon aria-hidden className="aspect-square h-[min(46cqh,60cqw)] min-h-0 w-auto shrink" />}
+        <span className="flex max-w-full shrink-0 flex-wrap items-baseline justify-center gap-x-1.5 text-[clamp(0.75rem,min(17cqh,24cqw),1.125rem)] leading-tight">
           {name && <span className="min-w-0 text-center wrap-break-word font-semibold">{name}</span>}
           <span className="shrink-0">{c.on ? "On" : "Off"}</span>
           {watts && <span className="shrink-0 font-semibold tabular-nums">{watts}</span>}
@@ -201,7 +201,7 @@ function SwitchTile({ control: c, device: d, name, watts, onToggle }: { control:
 // The face of a wall socket (three flat pins)
 function Socket({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden className={cn("h-[min(56cqh,72cqw)] w-auto shrink-0 rounded-[22%]", on ? "bg-white text-[color-mix(in_oklch,var(--color-primary)_55%,black)]" : "bg-foreground/10")}>
+    <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden className={cn("aspect-square h-[min(56cqh,72cqw)] min-h-0 w-auto shrink rounded-[22%]", on ? "bg-white text-[color-mix(in_oklch,var(--color-primary)_55%,black)]" : "bg-foreground/10")}>
       <rect x="20.5" y="9" width="7" height="13" rx="1.6" /><rect x="8" y="28" width="13" height="7" rx="1.6" /><rect x="27" y="28" width="13" height="7" rx="1.6" />
     </svg>
   );

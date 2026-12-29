@@ -1,6 +1,6 @@
 import { Cloud, Radio as Waves, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { RADIOS, type Device, type IntegrationStatus, type LinkCount, type Radio } from "@/lib/integrations/types";
+import { RADIOS, isDeviceless, viaOf, type Device, type IntegrationStatus, type IntegrationSummary, type LinkCount, type Radio } from "@/lib/integrations/types";
 
 const LOOK: Record<IntegrationStatus, { label: string; className: string }> = {
   connected: { label: "Connected", className: "bg-success/12 text-success" },
@@ -20,11 +20,11 @@ const VIA = {
   cloud: { label: "Cloud", className: "bg-warning/12 text-warning", title: "Reached through the cloud" },
 } as const;
 
-const RADIO = (Object.keys(RADIOS) as Radio[]).map(key => ({ key, label: RADIOS[key], className: "bg-primary/15 text-brand",
+const RADIO = (Object.keys(RADIOS) as Radio[]).map(key => ({ key, label: RADIOS[key], className: key === "infrared" ? "bg-infrared/14 text-infrared" : "bg-primary/15 text-brand",
   title: key === "hub" ? "Reached through its hub (Zigbee or Bluetooth)" : `Speaks ${RADIOS[key]} with a device near it, which passes on what it says` }));
 
 // How one device was reached on the last read: a green Local chip or a yellow Cloud chip; a small device behind a hub or
-// gateway has its radio instead (Bluetooth, Zigbee), in blue. small: only its icon on a narrow card (the nearest @container)
+// gateway has its radio instead (Bluetooth, Zigbee) in blue, or Infrared in orchid. small: only its icon on a narrow card (the nearest @container)
 export function ViaChip({ device, small }: { small?: boolean; device: Pick<Device, "via" | "radio"> }) {
   const look = RADIO.find(r => r.key === device.radio) ?? (device.via && VIA[device.via]);
   if (!look) return null;
@@ -37,15 +37,19 @@ export function ViaChip({ device, small }: { small?: boolean; device: Pick<Devic
   );
 }
 
-// How Tiberius reaches the integration's devices: "11 Local" in green, "2 Bluetooth" in blue and "4 Cloud" in yellow (a count of 0 is left out)
-export function LinkChips({ link }: { link?: LinkCount }) {
-  if (!link?.total) return null;
-  const radios = RADIO.filter(r => link.radios?.[r.key]);
-  const cloud = link.total - link.local - radios.reduce((n, r) => n + link.radios![r.key]!, 0);
+// How Tiberius reaches an integration's devices (several accounts: all of theirs): "11 Local" in green, "2 Bluetooth" in blue, "1 Infrared" in orchid
+// and "4 Cloud" in yellow (a count of 0 is left out). A service without devices says just Local or Cloud
+export function LinkChips({ of }: { of: IntegrationSummary[] }) {
+  const [{ provider }] = of;
+  if (isDeviceless(provider)) return <ViaChip device={{ via: viaOf(provider) }} />;
+  const links = of.flatMap(i => i.status === "connected" && i.link ? [i.link] : []), sum = (n: (l: LinkCount) => number | undefined) => links.reduce((all, l) => all + (n(l) ?? 0), 0);
+  const local = sum(l => l.local), radios = RADIO.map(r => ({ ...r, count: sum(l => l.radios?.[r.key]) })).filter(r => r.count);
+  const cloud = sum(l => l.total) - local - radios.reduce((n, r) => n + r.count, 0);
+  if (!local && !radios.length && !cloud) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-1 align-middle">
-      {link.local > 0 && <span title={VIA.local.title} className={cn(CHIP, VIA.local.className)}>{link.local} Local</span>}
-      {radios.map(r => <span key={r.key} title={r.title} className={cn(CHIP, r.className)}>{link.radios![r.key]} {r.label}</span>)}
+      {local > 0 && <span title={VIA.local.title} className={cn(CHIP, VIA.local.className)}>{local} Local</span>}
+      {radios.map(r => <span key={r.key} title={r.title} className={cn(CHIP, r.className)}>{r.count} {r.label}</span>)}
       {cloud > 0 && <span title={VIA.cloud.title} className={cn(CHIP, VIA.cloud.className)}>{cloud} Cloud</span>}
     </span>
   );

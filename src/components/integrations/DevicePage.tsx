@@ -286,7 +286,9 @@ export function DevicePage({ integration, known, alone, deviceId }: { integratio
   // A camera's card is its live view and pan / tilt / zoom; its switches (lights, alerts…) are entities
   const camera = !!device.live;
   const player = device.media;
-  const switches = camera || device.media || device.ac ? [] : device.kind === "cover" ? powerSwitchesOf(device) : switchesOf(device);
+  // What turns it on and off; its other switches (settings) stand with the controls
+  const power = powerSwitchesOf(device);
+  const switches = camera || device.media || device.ac ? [] : device.kind === "cover" || power.length ? power : switchesOf(device);
   const moves = device.controls.filter(c => c.type === "button" && /^(ptz|preset):/.test(c.key));
   // The controls card: switches, a cover's open / stop / close and position, a light's brightness
   const coverButtons = device.controls.filter(c => c.type === "button" && /:(open|stop|close)$/.test(c.key));

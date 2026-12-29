@@ -123,7 +123,7 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
                 </p>
                 {found && (
                   <p className={cn("mt-1 wrap-break-word text-xs sm:text-sm", n === 1 && i.status === "error" ? "text-destructive" : "text-muted-foreground")}>
-                    {found}{n === 1 && i.status === "connected" && i.link?.total ? <> <LinkChips link={i.link} /></> : null}
+                    {found} <LinkChips of={list} />
                   </p>
                 )}
                 <div className="mt-auto flex items-center justify-between gap-2 pt-3">

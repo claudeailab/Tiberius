@@ -11,6 +11,8 @@ export const isAi = (p: ProviderKey): p is AiProvider => p === "anthropic" || p 
 // No devices to list, poll or keep: an AI, its ears and voice, or buttons that control the others'
 export type Deviceless = AiProvider | "elevenlabs" | "companion";
 export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || p === "elevenlabs" || p === "companion";
+// How a service without devices is reached: the AIs and voices are their makers' clouds; Companion runs at home
+export const viaOf = (p: Deviceless): "local" | "cloud" => p === "companion" ? "local" : "cloud";
 export interface AiModel { value: string; label: string; efforts?: string[] }   // efforts: how much it may think, of EFFORTS
 export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
 // Anthropic, OpenAI: the plan, and how much of each of its limits is used (0-100) until when

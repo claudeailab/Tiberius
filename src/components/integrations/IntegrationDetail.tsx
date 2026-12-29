@@ -94,7 +94,7 @@ export function IntegrationDetail({ devices: known, alone, signin }: { devices: 
         {/* The state and the Local / Cloud chips are part of the details line, which stands under the name until all of it fits in one line */}
         <span className={"text-sm text-muted-foreground max-xl:order-last max-xl:w-full"}>
           <span className="mr-1.5"><StatusPill status={i.status} /></span>
-          {i.status === "connected" && i.link?.total ? <span className={"mr-1.5"}><LinkChips link={i.link} /></span> : null}
+          <span className="mr-1.5 empty:hidden"><LinkChips of={[i]} /></span>
           {meta}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">

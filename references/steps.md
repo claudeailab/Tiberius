@@ -1754,3 +1754,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Measured first: each page opened empty, asked the server, and the server waited for the slowest device. One camera that was off made Home 4.2 s; with all answering 0.35 s. Home Assistant shows what it knows and changes it later. Now so does Tiberius: 0.2 to 0.45 s with the same camera off. See "Pages open at once" in conventions.md.
 - Test it with one quick and one silent device (a stand-in Shelly, and an address where nothing answers), also right after a restart and with a change made elsewhere: showing old values quickly is only right if the new ones come at once.
 - Stop a test app by its port (`kill -TERM $(fuser 8041/tcp)`), never by a name such as `next-server`: other apps on the machine have the same.
+
+## "Overcharge protection" as a second outlet; chips for services (v0.1.290)
+
+- Every switch a Tuya socket reported was drawn as an outlet, and a long name ran out of its button. The rule is in `powerSwitchesOf`, so cards, Home, dashboards, flows and voice agree. In a `SwitchTile` the icon gives its room to a long name: test with a name of five words.
+- The Local / Cloud chips came from a count of devices, so services without devices had none.
+- For colours, show only the thing itself, large: a mockup of whole pages made the chips too small to judge.

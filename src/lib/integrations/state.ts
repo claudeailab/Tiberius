@@ -51,8 +51,14 @@ export const switchesOf = (d: Device) => d.controls.filter((c): c is Extract<Dev
 // are mute and shuffle; a vacuum's are child lock and do not disturb; a wall display's are its screen's, but for its relay; a blind's motor direction is one too, but a
 // garage door's "switch" opens it). A child lock is never one: a socket with its lock off is still fully on; nor is a
 // setting ("set:…"): what its maker calls configuration; nor a speaker's conversation, nor what an air conditioner has besides (turbo…)
-export const powerSwitchesOf = (d: Device) => d.kind === "camera" || d.kind === "media" || d.kind === "vacuum" ? []
-  : switchesOf(d).filter(c => !/child_?lock|^set:|^talks$|^ac:(?!power$)/i.test(c.key) && ((d.kind !== "cover" && d.kind !== "display") || c.key.startsWith("switch")));
+// Tuya names what turns on and off "switch…": beside one, any other switch (overcharge protection, backlight) is a setting
+const TUYA_SWITCH = /^switch(_\d+|_led|_usb\d+)?$/;
+export function powerSwitchesOf(d: Device) {
+  if (d.kind === "camera" || d.kind === "media" || d.kind === "vacuum") return [];
+  const all = switchesOf(d).filter(c => !/child_?lock|^set:|^talks$|^ac:(?!power$)/i.test(c.key) && ((d.kind !== "cover" && d.kind !== "display") || c.key.startsWith("switch")));
+  const own = all.filter(c => TUYA_SWITCH.test(c.key));
+  return own.length ? own : all;
+}
 
 // What its maker calls configuration, on a device that has a lot of it (a voice speaker has over a hundred: its microphones,
 // its lights…): apart from what is used every day. Few of them stand with the rest
