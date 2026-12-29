@@ -1811,3 +1811,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## "My phone" on the People page is gone (v0.1.298)
 
 - The button and its window are removed at the user's request, with the zones `POST /api/location/here` answered only for them. Location sharing is unchanged; `docs/` pictures of People (`people`, `phone-3`) were taken again.
+
+## An import said nothing; sideways lists; full screen gone (v0.1.299)
+
+- "There is no indication whatsoever if the import was successful": the toast came and went at once, because `toast.dismiss(undefined)` closes every toast (sonner), and there was nothing to draw. Never call it without an id. The result now stays on the page.
+- The list of an area's devices scrolled sideways, and "Light 2" stood beside its group's title: CSS columns in a box of limited height. Now `DevicePicker`, for areas and scenes.
+- The full screen button of dashboards is removed, from the list and the editor, with what the wall screen did for it.

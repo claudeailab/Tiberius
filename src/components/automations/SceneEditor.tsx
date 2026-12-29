@@ -5,12 +5,11 @@ import { readPage } from "@/lib/page-memory";
 import { optionLabel } from "@/lib/integrations/media";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, History, Play, Plus, Save, Search, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, History, Play, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
-import { RowsSkeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Range } from "@/components/ui/range";
@@ -18,8 +17,9 @@ import { Switch } from "@/components/ui/switch";
 import { ListTile } from "@/components/ui/inset-list";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
 import type { Said } from "@/lib/ai-chat/types";
+import { DevicePicker } from "@/components/integrations/DevicePicker";
 import { useDeviceGroups } from "@/lib/use-device-groups";
-import { cardGrid, listTitle, pageTitle, pageWrapper } from "@/lib/ui-conventions";
+import { cardGrid, pageTitle, pageWrapper } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
 import { isNetworkClient, powerSwitchesOf, shownValue } from "@/lib/integrations/state";
@@ -88,7 +88,6 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
     const start = powerSwitchesOf(item.device).map(c => actionOf(item, c));
     if (start.length) change([...actions, ...start]);
     else setEmpty(e => [...e, keyOf(item.integration.id, item.device.id)]);
-    setPicking(false);
   }
   const devices = [...inScene, ...empty.filter(k => !inScene.includes(k))];
 
@@ -234,7 +233,13 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
       )}
 
       <ChatSheet open={!wide && chatOpen} onOpenChange={setChatOpen} chat={chat} hint="Say what the scene should set" />
-      <DevicePicker open={picking} onOpenChange={setPicking} groups={groups} taken={new Set(devices)} onPick={addDevice} />
+      {/* Every device with something to set, but network clients */}
+      {picking && <DevicePicker
+        title={`Devices in ${name.trim() || title}`} description="Devices with something a scene can set."
+        items={groups && [...items.values()].filter(x => !isNetworkClient(x.device) && settable(x.device).length > 0)}
+        inside={devices.map(key => ({ key, item: items.get(key), name: items.get(key)?.device.name ?? actions.find(a => keyOf(a.integrationId, a.deviceId) === key)?.deviceName ?? key }))}
+        insideTitle="In this scene" onAdd={addDevice} onRemove={removeDevice} onClose={() => setPicking(false)}
+      ><Button onClick={() => setPicking(false)}>Done</Button></DevicePicker>}
 
       <Dialog open={removing} onOpenChange={setRemoving}>
         <DialogContent>
@@ -343,48 +348,5 @@ function NumberValue({ control: c, value, onChange }: { control: NumberDef; valu
       <Range min={c.min} max={c.max} step={c.step} value={value} onChange={e => onChange(Number(e.target.value))} aria-label={c.label} className="min-w-0 flex-1" />
       <span className="shrink-0 text-xs font-semibold tabular-nums">{shownValue(c, value)}</span>
     </span>
-  );
-}
-
-// Every device of every integration but network clients, searchable; the ones already in the scene are left out
-function DevicePicker({ open, onOpenChange, groups, taken, onPick }: {
-  open: boolean; onOpenChange: (o: boolean) => void; groups: IntegrationDevices[] | null; taken: Set<string>; onPick: (item: Item) => void;
-}) {
-  const [q, setQ] = useState("");
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const list = (groups ?? []).map(g => ({
-    integration: g.integration,
-    devices: g.devices.filter(d => !isNetworkClient(d) && !taken.has(keyOf(g.integration.id, d.id)) && settable(d).length > 0
-      && words.every(w => `${d.name} ${d.model ?? ""} ${DEVICE_KINDS[d.kind]} ${g.integration.name}`.toLowerCase().includes(w))),
-  })).filter(g => g.devices.length);
-  return (
-    <Dialog open={open} onOpenChange={o => { onOpenChange(o); if (!o) setQ(""); }}>
-      <DialogContent className={cn("flex max-h-[85dvh] flex-col", list.reduce((n, g) => n + g.devices.length, 0) > 10 && "md:max-w-[min(80rem,calc(100vw-4rem))]")}>
-        <DialogHeader>
-          <DialogTitle>Add a device</DialogTitle>
-          <DialogDescription>Devices with something a scene can set.</DialogDescription>
-        </DialogHeader>
-        <label className="relative block">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search devices" className="pl-8" />
-        </label>
-        <div className="-mx-1 min-h-0 flex-1 columns-[17rem] gap-3 overflow-y-auto px-1">
-          {!groups ? <RowsSkeleton rows={5} /> : list.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No devices found</p> : list.map(g => (
-            <div key={g.integration.id} className="mb-3">
-              <p className={cn(listTitle, "mb-1 break-after-avoid rounded-md")}>{g.integration.name}</p>
-              <div>
-                {g.devices.map(d => (
-                  <button key={d.id} type="button" onClick={() => onPick({ integration: g.integration, device: d })} className="flex w-full break-inside-avoid items-center gap-2.5 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-accent max-md:min-h-11">
-                    <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", d.online ? "bg-success" : "bg-destructive")} />
-                    <span className="min-w-0 flex-1 wrap-break-word text-sm font-medium">{d.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{DEVICE_KINDS[d.kind]}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -5,13 +5,13 @@ import { useInApp } from "@/lib/iphone-app";
 import { useAccess } from "@/components/AccessProvider";
 import { settingsFor } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
-import { pageInner, pageTitle, rowCard, tabActions, tabBar, tabItem, tabList } from "@/lib/ui-conventions";
+import { pageInner, pageTitle, rowCard, tabBar, tabItem, tabList } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
 // A page of Configuration → Settings. From md: one card like Connect's, its tabs (each with its own address) on the
-// first row with what the open one has there (actions) on the right. A phone has a page per tab instead, opened from the
+// first row. A phone has a page per tab instead, opened from the
 // list: its title is the tab's name, and what is in it are cards of their own (data-plain="md")
-export function SettingsPage({ tab, actions, children }: { tab: string; actions?: React.ReactNode; children: React.ReactNode }) {
+export function SettingsPage({ tab, children }: { tab: string; children: React.ReactNode }) {
   const { path, press } = useNavPath();
   const tabs = settingsFor(useAccess(), useInApp()), open = tabs.find(t => path.startsWith(t.href)) ?? tabs[0];
   return (
@@ -25,7 +25,6 @@ export function SettingsPage({ tab, actions, children }: { tab: string; actions?
               <Link key={t.href} href={t.href} prefetch onClick={press(t.href)} aria-current={t === open ? "page" : undefined} data-state={t === open ? "active" : "inactive"} className={tabItem}>{t.label}</Link>
             ))}
           </nav>
-          {actions && <div className={cn(tabActions, "max-md:mb-3 max-md:border-0 max-md:p-0")}>{actions}</div>}
         </div>
         {children}
       </div>

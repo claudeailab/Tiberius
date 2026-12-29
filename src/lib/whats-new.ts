@@ -160,8 +160,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-28",
     title: "Dashboards on any screen",
-    description: "Press the full screen button and a dashboard fills the screen. Each one also has two links: Local opens it on a wall screen at home without signing in, Public from anywhere after signing in.",
-    image: "full-screen",
+    description: "Each dashboard has two links to copy with one press: Local opens it on a wall screen at home without signing in, Public from anywhere after signing in.",
+    image: "dashboard-links",
   },
   {
     date: "2026-12-28",

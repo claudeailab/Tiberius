@@ -43,7 +43,7 @@ async function send(url: string, body: object, ms: number, otherwise: string): P
   return { json, error: res?.ok ? null : json?.error ?? (res || late ? otherwise : "No connection to Tiberius") };
 }
 
-// A dashboard on a wall screen, opened by its number: full screen when its Open button was pressed (DashboardLinks), the screen kept awake, the pages'
+// A dashboard on a wall screen, opened by its number: the screen kept awake, the pages'
 // buttons along the bottom with a red count where something wants attention. Device changes arrive over the screen's
 // event stream as they happen (nothing is polled from here); each (re)connection reads the whole state once.
 // The grid fills the screen; on a phone the cards stack in one column.
@@ -171,14 +171,6 @@ export function Kiosk({ token, initial, embedded }: { token: string; initial: Ki
   const weather = useWeather(`${base}/weather`, hasWeather);
   const page = state.layout.pages.find(p => p.id === pageId) ?? state.layout.pages[0];
   const videos = useVideos(page.cards, MAX_VIDEOS_WALL);
-
-  // Opened by its Open button: when the full screen ends (Esc), back to where that was
-  useEffect(() => {
-    if (embedded || !document.fullscreenElement) return;
-    const ended = () => { if (!document.fullscreenElement) router.back(); };
-    document.addEventListener("fullscreenchange", ended);
-    return () => { document.removeEventListener("fullscreenchange", ended); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
-  }, [embedded, router]);
 
   // An awake screen: some browsers allow it only after a tap
   useEffect(() => {

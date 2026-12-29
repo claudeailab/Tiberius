@@ -205,7 +205,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
         <span className="text-sm text-muted-foreground @max-4xl:hidden">{layout.pages.length} page{layout.pages.length === 1 ? "" : "s"} · {cardCount} card{cardCount === 1 ? "" : "s"}</span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {ais.length > 0 && <Button variant="outline" onClick={() => narrow() ? setChatSheet(true) : setChatOpen(o => !o)} aria-label="AI" aria-pressed={chatOpen} title="AI" className={cn(HEAD, chatOpen && "lg:bg-accent")}><Sparkles className="h-4 w-4 text-brand @5xl:mr-1.5" /><span className="@max-5xl:hidden">AI</span></Button>}
-          <DashboardLinks name={name} number={initial.number} addresses={initial.addresses} className={HEAD} label="@max-5xl:hidden" openClassName="max-md:h-9 max-md:w-9" />
+          <DashboardLinks name={name} number={initial.number} addresses={initial.addresses} className={HEAD} label="@max-5xl:hidden" />
           <DeleteDashboard className="max-md:h-9 max-md:w-9" id={initial.id} name={name} onDeleted={async () => { await readPage("dashboards"); router.push("/dashboards"); }} />
           <Button onClick={() => { setSelected(null); setAdding(true); }} disabled={page.cards.length >= MAX_CARDS} title={page.cards.length >= MAX_CARDS ? `A page holds ${MAX_CARDS} cards` : undefined} aria-label="Add cards" className="@max-md:h-9 @max-md:w-9 @max-md:px-0"><Plus className="h-4 w-4 @md:mr-1.5" /><span className="@max-md:hidden">Add cards</span></Button>
         </div>

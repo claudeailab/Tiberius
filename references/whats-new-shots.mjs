@@ -942,8 +942,8 @@ const scenes = [
       await p.waitForTimeout(800);
     } },
   // A dashboard on a display on the wall (the frame is drawn here)
-  // The full screen button of a dashboard
-  { image: "full-screen", path: "/api/health", admin: true,
+  // The links of a dashboard
+  { image: "dashboard-links", path: "/api/health", admin: true,
     before() { return scenes.find(x => x.image === "showcase").before.call(this); },
     after: () => scenes.find(x => x.image === "showcase").after(),
     async run(p) {
@@ -952,7 +952,7 @@ const scenes = [
       await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: this.home.groups } }));
       await p.goto(`${base}/dashboards/${numberOf(this.dash.token)}`, { waitUntil: "load" });
       await p.waitForTimeout(1500);
-      await p.getByRole("link", { name: /full screen$/ }).evaluate(e => { e.style.boxShadow = "0 0 0 4px var(--color-primary)"; });
+      for (const l of await p.getByRole("button", { name: /^Copy .* link/ }).all()) await l.evaluate(e => { e.style.boxShadow = "0 0 0 4px var(--color-primary)"; });
     } },
   // A camera on a dashboard, with the setting that keeps its video open
   { image: "camera-ready", path: "/api/health", admin: true,
