@@ -91,7 +91,7 @@ const SCREEN_KEYS = ["ui:on", "ui:off"];
 // One device, read when the page opens and on Refresh; its changes then arrive as they happen (with its history).
 // Its cards: what it does most (its switches, a cover's buttons, a camera's picture, its map); its other controls and
 // sensors; diagnostics and history; what it is. Pack arranges them to fit the screen.
-export function DevicePage({ integration, deviceId }: { integration: IntegrationSummary; deviceId: string }) {
+export function DevicePage({ integration, alone, deviceId }: { integration: IntegrationSummary; alone: boolean; deviceId: string }) {
   const { formatRecent } = useDateTime();
   const router = useRouter();
   // Back to the page the device was opened from (the list, an integration); straight from a link: to Devices
@@ -485,7 +485,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {summary.provider === "matter" ? <>{only && <AddMatterDevice integration={summary} first={false} onAdded={added} />}<EditMatterDevice integration={summary} device={device} onSaved={() => reload()} /></>
             : summary.provider === "rtsp" || summary.provider === "esphome" ? <>{only && <AddAddressDevice provider={summary.provider} first={false} onAdded={added} />}<EditAddressDevice provider={summary.provider} integration={summary} device={device} onSaved={() => reload()} /></>
-            : only && <IntegrationActions integration={summary} onSaved={saved} />}
+            : only && <IntegrationActions integration={summary} alone={alone} onSaved={saved} />}
           <Button variant="outline" onClick={refresh} loading={refreshing} aria-label="Refresh" title="Refresh" className={COMPACT.button}>
             <RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Refresh</span>
           </Button>

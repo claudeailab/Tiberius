@@ -102,17 +102,27 @@ function RedirectUri({ redirect, hideProblem }: { redirect: ReturnType<typeof sp
 }
 
 
+// An empty form for one more. A second account of the same platform has a name of its own
+function blank(p: ProviderKey, added: IntegrationSummary[]): Form {
+  const pi = providerInfo(p)!;
+  let name = pi.label;
+  for (let n = 2; added.some(i => i.name === name); n++) name = `${pi.label} ${n}`;
+  // Frigate: port 8971 with its admin login is the usual setup
+  return { ...EMPTY, name: addsByAddress(p) ? "" : name, method: pi.methods[0].key, ...(p === "frigate" ? { https: true, username: "admin" } : p === "mqtt" || p === "unifi" || addsByAddress(p) ? { username: "" } : {}) };
+}
+
 // Add (pick a platform, then its fields) or edit an integration. Saving checks the connection at once; Shelly sign-in
 // leaves for Shelly's page and comes back to the integration.
-export function IntegrationForm({ open, onOpenChange, added = [], editing, onSaved }: {
+export function IntegrationForm({ open, onOpenChange, added = [], start, editing, onSaved }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   added?: IntegrationSummary[];                      // add: what is there already
+  start?: ProviderKey;                               // add: another one of this platform
   editing?: IntegrationSummary;
   onSaved?: (result: IntegrationDevices) => void;   // edit: the checked integration and its devices
 }) {
   const router = useRouter();
-  const [provider, setProvider] = useState<ProviderKey | null>(editing?.provider ?? null);
+  const [provider, setProvider] = useState<ProviderKey | null>(editing?.provider ?? start ?? null);
   const [form, setForm] = useState<Form>(() => editing
     ? {
       ...EMPTY, name: editing.name, method: editing.method, host: editing.hosts?.join("\n") ?? editing.address ?? "",
@@ -122,7 +132,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], editing, onSav
       clientId: editing.clientId ?? "", reminderEmail: editing.reminderEmail ?? "", reminderDays: String(editing.reminderDays ?? 14), discover: editing.discover ?? true,
       tls: editing.tls ?? false, prefix: editing.prefix ?? EMPTY.prefix, site: editing.site ?? EMPTY.site,
     }
-    : EMPTY);
+    : start ? blank(start, added) : EMPTY);
   const { formatDate } = useDateTime();
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
@@ -134,13 +144,8 @@ export function IntegrationForm({ open, onOpenChange, added = [], editing, onSav
   const editingSame = !!editing && editing.method === method;
 
   function pick(p: ProviderKey) {
-    const pi = providerInfo(p)!;
     setProvider(p);
-    // A second account of the same platform has a name of its own
-    let name = pi.label;
-    for (let n = 2; added.some(i => i.name === name); n++) name = `${pi.label} ${n}`;
-    // Frigate: port 8971 with its admin login is the usual setup
-    setForm({ ...EMPTY, name: addsByAddress(p) ? "" : name, method: pi.methods[0].key, ...(p === "frigate" ? { https: true, username: "admin" } : p === "mqtt" || p === "unifi" || addsByAddress(p) ? { username: "" } : {}) });
+    setForm(blank(p, added));
   }
 
   function close(o: boolean) {

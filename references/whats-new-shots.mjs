@@ -914,22 +914,15 @@ const scenes = [
     await p.getByRole("menuitem", { name: "Local user" }).click();
     await p.getByLabel("Username").fill("casey"); await p.getByLabel("Display name").fill("Casey Bell"); await p.getByLabel("Password").fill("not-a-real-one");
   } },
-  // Several accounts of Claude and ChatGPT, and which is used where
+  // An integration with several accounts: a card for each
   { image: "ai-accounts", path: "/api/health", admin: true,
     before() {
-      this.ids = addAis();
+      addAis();
       sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('anthropic', 'Claude Work', '${encrypt({ provider: "anthropic", method: "oauth", signIn: { ".credentials.json": "{}" }, account: "work@example.com", model: "haiku", modelLabel: "Haiku 5.5" })}', 'connected')`);
+      sql("UPDATE webapp_integrations SET checked_at=NOW(), status_message=IF(name='Claude Work', 'Haiku 5.5', 'Opus 5.6') WHERE provider='anthropic'");
     },
-    after() { sql("DELETE FROM webapp_settings WHERE \\`key\\` IN ('chat_ai','ai_places')"); removeAis(); },
-    async run(p) {
-      const work = Number(sql("SELECT id FROM webapp_integrations WHERE name='Claude Work'")), { anthropic, openai } = Object.fromEntries(Object.entries(this.ids).map(([k, v]) => [k, Number(v)]));
-      for (const [place, id] of [["default", anthropic], ["flow", work], ["floorplan", openai], ["notification", work]]) await auth.request.put(base + "/api/management/ai-uses", { data: { place, id } });
-      const integration = { id: anthropic, provider: "anthropic", name: "Anthropic", method: "oauth", status: "connected", signedIn: true, account: "alex@example.com", model: "opus", effort: "high", usage: { plan: "Max", limits: [{ label: "5 hours", used: 34 }, { label: "Week", used: 61 }] }, checkedAt: new Date().toISOString() };
-      const uses = { ais: [{ id: anthropic, name: "Anthropic", provider: "anthropic", account: "alex@example.com" }, { id: work, name: "Claude Work", provider: "anthropic", account: "work@example.com" }, { id: openai, name: "OpenAI", provider: "openai", account: "alex@example.com" }], default: anthropic, places: { flow: work, floorplan: openai, notification: work } };
-      await p.route(`**/api/management/integrations/${anthropic}/devices`, r => r.fulfill({ json: { integration, devices: [], models: [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high", "xhigh", "max"] }], uses } }));
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/integrations/${num("integrations", anthropic)}`, { waitUntil: "networkidle" });
-    } },
+    after: removeAis,
+    run: async p => { await p.goto(`${base}/integrations/anthropic`, { waitUntil: "networkidle" }); } },
   // Claude's backup token: waiting, and in use after the sign-in ended
   { image: "claude-backup", path: "/api/health", admin: true,
     before() { this.ids = addAis(); },
@@ -938,7 +931,7 @@ const scenes = [
       const page = used => ({ path: "/api/health", run: async q => {
         removeAis(); const ids = addAis();
         const integration = { id: ids.anthropic, provider: "anthropic", name: "Anthropic", method: "oauth", status: "connected", signedIn: true, account: "alex@example.com", model: "opus", effort: "high", signInEnds: "2027-01-20T10:00:00.000Z", backup: { ends: "2027-12-23T10:00:00.000Z", used }, checkedAt: new Date().toISOString() };
-        await q.route(`**/api/management/integrations/${ids.anthropic}/devices`, r => r.fulfill({ json: { integration, devices: [], models: [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high", "xhigh", "max"] }], uses: { ais: [{ id: Number(ids.anthropic), name: "Anthropic", provider: "anthropic" }], default: Number(ids.anthropic), places: {} } } }));
+        await q.route(`**/api/management/integrations/${ids.anthropic}/devices`, r => r.fulfill({ json: { integration, devices: [], models: [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high", "xhigh", "max"] }] } }));
         await q.goto(`${base}/integrations/${num("integrations", ids.anthropic)}`, { waitUntil: "networkidle" });
       } });
       return phones(p, [page(false), page(true)]);
@@ -1115,7 +1108,7 @@ const scenes = [
       this.ais = addAis();
       const graph = { cards: [{ id: "w", type: "sun", x: 0, y: 0, params: { event: "sunset", offset: 0 } }, { id: "n", type: "notify", x: 280, y: 0, params: { title: "Home", message: "The lights are on" } }], wires: [{ from: "w", to: "n" }] };
       this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Evening lights", enabled: true, graph } })).json()).id;
-      await auth.request.put(base + "/api/management/ai-uses", { data: { place: "default", id: Number(this.ais.openai) } });
+      await auth.request.put(base + "/api/management/ai-uses", { data: { place: "flow", id: Number(this.ais.openai) } });
     },
     after: () => scenes.find(s => s.image === "flow-ai").after(),
     async run(p) {

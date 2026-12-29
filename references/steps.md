@@ -1742,3 +1742,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## "Use another account" removed (v0.1.286, ChatGPT's address v0.1.287)
 
 - The user didn't know what the button beside Sign in with Claude meant, and had it removed, with `?link=1` of the start route. For another account: sign out at claude.ai or chatgpt.com, then sign in here. The start route needs Tiberius's own session, so its address can't be opened in a private window.
+
+## "Is there anything different with the AI integrations?" (v0.1.288)
+
+- There were two ways: cameras in one integration, but a second account of Claude, Tuya or Spotify as a second card on the Integrations page; and a card "Which account is used where" on every AI's page. The user asked for one way everywhere: see "Several of one integration" in conventions.md. Each choice of an AI already stood where it is used, so the card went.
+- `chat_ai` (one default for all chats) is moved once to `ai_places` at the start.
+- Ask first what the other integrations do before giving one of them a screen of its own.

@@ -43,7 +43,16 @@ Its page shows your plan and how much of each limit is used, with the moment it 
 
 ## Several accounts
 
-Add OpenAI again under **Integrations** for each account, and sign in to it with that account. ChatGPT's page takes the account your browser is signed in to, so sign out at [chatgpt.com](https://chatgpt.com) first. Then, on any AI's page, **Which account is used where** gives each its own: Flows, Scenes, Dashboards, Floorplans, Notifications and Voice. **Default** is used where nothing else is chosen. Claude and ChatGPT accounts can be mixed.
+1. At [chatgpt.com](https://chatgpt.com), sign out, or sign in to the account you want to add. ChatGPT's page takes the one your browser is signed in to.
+2. Open OpenAI under **Integrations**, press **Add Account**, and sign in.
+
+It then shows a card for each account. Choose which one is used where you use it:
+
+- **Flows, scenes, dashboards and floorplans:** press the name at the bottom of the AI chat.
+- **Notifications:** **Who writes it**, on the card in the flow.
+- **Voice:** **Who thinks**, on [ElevenLabs](../elevenlabs/#choose)'s page.
+
+Where you haven't chosen, the account you added first is used. Claude and ChatGPT accounts can be mixed.
 
 In Docker, a second one is `TIBERIUS_OPENAI_2_ENABLED`, `TIBERIUS_OPENAI_2_NAME` and so on.
 

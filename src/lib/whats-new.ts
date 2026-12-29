@@ -632,8 +632,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-29",
-    title: "Several Claude and ChatGPT accounts",
-    description: "Add Anthropic or OpenAI once for each account, then choose which one is used for flows, scenes, dashboards, floorplans, notifications and voice. The choice is on each account's page, under Integrations.",
+    title: "Several accounts, one card for each integration",
+    description: "Every integration is one card now. Open it and press Add Account for another one: Claude, ChatGPT, Tuya, Shelly, Spotify and more. With several, it shows a card for each. Which Claude or ChatGPT answers is chosen where you use it, such as in the chat of a flow.",
     image: "ai-accounts",
   },
 ];

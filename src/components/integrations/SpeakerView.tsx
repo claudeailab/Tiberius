@@ -68,7 +68,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
       <div className="divide-y divide-border">
         {used.selects.map(c => pick(c.label, null, c.value, c.options, undefined, v => choose(c, v), disabled))}
         {/* "Anthropic · Opus 5.6" is only the model once chosen */}
-        {thinks && may("devices:edit") && pick("Who thinks", "For all speakers and the microphone", thinks.value || CHATS, [{ value: CHATS, label: "The default account" }, ...thinks.ais], thinks.now.split(" · ").slice(1).join(" · ") || thinks.now, v => chat.choose(v === CHATS ? "" : v), false)}
+        {thinks && may("devices:edit") && pick("Who thinks", "For all speakers and the microphone", thinks.value || CHATS, [{ value: CHATS, label: "The first account" }, ...thinks.ais], thinks.now.split(" · ").slice(1).join(" · ") || thinks.now, v => chat.choose(v === CHATS ? "" : v), false)}
         {used.toggles.map(toggle)}
       </div>
       {used.buttons.length > 0 && (

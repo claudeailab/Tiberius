@@ -106,7 +106,7 @@ export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
         <p className="text-sm text-muted-foreground">Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want.</p>
         {thinks.length > 0 && (
           <Row label="Who thinks" hint={`${speech?.thinks && !thinks.some(a => a.value === i.answers) ? `Now ${speech.thinks}. ` : ""}A smaller model answers sooner.`}>
-            <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The default account" }, ...thinks]} />
+            <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The first account" }, ...thinks]} />
           </Row>
         )}
         <Row label="Voice" hint="Reads the answers aloud.">

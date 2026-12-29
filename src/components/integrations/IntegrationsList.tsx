@@ -2,21 +2,23 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, PlugZap, RefreshCw } from "lucide-react";
+import { ArrowLeft, Plus, PlugZap, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { pageTitle, smallCardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
+import { AddAnother } from "@/components/integrations/IntegrationActions";
 import { IntegrationForm } from "@/components/integrations/IntegrationForm";
 import { countOf, deviceHref } from "@/components/integrations/device-ui";
 import { LinkChips, StatusPill } from "@/components/integrations/StatusPill";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
-import { isAi, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { countOfThem, isAi, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary, type ProviderKey } from "@/lib/integrations/types";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
@@ -29,9 +31,13 @@ async function checkOne(id: number): Promise<IntegrationDevices | null> {
   return res?.ok ? res.json() : null;
 }
 
-// Management → Integrations: one compact card per platform (state, what it found, last check, its own Check button),
-// as many per row as fit. Check All and Add Integration sit on the header line.
-export function IntegrationsList({ integrations: initial }: { integrations: IntegrationSummary[] }) {
+// The state of several together: what is wrong shows first
+const together = (list: IntegrationSummary[]) => (["error", "pending"] as const).find(s => list.some(i => i.status === s)) ?? "connected";
+
+// Management → Integrations: one compact card per platform (state, what it found, last check, its own Check button), as many
+// per row as fit. With one account the card is that account and opens it; with several it opens this same page with only
+// them (platform). Check All and Add sit on the header line.
+export function IntegrationsList({ integrations: initial, platform }: { integrations: IntegrationSummary[]; platform?: ProviderKey }) {
   const [integrations, setIntegrations] = useServerState(initial);
   const [adding, setAdding] = useState(false);
   const edit = useMay()("integrations:edit");
@@ -63,26 +69,29 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
     }
     const bad = results.filter(x => !x.r || x.r.error || x.r.integration.status !== "connected");
     if (bad.length) failed(`${results.length - bad.length} of ${results.length} connected. Not connected: ${bad.map(x => name(x.id)).join(", ")}`);
-    else toast.success(`All ${results.length} integrations connected`);
+    else toast.success(`All ${results.length} connected`);
   }
 
-  const connected = integrations.filter(i => i.status === "connected").length;
-  const errors = integrations.filter(i => i.status === "error").length;
+  // A card for each: all of one platform together, or, on their own page, each of them
+  const cards = platform ? integrations.map(i => [i]) : [...new Set(integrations.map(i => i.provider))].map(p => integrations.filter(i => i.provider === p));
+  const connected = cards.filter(c => together(c) === "connected").length;
+  const errors = cards.filter(c => together(c) === "error").length;
   return (
     <>
       {/* One line: title, totals, Check All and Add Integration (phones: icons) */}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>Integrations</h1>
+        {platform && <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>}
+        <h1 className={pageTitle}>{platform ? providerInfo(platform)?.label : "Integrations"}</h1>
         {integrations.length > 0 && (
           <>
             <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
-              {integrations.length} integration{integrations.length === 1 ? "" : "s"} · {connected} connected{errors ? <> · <span className="text-destructive">{errors} error{errors === 1 ? "" : "s"}</span></> : null}
+              {platform ? countOfThem(platform, cards.length) : `${cards.length} integration${cards.length === 1 ? "" : "s"}`} · {connected} connected{errors ? <> · <span className="text-destructive">{errors} error{errors === 1 ? "" : "s"}</span></> : null}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <Button variant="outline" onClick={checkAll} loading={checkingAll} aria-label="Check All" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
                 <RefreshCw className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Check All</span>
               </Button>
-              {edit && <Button onClick={() => setAdding(true)} aria-label="Add Integration" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
+              {platform ? <AddAnother added={integrations} /> : edit && <Button onClick={() => setAdding(true)} aria-label="Add Integration" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
                 <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Integration</span>
               </Button>}
             </div>
@@ -91,33 +100,35 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
       </div>
       {integrations.length ? (
         <div className={smallCardGrid}>
-          {integrations.map(i => {
+          {cards.map(list => {
+            const [i] = list, n = list.length, state = together(list);
             const info = providerInfo(i.provider);
             const Icon = PROVIDER_ICONS[i.provider];
-            const busy = checking.has(i.id);
-            const found = i.status === "pending" ? i.provider === "companion" ? "Waiting for Companion" : "Sign in to connect" : i.statusMessage;
+            const checkedAt = list.map(x => x.checkedAt).sort()[0];   // the one longest ago
+            const busy = list.some(x => checking.has(x.id)), up = list.filter(x => x.status === "connected").length;
+            const found = n > 1 ? list.map(x => x.name).join(", ") : i.status === "pending" ? i.provider === "companion" ? "Waiting for Companion" : "Sign in to connect" : i.statusMessage;
             return (
               <div key={i.id} className="ui-card relative flex min-w-0 flex-col rounded-xl border border-edge bg-card p-3 shadow-xs transition-colors hover:bg-accent/40 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <ListTile icon={Icon} />
-                  <StatusPill status={i.status} />
+                  <StatusPill status={state} />
                 </div>
                 {/* The whole card opens the integration, or its device when it has just one (that page links back to the
                     integration); the Check button sits above that link */}
-                <Link href={i.status === "connected" && i.onlyDevice ? deviceHref(i.number, i.onlyDevice) : `/integrations/${i.number}`} className="mt-2.5 min-w-0 font-semibold after:absolute after:inset-0 after:rounded-xl">
-                  <span className="block wrap-break-word">{i.name}</span>
+                <Link href={n > 1 ? `/integrations/${i.provider}` : i.status === "connected" && i.onlyDevice ? deviceHref(i.number, i.onlyDevice) : `/integrations/${i.number}`} className="mt-2.5 min-w-0 font-semibold after:absolute after:inset-0 after:rounded-xl">
+                  <span className="block wrap-break-word">{n > 1 ? info?.label : i.name}</span>
                 </Link>
                 <p className="wrap-break-word text-xs text-muted-foreground sm:text-sm">
-                  {info?.label}<span className="max-sm:hidden">{addressOf(i) ? ` · ${addressOf(i)}` : ""}</span>
+                  {n > 1 ? `${countOfThem(i.provider, n)}${up < n ? ` · ${up} connected` : ""}` : <>{info?.label}<span className="max-sm:hidden">{addressOf(i) ? ` · ${addressOf(i)}` : ""}</span></>}
                 </p>
                 {found && (
-                  <p className={cn("mt-1 wrap-break-word text-xs sm:text-sm", i.status === "error" ? "text-destructive" : "text-muted-foreground")}>
-                    {found}{i.status === "connected" && i.link?.total ? <> <LinkChips link={i.link} /></> : null}
+                  <p className={cn("mt-1 wrap-break-word text-xs sm:text-sm", n === 1 && i.status === "error" ? "text-destructive" : "text-muted-foreground")}>
+                    {found}{n === 1 && i.status === "connected" && i.link?.total ? <> <LinkChips link={i.link} /></> : null}
                   </p>
                 )}
                 <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                  <span className="wrap-break-word text-xs text-muted-foreground">{i.checkedAt ? `Checked ${formatRecent(i.checkedAt)}` : "Never checked"}</span>
-                  <Button size="sm" variant="outline" className="relative z-10 shrink-0 max-sm:h-8 max-sm:w-8 max-sm:px-0" onClick={() => check([i.id])} loading={busy} aria-label={`Check connection of ${i.name}`}>
+                  <span className="wrap-break-word text-xs text-muted-foreground">{checkedAt ? `Checked ${formatRecent(checkedAt)}` : "Never checked"}</span>
+                  <Button size="sm" variant="outline" className="relative z-10 shrink-0 max-sm:h-8 max-sm:w-8 max-sm:px-0" onClick={() => check(list.map(x => x.id))} loading={busy} aria-label={`Check connection of ${n > 1 ? info?.label : i.name}`}>
                     <RefreshCw className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Check</span>
                   </Button>
                 </div>
@@ -128,7 +139,7 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
       ) : (
         <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic or OpenAI to build flows, scenes and dashboards by asking, ElevenLabs to talk to Tiberius, and Bitfocus Companion for Stream Deck buttons." action={edit && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
       )}
-      <IntegrationForm open={adding} onOpenChange={setAdding} added={integrations} />
+      {!platform && <IntegrationForm open={adding} onOpenChange={setAdding} added={integrations} />}
     </>
   );
 }

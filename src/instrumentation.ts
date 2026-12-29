@@ -438,6 +438,19 @@ export async function register() {
       }
     }
 
+    // Until v0.1.287 one AI was the default of all chats: each chat keeps it as its own
+    {
+      const { getRawSetting, setRawSetting } = await import("./lib/encryption");
+      const { settings } = await import("./lib/db/schema");
+      const { eq } = await import("drizzle-orm");
+      const id = Number(await getRawSetting("chat_ai"));
+      if (id) {
+        const { flow = id, scene = id, dashboard = id, floorplan = id } = JSON.parse(await getRawSetting("ai_places") || "{}") as Record<string, number | undefined>;
+        await setRawSetting("ai_places", JSON.stringify({ flow, scene, dashboard, floorplan }));
+        await db.delete(settings).where(eq(settings.key, "chat_ai"));
+      }
+    }
+
     await (await import("./lib/voice/memory")).bringTalks();
 
     // Create the system admin and user accounts from env vars (once)

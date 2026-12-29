@@ -17,15 +17,19 @@ export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low",
 export interface AiUsage { plan?: string; workspace?: string; credits?: string; limits: { label: string; used: number; resets?: string }[] }
 export interface AiChoice { id: number; provider: AiProvider; name: string; account?: string; model: string }   // one that can be used now
 // Where an account can be chosen for itself; without a choice the default one is used. Voice is chosen with its model (Speech.ais)
-export const AI_PLACES = { flow: "Flows", scene: "Scenes", dashboard: "Dashboards", floorplan: "Floorplans", notification: "Notifications" } as const;
+export const AI_PLACES = { flow: "Flows", scene: "Scenes", dashboard: "Dashboards", floorplan: "Floorplans" } as const;
 export type AiPlace = keyof typeof AI_PLACES;
-export interface AiUses {
-  ais: AiChoice[]; default: number; places: Partial<Record<AiPlace, number>>;
-  voice?: { id: number; value: string; ais: { value: string; label: string; short: string }[] };   // the ElevenLabs integration, and its answers
-}
 // Its name, and whose account it is when there are several of the same maker
 export const aiName = (a: AiChoice, all: AiChoice[]) => a.account && a.account !== a.name && all.some(b => b.id !== a.id && b.provider === a.provider) ? `${a.name} · ${a.account}` : a.name;
 export type IntegrationStatus = "pending" | "connected" | "error";
+
+// What another one of an integration is. With one, its card opens it; with several they are listed on /integrations/<provider>.
+// Those not here hold everything themselves: their devices are added one by one, or there is only one
+export const ANOTHER: Partial<Record<ProviderKey, string>> = {
+  anthropic: "Account", openai: "Account", shelly: "Account", tuya: "Account", roborock: "Account", spotify: "Account",
+  reolink: "Device", frigate: "Server", unifi: "Console", mqtt: "Broker",
+};
+export const countOfThem = (p: ProviderKey, n: number) => `${n} ${(ANOTHER[p] ?? "Account").toLowerCase()}${n === 1 ? "" : "s"}`;
 
 // The filters of the Add Integration window
 export const PROVIDER_GROUPS = ["Devices", "Cameras", "Network", "Music", "Weather", "AI"] as const;
@@ -417,7 +421,7 @@ export interface IntegrationSummary {
   effort?: string;            // Anthropic, OpenAI: how much it thinks; none: as its maker sets it
   voice?: string;             // ElevenLabs: "" answers on the screen only
   language?: string;          // ElevenLabs: one of SPOKEN, or ""
-  answers?: string;           // ElevenLabs: who thinks, one of Speech.ais; "": the default account
+  answers?: string;           // ElevenLabs: who thinks, one of Speech.ais; "": the first account
   token?: boolean;            // Bitfocus Companion: it has an access token
   signInEnds?: string;        // Spotify, Anthropic: when the sign-in ends (ISO), and the email before that
   reminderEmail?: string;
@@ -432,7 +436,6 @@ export interface IntegrationDevices {
   error?: string;
   models?: AiModel[];         // Anthropic, OpenAI: what the account can use
   usage?: AiUsage;            // and what of its plan is used
-  uses?: AiUses;              // which account is used where
   twin?: string;              // the name of another integration signed in with the same account
   speech?: Speech;            // ElevenLabs
   searching?: boolean;        // a search of the local network for its devices is running (Tuya)

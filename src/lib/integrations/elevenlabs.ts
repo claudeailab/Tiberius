@@ -149,7 +149,7 @@ export async function sampleOf(i: ElevenLabs, voice: string): Promise<ArrayBuffe
 // The first one, by name
 export const findElevenLabs = async () => (await listIntegrations()).find(isElevenLabs) ?? null;
 
-// The AI that answers what is said: the one chosen for it, while it is there, else the default one. It thinks as
+// The AI that answers what is said: the one chosen for it, while it is there, else the first account. It thinks as
 // little as its model can: someone is waiting
 export async function thinker(i: ElevenLabs): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
   const ais = await connectedAis(), [id, ...rest] = (i.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
@@ -180,7 +180,7 @@ export async function chooseSpeech(i: ElevenLabs, input: unknown): Promise<strin
   if (answers !== undefined) {
     const a = answers ? (await aiThinkers()).find(x => x.value === answers) : undefined;
     if (answers && !a) return null;
-    did.push(a ? `${a.label} thinks` : "the default account thinks");
+    did.push(a ? `${a.label} thinks` : "the first account thinks");
   }
   if (!did.length) return null;
   await save(i, parsed.data);

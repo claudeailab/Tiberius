@@ -2,24 +2,47 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IntegrationForm } from "@/components/integrations/IntegrationForm";
 import { failed } from "@/components/integrations/device-ui";
 import { cn } from "@/lib/utils";
-import { isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { ANOTHER, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
 // The buttons of a header line: icons until the words fit too
 export const COMPACT = { button: "max-[112rem]:h-9 max-[112rem]:w-9 max-[112rem]:px-0 max-md:h-9 max-md:w-9 max-md:px-0", icon: "h-4 w-4 min-[112rem]:mr-1.5", text: "max-[112rem]:hidden" };
 
 const ACCOUNTS = ["shelly", "tuya", "roborock", "spotify"];   // reached through an account at their maker
 
-// Edit and Remove for an integration: on its own page, and on its device's page when it has just one (the Integrations
+// Another account (server, broker…) of an integration. added: those there are, for its name
+export function AddAnother({ added }: { added: IntegrationSummary[] }) {
+  const edit = useMay()("integrations:edit");
+  const [open, setOpen] = useState(false);
+  const [forms, setForms] = useState(0);
+  const { provider } = added[0], noun = ANOTHER[provider];
+  if (!edit || !noun) return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => { setForms(n => n + 1); setOpen(true); }} aria-label={`Add ${noun}`} title={`Add ${noun}`} className={COMPACT.button}><Plus className={COMPACT.icon} /><span className={COMPACT.text}>Add {noun}</span></Button>
+      <IntegrationForm key={forms} open={open} onOpenChange={setOpen} added={added} start={provider} />
+    </>
+  );
+}
+
+// Back from one of an integration: to the Integrations page or, with several of it, to their list. The phone's title bar
+// reads data-up (MobileShell)
+export function BackFrom({ integration: i, alone }: { integration: IntegrationSummary; alone: boolean }) {
+  return <Link href={alone ? "/integrations" : `/integrations/${i.provider}`} data-up={alone ? undefined : providerInfo(i.provider)?.label} className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>;
+}
+
+// alone: the only one of its integration, so another is added here. Edit and Remove for an integration: on its own page, and on its device's page when it has just one (the Integrations
 // list opens that page directly)
-export function IntegrationActions({ integration: i, onSaved }: { integration: IntegrationSummary; onSaved: (g: IntegrationDevices) => void }) {
+export function IntegrationActions({ integration: i, alone, onSaved }: { integration: IntegrationSummary; alone?: boolean; onSaved: (g: IntegrationDevices) => void }) {
   const may = useMay();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -40,6 +63,7 @@ export function IntegrationActions({ integration: i, onSaved }: { integration: I
   if (!may("integrations:edit")) return null;
   return (
     <>
+      {alone && <AddAnother added={[i]} />}
       <Button variant="outline" onClick={() => { setForms(n => n + 1); setEditing(true); }} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>
       <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Remove" title="Remove" className={cn("text-destructive hover:text-destructive", COMPACT.button)}><Trash2 className={COMPACT.icon} /><span className={COMPACT.text}>Remove</span></Button>
 

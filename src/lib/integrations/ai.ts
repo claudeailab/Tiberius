@@ -4,7 +4,7 @@ import type { Keeper } from "./ai-program";
 import { BACKUP_ENDED, CLAUDE_ENDED, claudeAccount, claudeCode, claudeModels, endClaudeSignIn } from "./claude-code";
 import { codex, codexAccount, endCodexSignIn } from "./codex";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type AiSettings, type Integration, type IntegrationConfig } from "./store";
-import { aiName, isAi, type AiChoice, type AiModel, type AiPlace, type AiUsage, type AiUses, type AiProvider, type IntegrationDevices } from "./types";
+import { aiName, isAi, type AiChoice, type AiModel, type AiPlace, type AiUsage, type AiProvider, type IntegrationDevices } from "./types";
 
 // The AI integrations (Claude, ChatGPT): no devices, only a sign-in, a model and its effort. What uses AI (the flow chat)
 // asks here for the connected ones; with none connected it isn't shown at all.
@@ -90,7 +90,7 @@ const twinOf = async (i: AiIntegration) => i.config.account ? (await listIntegra
 
 // Its page as of the last check, without asking anything
 export const savedAi = async (i: AiIntegration): Promise<IntegrationDevices> =>
-  ({ integration: summarize(i), devices: [], models: i.config.models, usage: i.config.usage, uses: await aiUses(), twin: await twinOf(i) });
+  ({ integration: summarize(i), devices: [], models: i.config.models, usage: i.config.usage, twin: await twinOf(i) });
 
 const FIRST_CHOICE = "opus";
 
@@ -133,55 +133,40 @@ export async function keepAiSignedIn() {
   for (const i of await listIntegrations()) if (isAiIntegration(i) && isSignedIn(i.config)) await loadAi(i);
 }
 
-// ---- Which account is used where, for everyone ----
+// ---- Which account answers where, for everyone ----
 
-// The default one (none chosen: the first by name), and the places that have their own
-const DEFAULT = "chat_ai", PLACES = "ai_places";
+// Chosen in the menu of each chat; the others have the account that was connected first
+const PLACES = "ai_places";
 async function chosenPlaces(): Promise<Partial<Record<AiPlace, number>>> {
   try { return JSON.parse(await getRawSetting(PLACES) ?? "{}"); } catch { return {}; }
 }
 
-const usable = async (): Promise<AiChoice[]> => (await listIntegrations()).filter(isAiIntegration).filter(i => isSignedIn(i.config) && i.config.model)
-  .map(i => ({ id: i.id, provider: i.config.provider, name: i.name, account: i.config.account, model: i.config.modelLabel ?? i.config.model! }));
-
-// The AIs that can be used now: the one for this place first, then the default one, then by name
+// The AIs that can be used now: the one chosen for this place first, then the oldest
 export async function connectedAis(place?: AiPlace): Promise<AiChoice[]> {
-  const [ais, main, places] = await Promise.all([usable(), getRawSetting(DEFAULT), chosenPlaces()]);
-  const rank = (a: AiChoice) => place && a.id === places[place] ? 0 : String(a.id) === main ? 1 : 2;
-  return ais.sort((a, b) => rank(a) - rank(b));
+  const [all, places] = await Promise.all([listIntegrations(), chosenPlaces()]), chosen = place && places[place];
+  return all.filter(isAiIntegration).filter(i => isSignedIn(i.config) && i.config.model)
+    .map(i => ({ id: i.id, provider: i.config.provider, name: i.name, account: i.config.account, model: i.config.modelLabel ?? i.config.model! }))
+    .sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen) || a.id - b.id);
 }
 
 // Every model of every connected AI: "4:opus"
-export async function aiThinkers(): Promise<{ value: string; label: string; short: string }[]> {
+export async function aiThinkers(): Promise<{ value: string; label: string }[]> {
   const ais = await connectedAis(), all = await listIntegrations();
   return ais.flatMap(a => {
     const c = all.find(i => i.id === a.id)?.config;
     const models = c?.provider === a.provider && c.models?.length ? c.models : [];
-    return models.map(m => ({ value: `${a.id}:${m.value}`, label: `${aiName(a, ais)} · ${m.label}`, short: `${a.name} · ${m.label}` }));
+    return models.map(m => ({ value: `${a.id}:${m.value}`, label: `${aiName(a, ais)} · ${m.label}` }));
   });
 }
 
-export async function aiUses(): Promise<AiUses> {
-  const [ais, places, all, thinkers] = await Promise.all([connectedAis(), chosenPlaces(), listIntegrations(), aiThinkers()]);
-  const voice = all.find(i => i.config.provider === "elevenlabs"), said = voice?.config.provider === "elevenlabs" ? voice.config.answers : "";
-  return {
-    ais, default: ais[0]?.id ?? 0,
-    places: Object.fromEntries(Object.entries(places).filter(([, id]) => ais.some(a => a.id === id))),
-    ...(voice ? { voice: { id: voice.id, value: thinkers.some(t => t.value === said) ? said! : "", ais: thinkers } } : {}),
-  };
-}
-
-// id 0: this place has the default one again. Answers with the one it is now; undefined: it isn't connected
-export async function chooseAi(place: AiPlace | "default", id: number): Promise<AiChoice | undefined> {
-  const ai = (await connectedAis()).find(a => id ? a.id === id : place !== "default");
+// Answers with the one it is now; undefined: it isn't connected
+export async function chooseAi(place: AiPlace, id: number): Promise<AiChoice | undefined> {
+  const ai = (await connectedAis()).find(a => a.id === id);
   if (!ai) return;
-  if (place === "default") await setRawSetting(DEFAULT, String(id));
-  else {
-    // One at a time: the places share a setting (0: no integration has this id)
-    const next = (saving.get(0) ?? Promise.resolve()).catch(() => {}).then(async () => setRawSetting(PLACES, JSON.stringify({ ...await chosenPlaces(), [place]: id || undefined })));
-    saving.set(0, next);
-    await next;
-  }
+  // One at a time: the places share a setting (0: no integration has this id)
+  const next = (saving.get(0) ?? Promise.resolve()).catch(() => {}).then(async () => setRawSetting(PLACES, JSON.stringify({ ...await chosenPlaces(), [place]: id })));
+  saving.set(0, next);
+  await next;
   return ai;
 }
 

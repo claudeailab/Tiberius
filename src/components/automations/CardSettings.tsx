@@ -303,7 +303,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
           </Field>
           <Field label="Title" hint="Empty: the app's name."><Input aria-label="Title" value={String(params.title ?? "")} maxLength={100} onChange={e => set({ title: e.target.value })} /></Field>
           {catalog && (catalog.ais.length > 1 || (!!params.ai && !catalog.ais.some(a => a.id === params.ai))) && (
-            <Field label="Who writes it"><PickMenu label="Who writes it" value={params.ai as number} items={[{ value: 0, label: "The one for notifications", first: true }, ...catalog.ais.map(a => ({ value: a.id, label: a.name }))]} onChange={ai => set({ ai })} placeholder="Choose an AI" /></Field>
+            <Field label="Who writes it"><PickMenu label="Who writes it" value={params.ai as number} items={[{ value: 0, label: `The first account${catalog.ais[0] ? ` (${catalog.ais[0].name})` : ""}`, first: true }, ...catalog.ais.map(a => ({ value: a.id, label: a.name }))]} onChange={ai => set({ ai })} placeholder="Choose an AI" /></Field>
           )}
           {!!catalog?.ais.length && <TryIt params={params} flowName={flowName} />}
         </>

@@ -113,7 +113,7 @@ export const PARAMS = {
   flow_stop: z.object({ flow: z.number().int().nonnegative() }),      // 0: this flow, but not the run that says so
   flow_enable: z.object({ flow: z.number().int().nonnegative(), enabled: z.boolean() }),   // 0: this flow
   notify: z.object({ title: z.string().max(100), message: z.string().min(1).max(500), values }),
-  ai_notify: z.object({ title: z.string().max(100), instructions: z.string().trim().min(1).max(2000), ai: z.number().int().nonnegative() }),   // ai 0: the one chosen for notifications
+  ai_notify: z.object({ title: z.string().max(100), instructions: z.string().trim().min(1).max(2000), ai: z.number().int().nonnegative() }),   // ai 0: the first account
   web_request: z.object({ method: z.enum(["GET", "POST", "PUT", "DELETE"]), url: z.string().trim().max(2000).regex(/^https?:\/\/[^\s/]+/i), body: z.string().max(5000).optional(), values }),
   mqtt_send: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^[^+#]+$/), payload: z.string().max(5000), retain: z.boolean().optional(), values }),
 } satisfies Record<CardType, z.ZodType>;
@@ -189,7 +189,7 @@ export interface Catalog {
   zones: { id: number; name: string }[];
   people: { id: number; name: string }[];
   brokers: { id: number; name: string }[];   // MQTT integrations
-  ais: { id: number; name: string }[];       // Anthropic and OpenAI, the one chosen for notifications first
+  ais: { id: number; name: string }[];       // Anthropic and OpenAI, the first account first
   variables: { name: string; value: string; words: string[] }[];   // words: what the flows set them to and look for. value "": never set
   home: boolean;
   unread: number[];   // integrations that don't answer now: their devices may be missing here

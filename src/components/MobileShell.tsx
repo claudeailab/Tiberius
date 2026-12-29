@@ -63,10 +63,12 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
   // The back button goes one level up: to the page above when it has a title (Security → a person), else to the tab. A device
   // opened from the Integrations page or from an integration goes back there
   const [trail, setTrail] = useState({ path, from: "" });
+  const [named, setNamed] = useState<{ path: string; href: string; label: string } | null>(null);
   if (trail.path !== path) setTrail({ path, from: trail.path });
   const up = path.slice(0, path.lastIndexOf("/"));
   const opener = up === "/devices" && trail.from.startsWith(INTEGRATIONS) ? { href: trail.from, label: trail.from === INTEGRATIONS ? PAGE_TITLES[INTEGRATIONS] : "Integration" } : null;
-  const parent = isTab ? null : opener ?? PAGE_PARENTS[up] ?? (PAGE_TITLES[up] ? { href: up, label: PAGE_TITLES[up] } : tab);
+  const above = named?.path === path && named.href ? { href: named.href, label: named.label } : null;   // the page says it (data-up)
+  const parent = isTab ? null : opener ?? above ?? PAGE_PARENTS[up] ?? (PAGE_TITLES[up] ? { href: up, label: PAGE_TITLES[up] } : tab);
 
   const [scrolled, setScrolled] = useState(false);
   const [title, setTitle] = useState<string | null>(null);
@@ -80,8 +82,9 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
   // entrance animation (globals.css, [data-nav]) picks it up.
   useLayoutEffect(() => {
     const p = prev.current;
-    const deeper = p && (path.startsWith(p.path + "/") || (!isTab && p.path === tab.href));
-    const back = p && (p.path.startsWith(path + "/") || (isTab && p.path !== path));
+    const list = /^\/integrations\/[a-z]/, one = /^\/integrations\/\d/;   // the accounts of an integration, and one of them
+    const deeper = p && (path.startsWith(p.path + "/") || (list.test(p.path) && one.test(path)) || (!isTab && p.path === tab.href));
+    const back = p && (p.path.startsWith(path + "/") || (one.test(p.path) && list.test(path)) || (isTab && p.path !== path));
     const nav = !p ? "load" : p.tab !== tab.href ? "tab" : deeper ? "push" : back ? "pop" : "tab";
     document.documentElement.dataset.nav = nav;
     prev.current = { path, tab: tab.href };
@@ -108,6 +111,8 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
       const heading = document.querySelector<HTMLElement>("main .ui-page-title");
       const bar = document.querySelector<HTMLElement>("[data-mobile-bar]");
       setTitle(heading && bar && heading.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom ? (heading instanceof HTMLInputElement ? heading.value : heading.textContent) : null);
+      const link = document.querySelector<HTMLAnchorElement>("main [data-up]"), href = link?.getAttribute("href") ?? "", label = link?.dataset.up ?? "", at = window.location.pathname;
+      setNamed(n => n?.path === at && n.href === href ? n : { path: at, href, label });
       // Shrink the tab bar while scrolling down, bring it back on any scroll up or at the top
       const delta = y - lastY.current;
       if (y < 40 || delta < -6) setMinimized(false);

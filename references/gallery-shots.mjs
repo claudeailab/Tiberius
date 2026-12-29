@@ -49,8 +49,8 @@ sql("DELETE FROM webapp_audit_logs"); sql(`INSERT INTO webapp_audit_logs (user_e
 
 // ---- What the pages are answered: the platforms themselves can't be reached ----
 const svg = body => ({ contentType: "image/svg+xml", headers: { "X-Picture": "1" }, body }), page = o => ({ integration: o.integration, devices: [], ...o });
-const models = [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high"] }], uses = { ais: [{ id: Number(ids.anthropic), name: "Anthropic", provider: "anthropic", account: "alex@example.com" }, { id: Number(ids.openai), name: "OpenAI", provider: "openai", account: "alex@example.com" }], default: Number(ids.anthropic), places: { floorplan: Number(ids.openai) } }, quiet = Object.entries({
-  anthropic: [{ name: "Anthropic", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models, uses }], openai: [{ name: "OpenAI", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models, uses }],
+const models = [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high"] }], quiet = Object.entries({
+  anthropic: [{ name: "Anthropic", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models }], openai: [{ name: "OpenAI", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models }],
   elevenlabs: [{ name: "ElevenLabs", method: "key", voice: "v1", language: "en", answers: "" }, { speech: { voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }], usage: { used: 4602, of: 10000, renews: "2027-01-15T00:00:00Z" }, ai: true } }],
 }).map(([provider, [i, more]]) => page({ integration: { id: Number(ids[provider]), number: 1, provider, status: "connected", hosts: [], checkedAt: ago(1), ...i }, ...more }));
 async function answer(p) {

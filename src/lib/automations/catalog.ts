@@ -12,7 +12,7 @@ import { listScenes } from "./scenes";
 
 // Everything a flow can use, for the editor and for the AI that builds flows
 export async function flowCatalog(): Promise<Catalog> {
-  const [groups, scenes, areas, flows, zones, people, ais] = await Promise.all([loadAllDevices(), listScenes(), listAreas(), listFlows(), listZones(), listPeople(), connectedAis("notification")]);
+  const [groups, scenes, areas, flows, zones, people, ais] = await Promise.all([loadAllDevices(), listScenes(), listAreas(), listFlows(), listZones(), listPeople(), connectedAis()]);
   return {
     devices: groups.flatMap(g => g.devices.map(d => ({
       ref: `${g.integration.id}:${d.id}`, name: d.name, integration: g.integration.name, kind: d.kind, online: d.online, values: deviceValues(d),

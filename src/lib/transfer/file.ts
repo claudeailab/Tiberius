@@ -88,7 +88,7 @@ function rewriteParams(p: Record<string, unknown>, to: To) {
   if (p.area) next.area = to.area(Number(p.area));
   if (p.scene) next.scene = to.scene(Number(p.scene));
   if (p.flow) next.flow = to.flow(Number(p.flow));           // 0: this flow
-  if (p.ai) next.ai = 0;                                     // an AI is signed in on each installation: the one chosen for notifications there
+  if (p.ai) next.ai = 0;                                     // an AI is signed in on each installation: the first account there
   return next;
 }
 

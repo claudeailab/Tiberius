@@ -3,7 +3,7 @@ import { requireAccess } from "@/lib/auth";
 import { DEVICES_SHOWN } from "@/lib/permissions";
 import { integrations } from "@/lib/db/schema";
 import { idOf } from "@/lib/numbers";
-import { getIntegration, summarize } from "@/lib/integrations/store";
+import { getIntegration, isAlone, summarize } from "@/lib/integrations/store";
 import { pageWrapper } from "@/lib/ui-conventions";
 import { DevicePage } from "@/components/integrations/DevicePage";
 
@@ -21,7 +21,7 @@ export default async function Page({ params }: { params: Promise<{ device: strin
   const deviceId = segment.slice(dash + 1);
   return (
     <div className={pageWrapper}>
-      <DevicePage key={`${integration.id}:${deviceId}`} integration={summarize(integration)} deviceId={deviceId} />
+      <DevicePage key={`${integration.id}:${deviceId}`} integration={summarize(integration)} alone={await isAlone(integration)} deviceId={deviceId} />
     </div>
   );
 }

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, ExternalLink, LogIn, RefreshCw } from "lucide-react";
+import { Copy, ExternalLink, LogIn, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -13,8 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
-import { AiUsesCard } from "@/components/integrations/AiUsesCard";
+import { BackFrom, COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { copyText } from "@/lib/copy";
@@ -30,7 +28,7 @@ const link = "inline-flex items-center gap-1 font-medium text-brand hover:underl
 // An AI integration (Claude, ChatGPT): the header line of every integration, over one card with the sign-in or, once
 // signed in, the model, its effort and who pays. It opens as of the last check (initial) while a new one runs, which takes
 // seconds. Claude gives a code to paste here; ChatGPT takes a code shown here
-export function AiDetail({ initial }: { initial: IntegrationDevices }) {
+export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alone: boolean }) {
   const edit = useMay()("integrations:edit");
   const { formatRecent, formatDate, formatDateTime } = useDateTime();
   const router = useRouter();
@@ -51,7 +49,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
   const load = async () => {
     const before = changes.current;
     const g = await fetch(`/api/management/integrations/${id}/devices`, { cache: "no-store" }).then(r => r.ok ? r.json() as Promise<IntegrationDevices> : null).catch(() => null);
-    if (g) setGroup(now => before === changes.current ? g : { ...g, uses: now.uses, integration: { ...g.integration, name: now.integration.name, model: now.integration.model, effort: now.integration.effort } });
+    if (g) setGroup(now => before === changes.current ? g : { ...g, integration: { ...g.integration, name: now.integration.name, model: now.integration.model, effort: now.integration.effort } });
     setChecked(true);
     return !!g;
   };
@@ -133,7 +131,6 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
 
   const meta = [providerInfo(i.provider)?.methods[0].label, i.account, i.checkedAt && `checked ${formatRecent(i.checkedAt)}`].filter(Boolean).join(" · ");
   const usage = group.usage, plan = usage?.plan ? ` ${usage.plan}` : "", extra = `${usage?.workspace ? ` · ${usage.workspace}` : ""}${usage?.credits ? ` · credits: ${usage.credits}` : ""}`;
-  const uses = group.uses;
   const signing = edit && (!i.signedIn || again);
   const efforts = models?.find(m => m.value === i.model)?.efforts;
 
@@ -151,7 +148,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>
+        <BackFrom integration={i} alone={alone} />
         <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
         <span className="text-sm text-muted-foreground max-xl:order-last max-xl:w-full"><span className="mr-1.5"><StatusPill status={i.status} /></span>{meta}</span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -161,7 +158,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
               {edit && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
             </>
           )}
-          <IntegrationActions integration={i} onSaved={g => { changes.current++; setGroup(g); }} />
+          <IntegrationActions integration={i} alone={alone} onSaved={g => { changes.current++; setGroup(g); }} />
         </div>
       </div>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
@@ -239,7 +236,6 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
           </>
         )}
       </div>
-      {uses && uses.ais.length > 0 && <AiUsesCard uses={uses} self={id} onChange={u => { changes.current++; setGroup(g => ({ ...g, uses: u })); }} />}
       </div>
     </>
   );

@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, LogIn, RefreshCw, ScanSearch } from "lucide-react";
+import { LogIn, RefreshCw, ScanSearch } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
+import { BackFrom, COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { AddMatterDevice } from "@/components/integrations/MatterDevice";
 import { DeviceGrid } from "@/components/integrations/DeviceGrid";
 import { LinkChips, StatusPill } from "@/components/integrations/StatusPill";
@@ -30,10 +29,10 @@ async function fetchDevices(id: number, search = false): Promise<IntegrationDevi
   return res?.ok ? res.json() : null;
 }
 
-// One integration: one header line (Back to the Integrations page, except on phones, whose title bar has it; name, state, what it found, when it was checked, its actions; phones: icon buttons)
+// One integration: one header line (Back to the Integrations page or, with several of it, to their list, except on phones, whose title bar has it; name, state, what it found, when it was checked, its actions; phones: icon buttons)
 // over its devices as cards. The devices are read when the page opens and on Check (which also checks the connection);
 // changes then arrive as they happen.
-export function IntegrationDetail({ initial, signin }: { initial: IntegrationSummary; signin?: "ok" | "failed" | "address" }) {
+export function IntegrationDetail({ initial, alone, signin }: { initial: IntegrationSummary; alone: boolean; signin?: "ok" | "failed" | "address" }) {
   const edit = useMay()("integrations:edit");
   const router = useRouter();
   const path = usePathname(), query = useSearchParams();
@@ -109,7 +108,7 @@ export function IntegrationDetail({ initial, signin }: { initial: IntegrationSum
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>
+        <BackFrom integration={i} alone={alone} />
         <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
         {/* The state and the Local / Cloud chips are part of the details line, which stands under the name until all of it fits in one line */}
         <span className={"text-sm text-muted-foreground max-xl:order-last max-xl:w-full"}>
@@ -129,7 +128,7 @@ export function IntegrationDetail({ initial, signin }: { initial: IntegrationSum
               <LogIn className={COMPACT.icon} /><span className={COMPACT.text}>{i.status === "pending" ? "Sign In" : "Sign In Again"}</span>
             </a>
           )}
-          <IntegrationActions integration={i} onSaved={setGroup} />
+          <IntegrationActions integration={i} alone={alone} onSaved={setGroup} />
         </div>
       </div>
       {i.status === "error" && i.statusMessage && !group?.error && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
