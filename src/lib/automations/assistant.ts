@@ -29,6 +29,7 @@ Cards:
 ${cardHelp}
 
 Details:
+- How long something lasts (seconds, upTo, stays, limit) is in seconds and can be a fraction, down to a millisecond: 0.5 is 500 ms.
 - Times are minutes after midnight (07:30 is 450), in the household's own timezone. Days are numbers: ${DAY_NAMES.map((d, n) => `${n} ${d}`).join(", ")}; an empty list means every day.
 - device is a device's ref. key is one of its values: look them up with read_devices before using a device, never guess them.
 - In device_changes and device_is, value is always text: "on"/"off" for a switch, "online"/"offline", an option's value, a word a reading shows, or a number. In device_set it is true, false or "toggle" for a switch, an option's value, a number, or left out for a button.

@@ -72,15 +72,15 @@ export function SunOffset({ value, onChange }: { value: number; onChange: (offse
   );
 }
 
-// How long to wait, in the largest unit that gives a whole number
+// How long to wait, in the largest unit that gives a whole number (1.5 s stays 1.5 s)
 export function WaitInput({ seconds, onChange, label = "Wait", max = 86_400 }: { seconds: number; onChange: (seconds: number | undefined) => void; label?: string; max?: number }) {
-  const [unit, setUnit] = useState(seconds % 3600 === 0 ? 3600 : seconds % 60 === 0 ? 60 : 1);
-  const [amount, setAmount] = useState<number | undefined>(seconds / unit);
-  const total = (n: number | undefined, u: number) => { const s = n === undefined ? 0 : Math.round(n * u); return s >= 1 && s <= max ? s : undefined; };
+  const [unit, setUnit] = useState(seconds % 3600 === 0 ? 3600 : seconds % 60 === 0 ? 60 : seconds < 1 ? 0.001 : 1);
+  const [amount, setAmount] = useState<number | undefined>(Math.round(seconds * 1000) / (unit * 1000));
+  const total = (n: number | undefined, u: number) => { const s = n === undefined ? 0 : Math.round(n * u * 1000) / 1000; return s > 0 && s <= max ? s : undefined; };
   return (
     <span className="flex items-center gap-2">
       <NumberInput key={unit} label={label} min={0} max={max / unit} value={amount} onChange={n => { setAmount(n); onChange(total(n, unit)); }} />
-      <Segmented value={String(unit)} options={[{ value: "1", label: "s" }, { value: "60", label: "min" }, { value: "3600", label: "h" }]}
+      <Segmented value={String(unit)} options={[{ value: "0.001", label: "ms" }, { value: "1", label: "s" }, { value: "60", label: "min" }, { value: "3600", label: "h" }]}
         onChange={u => { setUnit(Number(u)); onChange(total(amount, Number(u))); }} />
     </span>
   );

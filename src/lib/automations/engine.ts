@@ -392,7 +392,8 @@ export async function runFlow(f: FlowSummary, from: string[], trigger: string, {
       if (c.type === "wait_until") {
         const since = Date.now();
         if (!await waitUntil(c, run)) way = "no";
-        log.push(`${label}: ${way === "no" ? "took too long" : "it is so"} (${spanText(Math.round((Date.now() - since) / 1000))})`);
+        const took = (Date.now() - since) / 1000;
+        log.push(`${label}: ${way === "no" ? "took too long" : "it is so"} (${spanText(took < 10 ? took : Math.round(took))})`);
       } else log.push(await act(c, run));
       acted++;
     } catch (err) {
@@ -564,7 +565,8 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       return `Scene ${scene.name} set`;
     }
     case "delay": {
-      const a = p.seconds as number, b = (p.upTo as number | undefined) ?? a, seconds = Math.round(Math.min(a, b) + Math.random() * Math.abs(b - a));
+      const a = p.seconds as number, b = (p.upTo as number | undefined) ?? a, part = Number.isInteger(a) && Number.isInteger(b) ? 1 : 1000;   // whole seconds stay whole
+      const seconds = Math.round((Math.min(a, b) + Math.random() * Math.abs(b - a)) * part) / part;
       await hold(run, c, { patience: seconds * 1000 });
       return `Waited ${spanText(seconds)}`;
     }

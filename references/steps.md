@@ -1825,3 +1825,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## Devices of an area or a scene by type (v0.1.300)
 
 - The window of v0.1.299 is replaced by columns by type. Its search for "bedroom 1" also found Bedroom 2, whose model has a 1: names go first now (`tests/device-columns.test.ts`).
+
+## A wait of half a second (v0.1.301)
+
+- Every time in a flow (Wait, its random time, Stays so, Time limit, Not too often) was whole seconds in the schema, the field and the AI's rules. `lasts()` in `flow-types.ts` takes them down to a millisecond, still kept in seconds (0.5), so saved flows and exports stay as they are; `WaitInput` has **ms**, `spanText()` says "500 ms". The AI learns the smallest value from the schema and one line in `assistant.ts`.

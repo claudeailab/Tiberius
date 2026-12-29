@@ -135,4 +135,13 @@ test("a web address gets a secret of its own, also when its card is copied", () 
   assert.notEqual(copied(r.graph, [], () => String(Math.random())).cards[0].params.key, key);
 });
 
-test("a time in words", () => assert.deepEqual([45, 90, 3600, 5400, 86_400, 180_000].map(spanText), ["45 s", "1 min 30 s", "1 h", "1 h 30 min", "1 day", "2 days 2 h"]));
+test("a wait can be milliseconds", () => {
+  for (const seconds of [0.001, 0.007, 0.1, 0.25, 0.3, 0.5, 1.1, 1.5, 59.999, 86_399.999, 60, 86_400]) {
+    assert.ok(PARAMS.delay.safeParse({ seconds, upTo: seconds }).success, `${seconds}`);
+    assert.ok(PARAMS.limit.safeParse({ times: 1, seconds }).success, `${seconds}`);
+  }
+  for (const seconds of [0, -1, 0.0004, 1.00005, 86_401]) assert.ok(!PARAMS.delay.safeParse({ seconds }).success, `${seconds}`);
+  assert.ok(PARAMS.limit.safeParse({ times: 1, seconds: 0 }).success);
+});
+
+test("a time in words", () => assert.deepEqual([0.001, 0.5, 1.5, 90.25, 45, 90, 3600, 5400, 86_400, 180_000].map(spanText), ["1 ms", "500 ms", "1.5 s", "1 min 30.25 s", "45 s", "1 min 30 s", "1 h", "1 h 30 min", "1 day", "2 days 2 h"]));

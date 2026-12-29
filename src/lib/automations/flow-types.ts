@@ -63,9 +63,10 @@ export const MAX_CASES = 8;
 export const CHANGE = ["becomes", "changes", "above", "below"] as const;
 
 export const WEEK = 604_800;
-const stays = z.number().int().min(1).max(86_400).optional();   // seconds it must stay so
+const lasts = (max: number) => z.number().min(0.001).max(max).multipleOf(0.001);   // how long, in seconds, down to a millisecond
+const stays = lasts(86_400).optional();   // it must stay so
 const again = z.enum(["each", "restart", "ignore"]).optional();  // the flow gets to a card that is waiting: both wait (the default), the new wait takes its place, or the first goes on alone
-const limit = z.number().int().min(1).max(WEEK).optional();      // seconds; none: as long as it takes
+const limit = lasts(WEEK).optional();      // none: as long as it takes
 const variable = z.string().trim().min(1).max(50).regex(/^[^{}]+$/);
 const until = { limit, again };
 // What stands for {name} in a text: a device's value or a variable, as it is when the card runs
@@ -93,11 +94,11 @@ export const PARAMS = {
   sun_is: z.object({ is: z.enum(["up", "down"]) }),
   person_is: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]) }),   // person 0: in = anyone, out = nobody
   variable_is: z.object({ name: variable, op: z.enum(COMPARE), value: text }),
-  limit: z.object({ times: z.number().int().min(1).max(100), seconds: z.number().int().min(0).max(WEEK) }),   // seconds 0: a calendar day
+  limit: z.object({ times: z.number().int().min(1).max(100), seconds: z.union([z.literal(0), lasts(WEEK)]) }),   // seconds 0: a calendar day
   device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional() }),
   area_power: z.object({ area: z.number().int().positive(), what: z.enum(["lights", "switches", "all"]), on: z.boolean() }),
   scene: z.object({ scene: z.number().int().positive() }),
-  delay: z.object({ seconds: z.number().int().min(1).max(86_400), upTo: z.number().int().min(1).max(86_400).optional(), again }),   // upTo: a random time between the two
+  delay: z.object({ seconds: lasts(86_400), upTo: lasts(86_400).optional(), again }),   // upTo: a random time between the two
   wait_until: z.discriminatedUnion("what", [
     z.object({ what: z.literal("device"), device: deviceRef, key, op: z.enum(COMPARE), value: text, stays, ...until }),
     z.object({ what: z.literal("variable"), name: variable, op: z.enum(COMPARE), value: text, stays, ...until }),
@@ -195,10 +196,12 @@ export interface Catalog {
   unread: number[];   // integrations that don't answer now: their devices may be missing here
 }
 
-// A time in words: "5 min", "1 h 30 min"
+// A time in words: "5 min", "1 h 30 min", "1.5 s", "500 ms"
 export function spanText(seconds: number): string {
+  const ms = Math.round(seconds * 1000);
+  if (ms > 0 && ms < 1000) return `${ms} ms`;
   const parts = ([[86_400, "days"], [3600, "h"], [60, "min"], [1, "s"]] as const).flatMap(([size, unit], i, all) => {
-    const n = Math.floor((i ? seconds % all[i - 1][0] : seconds) / size);
+    const left = i ? ms % (all[i - 1][0] * 1000) : ms, n = size === 1 ? left / 1000 : Math.floor(left / (size * 1000));
     return n ? [`${n} ${unit === "days" && n === 1 ? "day" : unit}`] : [];
   });
   return parts.join(" ") || "0 s";
