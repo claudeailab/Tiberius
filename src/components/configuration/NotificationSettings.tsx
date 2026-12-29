@@ -62,7 +62,7 @@ export function NotificationSettings({ devices, initial }: { devices: Iphone[]; 
 const HERE: Record<AppNotifications["state"], string> = {
   on: "Get notifications here", off: "Get notifications here",
   denied: "Not allowed yet: switch it on to open the iPhone's settings",
-  unavailable: "This copy of the app can't get notifications. The one from TestFlight or the App Store can.",
+  unavailable: "This copy of the app can't get notifications. The one in the App Store can.",
 };
 
 // This iPhone's switch, then the user's other iPhones

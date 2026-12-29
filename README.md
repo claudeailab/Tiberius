@@ -12,7 +12,7 @@ One place for your smart home. Tiberius brings Shelly, Tuya, Matter, Reolink, Un
 - **Floorplans:** your devices on a picture of each floor
 - **Flows and scenes:** automations drawn as cards, without code
 - **Live cameras:** Reolink, Frigate, Tuya and any camera with an RTSP address
-- **On your iPhone:** an app of its own, with notifications and arriving and leaving
+- **On your iPhone:** a [free app in the App Store](https://apps.apple.com/app/id6852615793), with notifications and arriving and leaving
 - **Users:** local or Microsoft 365 sign-in, groups, and a log of every change
 
 With AI connected:

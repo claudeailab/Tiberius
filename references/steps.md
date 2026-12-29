@@ -1879,3 +1879,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - It felt unnatural because of Tiberius, not of ElevenLabs: the whole answer was awaited before the first word was read, and the microphone was closed meanwhile. Both are gone (`aloud.ts`, `ear.ts`).
 - How long something waits is a person's choice: a list with a sensible first value, never a number in the code. What the choice changes on a device is put back with it.
 - A list beside a long hint needs `shrink-0`, else its value is cut ("15…"). `scan-pages.mjs` counts a value's lines now, not its height.
+
+## The iPhone app is in the App Store (v0.1.308)
+
+- Guides, README, features and the notifications page point to it. The guide no longer explains Sideloadly.
