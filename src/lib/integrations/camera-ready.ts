@@ -1,7 +1,7 @@
 import { getRawSetting, setRawSetting } from "@/lib/encryption";
 import { describeError } from "@/lib/errors";
 import { shared } from "@/lib/shared";
-import { canHold } from "./camera-hold";
+import { canHold, missed, type Missed } from "./camera-hold";
 import { devices } from "./hub";
 import { logProblem } from "./log";
 import { reolinkVideo } from "./reolink";
@@ -13,9 +13,9 @@ import { type Video } from "./video";
 // camera's next whole picture, up to 10 seconds. Only cameras on the home's own network with a power supply, and not
 // those told otherwise on their page. One that doesn't answer is asked again less and less often.
 
-const EVERY = 30_000, LATEST = 15 * 60_000;
+const EVERY = 30_000;
 interface Held { video: Video; release: () => void }
-const g = shared("cameras held", () => ({ held: new Map<string, Held>(), waits: new Map<string, { until: number; wait: number }>(), timer: null as ReturnType<typeof setInterval> | null, busy: false, again: false }));
+const g = shared("cameras held", () => ({ held: new Map<string, Held>(), waits: new Map<string, Missed>(), timer: null as ReturnType<typeof setInterval> | null, busy: false, again: false }));
 
 // Those that open only when someone looks ("integration:device")
 const RESTING = "cameras_resting";
@@ -47,12 +47,13 @@ async function check() {
       if (!video || g.held.has(key)) return;
       g.held.set(key, { video, release: video.hold() });
       await video.ready;
+      if (g.waits.get(key)?.told) console.log(`[integration:${i.config.provider}] ${known.name} is kept ready again`);
       g.waits.delete(key);
       logProblem(`${key}:held`, "", null);
     } catch (err) {
-      const wait = Math.min(LATEST, (waits?.wait ?? EVERY) * 2);
-      g.waits.set(key, { until: Date.now() + wait, wait });
-      logProblem(`${key}:held`, `[integration:${i.config.provider}] ${known.name} isn't kept ready`, describeError(err));
+      const now = missed(waits);
+      g.waits.set(key, now);
+      if (now.told) logProblem(`${key}:held`, `[integration:${i.config.provider}] ${known.name} isn't kept ready`, describeError(err));
     }
   }));
 }

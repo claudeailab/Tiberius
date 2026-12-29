@@ -1778,3 +1778,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - Apple's title is the vendor of the fabric's `adminVendorId`; the line below is our label ("Tiberius"). matter.js uses 0xFFF1, the test vendor, when none is given. Only a vendor ID given out by the CSA changes it. Never use another maker's (Home Assistant's is 0x134B).
 - A new ID counts for a new fabric only: a change means that every device is paired again, or its fabric is updated. Plan that before setting one.
+
+## "Doorbell isn't kept ready: socket hang up (ECONNRESET)" (v0.1.293)
+
+- One refused connection was logged as an error although the next try is a minute later, and nothing said that it worked again. Home Assistant's history of the same doorbell had no gap: look there first. Why the camera refused it isn't known.
