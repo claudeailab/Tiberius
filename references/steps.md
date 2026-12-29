@@ -1794,3 +1794,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## What's New: one entry for each subject (v0.1.294)
 
 - 106 entries became 34, as the user asked not to make "a big deal about every little thing". More of the same goes into the entry there is.
+
+## "I have to select Home but it doesn't let me" (v0.1.295)
+
+- The window that connects a HomePod to Spotify showed an empty circle before its name: it stood for "not yet", and read as a choice. "Home" was the HomePod's own name (AirPlay's `info.name`), with nothing saying so. A state is an icon of the thing with words, never an empty circle or box. The window that opened by itself after the sign-in is a card on the page now.

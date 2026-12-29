@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { BackFrom, COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
-import { ConnectAfterSignIn } from "@/components/integrations/ConnectHomePods";
+import { ConnectCard } from "@/components/integrations/ConnectHomePods";
 import { AddMatterDevice } from "@/components/integrations/MatterDevice";
 import { DeviceGrid } from "@/components/integrations/DeviceGrid";
 import { LinkChips, StatusPill } from "@/components/integrations/StatusPill";
@@ -37,7 +37,6 @@ export function IntegrationDetail({ devices: known, alone, signin }: { devices: 
   const group = groups?.[0] ?? null, change = (f: (g: IntegrationDevices) => IntegrationDevices) => put(initial.id, f);
   const [checking, setChecking] = useState(false);
   const [finding, setFinding] = useState(false);
-  const [signedIn] = useState(signin === "ok");
 
   const i = group?.integration ?? initial;
   const info = providerInfo(i.provider);
@@ -116,6 +115,7 @@ export function IntegrationDetail({ devices: known, alone, signin }: { devices: 
       </div>
       {i.status === "error" && i.statusMessage && !group?.error && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
 
+      {i.provider === "spotify" && i.status === "connected" && <ConnectCard url={`/api/management/integrations/${i.id}/connect`} onChanged={read} />}
       {group ? clients.length ? (
         // The tab is in the address: coming back from a client's page finds the clients again
         <TabCard tab={query.get("tab") ?? undefined} tabs={[
@@ -123,7 +123,6 @@ export function IntegrationDetail({ devices: known, alone, signin }: { devices: 
           { value: "clients", label: <Counted n={clients.length}>Clients</Counted>, content: <ClientsTable integration={i} clients={clients} /> },
         ]} />
       ) : <DeviceGrid group={group} updating={updating} onChange={change} /> : unread ? <DevicesUnread onRetry={read} /> : <RowsSkeleton rows={6} boxed />}
-      {signedIn && i.provider === "spotify" && <ConnectAfterSignIn url={`/api/management/integrations/${i.id}/connect`} onChanged={read} />}
     </>
   );
 }

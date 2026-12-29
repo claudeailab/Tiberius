@@ -85,7 +85,7 @@ export function PlaysOn({ media: m, run, disabled, speakers = [], connect, manag
           {options.length > 0 && <PlayerList of={of} value={m.source ?? ""} disabled={disabled} onChange={(v, l) => run("source", v, l)} remove={info ? gone => setRemoved([...new Set([...info.removed, gone])]) : undefined} />}
           {connect && joining.length > 0 && (
             <section>
-              <h3 className="font-semibold">Not connected to Spotify yet</h3>
+              <h3 className="font-semibold">Connect to Spotify</h3>
               <ConnectHomePods url={connect} known={joining} onChanged={onChanged} onDone={() => setOpen(false)} />
             </section>
           )}

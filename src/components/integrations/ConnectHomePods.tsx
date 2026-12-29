@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Circle, CircleAlert, MonitorSpeaker } from "lucide-react";
+import { Check, CircleAlert, MonitorSpeaker, Speaker as SpeakerIcon } from "lucide-react";
 import { toast } from "sonner";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import type { ConnectInfo, Speaker } from "@/lib/integrations/types";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,8 @@ const isApple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.te
 const isPhone = () => isApple() || /Android/.test(navigator.userAgent);
 const both = (names: string[]) => new Intl.ListFormat("en").format(names);
 
-// The first time only: every HomePod waiting for Spotify, ticked off as it is chosen in the Spotify app. The server does the
+// The first time only: every HomePod waiting for Spotify, ticked off as it is chosen in the Spotify app. The list only tells:
+// nothing in it may look like something to press (a circle did). The server does the
 // rest (spotify-connect.ts), so it goes on while the phone shows Spotify
 export function ConnectHomePods({ url, known, onChanged, onDone }: { url: string; known: Speaker[]; onChanged?: () => void; onDone: () => void }) {
   const [names] = useState(() => known.map(s => s.name));
@@ -66,23 +67,23 @@ export function ConnectHomePods({ url, known, onChanged, onDone }: { url: string
     if (phone) timer.current = setTimeout(() => setMissing(!document.hidden), 3000);
   }
 
-  const which = left.length > 1 ? <>each HomePod, one after another</> : <span className="font-medium text-foreground">{left[0]}</span>;
+  const which = left.length > 1 ? <>each HomePod, one after another</> : <><span className="font-medium text-foreground">{left[0]}</span>, your HomePod&apos;s name</>;
   const icon = <MonitorSpeaker role="img" aria-label="devices" className="inline h-4 w-4 align-text-bottom text-foreground" />;
   return (
     <div className="text-sm">
       <ul>
         {list.map(s => (
           <li key={s.name} className="flex min-h-11 items-center gap-3 border-b border-border py-1.5">
-            {s.state === "ready" ? <Check aria-label="Connected" className="h-5 w-5 shrink-0 text-success" /> : s.state === "problem" ? <CircleAlert aria-hidden className="h-5 w-5 shrink-0 text-destructive" /> : s.state === "wait" || (asked && info.phase) ? <Spinner className="h-5 w-5 text-muted-foreground" /> : <Circle aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />}
+            {s.state === "ready" ? <Check aria-hidden className="h-5 w-5 shrink-0 text-success" /> : s.state === "problem" ? <CircleAlert aria-hidden className="h-5 w-5 shrink-0 text-destructive" /> : s.state === "wait" || (asked && info.phase) ? <Spinner className="h-5 w-5 text-muted-foreground" /> : <SpeakerIcon aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />}
             <span className="min-w-0 flex-1 font-medium wrap-anywhere">{s.name}</span>
-            {(s.state === "problem" || s.state === "wait") && <span className={cn("min-w-0 text-right wrap-anywhere", s.state === "problem" ? "text-destructive" : "text-muted-foreground")}>{s.text}</span>}
+            <span className={cn("min-w-0 text-right wrap-anywhere", s.state === "problem" ? "text-destructive" : "text-muted-foreground")}>{s.state === "ready" ? "Connected" : s.state === "pair" ? "Not connected yet" : s.text}</span>
           </li>
         ))}
       </ul>
       {left.length > 0 && (
         <div className="mt-3 flex flex-col gap-3 text-muted-foreground">
           <p role="status">
-            {!asked ? <>Spotify opens and a song starts. There, press {icon} and choose {which}. Only this once.</>
+            {!asked ? <>Press Connect: Spotify opens and a song starts. In Spotify, press {icon} and choose {which}. Only this once.</>
               : info.phase === "open" ? <>Waiting for Spotify to open. There, press {icon} and choose {which}.</>
               : info.phase === "playing" ? <>Music is on. In Spotify, press {icon} and choose {which}.</>
               : info.phase === "press" ? <>Play any song in Spotify, then press {icon} and choose {which}.</>
@@ -102,22 +103,20 @@ export function ConnectHomePods({ url, known, onChanged, onDone }: { url: string
   );
 }
 
-// The last step of setting Spotify up: opens by itself when HomePods wait for it
-export function ConnectAfterSignIn({ url, onChanged }: { url: string; onChanged?: () => void }) {
+// On Spotify's own page, for as long as a HomePod waits for it: part of the page, never a window over it
+export function ConnectCard({ url, onChanged }: { url: string; onChanged?: () => void }) {
   const [known, setKnown] = useState<Speaker[]>([]);
   useEffect(() => {
     let gone = false;
     fetch(url, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null).then((j: ConnectInfo | null) => { if (!gone && j) setKnown(j.speakers.filter(s => s.state === "pair" || s.state === "wait")); });
     return () => { gone = true; };
   }, [url]);
-  const close = () => setKnown([]);
+  if (!known.length) return null;
   return (
-    <Dialog open={known.length > 0} onOpenChange={o => { if (!o) close(); }}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Play on your {known.length > 1 ? "HomePods" : "HomePod"}</DialogTitle><DialogDescription>Spotify adds a new speaker through its own app.</DialogDescription></DialogHeader>
-        {known.length > 0 && <ConnectHomePods url={url} known={known} onChanged={onChanged} onDone={close} />}
-      </DialogContent>
-    </Dialog>
+    <Card className="mb-4 max-w-2xl p-4">
+      <h2 className="font-semibold">Play Spotify on your {known.length > 1 ? "HomePods" : "HomePod"}</h2>
+      <ConnectHomePods url={url} known={known} onChanged={onChanged} onDone={() => setKnown([])} />
+    </Card>
   );
 }
 
