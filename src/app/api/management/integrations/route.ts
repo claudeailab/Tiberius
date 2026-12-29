@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { composeToken, hashOf, isComposeToken } from "@/lib/companion/token";
@@ -15,14 +16,14 @@ import { restart } from "@/lib/integrations/hub";
 import { isAi } from "@/lib/integrations/types";
 
 export async function GET() {
-  await requireUser();
+  await requireAccess(...DEVICES_SHOWN);
   return NextResponse.json({ integrations: (await listIntegrations()).map(summarize) });
 }
 
 // Adds an integration and checks it at once; a platform signed in on its own page (Shelly account, Spotify) answers
 // with the sign-in address instead
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const body = await req.json().catch(() => null);
   const parsed = integrationInput.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });

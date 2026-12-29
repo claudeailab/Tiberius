@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { addImage, getDashboard, uploadedImage } from "@/lib/dashboards/store";
 
 // A Picture card's image: PNG, JPEG or WebP up to 5 MB
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireAccess("dashboards:edit");
   const d = await getDashboard(Number((await ctx.params).id));
   if (!d) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const image = await uploadedImage(req);

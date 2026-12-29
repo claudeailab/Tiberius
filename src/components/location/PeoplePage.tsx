@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { ChevronDown, Smartphone, Trash2, UserRound, UsersRound } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -105,6 +106,7 @@ export function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: 
 }
 
 function PersonRow({ person: p, zones, open, onOpen, onRemove }: { person: Person; zones: Zone[]; open: boolean; onOpen: () => void; onRemove: () => void }) {
+  const edit = useMay()("people:edit");
   const { formatRecent } = useDateTime();
   const { phone, position: at } = p;
   const inZones = p.at.flatMap(a => { const zone = zones.find(z => z.id === a.zone); return zone ? [`${zone.name} since ${formatRecent(a.since)}`] : []; });
@@ -147,9 +149,9 @@ function PersonRow({ person: p, zones, open, onOpen, onRemove }: { person: Perso
               <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="text-right wrap-break-word">{value}</dd></div>
             ))}
           </dl>
-          <div className="flex justify-end pt-2.5">
+          {edit && <div className="flex justify-end pt-2.5">
             <Button size="sm" variant="outline" onClick={onRemove} className="text-destructive hover:text-destructive"><Trash2 className="h-4 w-4 mr-1.5" />Remove</Button>
-          </div>
+          </div>}
         </div>
       )}
     </div>

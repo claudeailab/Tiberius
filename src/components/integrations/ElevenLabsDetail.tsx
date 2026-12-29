@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, RefreshCw, Square, Volume2 } from "lucide-react";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,9 +31,10 @@ function Row({ label, hint, children }: { label: string; hint: React.ReactNode; 
   );
 }
 function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  const edit = useMay()("integrations:edit");
   const chosen = options.find(o => o.value === value);   // "Alice - Clear, Engaging Educator" is only Alice once chosen
   return (
-    <Select value={value || NONE} onValueChange={v => onChange(v === NONE ? "" : v)}>
+    <Select disabled={!edit} value={value || NONE} onValueChange={v => onChange(v === NONE ? "" : v)}>
       <SelectTrigger className="min-w-0 flex-1 sm:w-auto" aria-label={label}><SelectValue>{chosen?.label.split(" - ")[0]}</SelectValue></SelectTrigger>
       <SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value || NONE}>{o.label}</SelectItem>)}</SelectContent>
     </Select>
@@ -104,7 +106,7 @@ export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
         <p className="text-sm text-muted-foreground">Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want.</p>
         {thinks.length > 0 && (
           <Row label="Who thinks" hint={`${speech?.thinks && !thinks.some(a => a.value === i.answers) ? `Now ${speech.thinks}. ` : ""}A smaller model answers sooner.`}>
-            <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The AI of the chats" }, ...thinks]} />
+            <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The default account" }, ...thinks]} />
           </Row>
         )}
         <Row label="Voice" hint="Reads the answers aloud.">

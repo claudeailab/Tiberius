@@ -2,7 +2,7 @@
 
 import { createElement, useMemo, useState } from "react";
 import Link from "next/link";
-import { CloudOff, House, Lightbulb, TriangleAlert, Zap } from "lucide-react";
+import { CloudOff, House, Lightbulb, MonitorSmartphone, PlugZap, Plus, TriangleAlert, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -20,8 +20,9 @@ import { attentionOf, attentionText, isNetworkClient, isOn, powerSwitchesOf, sta
 import { formatPower, type Device } from "@/lib/integrations/types";
 import { areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
+import { useMay } from "@/components/AccessProvider";
 import { Pack } from "@/components/Pack";
-import { HomePicker, type HomeChoice } from "@/components/HomePicker";
+import { HomePicker, useSetHome, type HomeChoice } from "@/components/HomePicker";
 import { pageTitle } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
@@ -61,6 +62,7 @@ function valueOf(d: Device): { text: string; tone?: string } | null {
 export function HomePage({ areas, scenes, choice }: { areas: Area[]; scenes: Scene[]; choice: HomeChoice }) {
   const { groups, unread, read, change } = useDeviceGroups();
   const [running, setRunning] = useState<number | null>(null);
+  const may = useMay();
 
   const items = useMemo(() => new Map((groups ?? []).flatMap(g => g.devices.map(device => [deviceKey(g.integration.id, device.id), { integration: g.integration, device }] as const))), [groups]);
   const update = (x: DeviceItem): DeviceUpdate => f => change(x.integration.id, x.device.id, f);
@@ -93,7 +95,7 @@ export function HomePage({ areas, scenes, choice }: { areas: Area[]; scenes: Sce
           {weather && <Pill href={hrefOf(outside!)} icon={<WeatherIcon code={weather.now.code} day={weather.now.day} className="h-3.5 w-3.5" />}>{Math.round(weather.now.temperature)}° outside</Pill>}
           {groups && lights > 0 && <Pill icon={<Lightbulb className="h-3.5 w-3.5" />}>{lights} light{lights === 1 ? "" : "s"} on</Pill>}
           {power !== null && <Pill icon={<Zap className="h-3.5 w-3.5" />}>{formatPower(power)}</Pill>}
-          {alert && <Pill alert href={warnings.length + offline === 1 ? hrefOf(warnings[0] ?? all.find(x => !x.device.online)!) : "/devices"} icon={<TriangleAlert className="h-3.5 w-3.5 shrink-0" />}>{alert}</Pill>}
+          {alert && <Pill alert href={warnings.length + offline === 1 ? hrefOf(warnings[0] ?? all.find(x => !x.device.online)!) : may("devices") ? "/devices" : undefined} icon={<TriangleAlert className="h-3.5 w-3.5 shrink-0" />}>{alert}</Pill>}
           {scenes.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
               {scenes.map(s => {
@@ -110,10 +112,29 @@ export function HomePage({ areas, scenes, choice }: { areas: Area[]; scenes: Sce
         : shown.length ? (
           <Pack steady className="gap-3" cards={shown.map(({ area, items: list }) => ({ key: String(area.id), wide: Math.min(4, Math.ceil(list.length / 5)), node: <AreaCard area={area} items={list} update={update} /> }))} />
         )
-        : silent ? <EmptyState icon={CloudOff} title="Your devices aren't answering" description="They show here as soon as their integrations answer." action={<Link href="/integrations" className={buttonVariants()}>Integrations</Link>} />
-        : <EmptyState icon={House} title="Your rooms go here" description="Put your devices in areas and they show here, live." action={<Link href="/areas" className={buttonVariants()}>Areas</Link>} />}
-      {groups && shown.length > 0 && loose > 0 && <Link href="/areas" className="mt-3 inline-block text-sm text-muted-foreground hover:text-foreground hover:underline">{loose} device{loose === 1 ? "" : "s"} in no area</Link>}
+        : silent ? <EmptyState icon={CloudOff} title="Your devices aren't answering" description="They show here as soon as their integrations answer." action={may("integrations") && <Link href="/integrations" className={buttonVariants()}>Integrations</Link>} />
+        : <EmptyHome choice={choice} connected={groups.length > 0} />}
+      {groups && shown.length > 0 && loose > 0 && may("areas:edit") && <Link href="/areas" className="mt-3 inline-block text-sm text-muted-foreground hover:text-foreground hover:underline">{loose} device{loose === 1 ? "" : "s"} in no area</Link>}
     </>
+  );
+}
+
+// Nothing to show yet: the next step, from integrations to a dashboard of one's own. Areas fill Home too, by themselves
+function EmptyHome({ choice, connected }: { choice: HomeChoice; connected: boolean }) {
+  const { create, busy } = useSetHome(), may = useMay(), add = may("dashboards:edit"), rooms = may("areas:edit");
+  if (!connected && may("integrations:edit")) return <EmptyState icon={PlugZap} title="Add your first integration" description="It brings in your devices. Then build your Home from them." action={<Link href="/integrations" className={buttonVariants()}>Integrations</Link>} />;
+  const some = choice.dashboards.length > 0;
+  if (!some && !add) return <EmptyState icon={House} title="Nothing here yet" description="Devices show here once they are in an area." action={rooms && <Link href="/areas" className={buttonVariants()}>Areas</Link>} />;
+  return (
+    <EmptyState icon={MonitorSmartphone} title={some ? "Show a dashboard here" : "Create your first dashboard"}
+      description={`${!add ? "Choose one of them." : some ? "Choose one of yours, or make a new one." : "Fill it with your devices, and it is your Home."}${rooms ? " Or put your devices in areas, and Home fills itself." : ""}`}
+      action={(
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {some && <HomePicker {...choice} ask="Choose a Dashboard" />}
+          {add && <Button variant={some ? "outline" : "default"} onClick={create} loading={busy}><Plus className="mr-1.5 h-4 w-4" />{some ? "New Dashboard" : "Create Dashboard"}</Button>}
+          {rooms && <Link href="/areas" className={buttonVariants({ variant: "outline" })}>Areas</Link>}
+        </div>
+      )} />
   );
 }
 
@@ -132,10 +153,10 @@ function AreaCard({ area, items, update }: { area: Area; items: DeviceItem[]; up
   return (
     <section className="ui-card @container rounded-xl border border-edge bg-card px-3.5 py-2.5 shadow-xs">
       <div className="flex items-center gap-2.5 pb-1">
-        <Link href={`/areas/${area.number}`} className="flex min-w-0 flex-1 items-center gap-2.5 font-medium hover:underline">
+        <Name href={useMay()("areas") ? `/areas/${area.number}` : undefined}>
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-brand">{createElement(areaIcon(area.icon), { className: "h-4 w-4" })}</span>
           <span className="min-w-0 wrap-break-word">{area.name}</span>
-        </Link>
+        </Name>
         {climate && <Link href={hrefOf(climate)} className="shrink-0 text-sm text-muted-foreground tabular-nums hover:text-foreground">{valueOf(climate.device)!.text}</Link>}
       </div>
       <div className="gap-x-8 @xl:columns-2 @4xl:columns-3 @7xl:columns-4">
@@ -156,3 +177,7 @@ function AreaCard({ area, items, update }: { area: Area; items: DeviceItem[]; up
     </section>
   );
 }
+
+const Name = ({ href, children }: { href?: string; children: React.ReactNode }) => href
+  ? <Link href={href} className="flex min-w-0 flex-1 items-center gap-2.5 font-medium hover:underline">{children}</Link>
+  : <span className="flex min-w-0 flex-1 items-center gap-2.5 font-medium">{children}</span>;

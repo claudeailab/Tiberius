@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { getSetting, saveFormSetting } from "@/lib/encryption";
 import { getM365Settings } from "@/lib/m365-settings";
 import { logAudit } from "@/lib/audit";
@@ -20,13 +20,13 @@ const schema = z.object({
 });
 
 export async function GET() {
-  await requireAdmin();
+  await requireAccess("connect");
   const { env, ...data } = await getM365Settings();
   return NextResponse.json({ data, env });
 }
 
 export async function POST(req: NextRequest) {
-  const admin = await requireAdmin();
+  const admin = await requireAccess("connect");
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });

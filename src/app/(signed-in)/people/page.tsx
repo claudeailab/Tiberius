@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { listPeople } from "@/lib/location/people";
 import { listZones } from "@/lib/location/zones";
 import { pageWrapper } from "@/lib/ui-conventions";
@@ -7,7 +7,7 @@ import { PeoplePage } from "@/components/location/PeoplePage";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  await requireUser();
+  await requireAccess("people");
   const [zones, people] = await Promise.all([listZones(), listPeople()]);
   return (
     // Full width: the map takes the room

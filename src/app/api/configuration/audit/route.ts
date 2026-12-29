@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { audit_logs } from "@/lib/db/schema";
 import { and, count, desc, eq, gte, inArray, isNotNull, like, not, or, type SQL } from "drizzle-orm";
@@ -23,7 +23,7 @@ const KNOWN: Record<Exclude<AuditCategory, "other">, SQL> = {
 const categorySql = (c: AuditCategory): SQL => (c === "other" ? not(or(...Object.values(KNOWN))!) : KNOWN[c]);
 
 export async function GET(req: NextRequest) {
-  await requireAdmin();
+  await requireAccess("audit");
   const params = new URL(req.url).searchParams;
   const page = Math.max(1, Number(params.get("page")) || 1);
   const size = pageSizeFrom(params.get("size"));

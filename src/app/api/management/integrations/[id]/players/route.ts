@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { loadDevices } from "@/lib/integrations";
@@ -15,13 +16,13 @@ const input = z.object({ removed: z.array(z.string().min(1).max(300)).max(200).o
 
 // Spotify's players: which were removed here, and the timing of speakers that play along with a HomePod
 export async function GET(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess(...DEVICES_SHOWN);
   const i = await spotify(ctx);
   return i ? NextResponse.json(playersOf(i)) : gone();
 }
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const i = await spotify(ctx);
   if (!i) return gone();
   const parsed = input.safeParse(await req.json().catch(() => null));

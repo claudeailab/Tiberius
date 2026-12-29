@@ -4,6 +4,7 @@ import { setIntegrationStatus } from "@/lib/integrations/store";
 import { isRateLimited } from "@/lib/rate-limit";
 import type { sayLater } from "./assistant";
 import { namesOf, readHome } from "./home";
+import { EVERYTHING } from "@/lib/permissions";
 import { listener } from "./listener";
 import { doneSound, keepSound, wav } from "./sounds";
 
@@ -141,7 +142,7 @@ export function satellite(s: Speaker) {
     const goesOn = s.talks();
     let done = "", wrong = "", ended = false;
     const { words, asks } = await (await assistant()).answerVoice({
-      said: text, home, who, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
+      said: text, home, who, access: EVERYTHING, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
       send: e => { if (e.type === "did") done = [done, ...e.done, ...e.failed].filter(Boolean).join(", "); else if (e.type === "error") wrong = e.error; },
     });
     here();

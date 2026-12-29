@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { getIntegration } from "@/lib/integrations/store";
 import { loadDevice } from "@/lib/integrations";
 import { deviceEvents } from "@/lib/integrations/history";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 // One device, read live, with its history (?page= and ?size=, newest first; ?only=events: the history alone)
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string; deviceId: string }> }) {
-  await requireUser();
+  await requireAccess(...DEVICES_SHOWN);
   const { id, deviceId } = await ctx.params;
   const i = await getIntegration(Number(id) || 0);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });

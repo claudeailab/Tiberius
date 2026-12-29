@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { MonitorSmartphone, Plus } from "lucide-react";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -18,10 +19,10 @@ import { DashboardLinks } from "./DashboardLinks";
 
 type Item = { id: number; name: string; number: number; pages: number; cards: number };
 
-// Dashboards for wall screens: one card each (it opens the editor), with its links, Open and Delete. The AI chat is in the
+// Dashboards for wall screens: one card each (it opens the editor, or the dashboard itself for who may only use it), with its links, Open and Delete. The AI chat is in the
 // dashboard itself (its AI button), not here
 export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; addresses: Addresses }) {
-  const router = useRouter();
+  const router = useRouter(), edit = useMay()("dashboards:edit");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [bar, setBar] = useState(true);
@@ -42,17 +43,17 @@ export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; 
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className={pageTitle}>Dashboards</h1>
         {dashboards.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</span>}
-        <div className="ml-auto flex gap-2">
+        {edit && <div className="ml-auto flex gap-2">
           <Button className="max-sm:h-9 max-sm:w-9 max-sm:px-0" onClick={() => setAdding(true)} aria-label="New Dashboard">
             <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">New Dashboard</span>
           </Button>
-        </div>
+        </div>}
       </div>
       {dashboards.length ? (
         <div className={cardGrid}>
           {dashboards.map(d => (
             <div key={d.id} className="ui-card relative flex min-w-0 flex-col gap-3 rounded-xl border border-edge bg-card p-3 shadow-xs transition-colors hover:bg-accent/40">
-              {/* The whole card opens the editor; its buttons sit above that link, on a line of their own so the text has the full width */}
+              {/* The whole card opens it; its buttons sit above that link, on a line of their own so the text has the full width */}
               <div className="flex flex-1 items-center gap-3">
                 <ListTile icon={MonitorSmartphone} />
                 <span className="min-w-0 flex-1">
@@ -62,14 +63,14 @@ export function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; 
               </div>
               <div className="relative z-10 flex gap-1.5">
                 <DashboardLinks name={d.name} number={d.number} addresses={addresses} className="h-9 min-w-0 flex-1 px-2" />
-                <DeleteDashboard id={d.id} name={d.name} onDeleted={() => router.refresh()} />
+                {edit && <DeleteDashboard id={d.id} name={d.name} onDeleted={() => router.refresh()} />}
               </div>
             </div>
           ))}
         </div>
       ) : (
         <EmptyState icon={MonitorSmartphone} title="No dashboards yet" description="Build pages of cards from your devices, then open them on a wall screen."
-          action={<Button onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" />New Dashboard</Button>} />
+          action={edit && <Button onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" />New Dashboard</Button>} />
       )}
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent>

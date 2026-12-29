@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { House, LocateFixed, MapPin, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Range } from "@/components/ui/range";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 // Location → Zones: the map with every zone as a circle, the list beside it (below on a phone). Home is where Tiberius
 // is (sunrise and sunset in flows, the Weather integration); without it the page asks for it first.
 export function ZonesPage({ zones: initial }: { zones: Zone[] }) {
+  const edit = useMay()("zones:edit");
   const [zones, setZones] = useServerState(initial);
   const [selected, setSelected] = useState<number | null>(initial.find(z => z.home)?.id ?? null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -108,9 +110,9 @@ export function ZonesPage({ zones: initial }: { zones: Zone[] }) {
         <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
           {zones.length} zone{zones.length === 1 ? "" : "s"}{home ? ` · Home: ${home.latitude.toFixed(4)}, ${home.longitude.toFixed(4)}` : " · Home not set"}
         </span>
-        <Button onClick={() => start(null, !home)} disabled={!!draft} aria-label={home ? "Add Zone" : "Set Home"} className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
+        {edit && <Button onClick={() => start(null, !home)} disabled={!!draft} aria-label={home ? "Add Zone" : "Set Home"} className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
           {home ? <Plus className="h-4 w-4 sm:mr-1.5" /> : <House className="h-4 w-4 sm:mr-1.5" />}<span className="max-sm:hidden">{home ? "Add Zone" : "Set Home"}</span>
-        </Button>
+        </Button>}
       </div>
 
       <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Delete ${zones.find(z => z.id === draft?.id)?.name ?? "this zone"}?`} description="Flows that wait for someone to arrive there or leave stop working." action="Delete Zone" busy={busy === "delete"} onConfirm={remove} />
@@ -152,7 +154,7 @@ export function ZonesPage({ zones: initial }: { zones: Zone[] }) {
                 </span>
               </div>
             </form>
-          ) : !home ? (
+          ) : !home && edit ? (
             <div className="ui-card flex flex-col items-start gap-2 rounded-xl border border-edge bg-card p-3 shadow-xs sm:p-4">
               <ListTile icon={House} />
               <p className="font-semibold">Where is Tiberius?</p>
@@ -172,7 +174,7 @@ export function ZonesPage({ zones: initial }: { zones: Zone[] }) {
                       <span className="block wrap-break-word text-xs text-muted-foreground">Radius {distance(z.radius)} · {z.latitude.toFixed(4)}, {z.longitude.toFixed(4)}</span>
                     </span>
                   </button>
-                  <Button size="sm" variant="outline" onClick={() => start(z)} className="shrink-0">Edit</Button>
+                  {edit && <Button size="sm" variant="outline" onClick={() => start(z)} className="shrink-0">Edit</Button>}
                 </div>
               ))}
             </div>

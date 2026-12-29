@@ -45,7 +45,7 @@ export type HomePodConfig = { method: "local"; discover: boolean; hosts: string[
 // backup: Claude's token for when the sign-in is over (claude-code.ts), and its end
 export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[]; usage?: AiUsage };
 
-// ElevenLabs: the voice ("": none), the language ("": any) and who thinks ("": the AI of the chats). voices, usage: as of the last check
+// ElevenLabs: the voice ("": none), the language ("": any) and who thinks ("": the default account). voices, usage: as of the last check
 export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string; language: string; answers?: string; voices?: { value: string; label: string; sample?: string }[]; usage?: SpeechUsage };
 
 export type IntegrationConfig =

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { getSetting } from "@/lib/encryption";
 import nodemailer from "nodemailer";
 import { describeError } from "@/lib/errors";
 
 // Connects and signs in to the saved server; no email is sent
 export async function POST() {
-  await requireAdmin();
+  await requireAccess("connect");
   const host = await getSetting("smtp_host");
   const port = await getSetting("smtp_port");
   const ssl = await getSetting("smtp_ssl");

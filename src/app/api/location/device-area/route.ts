@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { listAreas, setDevicesArea } from "@/lib/location/areas";
 
 // One device's area, from its page (areaId null: no area)
 export async function PUT(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "areas:edit");
   const parsed = z.object({
     integrationId: z.number().int().positive(), deviceId: z.string().min(1).max(100), deviceName: z.string().max(255), areaId: z.number().int().positive().nullable(),
   }).safeParse(await req.json().catch(() => null));

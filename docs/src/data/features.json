@@ -233,7 +233,7 @@
 		"items": [
 			{
 				"name": "Users and groups",
-				"text": "A group makes people users or administrators. Only administrators see Audit, Connectivity, Security and the settings that are the same for everyone."
+				"text": "Choose for each person what they may see, use or edit: Administrator, Family, Guest, Installer, or section by section. A group can give access too."
 			},
 			{
 				"name": "Microsoft 365",

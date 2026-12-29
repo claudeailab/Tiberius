@@ -39,8 +39,8 @@ const KINDS: Kind[] = [
   { provider: "homepod", prefix: "HOMEPOD", one: true, fields: v => ({ discover: !v("DISCOVER") || yes(v("DISCOVER")), hosts: v("HOSTS") }) },
   { provider: "spotify", prefix: "SPOTIFY", fields: v => ({ clientId: v("CLIENT_ID"), soloistKey: v("SOLOIST_KEY"), reminderEmail: v("REMINDER_EMAIL"), reminderDays: v("REMINDER_DAYS") ? Number(v("REMINDER_DAYS")) : undefined }), names: { clientId: "CLIENT_ID", soloistKey: "SOLOIST_KEY", reminderEmail: "REMINDER_EMAIL", reminderDays: "REMINDER_DAYS" } },
   { provider: "weather", prefix: "WEATHER", one: true, fields: () => ({}) },
-  { provider: "anthropic", prefix: "ANTHROPIC", one: true, fields: () => ({}) },
-  { provider: "openai", prefix: "OPENAI", one: true, fields: () => ({}) },
+  { provider: "anthropic", prefix: "ANTHROPIC", fields: () => ({}) },
+  { provider: "openai", prefix: "OPENAI", fields: () => ({}) },
   { provider: "elevenlabs", prefix: "ELEVENLABS", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
   { provider: "companion", prefix: "COMPANION", one: true, fields: v => ({ token: v("TOKEN") }) },
 ];
@@ -92,12 +92,14 @@ async function applyOne(kind: Kind, slot: string, applied: Applied): Promise<boo
   const all = (await listIntegrations()).filter(i => i.config.provider === kind.provider);
   const before = applied[slot] && all.find(i => i.id === applied[slot].id);
   const found = await buildConfig(parsed.data);
-  const was: Integration | undefined = before ?? (kind.one ? all[0] : typeof found === "string" ? undefined : all.find(i => accountOf(i.config) === accountOf(found)));
+  // An account of Claude or ChatGPT isn't in the variables: the first ones are those of what is there already, numbered ones make their own
+  const ai = kind.provider === "anthropic" || kind.provider === "openai", free = all.filter(i => !Object.values(applied).some(a => a.id === i.id));
+  const was: Integration | undefined = before ?? (kind.one ? all[0] : ai ? (slot === kind.prefix ? free[0] : undefined) : typeof found === "string" ? undefined : all.find(i => accountOf(i.config) === accountOf(found)));
   const built = was ? await buildConfig(parsed.data, was.config) : found;
   const config = typeof built === "string" ? built : aiSettings(built, v);
   if (typeof config === "string") { say(`TIBERIUS_${slot}`, config); return false; }
 
-  const name = v("NAME") || was?.name || label;
+  const name = v("NAME") || was?.name || (ai && slot !== kind.prefix ? `${label} ${slot.slice(kind.prefix.length + 1)}` : label);
   const id = was ? was.id : await createIntegration(name, config);
   if (was) {
     await updateIntegration(id, { name, config });

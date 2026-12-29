@@ -41,7 +41,13 @@ Then run `docker compose up -d`, open the integration in Tiberius and press **Si
 
 Its page shows your plan and how much of each limit is used, with the moment it starts again.
 
-If Claude is connected too, press **Use OpenAI** on its page in Tiberius to let ChatGPT answer in the chat.
+## Several accounts
+
+Add OpenAI again under **Integrations** for each account, and sign in to it with that account. Then, on any AI's page, **Which account is used where** gives each its own: Flows, Scenes, Dashboards, Floorplans, Notifications and Voice. **Default** is used where nothing else is chosen. Claude and ChatGPT accounts can be mixed.
+
+In Docker, a second one is `TIBERIUS_OPENAI_2_ENABLED`, `TIBERIUS_OPENAI_2_NAME` and so on.
+
+## Notifications
 
 In a flow, ChatGPT can also [write your notifications](../../guides/flows/#a-notification-written-by-ai).
 

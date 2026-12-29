@@ -24,10 +24,25 @@ export async function setHome(userId: number, dashboardId: number | null) {
 
 export const homeChoices = async () => (await db.select({ id: dashboards.id, name: dashboards.name }).from(dashboards).orderBy(dashboards.name));
 
+async function freeName(): Promise<string> {
+  const taken = new Set((await listDashboards()).map(d => d.name.toLowerCase()));
+  let name = "Home";
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Home ${n}`;
+  return name;
+}
+
+// The new dashboard of the Home page's menu and button: made from the areas, or empty while no area has a device. Null:
+// the areas' devices don't answer now
+export async function newHome(): Promise<{ id: number; name: string; empty: boolean } | null> {
+  if ((await listAreas()).some(a => a.devices.length)) { const made = await dashboardFromAreas(); return made && { ...made, empty: false }; }
+  const name = await freeName();
+  return { id: await createDashboard(name), name, empty: true };
+}
+
 // A dashboard with what the areas have, to change from there: the scenes, then each area under its name. Null: no area
-// has a device yet
-export async function dashboardFromAreas(): Promise<{ id: number; name: string } | null> {
-  const [areas, scenes, all] = await Promise.all([listAreas(), listScenes(), listDashboards()]);
+// has a device that answers
+async function dashboardFromAreas(): Promise<{ id: number; name: string } | null> {
+  const [areas, scenes, name] = await Promise.all([listAreas(), listScenes(), freeName()]);
   const refs = areas.flatMap(a => a.devices.map(k => ({ integrationId: Number(k.slice(0, k.indexOf(":"))), deviceId: k.slice(k.indexOf(":") + 1) })));
   const { devices } = await readDevices(refs);
   const groups = areas.map(a => ({ name: a.name, cards: [
@@ -44,9 +59,6 @@ export async function dashboardFromAreas(): Promise<{ id: number; name: string }
   // More than a page holds: a page for each area
   const pages = one.length <= MAX_CARDS ? [{ name: "Home", cards: one }]
     : groups.slice(0, MAX_PAGES).map((g, n) => ({ name: g.name.slice(0, 40), cards: [...(n ? [] : top), ...g.cards].slice(0, MAX_CARDS) }));
-  const taken = new Set(all.map(d => d.name.toLowerCase()));
-  let name = "Home";
-  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Home ${n}`;
   const built = buildDashboard({ name, pages }, EMPTY_LAYOUT, devices, scenes, [], () => randomBytes(5).toString("hex"));
   if (!built.ok) throw new Error(built.errors.join("; "));
   const id = await createDashboard(name);

@@ -45,7 +45,7 @@ async function send() {
   const now = await readPeople(), text = JSON.stringify(now);
   if (text === told.last) return;
   told.last = text;
-  sendToSignedIn("people", now);
+  sendToSignedIn("people", now, ["people", "zones", "dashboards:edit"]);
   for (const k of live.kiosks) {
     const devices = Object.fromEntries(Object.entries(now.devices).filter(([key]) => k.devices.has(key)));
     if (k.peopleMap || Object.keys(devices).length) k.send(sse("people", { devices, onMap: k.peopleMap ? now.onMap : [] }));

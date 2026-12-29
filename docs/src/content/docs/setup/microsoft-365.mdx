@@ -22,7 +22,7 @@ You need an administrator of your Microsoft Entra ID, and Tiberius on an [HTTPS 
 
 ## In Tiberius
 
-Open **Configuration → Connectivity → Microsoft 365** and enter what you copied. Or in Docker, add to `.env`:
+Open **Configuration → Connect → Microsoft 365** and enter what you copied. Or in Docker, add to `.env`:
 
 <Example of="m365" />
 
@@ -32,7 +32,6 @@ Then run `docker compose up -d`.
 
 ## Add people
 
-In **Configuration → Security**, add users or groups from Entra ID. The sign-in page then shows **Sign in with Microsoft**.
-
+In **Configuration → Security**, press **Add User** or **Add Group**, choose **From Entra ID**, pick who, then choose [what they may do](../users/). The sign-in page then shows **Sign in with Microsoft**.
 
 <p class="checked">Checked December 2026: <a href="https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app">Register an app</a> · <a href="https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials">Add a secret</a></p>

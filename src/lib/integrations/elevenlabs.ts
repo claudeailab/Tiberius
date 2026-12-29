@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { SignInEnded, describeError } from "@/lib/errors";
-import { connectedAis } from "./ai";
+import { aiThinkers, connectedAis } from "./ai";
 import { planName } from "./ai-program";
 import { logProblem } from "./log";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration } from "./store";
-import { SPOKEN, type AiChoice, type IntegrationDevices, type SpeechUsage } from "./types";
+import { SPOKEN, aiName, type AiChoice, type IntegrationDevices, type SpeechUsage } from "./types";
 
 // ElevenLabs: the ears and the voice of the microphone button (lib/voice). It has no devices. What was said goes there as a
 // recording and comes back as words; what the AI answers goes there as words and comes back as sound. Who thinks is an AI
@@ -113,7 +113,7 @@ const readUsage = (key: string): Promise<SpeechUsage | null> => call(key, "usage
 
 // Its page as of the last check, without asking anything
 export async function savedElevenLabs(i: ElevenLabs): Promise<IntegrationDevices> {
-  return { integration: summarize(i), devices: [], speech: { voices: (i.config.voices ?? []).map(({ value, label, sample }) => ({ value, label, sample: !!sample })), usage: i.config.usage ?? null, ais: await thinkers(), thinks: (await thinker(i))?.label ?? null } };
+  return { integration: summarize(i), devices: [], speech: { voices: (i.config.voices ?? []).map(({ value, label, sample }) => ({ value, label, sample: !!sample })), usage: i.config.usage ?? null, ais: await aiThinkers(), thinks: (await thinker(i))?.label ?? null } };
 }
 
 // Reads the voices: this is the integration's connection check
@@ -149,24 +149,14 @@ export async function sampleOf(i: ElevenLabs, voice: string): Promise<ArrayBuffe
 // The first one, by name
 export const findElevenLabs = async () => (await listIntegrations()).find(isElevenLabs) ?? null;
 
-// Every model of every connected AI: "4:opus"
-async function thinkers(): Promise<{ value: string; label: string }[]> {
-  const ais = await connectedAis(), all = await listIntegrations();
-  return ais.flatMap(a => {
-    const c = all.find(i => i.id === a.id)?.config;
-    const models = c?.provider === a.provider && c.models?.length ? c.models : [];
-    return models.map(m => ({ value: `${a.id}:${m.value}`, label: `${a.name} · ${m.label}` }));
-  });
-}
-
-// The AI that answers what is said: the one chosen for it, while it is there, else the one that answers the chats. It thinks as
+// The AI that answers what is said: the one chosen for it, while it is there, else the default one. It thinks as
 // little as its model can: someone is waiting
 export async function thinker(i: ElevenLabs): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
   const ais = await connectedAis(), [id, ...rest] = (i.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
   if (!ai) return null;
   const c = (await getIntegration(ai.id))?.config, models = c && (c.provider === "anthropic" || c.provider === "openai") ? c.models ?? [] : [];
   const model = models.find(m => m.value === (chosen ? rest.join(":") : undefined)) ?? models.find(m => c && "model" in c && m.value === c.model);
-  return { ai, label: `${ai.name} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
+  return { ai, label: `${aiName(ai, ais)} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
 }
 
 // The microphone button is there when something can hear and something can think
@@ -188,9 +178,9 @@ export async function chooseSpeech(i: ElevenLabs, input: unknown): Promise<strin
   }
   if (language !== undefined) did.push(`language ${language || "any"}`);
   if (answers !== undefined) {
-    const a = answers ? (await thinkers()).find(x => x.value === answers) : undefined;
+    const a = answers ? (await aiThinkers()).find(x => x.value === answers) : undefined;
     if (answers && !a) return null;
-    did.push(a ? `${a.label} thinks` : "the AI of the chats thinks");
+    did.push(a ? `${a.label} thinks` : "the default account thinks");
   }
   if (!did.length) return null;
   await save(i, parsed.data);

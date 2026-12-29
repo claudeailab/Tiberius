@@ -1,18 +1,28 @@
 import { and, count, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import { withNumbers } from "./numbers";
-import { entra_groups, permission_groups, user_groups, users } from "./db/schema";
+import { entra_groups, permission_groups, user_access, user_groups, users } from "./db/schema";
+import { ADMINISTRATOR, accessOf, keysOf, type Access } from "./permissions";
 
-// A user's permissions are the union of the permissions of all their groups.
-export async function getUserPermissions(userId: number): Promise<{ groupCount: number; permissions: string[] }> {
-  const rows = await db
-    .select({ permissions: permission_groups.permissions })
-    .from(user_groups)
-    .innerJoin(permission_groups, eq(user_groups.groupId, permission_groups.id))
-    .where(eq(user_groups.userId, userId));
-  const permissions = new Set<string>();
-  for (const r of rows) for (const p of JSON.parse(r.permissions || "[]") as string[]) permissions.add(p);
-  return { groupCount: rows.length, permissions: [...permissions] };
+const parsed = (keys: string | null | undefined) => JSON.parse(keys || "[]") as string[];
+
+// What a user may do (permissions.ts): their own, with what every group of theirs gives. Empty: they can't sign in
+export async function getUserPermissions(userId: number): Promise<string[]> {
+  const [groups, own] = await Promise.all([
+    db.select({ keys: permission_groups.permissions }).from(user_groups).innerJoin(permission_groups, eq(user_groups.groupId, permission_groups.id)).where(eq(user_groups.userId, userId)),
+    db.select({ keys: user_access.permissions }).from(user_access).where(eq(user_access.userId, userId)),
+  ]);
+  const keys = [...own, ...groups].flatMap(r => parsed(r.keys));
+  return Object.keys(accessOf(keys)).length ? [...new Set(keys)] : [];
+}
+
+async function ownAccess(userIds: number[]): Promise<Map<number, Access>> {
+  const rows = userIds.length ? await db.select().from(user_access).where(inArray(user_access.userId, userIds)) : [];
+  return new Map(rows.map(r => [r.userId, accessOf(parsed(r.permissions))]));
+}
+export async function setUserAccess(userId: number, access: Access): Promise<void> {
+  const permissions = JSON.stringify(keysOf(access));
+  await db.insert(user_access).values({ userId, permissions }).onDuplicateKeyUpdate({ set: { permissions } });
 }
 
 export async function getGroupIdsByUser(userIds: number[]): Promise<Map<number, number[]>> {
@@ -35,21 +45,31 @@ export async function setUserGroups(userId: number, groupIds: number[]): Promise
   });
 }
 
-// Whether somebody would still be an administrator after a change of one user (their groups, turned off or removed) or
-// one group (its permissions, or removed). Without anyone nobody could undo it.
-export async function keepsAdministrator(change: { user: number; groupIds?: number[]; gone?: boolean } | { group: number; permissions?: string[] }): Promise<boolean> {
-  const [groups, members] = await Promise.all([
+// Whether somebody would still be an administrator after a change of one user (their access or groups, turned off or
+// removed) or one group (what it gives, or removed). Without anyone nobody could undo it.
+export async function keepsAdministrator(change: { user: number; access?: Access; groupIds?: number[]; gone?: boolean } | { group: number; access?: Access }): Promise<boolean> {
+  const [groups, members, own] = await Promise.all([
     db.select({ id: permission_groups.id, permissions: permission_groups.permissions, oid: entra_groups.oid }).from(permission_groups).leftJoin(entra_groups, eq(entra_groups.groupId, permission_groups.id)),
     db.select({ userId: user_groups.userId, groupId: user_groups.groupId }).from(user_groups).innerJoin(users, eq(users.id, user_groups.userId)).where(eq(users.disabled, false)),
+    db.select({ userId: user_access.userId, permissions: user_access.permissions }).from(user_access).innerJoin(users, eq(users.id, user_access.userId)).where(eq(users.disabled, false)),
   ]);
-  const admin = new Set(groups.filter(g => ("group" in change && change.group === g.id ? change.permissions ?? [] : JSON.parse(g.permissions || "[]") as string[]).includes("administrator")).map(g => g.id));
-  if (members.some(m => admin.has(m.groupId) && !("user" in change && m.userId === change.user))) return true;
+  const admin = new Set(groups.filter(g => ("group" in change && change.group === g.id ? keysOf(change.access ?? {}) : parsed(g.permissions)).includes(ADMINISTRATOR)).map(g => g.id));
+  const alone = new Set(own.filter(o => parsed(o.permissions).includes(ADMINISTRATOR)).map(o => o.userId));
+  const user = "user" in change ? change.user : 0;
+  if (members.some(m => admin.has(m.groupId) && m.userId !== user) || [...alone].some(id => id !== user)) return true;
   if (!("user" in change) || change.gone) return false;
-  const chosen = change.groupIds, own = members.filter(m => m.userId === change.user).map(m => m.groupId);
+  if (change.access ? keysOf(change.access).includes(ADMINISTRATOR) : alone.has(user)) return true;
+  const chosen = change.groupIds, now = members.filter(m => m.userId === user).map(m => m.groupId);
   const entra = new Set(groups.filter(g => g.oid).map(g => g.id));
-  return (chosen ? [...own.filter(id => entra.has(id)), ...chosen.filter(id => !entra.has(id))] : own).some(id => admin.has(id));
+  return (chosen ? [...now.filter(id => entra.has(id)), ...chosen.filter(id => !entra.has(id))] : now).some(id => admin.has(id));
 }
 export const LAST_ADMIN = "Nobody would be an administrator any more. Make someone else one first";
+
+// Everything these groups give together
+export async function accessOfGroups(groupIds: number[]): Promise<Access> {
+  if (!groupIds.length) return {};
+  return accessOf((await db.select({ keys: permission_groups.permissions }).from(permission_groups).where(inArray(permission_groups.id, groupIds))).flatMap(r => parsed(r.keys)));
+}
 
 export async function getGroupNames(groupIds: number[]): Promise<string[]> {
   if (groupIds.length === 0) return [];
@@ -57,7 +77,7 @@ export async function getGroupNames(groupIds: number[]): Promise<string[]> {
   return rows.map(r => r.name).sort();
 }
 
-// Every group A to Z with its permissions, how many are in it, and whether it is an Entra ID group (Security → Groups)
+// Every group A to Z with what it gives, how many are in it, and whether it is an Entra ID group (Security → Groups)
 export async function listGroups() {
   const rows = await db
     .select({
@@ -74,7 +94,7 @@ export async function listGroups() {
     .groupBy(permission_groups.id, entra_groups.oid)
     .orderBy(permission_groups.name)
     .limit(500);
-  return withNumbers(rows).map(({ oid, ...r }) => ({ ...r, entra: !!oid, permissions: JSON.parse(r.permissions || "[]") as string[] }));
+  return withNumbers(rows).map(({ oid, permissions, ...r }) => ({ ...r, entra: !!oid, access: accessOf(parsed(permissions)) }));
 }
 
 // A user's number in the address of their page (numbers.ts), counted by the database as only a page of them is read
@@ -97,15 +117,15 @@ export async function listUsers({ q, offset = 0 }: { q?: string; offset?: number
       .limit(USER_PAGE).offset(Math.max(0, offset)),
     db.select({ total: count() }).from(users).where(where),
   ]);
-  const groupIds = await getGroupIdsByUser(list.map(u => u.id));
-  return { users: list.map(u => ({ ...u, groupIds: groupIds.get(u.id) ?? [] })), total };
+  const ids = list.map(u => u.id), [groupIds, own] = await Promise.all([getGroupIdsByUser(ids), ownAccess(ids)]);
+  return { users: list.map(u => ({ ...u, groupIds: groupIds.get(u.id) ?? [], access: own.get(u.id) ?? {} })), total };
 }
 
-// One account with its groups
+// One account with its groups and its own access
 export async function getUserWithGroups(id: number) {
   const [u] = await db.select({ id: users.id, number: PLACE, email: users.email, username: users.username, displayName: users.displayName, source: users.source, disabled: users.disabled })
     .from(users).where(eq(users.id, id)).limit(1);
   if (!u) return null;
-  const groupIds = await getGroupIdsByUser([u.id]);
-  return { ...u, groupIds: groupIds.get(u.id) ?? [] };
+  const [groupIds, own] = await Promise.all([getGroupIdsByUser([u.id]), ownAccess([u.id])]);
+  return { ...u, groupIds: groupIds.get(u.id) ?? [], access: own.get(u.id) ?? {} };
 }

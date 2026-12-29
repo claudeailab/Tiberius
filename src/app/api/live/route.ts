@@ -1,4 +1,5 @@
 import { currentUser } from "@/lib/auth";
+import { HOME_SHOWN, may, type Access } from "@/lib/permissions";
 import { bootTime } from "@/lib/boot";
 import { watch } from "@/lib/integrations/hub";
 import { live, sse } from "@/lib/live";
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
 
   const user = await currentUser().catch(() => null);
   const encoder = new TextEncoder();
-  let client: { send: (chunk: string) => void; userId: number | null } | undefined;
+  let client: { send: (chunk: string) => void; userId: number | null; access: Access } | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
   let unwatch = () => {};
   const stop = () => {
@@ -31,9 +32,9 @@ export async function GET(req: Request) {
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      client = { send: chunk => { try { controller.enqueue(encoder.encode(chunk)); } catch { stop(); } }, userId: user?.id ?? null };
+      client = { send: chunk => { try { controller.enqueue(encoder.encode(chunk)); } catch { stop(); } }, userId: user?.id ?? null, access: user?.access ?? {} };
       live.clients.add(client);
-      if (user) unwatch = watch(`live:${crypto.randomUUID()}`, "all");
+      if (user && may(user.access, ...HOME_SHOWN)) unwatch = watch(`live:${crypto.randomUUID()}`, "all");
       client.send(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ boot: bootTime() })}\n\n`);
       if (user) client.send(sse("theme", { ...user.theme, from: null }));
       let pings = 0;
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
         client?.send(": ping\n\n");
         // Signed out (here, by a new password, turned off or run out): no more device changes on this stream
         if (client && client.userId !== null && ++pings % CHECK_EVERY === 0) {
-          currentUser().then(still => { if (!still && client) { client.userId = null; unwatch(); unwatch = () => {}; } }).catch(() => { /* asked again */ });
+          currentUser().then(still => { if (client) client.access = still?.access ?? {}; if (!still && client) { client.userId = null; unwatch(); unwatch = () => {}; } }).catch(() => { /* asked again */ });
         }
       }, PING_MS);
       req.signal.addEventListener("abort", () => {

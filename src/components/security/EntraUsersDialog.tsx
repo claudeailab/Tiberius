@@ -8,7 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { RowsSkeleton } from "@/components/ui/skeleton";
-import { GroupChecklist } from "@/components/security/GroupChecklist";
+import { AccessChooser } from "@/components/security/AccessChooser";
+import { FIRST_ACCESS, GroupsField, NOTHING, WIDE } from "@/components/security/UsersTab";
+import { keysOf } from "@/lib/permissions";
 
 interface DirectoryUser {
   oid: string;
@@ -18,8 +20,8 @@ interface DirectoryUser {
   local: boolean;   // has a password here too: removed under Users, not from this list
 }
 
-// The directory's people: check people to add them, uncheck to remove; people being added get groups
-// in a second step. Mount it to open it; it loads the directory itself and calls onDone after changes.
+// The directory's people: check people to add them, uncheck to remove; what the new ones may
+// do is a second step. Mount it to open it; it loads the directory itself and calls onDone after changes.
 export function EntraUsersDialog({ groups, onClose, onDone }: { groups: { id: number; name: string }[]; onClose: () => void; onDone: () => void }) {
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<DirectoryUser[]>([]);
@@ -27,7 +29,8 @@ export function EntraUsersDialog({ groups, onClose, onDone }: { groups: { id: nu
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [initialInWebapp, setInitialInWebapp] = useState<Set<string>>(new Set());
   const [groupIds, setGroupIds] = useState<number[]>([]);
-  // Two steps: 1 = choose users, 2 = groups for the users being added (only when someone is being added)
+  const [access, setAccess] = useState(FIRST_ACCESS);
+  // Two steps: 1 = choose users, 2 = access of the users being added (only when someone is being added)
   const [step, setStep] = useState<1 | 2>(1);
   const [applying, setApplying] = useState(false);
 
@@ -70,7 +73,7 @@ export function EntraUsersDialog({ groups, onClose, onDone }: { groups: { id: nu
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             users: toAdd.slice(i, i + 100).map(u => ({ oid: u.oid, email: u.email, displayName: u.displayName })),
-            groupIds: groupIds,
+            groupIds, access,
           }),
         }).catch(() => null);
         if (!r?.ok) { failed((await r?.json().catch(() => null))?.error ?? "Couldn't add the users"); return; }
@@ -110,13 +113,13 @@ export function EntraUsersDialog({ groups, onClose, onDone }: { groups: { id: nu
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={step === 2 ? WIDE : "max-w-lg"}>
         <DialogHeader>
-          <DialogTitle>{step === 1 ? "Add users from Entra ID" : `Groups for ${toAddCount} new user${toAddCount !== 1 ? "s" : ""}`}</DialogTitle>
+          <DialogTitle>{step === 1 ? "Add users from Entra ID" : `Access for ${toAddCount} new user${toAddCount !== 1 ? "s" : ""}`}</DialogTitle>
           <p className="text-xs text-muted-foreground pt-1">
             {step === 1
               ? "Tick people to add them, untick to remove."
-              : "Choose what the new users can do. You can change a person's groups later under Users."}
+              : users.filter(u => selected.has(u.oid) && !initialInWebapp.has(u.oid)).map(u => u.displayName ?? u.email).join(", ")}
           </p>
         </DialogHeader>
         {toAddCount > 0 && !loading && (
@@ -128,11 +131,10 @@ export function EntraUsersDialog({ groups, onClose, onDone }: { groups: { id: nu
         {loading ? (
           <RowsSkeleton rows={4} />
         ) : step === 2 ? (
-          <div className="space-y-2">
-            <GroupChecklist groups={groups} value={groupIds} onChange={setGroupIds} />
-            {groupIds.length === 0 && groups.length > 0 && (
-              <p className="text-xs text-muted-foreground">Without a group, the new users can&apos;t sign in yet.</p>
-            )}
+          <div className="flex flex-col gap-4">
+            <AccessChooser value={access} onChange={setAccess} />
+            <GroupsField local={groups} value={groupIds} onChange={setGroupIds} />
+            {!keysOf(access).length && !groupIds.length && <p className="text-xs text-warning">{NOTHING}</p>}
           </div>
         ) : (
           <div className="space-y-4">
@@ -194,7 +196,7 @@ export function EntraUsersDialog({ groups, onClose, onDone }: { groups: { id: nu
             <>
               <Button variant="outline" onClick={onClose}>Cancel</Button>
               {toAddCount > 0 ? (
-                <Button onClick={() => setStep(2)}>Next: groups<ArrowRight className="h-4 w-4 ml-1.5" /></Button>
+                <Button onClick={() => setStep(2)}>Next: access<ArrowRight className="h-4 w-4 ml-1.5" /></Button>
               ) : (
                 <Button onClick={applyChanges} disabled={loading || !hasChanges} loading={applying}>{applyLabel}</Button>
               )}

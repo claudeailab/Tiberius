@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { describeError } from "@/lib/errors";
 import { homeWeather } from "@/lib/integrations/weather";
 
 export async function GET() {
-  await requireUser();
+  await requireAccess("dashboards", ...DEVICES_SHOWN);
   try {
     return NextResponse.json({ weather: await homeWeather() });
   } catch (err) {

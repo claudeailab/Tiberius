@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { deleteZone, listZones, saveZone } from "@/lib/location/zones";
@@ -13,7 +13,7 @@ const find = async (ctx: Ctx) => {
 };
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("zones:edit");
   const zone = await find(ctx);
   if (!zone) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = zoneInput.safeParse(await req.json().catch(() => null));
@@ -25,7 +25,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("zones:edit");
   const zone = await find(ctx);
   if (!zone) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteZone(zone.id);

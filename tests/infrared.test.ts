@@ -100,6 +100,10 @@ test("a code's name tells versions apart that send the same signal", () => {
 test("which protocol a remote works with", () => {
   const fits = fitsOf(ours.find(r => r.protocol === "GREE" && fitsOf(r.timings).length)!.timings);
   assert.equal(setupOf("tv", [{ name: "x" }], false), null, "a television's");
+  assert.equal(setupOf(undefined, [{ name: "Dim 20" }, { name: "Warm" }], false, {}, "Light Commands"), null, "nothing says it is one");
+  assert.ok(setupOf(undefined, [{ name: "x" }], false, {}, "Bedroom AC"), "its name says so");
+  assert.ok(setupOf(undefined, [], false), "a new remote: its brand can be chosen");
+  assert.ok(setupOf(undefined, [{ name: "x", fits }], false), "its code says so");
   const none = setupOf("ac", [], false)!;
   assert.deepEqual([none.use, none.versions], [null, []], "nothing learned yet: chosen from the list");
   assert.ok(setupOf("ac", [{ name: "x", fits }], false)!.use!.startsWith("GREE:"));

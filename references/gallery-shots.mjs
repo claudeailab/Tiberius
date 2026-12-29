@@ -49,8 +49,8 @@ sql("DELETE FROM webapp_audit_logs"); sql(`INSERT INTO webapp_audit_logs (user_e
 
 // ---- What the pages are answered: the platforms themselves can't be reached ----
 const svg = body => ({ contentType: "image/svg+xml", headers: { "X-Picture": "1" }, body }), page = o => ({ integration: o.integration, devices: [], ...o });
-const models = [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high"] }], quiet = Object.entries({
-  anthropic: [{ name: "Anthropic", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models }], openai: [{ name: "OpenAI", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models }],
+const models = [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high"] }], uses = { ais: [{ id: Number(ids.anthropic), name: "Anthropic", provider: "anthropic", account: "alex@example.com" }, { id: Number(ids.openai), name: "OpenAI", provider: "openai", account: "alex@example.com" }], default: Number(ids.anthropic), places: { floorplan: Number(ids.openai) } }, quiet = Object.entries({
+  anthropic: [{ name: "Anthropic", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models, uses }], openai: [{ name: "OpenAI", method: "oauth", signedIn: true, account: "alex@example.com", model: "opus" }, { models, uses }],
   elevenlabs: [{ name: "ElevenLabs", method: "key", voice: "v1", language: "en", answers: "" }, { speech: { voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }], usage: { used: 4602, of: 10000, renews: "2027-01-15T00:00:00Z" }, ai: true } }],
 }).map(([provider, [i, more]]) => page({ integration: { id: Number(ids[provider]), number: 1, provider, status: "connected", hosts: [], checkedAt: ago(1), ...i }, ...more }));
 async function answer(p) {
@@ -63,7 +63,7 @@ async function answer(p) {
   await p.route("**/api/management/integrations/*/devices", r => r.fulfill({ json: [...G, ...quiet].find(g => r.request().url().includes(`/integrations/${g.integration.id}/`)) ?? { devices: [] } }));
   await p.route("**/api/management/integrations/*/devices/*", r => {
     const u = decodeURIComponent(r.request().url().split("?")[0]), x = all.find(y => u.endsWith(`/integrations/${y.g.integration.id}/devices/${y.d.id}`)), what = x?.d.kind === "cover" ? ["Opened to 40 %", "Closed", "Opened"] : x?.d.kind === "vacuum" ? ["Started cleaning", "Charging", "Returned to dock"] : x?.d.kind === "media" ? ["Playing", "Paused"] : x?.d.kind === "camera" ? ["Came back online", "Went offline"] : ["Turned on", "Turned off"];
-    r.fulfill({ json: { integration: x?.g.integration, device: x?.d ?? null, events: Array.from({ length: 6 }, (_, i) => ({ id: i, text: what[i % what.length], userEmail: [null, "alex.morgan", "Scene: Movie night by avery.clark"][i % 3], at: ago(i * i * 40 + 5) })), total: 6 } });
+    r.fulfill({ json: { integration: x?.g.integration, device: x?.d ?? null, behind: [], events: Array.from({ length: 6 }, (_, i) => ({ id: i, text: what[i % what.length], userEmail: [null, "alex.morgan", "Scene: Movie night by avery.clark"][i % 3], at: ago(i * i * 40 + 5) })), total: 6 } });
   });
   await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: { devices: [{ ref: lights, name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }], scenes: [], areas: [], flows: [{ id: flow, name: "Evening lights" }], zones: [], people: [], brokers: [], variables: [], ais: [], unread: [], home: true } }));
 }
@@ -75,7 +75,7 @@ const pages = [
   ["areas-home", "/", async p => { await p.waitForTimeout(500); }], ["devices", "/devices"], ["device-blinds", of("s4")], ["device-music", of("sp")], ["device-vacuum", of("vac")], ["device-camera", of("0")], ["integrations", "/integrations"], ["integration-network", at("unifi")], ["integration-ai", at("anthropic")],
   ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
   ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)],
-  ["audit", "/audit"], ["microsoft-365", "/connectivity"], ["email", "/connectivity?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
+  ["audit", "/audit"], ["microsoft-365", "/connect"], ["email", "/connect?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
   ...["visual", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
 ];
 async function save(p, name, mode) {

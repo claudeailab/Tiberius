@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { deleteDashboard, getDashboard, saveDashboard, versionOf } from "@/lib/dashboards/store";
@@ -14,7 +14,7 @@ const find = async (ctx: Ctx) => getDashboard(Number((await ctx.params).id));
 const body = z.object({ version: z.string().max(50).optional(), name: z.string().trim().min(1).max(100).optional(), layout: gridLayout.optional() });
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("dashboards:edit");
   const d = await find(ctx);
   if (!d) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -29,7 +29,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("dashboards:edit");
   const d = await find(ctx);
   if (!d) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteDashboard(d.id);

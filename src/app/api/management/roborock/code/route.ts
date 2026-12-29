@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { roborockSendCode } from "@/lib/integrations/roborock";
 
 // Add Roborock, step 1: Roborock emails a sign-in code; the answer names the server the code is checked on
 export async function POST(req: NextRequest) {
-  await requireUser();
+  await requireAccess("integrations:edit");
   const parsed = z.object({ email: z.string().trim().email().max(200) }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter the email of the Roborock account" }, { status: 400 });
   try {

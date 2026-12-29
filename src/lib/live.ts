@@ -2,7 +2,9 @@
 // instrumentation's shutdown handler and the device hub reach the streams the routes opened.
 // - clients: one /api/live stream per browser. Signed in, it also gets every device change and the user's theme.
 // - kiosks: one /api/kiosk/<token>/events stream per wall screen, with only what its dashboard shows.
-interface LiveClient { send: (chunk: string) => void; userId: number | null }   // userId: who is signed in
+import { HOME_SHOWN, may, type Access, type Need } from "./permissions";
+
+interface LiveClient { send: (chunk: string) => void; userId: number | null; access: Access }   // userId: who is signed in; access: what they may do
 // told: integration → whether the screen was told that it isn't answering
 export interface KioskClient { dashboardId: number; devices: Set<string>; peopleMap: boolean; plan: boolean; graphs: Set<string>; told: Map<number, boolean>; send: (chunk: string) => void }
 interface LiveState { clients: Set<LiveClient>; kiosks: Set<KioskClient>; stopping: boolean }
@@ -20,10 +22,10 @@ export function announceShutdown() {
   for (const c of live.clients) c.send("event: stopping\ndata: {}\n\n");
 }
 
-// The pages of everyone signed in: what changed
-export function sendToSignedIn(event: string, data: unknown) {
+// The pages of everyone signed in who may do one of these: what changed
+export function sendToSignedIn(event: string, data: unknown, any: Need[] = HOME_SHOWN) {
   const chunk = sse(event, data);
-  for (const c of live.clients) if (c.userId !== null) c.send(chunk);
+  for (const c of live.clients) if (c.userId !== null && may(c.access, ...any)) c.send(chunk);
 }
 
 // The pages of one user, on every browser they are signed in on

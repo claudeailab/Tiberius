@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { integrations } from "@/lib/db/schema";
+import { may } from "@/lib/permissions";
 import { idOf } from "@/lib/numbers";
 import { getIntegration, summarize } from "@/lib/integrations/store";
 import { pageWrapper } from "@/lib/ui-conventions";
@@ -17,7 +18,7 @@ import { IntegrationDetail } from "@/components/integrations/IntegrationDetail";
 export const dynamic = "force-dynamic";
 
 export default async function IntegrationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ signin?: string }> }) {
-  await requireUser();
+  const { access } = await requireAccess("integrations"), edit = may(access, "integrations:edit");
   const [{ id }, { signin }] = await Promise.all([params, searchParams]);
   const integration = await getIntegration(await idOf(integrations, id));
   if (!integration) notFound();
@@ -28,7 +29,7 @@ export default async function IntegrationPage({ params, searchParams }: { params
     <div className={pageWrapper}>
       {isAiIntegration(integration) ? <AiDetail key={integration.id} initial={await savedAi(integration)} />
         : isElevenLabs(integration) ? <ElevenLabsDetail key={integration.id} initial={await savedElevenLabs(integration)} />
-        : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} fixed={integration.config.provider === "companion" && isComposeToken(integration.config.hash) ? composeToken() : null} />
+        : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} fixed={edit && integration.config.provider === "companion" && isComposeToken(integration.config.hash) ? composeToken() : null} />
         : <IntegrationDetail key={integration.id} initial={summarize(integration)} signin={signin === "ok" || signin === "failed" || signin === "address" ? signin : undefined} />}
     </div>
   );

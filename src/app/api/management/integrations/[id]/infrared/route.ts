@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -10,7 +10,7 @@ import { getIntegration } from "@/lib/integrations/store";
 
 // Every protocol an air conditioner can be told in, by brand
 export async function GET() {
-  await requireUser();
+  await requireAccess("devices:edit", "integrations:edit");
   return NextResponse.json({ versions: everyVersion() });
 }
 
@@ -21,7 +21,7 @@ const body = z.object({ deviceId: z.string().min(1).max(100), deviceName: z.stri
 ]));
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const i = await getIntegration(Number((await ctx.params).id) || 0);
   if (i?.config.provider !== "shelly") return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));

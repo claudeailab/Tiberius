@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { scenes } from "@/lib/db/schema";
@@ -8,12 +8,12 @@ import { listScenes, saveScene } from "@/lib/automations/scenes";
 import { sceneInput } from "@/lib/automations/scene-input";
 
 export async function GET() {
-  await requireUser();
+  await requireAccess("scenes", "dashboards:edit", "floorplans:edit", "flows:edit");
   return NextResponse.json({ scenes: await listScenes() });
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("scenes:edit");
   const parsed = sceneInput.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   const id = await saveScene(null, parsed.data);

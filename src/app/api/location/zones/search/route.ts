@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { Refused, findPlaces } from "@/lib/location/geocode";
 
 const input = z.object({
@@ -13,7 +13,7 @@ const input = z.object({
 
 // Addresses for placing a zone (?suggest=1: while typing)
 export async function GET(req: NextRequest) {
-  await requireUser();
+  await requireAccess("zones:edit");
   const parsed = input.safeParse(Object.fromEntries(req.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Type at least 3 characters" }, { status: 400 });
   const { q, suggest, lat, lon } = parsed.data;

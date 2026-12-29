@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ListChecks, Pencil, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,7 +28,7 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 // One room: its devices as cards in category order (they work in place, as on an integration's page); Devices chooses which
 // devices are in it
 export function AreaPage({ initial, areas }: { initial: Area; areas: Area[] }) {
-  const router = useRouter();
+  const router = useRouter(), edit = useMay()("areas:edit");
   const [area, setArea] = useServerState(initial);
   const { groups, unread, read, change } = useDeviceGroups();
   const [editing, setEditing] = useState(false);
@@ -71,17 +72,17 @@ export function AreaPage({ initial, areas }: { initial: Area; areas: Area[] }) {
         <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
           {count} device{count === 1 ? "" : "s"}{on ? ` · ${on} on` : ""}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}{groups && missing.length ? <> · <span className="text-destructive">{missing.length} not answering</span></> : null}
         </span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        {edit && <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button variant="outline" onClick={choose} loading={opening} aria-label="Devices" title="Devices" className={COMPACT.button}><ListChecks className={COMPACT.icon} /><span className={COMPACT.text}>Devices</span></Button>
           <Button variant="outline" onClick={() => { setForms(n => n + 1); setEditing(true); }} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>
           <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Delete" title="Delete" className={cn("text-destructive hover:text-destructive", COMPACT.button)}><Trash2 className={COMPACT.icon} /><span className={COMPACT.text}>Delete</span></Button>
-        </div>
+        </div>}
       </div>
 
       {unread ? <DevicesUnread onRetry={read} />
         : !groups ? <RowsSkeleton rows={4} boxed />
         : items.length ? <DeviceCards items={items} onChange={changed} />
-        : <EmptyState icon={areaIcon(area.icon)} title={count ? "Its devices aren't answering" : "No devices here yet"} description="Choose the devices in this room." action={<Button onClick={choose} loading={opening}><ListChecks className="h-4 w-4 mr-1.5" />Choose Devices</Button>} />}
+        : <EmptyState icon={areaIcon(area.icon)} title={count ? "Its devices aren't answering" : "No devices here yet"} description={edit ? "Choose the devices in this room." : "They show here once they are put in this room."} action={edit && <Button onClick={choose} loading={opening}><ListChecks className="h-4 w-4 mr-1.5" />Choose Devices</Button>} />}
 
       <AreaForm key={forms} open={editing} onOpenChange={setEditing} editing={area} onSaved={({ name, icon }) => { setArea(a => ({ ...a, name, icon })); router.refresh(); }} />
       {choosing && groups && <DevicePicker area={area} areas={areas} all={groups.flatMap(g => g.devices.map(device => ({ integration: g.integration, device })))} missing={missing} onClose={() => setChoosing(false)} onSaved={devices => { setArea(a => ({ ...a, devices })); router.refresh(); }} />}

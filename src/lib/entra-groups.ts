@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
-import { entra_groups, permission_groups, user_groups, users } from "./db/schema";
+import { entra_groups, permission_groups, user_access, user_groups, users } from "./db/schema";
 import { emailOf, getDirectoryGroup, getDirectoryUser, getGraphToken, GraphError, listGroupMembers, memberOf, type DirectoryUser } from "./entra-graph";
 import { describeError } from "./errors";
 import { isMicrosoftOn } from "./microsoft-login";
@@ -37,13 +37,13 @@ export async function saveEntraUser(u: DirectoryUser): Promise<number | null> {
   return known.id;
 }
 
-// Takes people out of a group. Someone who was only here through it has no group left, so can't sign in: they leave the
+// Takes people out of a group. Someone who was only here through it has nothing left, so can't sign in: they leave the
 // list too, unless they were turned off (that must still hold if they come back)
 async function dropMembers(groupId: number, userIds: number[]) {
   if (!userIds.length) return;
   await db.delete(user_groups).where(and(eq(user_groups.groupId, groupId), inArray(user_groups.userId, userIds)));
   await db.delete(users).where(and(inArray(users.id, userIds), eq(users.source, "azure"), eq(users.disabled, false),
-    sql`NOT EXISTS (SELECT 1 FROM ${user_groups} WHERE ${user_groups.userId} = ${users.id})`));
+    sql`NOT EXISTS (SELECT 1 FROM ${user_groups} WHERE ${user_groups.userId} = ${users.id}) AND NOT EXISTS (SELECT 1 FROM ${user_access} WHERE ${user_access.userId} = ${users.id})`));
 }
 
 const membersOf = async (groupId: number) => (await db.select({ id: user_groups.userId }).from(user_groups).where(eq(user_groups.groupId, groupId))).map(r => r.id);

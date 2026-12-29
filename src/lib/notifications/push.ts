@@ -21,7 +21,7 @@ export async function listeners(): Promise<Listener[]> {
     .where(and(eq(iphones.enabled, true), eq(users.disabled, false)));
   const all: Listener[] = [];
   for (const userId of new Set(rows.map(r => r.userId))) {
-    if (!(await getUserPermissions(userId)).permissions.some(p => p === "administrator" || p === "user")) continue;
+    if (!(await getUserPermissions(userId)).length) continue;
     const own = rows.filter(r => r.userId === userId);
     all.push({ userId, prefs: readPrefs(own[0].prefs), devices: own.map(({ id, token, sandbox, publicKey }) => ({ id, token, sandbox, publicKey })) });
   }

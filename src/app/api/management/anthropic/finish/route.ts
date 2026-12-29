@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -13,7 +13,7 @@ const body = z.object({ id: z.number().int().positive(), code: z.string().trim()
 
 // The code Claude's page showed, pasted: Claude Code completes the sign-in with it, or gives the backup token for it
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "That isn't the code. Copy all of it from Claude's page." }, { status: 400 });
   const i = await getIntegration(parsed.data.id);

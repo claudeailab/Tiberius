@@ -295,7 +295,7 @@ const sentTo = (status: unknown) => ((obj(status).last_emitted ?? []) as { id?: 
 
 const addedId = (d: ShellyLink, r: ShellyAdded) => `${d.id}-${r.uid ?? idOf(r.key)}`;
 function setupFor(r: ShellyAdded, codes: ShellyAdded[], kept?: AirKept): AirSetup | null {
-  const ac = acOf(codes.map(codeOf)), s = setupOf(r.type, codes, !!ac, kept);
+  const ac = acOf(codes.map(codeOf)), s = setupOf(r.type, codes, !!ac, kept, r.name);
   return s && { ...s, codes: s.use || ac ? kindsOf(codes.map(codeOf)).filter(k => k.state || k.power).map(k => ({ type: "button", key: k.code.key, label: k.code.label })) : [] };
 }
 

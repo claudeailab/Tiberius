@@ -40,6 +40,12 @@ export const user_groups = mysqlTable("webapp_user_groups", {
   groupId: int("group_id").notNull().references(() => permission_groups.id, { onDelete: "cascade" }),
 }, t => [primaryKey({ columns: [t.userId, t.groupId] })]);
 
+// What each user may do by themselves (permissions.ts), as a JSON list; their groups come on top. No row: nothing
+export const user_access = mysqlTable("webapp_user_access", {
+  userId: int("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  permissions: text("permissions").notNull(),
+});
+
 // The theme each user chose (user-theme.ts): the same on every browser they sign in on. NULL: never chosen
 export const user_themes = mysqlTable("webapp_user_themes", {
   userId: int("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),

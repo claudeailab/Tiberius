@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { deleteFloorplan, getFloorplan, planVersion, saveFloorplan } from "@/lib/floorplan/store";
@@ -12,7 +12,7 @@ const body = z.object({ version: z.string().max(50).optional(), from: z.string()
 
 // Autosave. version: what the page last saved or was opened with; when something else is there now, another window changed it
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("floorplans:edit");
   const was = await find(ctx);
   if (!was) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -27,7 +27,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("floorplans:edit");
   const was = await find(ctx);
   if (!was) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteFloorplan(was.id);

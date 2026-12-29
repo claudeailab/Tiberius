@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { APP_NAME } from "@/lib/webapp-shared";
+import { sectionsFor, settingsFor } from "@/lib/nav";
+import { ACCESS_SECTIONS, EVERYTHING, FORMER_USER, USER_TYPES, accessOf, accessText, covers, keysOf, may, typeOf, type Access } from "@/lib/permissions";
+
+const files = (dir: string, name: string) => (readdirSync(dir, { recursive: true }) as string[]).filter(f => f === name || f.endsWith(`/${name}`)).map(f => `${dir}/${f}`);
+const everyone = (access: Access) => [...sectionsFor(access).flatMap(s => s.items), ...settingsFor(access, true)];
+const own = ["/settings", "/settings/visual", "/settings/notifications"];   // everyone has these
+const type = (key: string) => USER_TYPES.find(t => t.key === key)!.access;
+
+test("the menu shows what someone has access to, and a heading only with something under it", () => {
+  assert.deepEqual(everyone({}).map(i => i.href), own);
+  assert.deepEqual(everyone(type("guest")).map(i => i.href), ["/dashboards", ...own]);
+  assert.deepEqual(sectionsFor(type("guest")).map(s => s.title), ["Management", "Configuration"]);
+  assert.deepEqual(everyone(type("installer")).map(i => i.href), ["/devices", "/integrations", "/areas", ...own]);
+  assert.equal(everyone(type("family")).some(i => ["/integrations", "/audit", "/connect", "/security", "/settings/backup", "/settings/timezone"].includes(i.href)), false);
+  assert.equal(everyone(EVERYTHING).length, ACCESS_SECTIONS.flatMap(s => s.items).length + own.length);
+});
+
+test("every page of a section, and those under it, asks for that section", () => {
+  for (const { href, section } of everyone(EVERYTHING)) {
+    if (!section) continue;
+    const pages = files(`src/app/(signed-in)${href}`, "page.tsx");
+    assert.ok(pages.length, href);
+    // A device's page also opens from an area, a floorplan or an integration
+    for (const f of pages) assert.match(readFileSync(f, "utf8"), href === "/devices" && f.includes("[device]") ? /requireAccess\(\.\.\.DEVICES_SHOWN\)/ : new RegExp(`requireAccess\\("${section}(:edit)?"\\)`), f);
+  }
+});
+
+test("everything the server answers or does asks who may, but the sign-in, one's own things, the wall screens and what has a key", () => {
+  const open = /src\/app\/api\/(auth|o365|webapp|health|kiosk|push|automations\/hook|location\/phone\/\[key\]|voice\/sound)\b|\[key\]/;
+  const mine = /src\/app\/api\/(configuration\/notifications|theme|home|location\/here|location\/phone\/link|live)\b/;
+  let checked = 0;
+  for (const f of files("src/app/api", "route.ts").filter(f => !open.test(f))) {
+    const text = readFileSync(f, "utf8"), asks = mine.test(f) ? /await requireUser\(\)|requireAccess\(|currentUser\(\)/ : /requireAccess\(|requireAdmin\(\)/;
+    const handlers = text.split(/^export (?:async function|const) (?=(?:GET|POST|PUT|PATCH|DELETE)\b)/m);
+    assert.ok(handlers.length > 1, f);
+    for (const h of handlers.slice(1)) {
+      // A handler of a shared one: that one asks
+      const shared = /=> (\w+)\(/.exec(h.split("\n")[0])?.[1], body = shared ? handlers[0] : h;
+      assert.match(body, asks, `${f}: ${h.slice(0, 6)}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 90, `${checked} handlers`);
+});
+
+test("access: off, use or edit, as it is kept and as it is read", () => {
+  assert.ok(may({ flows: "use" }, "flows") && !may({ flows: "use" }, "flows:edit") && may({ flows: "edit" }, "flows", "scenes:edit"));
+  assert.ok(!may({}, "devices", "flows:edit"));
+  assert.deepEqual(accessOf(["devices:use", "devices:edit", "scenes:use", "audit:use", "nonsense"]), { devices: "edit", scenes: "use" });
+  assert.deepEqual(accessOf(["scenes:edit", "scenes:use"]), { scenes: "edit" });   // a group gives more than their own
+  assert.deepEqual(keysOf({ scenes: "edit", devices: "use" }), ["devices:use", "scenes:edit"]);
+  assert.deepEqual(keysOf(EVERYTHING), ["administrator"]);
+  assert.deepEqual(accessOf(["administrator"]), EVERYTHING);
+  for (const t of USER_TYPES) { assert.deepEqual(accessOf(keysOf(t.access)), t.access); assert.equal(typeOf(t.access), t); }
+  assert.equal(typeOf({ devices: "use" }), undefined);
+  assert.equal(accessText({ devices: "use", scenes: "edit", audit: "edit" }), "Devices, Scenes (edit), Audit");
+  assert.equal(accessText({}), "Nothing");
+});
+
+test("nobody gives more than they have", () => {
+  assert.ok(covers(EVERYTHING, EVERYTHING) && covers({ flows: "edit" }, { flows: "use" }) && covers({}, {}));
+  assert.ok(!covers({ flows: "use" }, { flows: "edit" }) && !covers({ security: "edit" }, EVERYTHING) && !covers({}, { flows: "use" }));
+});
+
+test("who was a user before keeps all but the administrators' pages", () => {
+  const before = accessOf(FORMER_USER);
+  assert.deepEqual(ACCESS_SECTIONS.flatMap(s => s.items).filter(i => before[i.key] !== "edit").map(i => i.key), ["audit", "connect", "security", "timezone"]);
+});
+
+test("a page's address doesn't have the menu's heading in it, and each entry has its page", () => {
+  const all = everyone(EVERYTHING).map(i => i.href);
+  for (const h of all) {
+    assert.doesNotMatch(h, /^\/(management|automations|location|configuration)\b/);
+    assert.ok(existsSync(`src/app/(signed-in)${h}/page.tsx`), h);
+  }
+});
+
+test("the name and the logo are fixed, and saving others does nothing", () => {
+  assert.equal(APP_NAME, "Tiberius");
+  assert.doesNotMatch(readFileSync("src/app/api/configuration/webapp/route.ts", "utf8"), /\bname:|tabTitle|\bicon:/);
+});
+
+test("notifications are only in the iPhone app", () => {
+  for (const access of [EVERYTHING, {}]) {
+    assert.ok(settingsFor(access, true).some(t => t.href === "/settings/notifications"));
+    assert.ok(!settingsFor(access, false).some(t => t.href === "/settings/notifications"));
+  }
+});

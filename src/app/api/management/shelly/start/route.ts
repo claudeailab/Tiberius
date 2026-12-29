@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { getBaseUrl } from "@/lib/base-url";
 import { getIntegration } from "@/lib/integrations/store";
 import { SHELLY_CLIENT_ID, SHELLY_LOGIN_URL, SHELLY_STATE_COOKIE } from "@/lib/integrations/shelly";
@@ -8,7 +8,7 @@ import { SHELLY_CLIENT_ID, SHELLY_LOGIN_URL, SHELLY_STATE_COOKIE } from "@/lib/i
 // Sends the browser to Shelly's sign-in page. The state (random, remembered in a short-lived cookie with the
 // integration id) is checked on the way back, so only a sign-in started here can connect an integration.
 export async function GET(req: NextRequest) {
-  await requireUser();
+  await requireAccess("integrations:edit");
   const id = Number(req.nextUrl.searchParams.get("id"));
   const i = Number.isInteger(id) && id > 0 ? await getIntegration(id) : null;
   if (!i || i.config.provider !== "shelly" || i.config.method !== "oauth") return NextResponse.redirect(new URL("/integrations", getBaseUrl(req)));

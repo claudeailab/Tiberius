@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -21,7 +21,7 @@ const body = z.object({ deviceId: z.string().min(1).max(255), name: z.string().t
 // Learns a button from a physical remote (the request waits up to 25 s) and saves it under the given name, on the
 // remote at deviceId (its address). Answers with that remote's buttons.
 export async function POST(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const i = await remote(ctx);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const i = await remote(ctx);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));

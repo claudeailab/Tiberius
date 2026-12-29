@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { MAX_VALUE } from "@/lib/integrations/media";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { getClientIp } from "@/lib/client-ip";
 import { getIntegration } from "@/lib/integrations/store";
 import { controlDevice } from "@/lib/integrations/control";
@@ -17,7 +18,7 @@ const schema = z.object({
 
 // One control on one device: a switch (true/false), an option list (the option), a number (slider) or a button (no value)
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requireAccess(...DEVICES_SHOWN);
   const i = await getIntegration(Number((await ctx.params).id) || 0);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = schema.safeParse(await req.json().catch(() => null));

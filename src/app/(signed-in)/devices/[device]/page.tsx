@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { integrations } from "@/lib/db/schema";
 import { idOf } from "@/lib/numbers";
 import { getIntegration, summarize } from "@/lib/integrations/store";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 // /devices/{integration's number}-{device id}: one device, read live
 export default async function Page({ params }: { params: Promise<{ device: string }> }) {
-  await requireUser();
+  await requireAccess(...DEVICES_SHOWN);
   const raw = (await params).device;
   let segment = raw;
   try { segment = decodeURIComponent(raw); } catch { /* already plain */ }

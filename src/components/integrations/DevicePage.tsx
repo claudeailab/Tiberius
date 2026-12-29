@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronRight, Power, RefreshCw, SearchX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,7 +24,7 @@ import { CameraView } from "@/components/integrations/CameraView";
 import { ScreenView } from "@/components/integrations/ScreenView";
 import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { AddMatterDevice, EditMatterDevice } from "@/components/integrations/MatterDevice";
-import { RemoveLearned } from "@/components/integrations/RemoveLearned";
+import { RemoteButtons } from "@/components/integrations/RemoteButtons";
 import { VacuumMap } from "@/components/integrations/VacuumMap";
 import { MediaPanel } from "@/components/integrations/MediaPlayer";
 import { SpeakerView } from "@/components/integrations/SpeakerView";
@@ -95,6 +96,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
   const router = useRouter();
   // Back to the page the device was opened from (the list, an integration); straight from a link: to Devices
   const back = () => (window.history.length > 1 ? router.back() : router.push("/devices"));
+  const may = useMay(), edit = may("devices:edit", "integrations:edit");
   const [data, setData] = useState<Loaded | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -306,18 +308,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
             </div>
           ) : null;
 
-  const buttonsOf = (list: DeviceControl[]) => (
-    <div className="flex flex-wrap gap-2">
-      {list.map(c => (
-        <span key={c.key} className="flex min-w-0 flex-auto items-center gap-1">
-          <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 flex-1 whitespace-normal wrap-break-word" disabled={disabled || (!!busyKey && busyKey !== c.key)} loading={busyKey === c.key} onClick={() => press(c)}>{c.label}</Button>
-          {device.learn && (
-            <RemoveLearned name={c.label} remove={() => commands("DELETE", c.label)} />
-          )}
-        </span>
-      ))}
-    </div>
-  );
+  const buttonsOf = (list: DeviceControl[]) => <RemoteButtons list={list} disabled={disabled} busyKey={busyKey} press={press} remove={edit && device.learn ? c => commands("DELETE", c.label) : undefined} />;
   const reports = !!device.report && (device.report.more.length > 0 || device.report.missed.length > 0);
   const activity = (
     <>
@@ -364,12 +355,12 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
   );
   const mediaPanel = player && <MediaPanel media={player} run={media} disabled={disabled} speakers={device.speakers}
     search={integration.provider === "spotify" && player.supports.length > 0 && <SongSearch url={`/api/management/integrations/${integration.id}/songs?`} onPick={playSong} />}
-    manage={integration.provider === "spotify" ? `/api/management/integrations/${integration.id}/players` : undefined} onChanged={() => reload(true)} />;
+    manage={integration.provider === "spotify" && edit ? `/api/management/integrations/${integration.id}/players` : undefined} onChanged={() => reload(true)} />;
   const speaker = isSpeaker(device);
 
   const behind = (data!.behind.length > 0 || !!device.adds) && { key: "behind", wide: data!.behind.length > 6 ? 3 : 1, node: <Entities title="Devices added to it"><Behind list={data!.behind} none={device.adds} integration={integration.number} /></Entities> };
 
-  const infrared = !!device.infrared && { key: "infrared", node: <Entities title="Air conditioner protocol"><AirProtocol integrationId={integration.id} device={device} onChanged={() => reload(true)} /></Entities> };
+  const infrared = edit && !!device.infrared && { key: "infrared", node: <Entities title="Air conditioner protocol"><AirProtocol integrationId={integration.id} device={device} onChanged={() => reload(true)} /></Entities> };
 
   // In the order a phone shows them; a wider screen arranges them to fit (Pack)
   const cards: (PackCard | false)[] = [
@@ -451,7 +442,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
         {buttons.length > 0 && (
           <div className={cn(tiled.length > 0 && "mt-2")}>{buttonsOf(buttons)}</div>
         )}
-        {device.learn && (
+        {edit && device.learn && (
           <form onSubmit={e => { e.preventDefault(); if (learnName.trim()) learn(); }} className={cn(otherControls.length > 0 && "mt-4 border-t pt-4")}>
             <div className="flex items-center gap-2">
               <Input aria-label="New button name" placeholder="New button, e.g. TV Power" maxLength={60} value={learnName} onChange={e => setLearnName(e.target.value)} className="min-w-0 flex-1" />
@@ -488,7 +479,7 @@ export function DevicePage({ integration, deviceId }: { integration: Integration
             {device.online ? "Online" : "Offline"}
           </span>
           <span className="text-sm text-muted-foreground">
-            {[device.model, DEVICE_KINDS[device.kind]].filter(Boolean).join(" · ")} · <Link href={`/integrations/${integration.number}`} className="hover:text-foreground hover:underline">{summary.name}</Link> · read {formatRecent(data!.readAt)}{device.via || device.radio ? <> <ViaChip device={device} /></> : null}
+            {[device.model, DEVICE_KINDS[device.kind]].filter(Boolean).join(" · ")} · {may("integrations") ? <Link href={`/integrations/${integration.number}`} className="hover:text-foreground hover:underline">{summary.name}</Link> : summary.name} · read {formatRecent(data!.readAt)}{device.via || device.radio ? <> <ViaChip device={device} /></> : null}
           </span>
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">

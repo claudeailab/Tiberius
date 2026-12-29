@@ -1,14 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcrypt";
-import { requireAdmin } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { endOtherSessions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { entra_groups, permission_groups, user_groups, users } from "@/lib/db/schema";
-import { getGroupIdsByUser, getGroupNames, keepsAdministrator, LAST_ADMIN, listUsers, setUserGroups } from "@/lib/user-groups";
+import { accessOf, accessText, covers } from "@/lib/permissions";
+import { accessInput } from "@/lib/permissions-input";
+import { accessOfGroups, getGroupIdsByUser, getGroupNames, getUserPermissions, getUserWithGroups, keepsAdministrator, LAST_ADMIN, listUsers, setUserAccess, setUserGroups } from "@/lib/user-groups";
 import { and, eq, ne, or, sql } from "drizzle-orm";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
+
+const MORE = { error: "They have more access than you: an administrator can change this" }, BEYOND = { error: "You can't give more access than you have yourself" };
+// What someone may do now, with their groups
+const mayNow = async (id: number) => accessOf(await getUserPermissions(id));
 
 const createSchema = z.object({
   username: z.string().min(1).max(255),
@@ -16,6 +22,7 @@ const createSchema = z.object({
   displayName: z.string().max(255).optional(),
   password: z.string().min(8),
   groupIds: z.array(z.number().int().positive()).max(100).optional(),
+  access: accessInput.optional(),
 });
 const updateSchema = z.object({
   id: z.number().int().positive(),
@@ -24,6 +31,7 @@ const updateSchema = z.object({
   displayName: z.string().max(255).optional(),
   password: z.string().min(8).optional(),
   groupIds: z.array(z.number().int().positive()).max(100).optional(),
+  access: accessInput.optional(),
   disabled: z.boolean().optional(),
 });
 
@@ -34,7 +42,7 @@ const listSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  await requireAdmin();
+  await requireAccess("security");
   const parsed = listSchema.safeParse(Object.fromEntries(req.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   return NextResponse.json(await listUsers(parsed.data));
@@ -48,30 +56,33 @@ const isTaken = async (names: (string | undefined)[], except = 0) => {
 const TAKEN = { error: "Another user already has this username or email" };
 
 export async function POST(req: NextRequest) {
-  const admin = await requireAdmin();
+  const admin = await requireAccess("security");
   const body = await req.json().catch(() => null);
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  const { username, email, displayName, password, groupIds } = parsed.data;
+  const { username, email, displayName, password, groupIds, access = {} } = parsed.data;
+  if (!covers(admin.access, access) || !covers(admin.access, await accessOfGroups(groupIds ?? []))) return NextResponse.json(BEYOND, { status: 403 });
   const effectiveEmail = email ?? username;
   if (await isTaken([username, email])) return NextResponse.json(TAKEN, { status: 409 });
   const passwordHash = await bcrypt.hash(password, 12);
   const [{ id }] = await db.insert(users).values({ email: effectiveEmail, username, displayName, passwordHash, source: "local" }).$returningId();
+  await setUserAccess(id, access);
   if (groupIds?.length) await setUserGroups(id, groupIds);
   const ip = getClientIp(req);
   const parts = [`username=${username}`];
   if (displayName) parts.push(`displayName=${displayName}`);
+  parts.push(`access=${accessText(access)}`);
   if (groupIds?.length) parts.push(`groups=${(await getGroupNames(groupIds)).join(", ")}`);
   await logAudit({ userEmail: admin.email, action: "create", resource: "user", detail: parts.join("; "), ip });
   return NextResponse.json({ ok: true, id });
 }
 
 export async function PUT(req: NextRequest) {
-  const admin = await requireAdmin();
+  const admin = await requireAccess("security");
   const body = await req.json().catch(() => null);
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  const { id, username, email, displayName, password, groupIds, disabled } = parsed.data;
+  const { id, username, email, displayName, password, groupIds, access, disabled } = parsed.data;
 
   const [existing] = await db
     .select({ email: users.email, username: users.username, displayName: users.displayName, disabled: users.disabled })
@@ -81,7 +92,9 @@ export async function PUT(req: NextRequest) {
 
   if (!existing) return NextResponse.json({ error: "This user was removed" }, { status: 404 });
   if (await isTaken([username !== existing.username ? username : undefined, email !== existing.email ? email : undefined], id)) return NextResponse.json(TAKEN, { status: 409 });
-  if ((groupIds || disabled) && !await keepsAdministrator({ user: id, groupIds, gone: disabled })) return NextResponse.json({ error: LAST_ADMIN }, { status: 400 });
+  if (!covers(admin.access, await mayNow(id))) return NextResponse.json(MORE, { status: 403 });
+  if (!covers(admin.access, access ?? {}) || !covers(admin.access, await accessOfGroups(groupIds ?? []))) return NextResponse.json(BEYOND, { status: 403 });
+  if ((groupIds || access || disabled) && !await keepsAdministrator({ user: id, access, groupIds, gone: disabled })) return NextResponse.json({ error: LAST_ADMIN }, { status: 400 });
 
   const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
   type UpdateSet = Parameters<ReturnType<typeof db.update<typeof users>>["set"]>[0];
@@ -103,7 +116,13 @@ export async function PUT(req: NextRequest) {
     const after = await now();   // with those of Entra ID, which stay
     if (before.join("|") !== after.join("|")) groupChange = `groups: ${before.join(", ") || "(none)"}→${after.join(", ") || "(none)"}`;
   }
-  if (Object.keys(set).length === 0 && !groupChange) return NextResponse.json({ ok: true });
+  let accessChange: string | null = null;
+  if (access) {
+    const before = accessText((await getUserWithGroups(id))?.access ?? {}), after = accessText(access);
+    await setUserAccess(id, access);
+    if (before !== after) accessChange = `access: ${before}→${after}`;
+  }
+  if (Object.keys(set).length === 0 && !groupChange && !accessChange) return NextResponse.json({ ok: true });
 
   const who = existing.email ?? `id=${id}`;
   const changes: string[] = [`user=${who}`];
@@ -111,6 +130,7 @@ export async function PUT(req: NextRequest) {
   if (email && email !== existing.email) changes.push(`email: ${existing.email ?? "(unset)"}→${email}`);
   if (displayName !== undefined && displayName !== existing.displayName) changes.push(`display name: ${existing.displayName ?? "(unset)"}→${displayName || "(cleared)"}`);
   if (password) changes.push("password: [updated]");
+  if (accessChange) changes.push(accessChange);
   if (groupChange) changes.push(groupChange);
   if (disabled !== undefined && disabled !== existing.disabled) changes.push(`disabled: ${existing.disabled ?? false}→${disabled}`);
 
@@ -120,11 +140,14 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const admin = await requireAdmin();
+  const admin = await requireAccess("security");
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
-  // Removing yourself would end your own session; as you are an administrator, one is always left
+  // Removing yourself would end your own session
   if (id === admin.id) return NextResponse.json({ error: "You can't remove your own account" }, { status: 400 });
+
+  if (!covers(admin.access, await mayNow(id))) return NextResponse.json(MORE, { status: 403 });
+  if (!await keepsAdministrator({ user: id, gone: true })) return NextResponse.json({ error: LAST_ADMIN }, { status: 400 });
 
   // A group of Entra ID would add them again within the hour
   const [via] = await db.select({ name: permission_groups.name }).from(user_groups).innerJoin(entra_groups, eq(entra_groups.groupId, user_groups.groupId))

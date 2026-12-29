@@ -95,7 +95,7 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       return !p.person || catalog.people.some(x => x.id === p.person) ? null : `there is no person ${String(p.person)}`;
     case "mqtt_message": case "mqtt_send":
       return catalog.brokers.some(b => b.id === p.broker) ? null : catalog.brokers.length ? `there is no MQTT broker ${String(p.broker)}` : "there is no MQTT integration: the user adds one in Integrations";
-    case "ai_notify": return !p.ai || catalog.ais.some(a => a.id === p.ai) ? null : `there is no AI ${String(p.ai)}; 0 is the one that answers the chats`;
+    case "ai_notify": return !p.ai || catalog.ais.some(a => a.id === p.ai) ? null : `there is no AI ${String(p.ai)}; 0 is the one chosen for notifications`;
     case "sun": case "sun_is": return catalog.home ? null : "Home isn't set, so sunrise and sunset aren't known: ask the user to set it in Location → Zones, or use a time";
     default: return null;
   }

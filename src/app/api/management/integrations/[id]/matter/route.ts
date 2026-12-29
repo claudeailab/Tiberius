@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const name = z.string().trim().max(60), deviceId = z.string().regex(/^[0-9a-f]{10}(-\d{1,5})?$/);
 
 async function handle<T extends z.ZodType>(req: NextRequest, ctx: Ctx, body: T, work: (i: Integration, input: z.infer<T>, audit: (action: string, detail: string) => Promise<void>) => Promise<object>) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const i = await getIntegration(Number((await ctx.params).id) || 0);
   if (!i || i.config.provider !== "matter") return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));

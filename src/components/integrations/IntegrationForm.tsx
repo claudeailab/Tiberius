@@ -104,10 +104,10 @@ function RedirectUri({ redirect, hideProblem }: { redirect: ReturnType<typeof sp
 
 // Add (pick a platform, then its fields) or edit an integration. Saving checks the connection at once; Shelly sign-in
 // leaves for Shelly's page and comes back to the integration.
-export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }: {
+export function IntegrationForm({ open, onOpenChange, added = [], editing, onSaved }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  added?: Set<ProviderKey>;                         // add: what is there already
+  added?: IntegrationSummary[];                      // add: what is there already
   editing?: IntegrationSummary;
   onSaved?: (result: IntegrationDevices) => void;   // edit: the checked integration and its devices
 }) {
@@ -136,8 +136,11 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
   function pick(p: ProviderKey) {
     const pi = providerInfo(p)!;
     setProvider(p);
+    // A second account of the same platform has a name of its own
+    let name = pi.label;
+    for (let n = 2; added.some(i => i.name === name); n++) name = `${pi.label} ${n}`;
     // Frigate: port 8971 with its admin login is the usual setup
-    setForm({ ...EMPTY, name: addsByAddress(p) ? "" : pi.label, method: pi.methods[0].key, ...(p === "frigate" ? { https: true, username: "admin" } : p === "mqtt" || p === "unifi" || addsByAddress(p) ? { username: "" } : {}) });
+    setForm({ ...EMPTY, name: addsByAddress(p) ? "" : name, method: pi.methods[0].key, ...(p === "frigate" ? { https: true, username: "admin" } : p === "mqtt" || p === "unifi" || addsByAddress(p) ? { username: "" } : {}) });
   }
 
   function close(o: boolean) {
@@ -231,7 +234,7 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
         </DialogHeader>
 
         {!provider ? (
-          <ProviderTiles added={added ?? new Set()} onPick={pick} />
+          <ProviderTiles added={new Set(added.map(i => i.provider))} onPick={pick} />
         ) : (
           <form onSubmit={e => { e.preventDefault(); if (valid) submit(); }} className="flex min-w-0 flex-col gap-4">
             <Field label="Name"><Input value={form.name} maxLength={100} placeholder={provider === "rtsp" ? "Entrance" : provider === "esphome" ? "Kitchen speaker" : undefined} onChange={e => set("name", e.target.value)} /></Field>
@@ -455,7 +458,7 @@ export function IntegrationForm({ open, onOpenChange, added, editing, onSaved }:
             )}
 
             {(provider === "openai" || provider === "anthropic") && !editing && (
-              <p className="text-sm text-muted-foreground">You sign in with your {provider === "openai" ? "ChatGPT" : "Claude"} account in the next step. Nothing to create, no key.</p>
+              <p className="text-sm text-muted-foreground">You sign in with your {provider === "openai" ? "ChatGPT" : "Claude"} account in the next step. Nothing to create, no key.{added.some(i => i.provider === provider) && " Each account you add is used where you choose it."}</p>
             )}
 
             <DialogFooter className="mt-1">

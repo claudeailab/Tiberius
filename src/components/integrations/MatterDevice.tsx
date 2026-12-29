@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ const label = "flex flex-col gap-1.5 text-sm font-medium";
 
 // Pairs one Matter device by its code. first: none yet, so it is what the page is for
 export function AddMatterDevice({ integration: i, first, onAdded }: { integration: IntegrationSummary; first: boolean; onAdded: () => Promise<void> }) {
+  const may = useMay();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -39,6 +41,7 @@ export function AddMatterDevice({ integration: i, first, onAdded }: { integratio
     await onAdded();
   }
 
+  if (!may("devices:edit", "integrations:edit")) return null;
   return (
     <>
       <Button variant={first ? "default" : "outline"} onClick={() => setOpen(true)} aria-label="Add Device" title="Add Device" className={COMPACT.button}><Plus className={COMPACT.icon} /><span className={COMPACT.text}>Add Device</span></Button>
@@ -70,6 +73,7 @@ export function AddMatterDevice({ integration: i, first, onAdded }: { integratio
 
 // A Matter device's name here, and its removal: on its page. One behind a bridge goes with the bridge
 export function EditMatterDevice({ integration: i, device, onSaved }: { integration: IntegrationSummary; device: Device; onSaved: () => void }) {
+  const may = useMay();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(device.name);
@@ -95,6 +99,7 @@ export function EditMatterDevice({ integration: i, device, onSaved }: { integrat
     router.refresh();
   }
 
+  if (!may("devices:edit", "integrations:edit")) return null;
   return (
     <>
       <Button variant="outline" onClick={() => { setName(device.name); setSure(false); setOpen(true); }} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>

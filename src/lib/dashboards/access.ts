@@ -1,8 +1,9 @@
 // Who may open a dashboard: on the internal network, at a local address, anyone; at a public address, or from outside, only
-// who is signed in
+// who is signed in and may use dashboards
 import { getRawSetting, setRawSetting } from "@/lib/encryption";
 import { internalAddress, isLocalAddress, visitor } from "@/lib/internal-network";
 import { currentUser } from "@/lib/auth";
+import { may } from "@/lib/permissions";
 import { getBaseUrl } from "@/lib/base-url";
 import { linkNumbers, listDashboards } from "./store";
 
@@ -10,7 +11,7 @@ type Headers = { get(name: string): string | null };
 
 // Without signing in. Both must be local: where the visitor is, and the address they opened
 export const opensFreely = (headers: Headers) => visitor(headers).internal && isLocalAddress(headers);
-export const mayOpen = async (headers: Headers) => opensFreely(headers) || !!await currentUser();
+export const mayOpen = async (headers: Headers) => opensFreely(headers) || may((await currentUser())?.access ?? {}, "dashboards");
 
 // The dashboards this visitor may open without signing in; null: they have to sign in
 export async function openDashboards(headers: Headers): Promise<{ name: string; href: string }[] | null> {

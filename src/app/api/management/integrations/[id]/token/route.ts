@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { disconnect, isCompanion, loadCompanion } from "@/lib/companion/server";
@@ -8,7 +8,7 @@ import { getIntegration, updateIntegration } from "@/lib/integrations/store";
 
 // Bitfocus Companion: a new access token, told this once; the one before it stops working
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const i = await getIntegration(Number((await ctx.params).id) || 0);
   if (!i || !isCompanion(i)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (isComposeToken(i.config.hash)) return NextResponse.json({ error: "Its token is set in docker-compose.yml: change it there" }, { status: 400 });

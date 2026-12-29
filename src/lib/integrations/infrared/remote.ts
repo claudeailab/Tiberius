@@ -16,10 +16,14 @@ export const versionName = (id: string) => { const x = versionOf(id)!; return [p
 // Every version there is, under each brand that has it
 export const everyVersion = () => [...PROTOCOLS.values()].flatMap(p => p.variants.flatMap(v => p.brands.map(brand => ({ id: idOf(p, v), brand, name: versionName(idOf(p, v)), recorded: p.recorded }))));
 
-// null: it can't be an air conditioner's. type: the appliance its owner said it is for, if any; stored: its codes are enough
-export function setupOf(type: string | undefined, codes: { name?: string; fn?: string; fits?: Fit[] }[], stored: boolean, kept: AirKept = {}): Omit<AirSetup, "codes"> | null {
+// Its name says so, when no type was given
+const AIR = /(^|[^a-z])(a\/?c|hvac)([^a-z]|$)|air.?con|klima|κλιματ/i;
+// null: it isn't an air conditioner's, or nothing says that it is. type: the appliance its owner said it is for, if any; stored: its codes are enough
+export function setupOf(type: string | undefined, codes: { name?: string; fn?: string; fits?: Fit[] }[], stored: boolean, kept: AirKept = {}, name = ""): Omit<AirSetup, "codes"> | null {
   const found = guess(codes), chosen = kept.use === STORED || !!versionOf(kept.use ?? "");
   if (type && type.toLowerCase() !== "ac" && !chosen) return null;
+  // Buttons learned that say nothing of an air conditioner: a lamp's, a fan's
+  if (!type && !chosen && !stored && codes.length && !found.ids.length && !AIR.test(name)) return null;
   const use = chosen ? kept.use === STORED ? null : kept.use! : stored ? null : found.ids[0] ?? null, p = use ? versionOf(use)!.p : null;
   return {
     use, chosen, stored, sure: found.sure, ...(p ? { power: p.power === "set" ? "set" : p.sure ? "sure" : "toggle" } : {}),

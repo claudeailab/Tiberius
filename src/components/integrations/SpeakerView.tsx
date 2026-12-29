@@ -1,6 +1,7 @@
 "use client";
 
 import { Activity, AlarmClock, BellOff, CircleArrowUp, CircleX, Gauge, Info, MessagesSquare, Settings, SlidersHorizontal } from "lucide-react";
+import { useMay } from "@/components/AccessProvider";
 import { SpeakerChat, useTalk } from "@/components/integrations/SpeakerChat";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -37,7 +38,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
   tileOf: (c: DeviceControl) => React.ReactNode; buttonsOf: (list: DeviceControl[]) => React.ReactNode; readings: (items: Device["readings"]) => React.ReactNode;
   player: React.ReactNode; settings: { count: number; list: React.ReactNode }; activity: React.ReactNode; info: React.ReactNode;
 }) {
-  const wide = useWide(), chat = useTalk(url, speaker), thinks = chat.talk?.thinks;
+  const may = useMay(), wide = useWide(), talks = may("devices"), chat = useTalk(talks ? url : null, speaker), thinks = chat.talk?.thinks;
   const used = mostUsed(device), update = updateOf(device);
   const shown = new Set<DeviceControl>([...used.selects, ...used.toggles, ...used.buttons, ...(update ? [update.control] : [])]);
   const rest = grouped(device.controls.filter(c => !shown.has(c) && (!c.key.startsWith("media:") || c.key === mediaKey("volume")) && !(settings.count && c.key.startsWith("set:"))));
@@ -67,7 +68,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
       <div className="divide-y divide-border">
         {used.selects.map(c => pick(c.label, null, c.value, c.options, undefined, v => choose(c, v), disabled))}
         {/* "Anthropic · Opus 5.6" is only the model once chosen */}
-        {thinks && pick("Who thinks", "For all speakers and the microphone", thinks.value || CHATS, [{ value: CHATS, label: "The AI of the chats" }, ...thinks.ais], thinks.now.split(" · ").slice(1).join(" · ") || thinks.now, v => chat.choose(v === CHATS ? "" : v), false)}
+        {thinks && may("devices:edit") && pick("Who thinks", "For all speakers and the microphone", thinks.value || CHATS, [{ value: CHATS, label: "The default account" }, ...thinks.ais], thinks.now.split(" · ").slice(1).join(" · ") || thinks.now, v => chat.choose(v === CHATS ? "" : v), false)}
         {used.toggles.map(toggle)}
       </div>
       {used.buttons.length > 0 && (
@@ -87,7 +88,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
 
   // Which of its things are few and which are many differs by speaker: a tab with nothing in it isn't there
   const tabs = [
-    { value: "chat", label: <Label icon={MessagesSquare} text="Chat" />, className: "relative lg:min-h-96 lg:flex-1", content: (
+    talks && { value: "chat", label: <Label icon={MessagesSquare} text="Chat" />, className: "relative lg:min-h-96 lg:flex-1", content: (
       <>
         {!wide && <div className="flex flex-col gap-3 border-b px-4 py-3">{player}<div className="flex flex-wrap gap-2 empty:hidden">{used.toggles.filter(c => !/alarm/i.test(c.label)).map(c => tileOf({ ...c, label: shortLabel(c.label) }))}</div></div>}
         <SpeakerChat chat={chat} inline={!wide} name={device.name} problem={voice && !voice.startsWith("Ready") ? voice : undefined} hint={`Nothing was said yet.${wake ? ` Say “${wake}”, or type below.` : ""}`} className="max-lg:h-[max(24rem,60dvh)] lg:absolute lg:inset-0" />
@@ -95,7 +96,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
     ) },
     (rest.length > 0 || !wide) && { value: "controls", label: <Label icon={SlidersHorizontal} text="Controls" count={rest.reduce((n, g) => n + g.controls.length, 0)} />, content: (
       <TabBody className="flex flex-col gap-5 pt-4">
-        {!wide && <>{news}{most}</>}
+        {!wide && <>{!talks && player}{news}{most}</>}
         {rest.length > 0 && (
           <div className="gap-8 @4xl:columns-2">
             {rest.map(g => {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LogIn, RefreshCw, ScanSearch } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { RowsSkeleton } from "@/components/ui/skeleton";
@@ -33,6 +34,7 @@ async function fetchDevices(id: number, search = false): Promise<IntegrationDevi
 // over its devices as cards. The devices are read when the page opens and on Check (which also checks the connection);
 // changes then arrive as they happen.
 export function IntegrationDetail({ initial, signin }: { initial: IntegrationSummary; signin?: "ok" | "failed" | "address" }) {
+  const edit = useMay()("integrations:edit");
   const router = useRouter();
   const path = usePathname(), query = useSearchParams();
   const { formatRecent } = useDateTime();
@@ -117,12 +119,12 @@ export function IntegrationDetail({ initial, signin }: { initial: IntegrationSum
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-          {i.provider === "tuya" && (
+          {edit && i.provider === "tuya" && (
             <Button variant="outline" onClick={findDevices} loading={finding || searching} aria-label="Search for Devices" title="Search for Devices" className={COMPACT.button}><ScanSearch className={COMPACT.icon} /><span className={COMPACT.text}>Search for Devices</span></Button>
           )}
           {(i.provider === "rtsp" || i.provider === "esphome") && <AddAddressDevice provider={i.provider} first={!!group && !group.error && !devices.length} onAdded={async () => { const g = await fetchDevices(i.id); if (g) setGroup(g); }} />}
           {i.provider === "matter" && <AddMatterDevice integration={i} first={!!group && !group.error && !devices.length} onAdded={async () => { const g = await fetchDevices(i.id); if (g) setGroup(g); }} />}
-          {signInHref && (
+          {edit && signInHref && (
             <a href={signInHref} aria-label={i.status === "pending" ? "Sign In" : "Sign In Again"} title={i.status === "pending" ? "Sign In" : "Sign In Again"} className={cn(buttonVariants({ variant: i.status === "connected" ? "outline" : "default" }), COMPACT.button)}>
               <LogIn className={COMPACT.icon} /><span className={COMPACT.text}>{i.status === "pending" ? "Sign In" : "Sign In Again"}</span>
             </a>

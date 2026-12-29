@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { getEnvOverride } from "@/lib/encryption";
 import { pageWrapper } from "@/lib/ui-conventions";
@@ -7,10 +7,10 @@ import { TimezoneSettings } from "@/components/configuration/PhoneSettings";
 import { SettingsPage } from "@/components/configuration/SettingsPage";
 
 export default async function Page() {
-  const [, prefs] = await Promise.all([requireAdmin(), getDateTimePrefs()]);
+  const [, prefs] = await Promise.all([requireAccess("timezone"), getDateTimePrefs()]);
   return (
     <div className={pageWrapper}>
-      <SettingsPage tab="Timezone" admin>
+      <SettingsPage tab="Timezone">
         <div className="md:hidden"><TimezoneSettings initial={prefs} timezoneFromEnv={!!getEnvOverride("webapp_timezone")} now={new Date().toISOString()} /></div>
         <div className="max-md:hidden"><DesktopTimezone /></div>
       </SettingsPage>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Copy, ExternalLink, KeyRound } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -37,6 +38,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 // Bitfocus Companion: what to fill in there. fixed: the token from docker-compose.yml, always shown;
 // one generated here is shown once. The state follows by itself
 export function CompanionDetail({ initial, address, fixed }: { initial: IntegrationSummary; address: string; fixed: string | null }) {
+  const edit = useMay()("integrations:edit");
   const [i, setI] = useState(initial);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,7 +72,7 @@ export function CompanionDetail({ initial, address, fixed }: { initial: Integrat
           </Step>
           <Step n={2} title="Home Assistant Url"><ToCopy what="address" text={address} /></Step>
           <Step n={3} title="Access Token">
-            {fixed ? <ToCopy what="access token" text={fixed} /> : token ? <><ToCopy what="access token" text={token} /><p>Copy it now: it isn&apos;t shown again.</p></> : (
+            {!edit ? <p>Someone who may edit integrations makes it here</p> : fixed ? <ToCopy what="access token" text={fixed} /> : token ? <><ToCopy what="access token" text={token} /><p>Copy it now: it isn&apos;t shown again.</p></> : (
               <Button className="self-start" variant={i.token ? "outline" : "default"} onClick={() => { if (i.token) setAsking(true); else void create(); }} loading={busy && !asking}><KeyRound className="mr-1.5 h-4 w-4" />Generate access token</Button>
             )}
           </Step>

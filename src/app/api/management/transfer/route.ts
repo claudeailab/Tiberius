@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -12,7 +12,7 @@ const body = z.object({ file: z.unknown(), take: z.object({ zones: ids, areas: i
 
 // An exported file: what is in it and what is here already; with `take`, imports those
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("backup");
   if (Number(req.headers.get("content-length") ?? 0) > MOST) return NextResponse.json({ error: "The file is larger than 100 MB" }, { status: 413 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });

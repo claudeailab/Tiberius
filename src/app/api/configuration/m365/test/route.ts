@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { getGraphToken } from "@/lib/entra-graph";
 import { describeError } from "@/lib/errors";
 
 export async function POST() {
-  await requireAdmin();
+  await requireAccess("connect");
   try {
     await getGraphToken();
     return NextResponse.json({ ok: true });

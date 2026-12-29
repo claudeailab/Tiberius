@@ -9,15 +9,19 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { TabActions } from "@/components/ui/tab-card";
+import { AccessChooser } from "@/components/security/AccessChooser";
 import { GroupPicker } from "@/components/security/GroupPicker";
 import type { Group } from "@/components/security/GroupsTab";
 import { Chip, SecurityRow, SourceChip } from "@/components/security/rows";
+import { USER_TYPES, accessText, keysOf, typeOf, type Access } from "@/lib/permissions";
 import { save } from "@/lib/instant-save";
 import { useLast } from "@/lib/use-last";
 import type { PagedUser, UserPages } from "@/lib/use-user-pages";
 import { cn } from "@/lib/utils";
 
 export const nameOf = (u: PagedUser) => u.displayName || u.username || u.email;
+export const FIRST_ACCESS = USER_TYPES.find(t => t.key === "family")!.access;   // what a new user or group starts from
+export const WIDE = "md:max-w-[min(59rem,calc(100vw-4rem))]";   // a dialog with the sections side by side
 export const groupsOf = (u: PagedUser, groups: Group[]) => groups.filter(g => u.groupIds.includes(g.id));
 
 // Everyone who can sign in, A to Z, 200 at a time with Load More; the search covers every account
@@ -48,8 +52,8 @@ export function UsersTab({ users: list, groups, selfId, add, onChanged }: { user
             const names = groupsOf(u, groups).map(g => g.name);
             return (
               <SecurityRow key={u.id} noun="user" name={nameOf(u)} line={u.source === "azure" ? u.email : u.username ?? u.email} page={`/security/users/${u.number}`} faded={u.disabled}
-                // The first two groups, then how many more, so a row stays short with any number
-                chips={<><SourceChip entra={u.source === "azure"} />{names.slice(0, 2).map(n => <Chip key={n}>{n}</Chip>)}{names.length > 2 && <Chip title={names.slice(2).join(", ")}>+{names.length - 2}</Chip>}</>}
+                // What they may do, the first two groups, then how many more, so a row stays short with any number
+                chips={<><SourceChip entra={u.source === "azure"} /><AccessChip access={u.access} none={!names.length} />{names.slice(0, 2).map(n => <Chip key={n}>{n}</Chip>)}{names.length > 2 && <Chip title={names.slice(2).join(", ")}>+{names.length - 2}</Chip>}</>}
                 control={<Switch checked={!u.disabled} onCheckedChange={on => allow(u, on)} disabled={u.id === selfId} aria-label={`${nameOf(u)} can sign in`} title={u.disabled ? "Can't sign in" : "Can sign in"} />}
                 onEdit={() => setEditing(u)} onRemove={u.id === selfId ? undefined : () => setRemoving(u)} />
             );
@@ -69,16 +73,31 @@ export function UsersTab({ users: list, groups, selfId, add, onChanged }: { user
   );
 }
 
-// The groups of Entra ID a person is in: shown, not chosen here
-export const EntraGroupsNote = ({ groups }: { groups: Group[] }) => groups.length > 0 && (
-  <p className="text-xs text-muted-foreground">From Entra ID: {groups.map(g => g.name).join(", ")}</p>
-);
+// "Family", or "Custom" with its sections as the hint. none: say so when it is nothing (a person whom no group lets in either)
+export function AccessChip({ access, none }: { access: Access; none: boolean }) {
+  const some = keysOf(access).length > 0;
+  return (some || none) && <Chip title={typeOf(access) || !some ? undefined : accessText(access)}>{!some ? "No access" : typeOf(access)?.label ?? "Custom"}</Chip>;
+}
+
+// Groups on top of a person's own access: the local ones are chosen here, those of Entra ID there. Nothing without any
+export function GroupsField({ local, managed = [], value, onChange }: { local: { id: number; name: string }[]; managed?: Group[]; value: number[]; onChange: (ids: number[]) => void }) {
+  if (!local.length && !managed.length) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>Groups</Label>
+      {local.length > 0 && <GroupPicker groups={local} value={value} onChange={onChange} />}
+      {managed.length > 0 && <p className="text-xs text-muted-foreground">From Entra ID: {managed.map(g => g.name).join(", ")}</p>}
+      <p className="text-xs text-muted-foreground">What a group gives comes on top.</p>
+    </div>
+  );
+}
+export const NOTHING = "With everything off, they can't sign in.";
 
 // A new local user, or anyone's details: a person from Entra ID keeps the name and email they have there
 export function UserDialog({ user, groups, onClose, onDone }: { user?: PagedUser; groups: Group[]; onClose: () => void; onDone: () => void }) {
   const entra = user?.source === "azure";
   const local = groups.filter(g => !g.entra), managed = user ? groupsOf(user, groups).filter(g => g.entra) : [];
-  const [form, setForm] = useState({ username: user?.username ?? "", displayName: user?.displayName ?? "", password: "", groupIds: (user?.groupIds ?? []).filter(id => local.some(g => g.id === id)) });
+  const [form, setForm] = useState({ username: user?.username ?? "", displayName: user?.displayName ?? "", password: "", groupIds: (user?.groupIds ?? []).filter(id => local.some(g => g.id === id)), access: user?.access ?? FIRST_ACCESS });
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<typeof form>) => setForm(f => ({ ...f, ...change }));
   const valid = entra || (form.username.trim() && (form.password ? form.password.length >= 8 : !!user));
@@ -86,7 +105,7 @@ export function UserDialog({ user, groups, onClose, onDone }: { user?: PagedUser
   async function submit() {
     setBusy(true);
     const ok = await save("/api/configuration/users", {
-      ...(user ? { id: user.id } : {}), groupIds: form.groupIds,
+      ...(user ? { id: user.id } : {}), groupIds: form.groupIds, access: form.access,
       ...(entra ? {} : { username: form.username.trim(), displayName: form.displayName.trim() || (user ? "" : undefined), ...(form.password ? { password: form.password } : {}) }),
     }, user ? "PUT" : "POST");
     setBusy(false);
@@ -98,24 +117,22 @@ export function UserDialog({ user, groups, onClose, onDone }: { user?: PagedUser
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className={WIDE}>
         <DialogHeader>
           <DialogTitle>{user ? nameOf(user) : "Add local user"}</DialogTitle>
           {entra && <DialogDescription>{user.email} · name and email come from Entra ID</DialogDescription>}
         </DialogHeader>
         <form onSubmit={e => { e.preventDefault(); if (valid) submit(); }} className="flex flex-col gap-4">
           {!entra && (
-            <>
+            <div className="grid gap-x-3 gap-y-4 md:grid-cols-3">
               <Field label="Username"><Input value={form.username} onChange={e => set({ username: e.target.value })} autoComplete="off" autoCapitalize="off" spellCheck={false} /></Field>
               <Field label="Display name"><Input value={form.displayName} onChange={e => set({ displayName: e.target.value })} placeholder="Optional" /></Field>
               <Field label={user ? "New password" : "Password"}><Input type="password" autoComplete="new-password" value={form.password} onChange={e => set({ password: e.target.value })} placeholder={user ? "Empty keeps the present one" : "8 or more characters"} /></Field>
-            </>
+            </div>
           )}
-          <div className="flex flex-col gap-1.5">
-            <Label>Groups</Label>
-            <GroupPicker groups={local} value={form.groupIds} onChange={groupIds => set({ groupIds })} />
-            <EntraGroupsNote groups={managed} />
-          </div>
+          <AccessChooser value={form.access} onChange={access => set({ access })} />
+          <GroupsField local={local} managed={managed} value={form.groupIds} onChange={groupIds => set({ groupIds })} />
+          {!keysOf(form.access).length && !form.groupIds.length && !managed.length && <p className="text-xs text-warning">{NOTHING}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={!valid} loading={busy}>{user ? "Save" : "Add User"}</Button>

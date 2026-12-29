@@ -5,19 +5,19 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListSection, ListRow, ListField } from "@/components/ui/inset-list";
-import { members, RemoveGroupDialog, toggled, type Group } from "@/components/security/GroupsTab";
-import { TIBERIUS_PERMISSIONS } from "@/lib/permissions";
+import { AccessChooser } from "@/components/security/AccessChooser";
+import { members, RemoveGroupDialog, type Group } from "@/components/security/GroupsTab";
 import { save, goUp } from "@/lib/instant-save";
 
 export function GroupSettings({ group }: { group: Group }) {
   const router = useRouter();
-  const [form, setForm] = useState({ name: group.name, description: group.description ?? "", permissions: group.permissions });
+  const [form, setForm] = useState({ name: group.name, description: group.description ?? "", access: group.access });
   const [removing, setRemoving] = useState(false);
   const saved = useRef(form);
 
   async function put(next: typeof form) {
     setForm(next);
-    const body = { name: next.name, description: next.description, permissions: next.permissions };
+    const body = { name: next.name, description: next.description, access: next.access };
     if (await save(`/api/configuration/groups?id=${group.id}`, body, "PUT")) { saved.current = next; router.refresh(); }
     else setForm(saved.current);
   }
@@ -35,11 +35,7 @@ export function GroupSettings({ group }: { group: Group }) {
         {group.entra ? <ListRow label="Name" value={group.name} /> : <ListField label="Name" maxLength={255} value={form.name} onChange={v => setForm(f => ({ ...f, name: v }))} onCommit={() => commitText("name")} />}
         <ListField label="Description" maxLength={500} placeholder="Optional" value={form.description} onChange={v => setForm(f => ({ ...f, description: v }))} onCommit={() => commitText("description")} />
       </ListSection>
-      <ListSection header="Role">
-        {TIBERIUS_PERMISSIONS.map(p => (
-          <ListRow key={p.key} label={p.label} checked={form.permissions.includes(p.key)} onClick={() => put({ ...form, permissions: toggled(form.permissions, p.key) })} />
-        ))}
-      </ListSection>
+      <div className="mb-8"><AccessChooser value={form.access} onChange={access => put({ ...form, access })} /></div>
       <ListSection>
         <ListRow label={<span className="block text-center">Remove Group</span>} tone="destructive" onClick={() => setRemoving(true)} />
       </ListSection>

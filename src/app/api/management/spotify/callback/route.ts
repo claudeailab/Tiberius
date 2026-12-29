@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { integrations } from "@/lib/db/schema";
 import { numberOf } from "@/lib/numbers";
@@ -13,7 +13,7 @@ import { loadDevices } from "@/lib/integrations";
 
 // Spotify sends the browser back here with `code` and our `state` (or `error` when the owner said no)
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const base = getBaseUrl(req);
   const [state, idText, verifier] = (req.cookies.get(SPOTIFY_STATE_COOKIE)?.value ?? "").split(".");
   const id = Number(idText);

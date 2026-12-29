@@ -15,7 +15,7 @@ export default defineConfig({
 		customCss: ['./src/styles/tiberius.css'],
 		sidebar: [
 			{ label: 'Start', items: [{ slug: 'index', label: 'What is Tiberius' }, 'features', 'gallery'] },
-			{ label: 'Set up', items: ['setup/install', 'guides/https', 'setup/email', 'setup/microsoft-365'] },
+			{ label: 'Set up', items: ['setup/install', 'setup/users', 'guides/https', 'setup/email', 'setup/microsoft-365'] },
 			{ label: 'Integrations', items: [
 				{ slug: 'integrations', label: 'Overview' },
 				group('Devices', 'integrations', ['companion', 'broadlink', 'esphome', 'matter', 'mqtt', 'roborock', 'shelly', 'tuya']),

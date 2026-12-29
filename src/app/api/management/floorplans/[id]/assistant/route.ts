@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { answer, question } from "@/lib/ai-chat/answer";
 import { deleteTalk } from "@/lib/ai-chat/talks";
 import { assist, type HomeNow } from "@/lib/floorplan/assistant";
@@ -16,7 +16,7 @@ const image = z.number().int().positive().optional();
 const body = question.extend({ home: home.optional(), sketch: image, picture: image });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("floorplans:edit");
   const plan = await find(ctx);
   if (!plan) return NextResponse.json({ error: "This floorplan was removed" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
 // Forgets the talk
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("floorplans:edit");
   const plan = await find(ctx);
   if (!plan) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteTalk("floorplan", plan.id);

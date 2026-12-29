@@ -11,7 +11,7 @@ export default async function Page() {
   const { theme, design, glass } = await shownTheme(jar);
   return (
     <div className={pageWrapper}>
-      <SettingsPage tab="Visual" admin={user.isAdmin}>
+      <SettingsPage tab="Visual">
         <ThemeSettings admin={user.isAdmin} initial={{ mode: glass[design].dark ? "dark" : theme, design, glass, colours: webapp.colours, ownColours: webapp.ownColours }} />
       </SettingsPage>
     </div>

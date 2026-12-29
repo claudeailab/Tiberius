@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { users } from "@/lib/db/schema";
 import { idOf } from "@/lib/numbers";
 import { getUserWithGroups, listGroups } from "@/lib/user-groups";
@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { UserSettings } from "@/components/security/UserSettings";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
-  const [admin, groups, { id }] = await Promise.all([requireAdmin(), listGroups(), params]);
+  const [admin, groups, { id }] = await Promise.all([requireAccess("security"), listGroups(), params]);
   const user = await getUserWithGroups(await idOf(users, id));
   if (!user) notFound();
   return (

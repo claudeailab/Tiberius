@@ -86,13 +86,8 @@ export async function GET(req: NextRequest) {
 
   if (user.disabled) return fail("disabled");
 
-  const { groupCount, permissions } = await getUserPermissions(user.id);
-  if (groupCount === 0) {
-    console.error(`[entra-sso] no_group: user=${user.email} — no group assigned`);
-    return fail("no_group");
-  }
-  if (!permissions.includes("user") && !permissions.includes("administrator")) {
-    console.error(`[entra-sso] no_access: user=${user.email} perms=[${permissions.join(",")}] — missing user or administrator`);
+  if (!(await getUserPermissions(user.id)).length) {
+    console.error(`[entra-sso] no_access: user=${user.email} may do nothing: every section is off`);
     return fail("no_access");
   }
   await logAudit({ userEmail: user.email, action: "login", resource: "auth", detail: "azure_sso", ip: getClientIp(req) });

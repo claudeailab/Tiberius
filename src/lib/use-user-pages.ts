@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { Access } from "@/lib/permissions";
 
-export interface PagedUser { id: number; number: number; email: string; username: string | null; displayName: string | null; source: string; groupIds: number[]; disabled: boolean }
+export interface PagedUser { id: number; number: number; email: string; username: string | null; displayName: string | null; source: string; groupIds: number[]; access: Access; disabled: boolean }
 export interface UserPage { users: PagedUser[]; total: number }
 
 // The users a page (200) at a time, A to Z: Load More adds the next page, and the search asks the server so it

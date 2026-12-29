@@ -94,7 +94,7 @@ export async function forgetAll(id: string) {
 
 const PAGE = 50;
 // The pages that show it read it again
-const changed = (speaker: string) => sendToSignedIn("talk", { speaker });
+const changed = (speaker: string) => sendToSignedIn("talk", { speaker }, ["devices"]);
 
 // The newest messages, or those before one; find: only what has these words
 export async function talkOf(speaker: string, { before, find }: { before?: number; find?: string }): Promise<{ said: TalkLine[]; more: boolean; notes: string[] }> {

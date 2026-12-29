@@ -5,6 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import { db } from "./db";
 import { sessions, user_themes, users } from "./db/schema";
 import { ownTheme } from "./design-themes";
+import { ADMINISTRATOR, accessOf, may, type Need } from "./permissions";
 import { getUserPermissions } from "./user-groups";
 import { and, eq, lt, notInArray } from "drizzle-orm";
 import crypto from "crypto";
@@ -29,7 +30,7 @@ const getSession = cache(async () => {
 });
 
 // Who is signed in on this browser, and may be here; null when nobody is. What they may do is looked up each time, so a
-// change of their groups counts at once
+// change of it counts at once
 export const currentUser = cache(async () => {
   const session = await getSession();
   if (!session) return null;
@@ -52,10 +53,9 @@ export const currentUser = cache(async () => {
     .limit(1);
 
   if (!row || row.disabled) return null;
-  const { permissions } = await getUserPermissions(row.id);
-  const isAdmin = permissions.includes("administrator");
-  if (!isAdmin && !permissions.includes("user")) return null;
-  return { id: row.id, email: row.username ?? row.email, displayName: row.displayName, theme: ownTheme(row), isAdmin };
+  const permissions = await getUserPermissions(row.id);
+  if (!permissions.length) return null;
+  return { id: row.id, email: row.username ?? row.email, displayName: row.displayName, theme: ownTheme(row), isAdmin: permissions.includes(ADMINISTRATOR), access: accessOf(permissions) };
 });
 
 // Where someone who isn't signed in goes: the login page (API routes use api-auth.ts, which answers 401)
@@ -63,11 +63,17 @@ export async function requireUser(signedOut = "/login") {
   return await currentUser() ?? redirect(signedOut);
 }
 
-// The administrators' pages in Configuration, and everything they save. Every such page and API asks this itself: leaving
-// them out of the menu protects nothing. A user who isn't one is sent to Home
-export async function requireAdmin(signedOut = "/login", notAdmin = "/") {
-  const user = await requireUser(signedOut);
-  return user.isAdmin ? user : redirect(notAdmin);
+// Who may do one of these (permissions.ts). Every page and API of a section asks this itself: leaving it out of the menu
+// protects nothing. Who may not is sent to Home
+export async function requireAccess(...any: Need[]) {
+  const user = await requireUser();
+  return may(user.access, ...any) ? user : redirect("/");
+}
+
+// Only an administrator: What's New, and the colours everyone sees
+export async function requireAdmin() {
+  const user = await requireUser();
+  return user.isAdmin ? user : redirect("/");
 }
 
 // One session per browser: a login ends the one before

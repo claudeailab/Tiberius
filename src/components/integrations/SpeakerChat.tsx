@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUp, Bookmark, Search, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { failed } from "@/components/integrations/device-ui";
 import { Button } from "@/components/ui/button";
@@ -20,13 +21,15 @@ interface Asking { text: string; status: string; error?: string; confirm?: { id:
 
 // What was said to a speaker and what it answered, newest at the bottom, and a line to type in instead of speaking.
 // problem: why it doesn't answer now
-export function useTalk(url: string, speaker: string) {
+export function useTalk(address: string | null, speaker: string) {   // null: who may not talk to it has no chat
+  const url = address ?? "";
   const [talk, setTalk] = useState<Talk | null>(null);
   const [find, setFind] = useState("");
   const [asking, setAsking] = useState<Asking | null>(null);
   const running = useRef<AbortController | null>(null), round = useRef(0), looking = useRef("");
 
   const read = useCallback(async (more: { before?: number } = {}) => {
+    if (!url) return;
     const mine = more.before ? round.current : ++round.current, words = looking.current;
     const query = new URLSearchParams({ ...(more.before ? { before: String(more.before) } : {}), ...(words ? { find: words } : {}) });
     const t = await fetch(`${url}&${query}`, { cache: "no-store" }).then(r => r.ok ? r.json() as Promise<Talk> : null).catch(() => null);
@@ -121,6 +124,7 @@ const small = "text-xs text-muted-foreground";
 
 export function SpeakerChat({ chat, name, problem, hint, inline, className }: { chat: SpeakerTalk; name: string; problem?: string; hint: string; inline?: boolean; className?: string }) {
   const { formatDate, formatTime } = useDateTime();
+  const edit = useMay()("devices:edit");
   const { talk, find, setFind, asking, ask, settle, forget, older, stop, dismiss } = chat;
   const [text, setText] = useState("");
   const [open, setOpen] = useState<"find" | "notes" | "forget" | null>(null);
@@ -143,7 +147,7 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
     <>
       {notes.length > 0 && <Button size="sm" variant="outline" title="What it remembers" aria-label={`Remembers ${notes.length} ${notes.length === 1 ? "thing" : "things"}`} onClick={() => setOpen("notes")}><Bookmark className="mr-1.5 h-4 w-4" /><span className={cn("mr-1", word)}>Remembers</span>{notes.length}</Button>}
       {(said.length > 0 || find) && <Button size="sm" variant="outline" aria-pressed={open === "find"} aria-label="Search the chat" title="Search the chat" onClick={() => { setFind(""); setOpen(open === "find" ? null : "find"); }}><Search className="h-4 w-4" /></Button>}
-      {(said.length > 0 || notes.length > 0) && !find && <Button size="sm" variant="outline" title="Forget everything" onClick={() => setOpen("forget")}><Trash2 className="h-4 w-4" /><span className={cn("ml-1.5", word)}>Forget</span></Button>}
+      {edit && (said.length > 0 || notes.length > 0) && !find && <Button size="sm" variant="outline" title="Forget everything" onClick={() => setOpen("forget")}><Trash2 className="h-4 w-4" /><span className={cn("ml-1.5", word)}>Forget</span></Button>}
     </>
   );
 
@@ -193,7 +197,7 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
         <DialogContent>
           <DialogHeader><DialogTitle>What it remembers</DialogTitle><DialogDescription>What you told it to keep to. It follows this in every answer.</DialogDescription></DialogHeader>
           <ul className="divide-y divide-border text-sm">
-            {notes.map(n => <li key={n} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 wrap-anywhere">{n}</span><Button size="icon" variant="ghost" className="shrink-0" aria-label={`Forget: ${n}`} title="Forget" onClick={() => forget(n)}><X className="h-4 w-4" /></Button></li>)}
+            {notes.map(n => <li key={n} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 wrap-anywhere">{n}</span>{edit && <Button size="icon" variant="ghost" className="shrink-0" aria-label={`Forget: ${n}`} title="Forget" onClick={() => forget(n)}><X className="h-4 w-4" /></Button>}</li>)}
           </ul>
         </DialogContent>
       </Dialog>

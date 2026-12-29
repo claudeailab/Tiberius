@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { answer, question } from "@/lib/ai-chat/answer";
 import { deleteTalk } from "@/lib/ai-chat/talks";
 import { assist, type DashboardNow } from "@/lib/dashboards/assistant";
@@ -16,7 +16,7 @@ const find = async (ctx: Ctx) => getDashboard(Number((await ctx.params).id));
 const body = question.extend({ name: z.string().max(100), layout });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("dashboards:edit");
   const d = await find(ctx);
   if (!d) return NextResponse.json({ error: "This dashboard was deleted" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
 // Forgets the talk
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("dashboards:edit");
   const d = await find(ctx);
   if (!d) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteTalk("dashboard", d.id);

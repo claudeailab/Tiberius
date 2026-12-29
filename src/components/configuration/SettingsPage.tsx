@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useInApp } from "@/lib/iphone-app";
+import { useAccess } from "@/components/AccessProvider";
 import { settingsFor } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
 import { pageInner, pageTitle, rowCard, tabActions, tabBar, tabItem, tabList } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
-// A page of Configuration → Settings. From md: one card like Connectivity's, its tabs (each with its own address) on the
+// A page of Configuration → Settings. From md: one card like Connect's, its tabs (each with its own address) on the
 // first row with what the open one has there (actions) on the right. A phone has a page per tab instead, opened from the
 // list: its title is the tab's name, and what is in it are cards of their own (data-plain="md")
-export function SettingsPage({ tab, admin, actions, children }: { tab: string; admin: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
+export function SettingsPage({ tab, actions, children }: { tab: string; actions?: React.ReactNode; children: React.ReactNode }) {
   const { path, press } = useNavPath();
-  const tabs = settingsFor(admin, useInApp()), open = tabs.find(t => path.startsWith(t.href)) ?? tabs[0];
+  const tabs = settingsFor(useAccess(), useInApp()), open = tabs.find(t => path.startsWith(t.href)) ?? tabs[0];
   return (
     <div className={pageInner}>
       <h1 className={cn(pageTitle, "mb-4 md:hidden")}>{tab}</h1>

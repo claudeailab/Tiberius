@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Map as MapIcon, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cardGrid, pageTitle, pageWrapper } from "@/lib/ui-conventions";
@@ -15,7 +16,7 @@ type Item = { id: number; number: number; name: string; imageId: number | null; 
 // Management → Floorplans: one card each with its picture (the whole card opens it). A new one is made empty and opens, as a
 // scene does: its picture is chosen there
 export function FloorplansList({ plans }: { plans: Item[] }) {
-  const router = useRouter();
+  const router = useRouter(), edit = useMay()("floorplans:edit");
   const [adding, setAdding] = useState(false);
 
   async function add() {
@@ -34,9 +35,9 @@ export function FloorplansList({ plans }: { plans: Item[] }) {
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className={pageTitle}>Floorplans</h1>
         {plans.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{plans.length} floorplan{plans.length === 1 ? "" : "s"}</span>}
-        <Button onClick={add} loading={adding} aria-label="New Floorplan" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
+        {edit && <Button onClick={add} loading={adding} aria-label="New Floorplan" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
           <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">New Floorplan</span>
-        </Button>
+        </Button>}
       </div>
       {plans.length ? (
         <div className={cardGrid}>
@@ -53,14 +54,14 @@ export function FloorplansList({ plans }: { plans: Item[] }) {
                   <Link href={`/floorplans/${p.number}`} className="block wrap-break-word font-semibold after:absolute after:inset-0 after:rounded-xl">{p.name}</Link>
                   <span className="block wrap-break-word text-xs text-muted-foreground">{!p.imageId ? "No picture yet" : p.placed ? `${p.placed} item${p.placed === 1 ? "" : "s"}` : "Nothing on it yet"}</span>
                 </span>
-                <span className="relative z-10"><DeleteFloorplan id={p.id} name={p.name} onDeleted={() => router.refresh()} /></span>
+                {edit && <span className="relative z-10"><DeleteFloorplan id={p.id} name={p.name} onDeleted={() => router.refresh()} /></span>}
               </div>
             </div>
           ))}
         </div>
       ) : (
         <EmptyState icon={MapIcon} title="No floorplans yet" description="Put your devices on a picture of your home. Make one for each floor if you like."
-          action={<Button onClick={add} loading={adding}><Plus className="mr-1.5 h-4 w-4" />New Floorplan</Button>} />
+          action={edit && <Button onClick={add} loading={adding}><Plus className="mr-1.5 h-4 w-4" />New Floorplan</Button>} />
       )}
     </div>
   );

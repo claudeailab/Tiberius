@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -15,7 +15,7 @@ async function find(req: NextRequest) {
 
 // Starts the ChatGPT sign-in: OpenAI's page, and the code to enter there
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const i = await find(req);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   try {
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
 
 // How far it is: the page asks until the code was entered
 export async function GET(req: NextRequest) {
-  await requireUser();
+  await requireAccess("integrations:edit");
   const i = await find(req);
   return i ? NextResponse.json(codexSignIn(i.id)) : NextResponse.json({ error: "Not found" }, { status: 404 });
 }

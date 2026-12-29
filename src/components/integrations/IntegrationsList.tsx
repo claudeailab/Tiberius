@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Plus, PlugZap, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
@@ -15,9 +16,12 @@ import { IntegrationForm } from "@/components/integrations/IntegrationForm";
 import { countOf, deviceHref } from "@/components/integrations/device-ui";
 import { LinkChips, StatusPill } from "@/components/integrations/StatusPill";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
-import { isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { isAi, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
+
+// Where it is, whose account it is (Claude, ChatGPT), or how it signs in
+const addressOf = (i: IntegrationSummary) => i.address ?? (isAi(i.provider) ? i.account : undefined) ?? providerInfo(i.provider)?.methods.find(m => m.key === i.method)?.label;
 
 // Reading an integration's devices is its connection check (the server records the outcome as its status)
 async function checkOne(id: number): Promise<IntegrationDevices | null> {
@@ -30,6 +34,7 @@ async function checkOne(id: number): Promise<IntegrationDevices | null> {
 export function IntegrationsList({ integrations: initial }: { integrations: IntegrationSummary[] }) {
   const [integrations, setIntegrations] = useServerState(initial);
   const [adding, setAdding] = useState(false);
+  const edit = useMay()("integrations:edit");
   const [checking, setChecking] = useState<Set<number>>(new Set());
   const [checkingAll, setCheckingAll] = useState(false);
   const { formatRecent } = useDateTime();
@@ -77,9 +82,9 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
               <Button variant="outline" onClick={checkAll} loading={checkingAll} aria-label="Check All" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
                 <RefreshCw className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Check All</span>
               </Button>
-              <Button onClick={() => setAdding(true)} aria-label="Add Integration" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
+              {edit && <Button onClick={() => setAdding(true)} aria-label="Add Integration" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
                 <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Integration</span>
-              </Button>
+              </Button>}
             </div>
           </>
         )}
@@ -103,7 +108,7 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
                   <span className="block wrap-break-word">{i.name}</span>
                 </Link>
                 <p className="wrap-break-word text-xs text-muted-foreground sm:text-sm">
-                  {info?.label}<span className="max-sm:hidden">{(i.address ?? info?.methods.find(m => m.key === i.method)?.label) ? ` · ${i.address ?? info?.methods.find(m => m.key === i.method)?.label}` : ""}</span>
+                  {info?.label}<span className="max-sm:hidden">{addressOf(i) ? ` · ${addressOf(i)}` : ""}</span>
                 </p>
                 {found && (
                   <p className={cn("mt-1 wrap-break-word text-xs sm:text-sm", i.status === "error" ? "text-destructive" : "text-muted-foreground")}>
@@ -121,9 +126,9 @@ export function IntegrationsList({ integrations: initial }: { integrations: Inte
           })}
         </div>
       ) : (
-        <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic or OpenAI to build flows, scenes and dashboards by asking, ElevenLabs to talk to Tiberius, and Bitfocus Companion for Stream Deck buttons." action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
+        <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic or OpenAI to build flows, scenes and dashboards by asking, ElevenLabs to talk to Tiberius, and Bitfocus Companion for Stream Deck buttons." action={edit && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
       )}
-      <IntegrationForm open={adding} onOpenChange={setAdding} added={new Set(integrations.map(i => i.provider))} />
+      <IntegrationForm open={adding} onOpenChange={setAdding} added={integrations} />
     </>
   );
 }

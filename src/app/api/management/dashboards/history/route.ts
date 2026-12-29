@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { seriesOf } from "@/lib/dashboards/samples";
 import { entityKey, entityRef } from "@/lib/dashboards/types";
 
 // The editor's graphs: each entity's values over the last hours
 export async function POST(req: NextRequest) {
-  await requireUser();
+  await requireAccess("dashboards", ...DEVICES_SHOWN);
   const parsed = z.object({ items: z.array(z.object({ ref: entityRef, hours: z.number().int().min(1).max(168) })).max(60) }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   const series: Record<string, [number, number][]> = {};

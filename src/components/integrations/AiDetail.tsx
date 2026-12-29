@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Copy, ExternalLink, LogIn, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
@@ -13,12 +14,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
+import { AiUsesCard } from "@/components/integrations/AiUsesCard";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { copyText } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 import { pageTitle } from "@/lib/ui-conventions";
-import { EFFORTS, providerInfo, type AiChoice, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { EFFORTS, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
 const CHATGPT_USAGE = "https://chatgpt.com/settings/usage";
 const CHATGPT_SECURITY = "https://chatgpt.com/#settings/Security";
@@ -29,6 +31,7 @@ const link = "inline-flex items-center gap-1 font-medium text-brand hover:underl
 // signed in, the model, its effort and who pays. It opens as of the last check (initial) while a new one runs, which takes
 // seconds. Claude gives a code to paste here; ChatGPT takes a code shown here
 export function AiDetail({ initial }: { initial: IntegrationDevices }) {
+  const edit = useMay()("integrations:edit");
   const { formatRecent, formatDate, formatDateTime } = useDateTime();
   const router = useRouter();
   const [group, setGroup] = useState(initial);
@@ -39,6 +42,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
   const [opened, setOpened] = useState<"sign-in" | "backup" | null>(null);   // Claude: its page was opened for this, the code it shows is asked for
   const [answer, setAnswer] = useState("");
   const [device, setDevice] = useState<{ url: string; code: string } | null>(null);   // ChatGPT: its page and the code to enter there
+  const [address, setAddress] = useState<string | null>(null);   // Claude: its sign-in page, to open in a private window
   const [busy, setBusy] = useState(false);
 
   const i = group.integration, id = initial.integration.id;
@@ -48,7 +52,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
   const load = async () => {
     const before = changes.current;
     const g = await fetch(`/api/management/integrations/${id}/devices`, { cache: "no-store" }).then(r => r.ok ? r.json() as Promise<IntegrationDevices> : null).catch(() => null);
-    if (g) setGroup(now => before === changes.current ? g : { ...g, answers: now.answers, integration: { ...g.integration, name: now.integration.name, model: now.integration.model, effort: now.integration.effort } });
+    if (g) setGroup(now => before === changes.current ? g : { ...g, uses: now.uses, integration: { ...g.integration, name: now.integration.name, model: now.integration.model, effort: now.integration.effort } });
     setChecked(true);
     return !!g;
   };
@@ -67,6 +71,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
     setGroup(g);
     setAnswer("");
     setOpened(null);
+    setAddress(null);
     setDevice(null);
     setAgain(false);
     router.refresh();   // the microphone button needs an AI
@@ -128,20 +133,34 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
     setGroup(g => ({ ...g, integration: json.integration! }));
   }
 
-  async function answerChats() {
+  // Claude's sign-in for another account: its address, for a private window
+  async function getLink() {
     setBusy(true);
-    const res = await fetch("/api/management/ai-chat", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: i.id }) }).catch(() => null);
-    const json = await res?.json().catch(() => null) as { answers?: AiChoice; error?: string } | null;
+    const res = await fetch(`/api/management/anthropic/start?id=${i.id}&link=1`, { cache: "no-store" }).catch(() => null);
+    const json = await res?.json().catch(() => null) as { url?: string; error?: string } | null;
     setBusy(false);
-    if (!res?.ok || !json?.answers) { failed(json?.error ?? "Couldn't save"); return; }
-    changes.current++;
-    setGroup(g => ({ ...g, answers: json.answers }));
+    if (!res?.ok || !json?.url) { failed(json?.error ?? "The sign-in didn't start"); return; }
+    setAddress(json.url);
+    setOpened("sign-in");
   }
 
   const meta = [providerInfo(i.provider)?.methods[0].label, i.account, i.checkedAt && `checked ${formatRecent(i.checkedAt)}`].filter(Boolean).join(" · ");
   const usage = group.usage, plan = usage?.plan ? ` ${usage.plan}` : "", extra = `${usage?.workspace ? ` · ${usage.workspace}` : ""}${usage?.credits ? ` · credits: ${usage.credits}` : ""}`;
-  const signing = !i.signedIn || again;
+  const uses = group.uses;
+  const signing = edit && (!i.signedIn || again);
   const efforts = models?.find(m => m.value === i.model)?.efforts;
+
+  // Its maker's page takes the account this browser is signed in to there: a private window has none yet
+  const privately = (url: string) => (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">Another account</span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Input readOnly value={url} aria-label="The sign-in page" onFocus={e => e.target.select()} className="min-w-0 flex-1" />
+        <Button type="button" variant="outline" size="icon" aria-label="Copy the address" title="Copy the address" className="shrink-0" onClick={async () => { if (await copyText(url)) toast.success("Copied"); else toast.error("Couldn't copy. Select the address and copy it."); }}><Copy className="h-4 w-4" /></Button>
+      </span>
+      <p className="text-xs text-muted-foreground">Open this address in a private window and sign in there with the other account.</p>
+    </div>
+  );
 
   const codeForm = (
     <form onSubmit={e => { e.preventDefault(); if (answer.trim()) finish(); }} className="flex flex-col gap-1.5">
@@ -164,16 +183,18 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
           {i.signedIn && (
             <>
               <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-              <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>
+              {edit && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAddress(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
             </>
           )}
           <IntegrationActions integration={i} onSaved={g => { changes.current++; setGroup(g); }} />
         </div>
       </div>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
+      {group.twin && !signing && <p className="mb-3 text-sm text-warning">{group.twin} uses the same account. For another one, press Sign In Again and open the sign-in page in a private window.</p>}
       {i.backup?.used && !again && <p className="mb-3 text-sm text-warning">Claude runs on its backup token, which can&apos;t show how much of your plan is used: press Sign In Again.</p>}
 
-      <div className="ui-card flex max-w-xl flex-col gap-3 rounded-xl border border-edge bg-card p-4 shadow-xs">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="ui-card flex min-w-0 flex-col gap-3 rounded-xl border border-edge bg-card p-4 shadow-xs">
         {signing ? (
           <>
             <p className="text-sm text-muted-foreground">
@@ -188,9 +209,15 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
                 </div>
                 <p className="flex items-center gap-2 text-sm"><Spinner className="h-4 w-4" />Enter the code there. This page goes on by itself.</p>
                 <p className="text-xs text-muted-foreground">If ChatGPT says codes are turned off, allow device code login once in <a href={CHATGPT_SECURITY} target="_blank" rel="noopener noreferrer" className={link}>ChatGPT → Settings → Security</a>.</p>
+                {privately(device.url)}
               </>
             ) : <div><Button onClick={getCode} loading={busy}>Sign in with ChatGPT</Button></div>
-              : <div><a href={`/api/management/anthropic/start?id=${i.id}`} target="_blank" rel="noopener" onClick={() => setOpened("sign-in")} className={buttonVariants()}>Sign in with Claude</a></div>}
+              : address ? privately(address) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <a href={`/api/management/anthropic/start?id=${i.id}`} target="_blank" rel="noopener" onClick={() => setOpened("sign-in")} className={buttonVariants()}>Sign in with Claude</a>
+                  {opened !== "sign-in" && <Button variant="outline" onClick={getLink} loading={busy}>Use another account</Button>}
+                </div>
+              )}
             {opened === "sign-in" && codeForm}
           </>
         ) : (
@@ -198,7 +225,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
             <div className="flex items-center justify-between gap-4">
               <span className="text-sm font-medium">Model</span>
               {models ? (
-                <Select value={i.model} onValueChange={model => choose({ model })}>
+                <Select disabled={!edit} value={i.model} onValueChange={model => choose({ model })}>
                   <SelectTrigger className="w-auto min-w-0" aria-label="Model"><SelectValue /></SelectTrigger>
                   <SelectContent>{models.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
                 </Select>
@@ -207,7 +234,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
             {!!efforts?.length && (
               <div className="flex items-center justify-between gap-4">
                 <span className="text-sm font-medium">Effort<span className="block text-xs font-normal text-muted-foreground">More effort thinks longer and uses more of your plan.</span></span>
-                <Select value={i.effort || "default"} onValueChange={e => choose({ effort: e === "default" ? "" : e })}>
+                <Select disabled={!edit} value={i.effort || "default"} onValueChange={e => choose({ effort: e === "default" ? "" : e })}>
                   <SelectTrigger className="w-auto shrink-0" aria-label="Effort"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="default">Default</SelectItem>
@@ -230,26 +257,20 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
               <span>{openai ? `Using your ChatGPT${plan} plan${extra}` : `Using your Claude${plan} plan${extra}${i.signInEnds ? ` · signed in until ${formatDate(i.signInEnds)}` : ""}`}</span>
               <a href={openai ? CHATGPT_USAGE : CLAUDE_USAGE} target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
             </div>
-            {!openai && (
+            {!openai && (edit || i.backup) && (
               <div className="flex items-center justify-between gap-4">
                 <span className="text-sm font-medium">Backup token<span className="block text-xs font-normal text-muted-foreground">
                   {i.backup ? `${i.backup.used ? "In use" : "Takes over when the sign-in ends"} · good until ${formatDate(i.backup.ends)}` : "Good for a year. Keeps Claude working when the sign-in ends."}
                 </span></span>
-                {i.backup ? <Button variant="outline" size="sm" onClick={removeBackup} loading={busy} className="shrink-0">Remove</Button>
+                {!edit ? null : i.backup ? <Button variant="outline" size="sm" onClick={removeBackup} loading={busy} className="shrink-0">Remove</Button>
                   : <a href={`/api/management/anthropic/start?id=${i.id}&for=backup`} target="_blank" rel="noopener" onClick={() => setOpened("backup")} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}>Add</a>}
               </div>
             )}
             {opened === "backup" && codeForm}
-            {group.answers && (
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">AI chat<span className="block text-xs font-normal text-muted-foreground">
-                  {group.answers.id === i.id ? "Answers" : `${group.answers.name} answers`} in <Link href="/flows" className={link}>Flows</Link>, <Link href="/scenes" className={link}>Scenes</Link>, <Link href="/dashboards" className={link}>Dashboards</Link> and <Link href="/floorplans" className={link}>Floorplans</Link>.
-                </span></span>
-                {group.answers.id !== i.id && <Button variant="outline" size="sm" onClick={answerChats} loading={busy} className="shrink-0">Use {i.name}</Button>}
-              </div>
-            )}
           </>
         )}
+      </div>
+      {uses && uses.ais.length > 0 && <AiUsesCard uses={uses} self={id} onChange={u => { changes.current++; setGroup(g => ({ ...g, uses: u })); }} />}
       </div>
     </>
   );

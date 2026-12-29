@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { getBaseUrl } from "@/lib/base-url";
 import { getIntegration } from "@/lib/integrations/store";
 import { pkcePair, SPOTIFY_STATE_COOKIE, spotifyAuthorizeUrl } from "@/lib/integrations/spotify";
@@ -10,7 +10,7 @@ import { spotifyRedirect } from "@/lib/integrations/types";
 // remembered in a short-lived httpOnly cookie with the integration id; the callback checks the state and proves the
 // verifier, so only a sign-in started here can connect an integration.
 export async function GET(req: NextRequest) {
-  await requireUser();
+  await requireAccess("integrations:edit");
   const base = getBaseUrl(req);
   const id = Number(req.nextUrl.searchParams.get("id"));
   const i = Number.isInteger(id) && id > 0 ? await getIntegration(id) : null;

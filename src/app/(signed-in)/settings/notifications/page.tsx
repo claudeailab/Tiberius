@@ -14,7 +14,7 @@ export default async function Page() {
   const [devices, prefs] = await Promise.all([listIphones(user.id), notifyPrefs(user.id)]);
   return (
     <div className={pageWrapper}>
-      <SettingsPage tab="Notifications" admin={user.isAdmin}>
+      <SettingsPage tab="Notifications">
         <NotificationSettings devices={devices} initial={prefs} />
       </SettingsPage>
     </div>

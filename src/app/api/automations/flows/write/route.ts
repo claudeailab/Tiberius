@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { writeNotification } from "@/lib/automations/ai-notify";
 import { describeError } from "@/lib/errors";
 
@@ -10,7 +10,7 @@ const input = z.object({ ai: z.number().int().nonnegative(), instructions: z.str
 
 // An example of what the AI would write in a notification now; nothing is sent
 export async function POST(req: NextRequest) {
-  await requireUser();
+  await requireAccess("flows:edit");
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Say what it should tell you first" }, { status: 400 });
   try { return NextResponse.json({ text: await writeNotification({ ...parsed.data, trigger: "Nothing yet: this is an example for the person who makes the flow. Write it as if the flow had just started", steps: [] }) }); }

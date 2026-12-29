@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { deleteFlow, flowRuns, getFlow, saveFlow, setFlowEnabled } from "@/lib/automations/flows";
@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const find = async (ctx: Ctx) => getFlow(Number((await ctx.params).id) || 0);
 
 export async function GET(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("flows");
   const f = await find(ctx);
   if (!f) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ flow: f, runs: await flowRuns(f.id) });
@@ -19,7 +19,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
 
 // `enabled` only when the editor's switch was used: the flow may have been turned off meanwhile (by itself, or from the list)
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("flows:edit");
   const f = await find(ctx);
   if (!f) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = flowInput.partial({ enabled: true }).safeParse(await req.json().catch(() => null));
@@ -32,7 +32,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 
 // On or off from the list
 export async function PATCH(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("flows:edit");
   const f = await find(ctx);
   if (!f) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = z.object({ enabled: z.boolean() }).safeParse(await req.json().catch(() => null));
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("flows:edit");
   const f = await find(ctx);
   if (!f) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteFlow(f.id);

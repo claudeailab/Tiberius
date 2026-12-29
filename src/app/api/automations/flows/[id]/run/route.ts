@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { getFlow } from "@/lib/automations/flows";
@@ -10,7 +10,7 @@ import { testFlow } from "@/lib/automations/engine";
 // that takes longer (a Wait) goes on by itself and answers "running"
 const LONGEST = 20_000;
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requireAccess("flows");
   const f = await getFlow(Number((await ctx.params).id) || 0);
   if (!f) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const run = testFlow(f.id, `Test by ${user.email}`);

@@ -1,0 +1,44 @@
+---
+title: Users and access
+description: Choose what each person may see, use and edit.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+
+<Shot name="access" alt="Adding someone: a type, and each section off, use or edit" />
+
+## Add someone
+
+<Steps>
+
+1. Open **Configuration → Security** and press **Add User**.
+2. Choose **Local user** (a username and password) or **From Entra ID** ([Microsoft 365](../microsoft-365/)).
+3. Choose a type, and change any section you like.
+
+</Steps>
+
+| Type | May |
+|---|---|
+| **Administrator** | Do everything |
+| **Family** | Use everything in Management, Automations and Location except Integrations, and edit scenes |
+| **Guest** | See Home and use dashboards |
+| **Installer** | Edit devices, integrations and areas |
+| **Custom** | What you choose |
+
+## Off, Use, Edit
+
+- **Off:** it isn't in their menu, and its address doesn't open.
+- **Use:** see it and use it: turn on a light, start a scene, run a flow.
+- **Edit:** also add, change and delete.
+
+Audit, Connect, Security, Backup and Timezone are only **Off** or **On**. A change counts at once, also for someone who is signed in.
+
+Nobody can give more than they have themselves, and there is always at least one administrator.
+
+## Groups
+
+A group gives its access to everyone in it, on top of their own. An Entra ID group follows Microsoft: whoever joins it there can sign in to Tiberius.
+
+## Dashboards on your own network
+
+A dashboard opened by its own link inside your home needs no sign-in, so that [wall screens](../../guides/wall-screens/) work. Anyone on your network can open it, whatever their access.

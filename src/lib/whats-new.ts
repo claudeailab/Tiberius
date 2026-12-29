@@ -459,7 +459,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-26",
     title: "Settings in one card",
-    description: "Settings is one card in the middle of the page, with its tabs on the first row and a line under the open one. Connectivity, Security and a UniFi console have the same tabs.",
+    description: "Settings is one card in the middle of the page, with its tabs on the first row and a line under the open one. Connect, Security and a UniFi console have the same tabs.",
     image: "settings-card",
   },
   {
@@ -623,5 +623,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Flows can wait until something is so",
     description: "Wait until a door is closed, until sunset or until nobody is home, with a time limit and what to do then. Also new: choose by value, repeat, variables, limits, web addresses, and values in your notifications. All cards are now in one window, with a search.",
     image: "wait-until",
+  },
+  {
+    date: "2026-12-29",
+    title: "Choose what each person may do",
+    description: "For everyone you add, choose section by section: off, use or edit. Start from a type such as Family, Guest or Installer. Groups can give access too. Everyone you already had keeps what they could do. Under Configuration, Security.",
+    image: "access",
+  },
+  {
+    date: "2026-12-29",
+    title: "Several Claude and ChatGPT accounts",
+    description: "Add Anthropic or OpenAI once for each account, then choose which one is used for flows, scenes, dashboards, floorplans, notifications and voice. The choice is on each account's page, under Integrations.",
+    image: "ai-accounts",
   },
 ];

@@ -6,6 +6,7 @@ import { describeError } from "@/lib/errors";
 import { BUILDS, MANAGE, answered, build, building, history, lookUp, manage, managing, music, wait, type Asker, type Built } from "./abilities";
 import { carryOut, described, everything, planOf, toConfirm, type HomeNow } from "./home";
 import { forgetAll, note, recall, remember } from "./memory";
+import { may, type Access, type Need } from "@/lib/permissions";
 import type { Did, VoiceEvent } from "./types";
 
 const RULES = `You are the voice of Tiberius, a smart home app. The user spoke; speech recognition wrote it down, so a word may be wrong: take the device, room or scene whose name sounds closest. Whatever can be done in Tiberius can be asked of you: you do it with your tools, or answer.
@@ -75,6 +76,7 @@ const PATIENCE = 35_000, LONGEST = 10 * 60_000;   // ms a speaker waits for some
 
 interface Asked {
   said: string; home: HomeNow; who: NonNullable<Awaited<ReturnType<typeof thinker>>>; email: string; ip?: string; user?: number; signal: AbortSignal; send: (e: VoiceEvent) => void;
+  access: Access;                                    // what the one who asks may do: a speaker, which doesn't know who speaks, everything
   asker: string;                                     // whose yes something waits for, and whose memory it is
   aloud?: { later: (text: string) => void };         // to a speaker. later: what took too long to wait for is ready
   typed?: boolean;                                   // on the speaker's page, not said to it
@@ -83,7 +85,7 @@ interface Asked {
 
 // Answers with the words to read aloud, "" for none, and whether a yes is waited for. Once something was done (or is asked
 // about) the AI isn't waited for any longer: what it would say then is what the page shows already
-export async function answerVoice({ said, home, who, email, ip, user, aloud, asker, typed, goodbye, send: tellOn, signal }: Asked): Promise<{ words: string; asks: boolean }> {
+export async function answerVoice({ said, home, who, email, ip, user, access, aloud, asker, typed, goodbye, send: tellOn, signal }: Asked): Promise<{ words: string; asks: boolean }> {
   const enough = new AbortController(), began = Date.now(), agreed = answered(asker), { before, past } = await recall(asker);
   let words = "", over = false, failed = false, asks = false, read = false, wiped = false;   // read: something from the internet was; wiped: it was to forget everything
   const did: Did = { done: [], failed: [] }, waits: string[] = [];
@@ -105,6 +107,8 @@ export async function answerVoice({ said, home, who, email, ip, user, aloud, ask
     words = "";
     return { text: `Not done yet: it needs the user's yes. Ask, naming exactly this, in one short question: ${what.join(", ")}? Call nothing else now` };
   };
+  // As on its page: who may not change something there may not have it changed by asking
+  const refused = (need: Need) => may(access, need) ? null : { text: `This user may not ${need.endsWith(":edit") ? "change" : "use"} ${need.split(":")[0]} here: an administrator can allow it. Tell them so in one short sentence`, failed: true };
   const numbered = (did: Did) => `${did.done.join(". ")}${did.number ? ` (number ${did.number})` : ""}`;
   const made = async ({ words: told, save }: Built) => {
     if (!save) return { text: `Nothing was made. ${told}` };
@@ -144,6 +148,8 @@ export async function answerVoice({ said, home, who, email, ip, user, aloud, ask
     if (name === "manage") {
       const r = managing.safeParse(input);
       if (!r.success) return wrong(r.error);
+      const no = refused(r.data.action === "show_on_home" ? "dashboards" : `${r.data.what}s:edit` as Need);
+      if (no) return no;
       const m = await manage(as, r.data);
       if (m.sure || read) return waitFor([m.what], m.act);
       const did = await m.act();
@@ -153,6 +159,8 @@ export async function answerVoice({ said, home, who, email, ip, user, aloud, ask
     if (name === "build") {
       const r = building.safeParse(input);
       if (!r.success) return wrong(r.error);
+      const no = refused(`${r.data.what}s:edit` as Need);
+      if (no) return no;
       status(`Building the ${r.data.what}…`);
       if (!aloud) return made(await build(as, r.data));
       // A speaker stops waiting after a while: then it goes on without it, and is told later
@@ -165,6 +173,8 @@ export async function answerVoice({ said, home, who, email, ip, user, aloud, ask
     if (name !== "do") return { text: "No such tool", failed: true };
     const w = wanted.safeParse(input);
     if (!w.success) return wrong(w.error);
+    const no = (w.data.settings?.length ? refused("devices") : null) ?? (w.data.scenes?.length ? refused("scenes") : null) ?? (w.data.flows?.length ? refused("flows") : null);
+    if (no) return no;
     const planned = planOf(home, { settings: w.data.settings ?? [], scenes: w.data.scenes ?? [], flows: w.data.flows ?? [] });
     if ("errors" in planned) return { text: `Nothing was done. Correct this and call it again:\n${planned.errors.slice(0, 20).join("\n")}`, failed: true };
     const what = await toConfirm(home, planned.plan), act = () => carryOut(planned.plan, email, ip);

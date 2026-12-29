@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { answer, question } from "@/lib/ai-chat/answer";
 import { deleteTalk } from "@/lib/ai-chat/talks";
 import { assist, type FlowNow } from "@/lib/automations/assistant";
@@ -22,7 +22,7 @@ const body = question.extend({
 });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("flows:edit");
   const f = await find(ctx);
   if (!f) return NextResponse.json({ error: "This flow was removed" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
 // Forgets the talk
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("flows:edit");
   const f = await find(ctx);
   if (!f) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteTalk("flow", f.id);

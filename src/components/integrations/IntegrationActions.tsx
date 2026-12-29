@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IntegrationForm } from "@/components/integrations/IntegrationForm";
@@ -19,6 +20,7 @@ const ACCOUNTS = ["shelly", "tuya", "roborock", "spotify"];   // reached through
 // Edit and Remove for an integration: on its own page, and on its device's page when it has just one (the Integrations
 // list opens that page directly)
 export function IntegrationActions({ integration: i, onSaved }: { integration: IntegrationSummary; onSaved: (g: IntegrationDevices) => void }) {
+  const may = useMay();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [forms, setForms] = useState(0);   // each opening starts from what is saved, never from an earlier try
@@ -35,6 +37,7 @@ export function IntegrationActions({ integration: i, onSaved }: { integration: I
     router.refresh();
   }
 
+  if (!may("integrations:edit")) return null;
   return (
     <>
       <Button variant="outline" onClick={() => { setForms(n => n + 1); setEditing(true); }} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>

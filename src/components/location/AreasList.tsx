@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { House, Plus } from "lucide-react";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
@@ -18,7 +19,7 @@ import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 // Location → Areas: one card per room (its devices, what is on, what wants attention), as many per row as fit.
 // The devices are read once the page is open, then follow their changes.
 export function AreasList({ areas }: { areas: Area[] }) {
-  const router = useRouter();
+  const router = useRouter(), edit = useMay()("areas:edit");
   const [adding, setAdding] = useState(false);
   const { groups, unread } = useDeviceGroups();
 
@@ -34,9 +35,9 @@ export function AreasList({ areas }: { areas: Area[] }) {
             <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
               {areas.length} area{areas.length === 1 ? "" : "s"}{unplaced ? ` · ${unplaced} device${unplaced === 1 ? "" : "s"} not in an area` : ""}
             </span>
-            <Button onClick={() => setAdding(true)} aria-label="Add Area" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
+            {edit && <Button onClick={() => setAdding(true)} aria-label="Add Area" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
               <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Area</span>
-            </Button>
+            </Button>}
           </>
         )}
       </div>
@@ -70,7 +71,7 @@ export function AreasList({ areas }: { areas: Area[] }) {
           })}
         </div>
       ) : (
-        <EmptyState icon={House} title="No areas yet" description="Add the rooms of the home, then put each device in its room." action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Area</Button>} />
+        <EmptyState icon={House} title="No areas yet" description="Add the rooms of the home, then put each device in its room." action={edit && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Area</Button>} />
       )}
       <AreaForm open={adding} onOpenChange={setAdding} onSaved={({ number }) => router.push(`/areas/${number}`)} />
     </>

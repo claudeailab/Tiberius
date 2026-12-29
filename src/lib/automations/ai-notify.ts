@@ -23,7 +23,7 @@ const TOOLS = [
   { name: "history", description: "The last 25 changes of each device, with their times.", schema: REFS },
 ];
 
-export interface ToWrite { ai: number; instructions: string; flow: string; trigger: string; steps: string[] }   // ai 0: the one that answers the chats
+export interface ToWrite { ai: number; instructions: string; flow: string; trigger: string; steps: string[] }   // ai 0: the one chosen for notifications
 
 // Words as a notification shows them: no Markdown, no quotes around it, cut at a word
 export function asNotification(text: string): string {
@@ -32,7 +32,7 @@ export function asNotification(text: string): string {
 }
 
 export async function writeNotification({ ai, instructions, flow, trigger, steps }: ToWrite): Promise<string> {
-  const ais = await connectedAis(), chosen = ai ? ais.find(a => a.id === ai) : ais[0];
+  const ais = await connectedAis("notification"), chosen = ai ? ais.find(a => a.id === ai) : ais[0];
   if (!chosen) throw new Error(ai ? "its AI isn't connected any more" : "no AI is connected (Anthropic or OpenAI, in Integrations)");
   // Loaded only now: they run flows themselves, so they need this file's own users to be loaded first
   const [{ converse }, { described, everything, readHome }, { history }] = await Promise.all([import("@/lib/ai-chat/converse"), import("@/lib/voice/home"), import("@/lib/voice/abilities")]);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { loadDevices } from "@/lib/integrations";
@@ -21,7 +21,7 @@ async function find(req: NextRequest, ctx: Ctx) {
 const gone = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
 export async function GET(req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("devices:edit", "integrations:edit");
   const f = await find(req, ctx);
   if (!f) return gone();
   const { name, host, key } = f.device;
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 }
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const f = await find(req, ctx);
   if (!f) return gone();
   const parsed = esphomeInput.safeParse(await req.json().catch(() => null));
@@ -51,7 +51,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit", "integrations:edit");
   const f = await find(req, ctx);
   if (!f) return gone();
   await removeEsphome(f.i, f.device.id);

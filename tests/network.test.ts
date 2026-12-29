@@ -21,3 +21,11 @@ test("a camera's address is shown without its login", () => {
   assert.equal(shownAddress("rtsp://192.0.2.4/live?user=admin&password=secret&channel=1"), "rtsp://192.0.2.4/live?user=•••&password=•••&channel=1");
   assert.equal(shownAddress("rtsp://192.0.2.4/stream1"), "rtsp://192.0.2.4/stream1");
 });
+
+test("an AI account says whose it is only beside another of the same maker", async () => {
+  const { aiName } = await import("../src/lib/integrations/types");
+  const a = { id: 1, provider: "anthropic" as const, name: "Anthropic", account: "me@example.com", model: "Opus" }, b = { ...a, id: 2, name: "Anthropic 2", account: "work@example.com" }, c = { ...a, id: 3, provider: "openai" as const, name: "OpenAI" };
+  assert.equal(aiName(a, [a, c]), "Anthropic");
+  assert.equal(aiName(b, [a, b, c]), "Anthropic 2 · work@example.com");
+  assert.equal(aiName({ ...a, account: undefined }, [a, b]), "Anthropic");
+});

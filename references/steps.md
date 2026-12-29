@@ -1720,3 +1720,21 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Tested with real flows on a built Tiberius and a pretend MQTT home, not only in unit tests: every card, several runs at once, and a restart.
 - A time in a test must be in the server's timezone (`TZ`), not UTC.
 - A made-up catalog in the picture scripts needs `variables: []`.
+
+## "Shouldn't we say create your first dashboard?" and Connect (v0.1.285)
+
+- Home without areas only spoke of areas, though it shows any dashboard. It now offers a dashboard first.
+- Asked for by the user: Connectivity is now **Connect**, at `/connect` (no redirect). `connectivity` in `mqtt-entities.ts` and `companion/entities.ts` is a sensor class of Home Assistant: never rename it.
+- The gallery's pictures all show the menu: after a change to it, run `gallery-shots.mjs`.
+
+## "We no longer have a user area or an admin area" and several AI accounts (v0.1.285)
+
+- User or administrator became a choice for each section (design B of three mockups). The user allowed the change of Security and its APIs for this.
+- A page that only hides its buttons isn't protected: each role was walked through every page and tried on every API, signed out too.
+- `Segmented` is as wide as its parent on a phone. Beside a name it needs a parent of its own width, or the name breaks letter by letter: look at the phone's picture before calling it done.
+- Several Claude or ChatGPT accounts: the choice is per place, with one default, on one card that is the same on every AI's page.
+
+## "The controls card doesn't look very good. Why the air conditioner card here?" (v0.1.285, a lamp's learned buttons)
+
+- Buttons as wide as their words, in lines that wrapped, had no order. They are now arranged by their names (`button-rows.ts`).
+- A remote without a type was taken for a possible air conditioner. Now something must say that it is one.

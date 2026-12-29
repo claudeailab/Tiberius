@@ -24,7 +24,7 @@
       },
       {
         "name": "TIBERIUS_USER_USERNAME",
-        "what": "A first normal user.",
+        "what": "A first user who may do everything except Audit, Connect, Security and Timezone. Change it in Tiberius.",
         "enter": "Your choice."
       },
       {

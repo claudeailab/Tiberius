@@ -60,8 +60,7 @@ export async function POST(req: NextRequest) {
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
 
-  const { permissions } = await getUserPermissions(user.id);
-  if (!permissions.includes("administrator") && !permissions.includes("user")) {
+  if (!(await getUserPermissions(user.id)).length) {
     return NextResponse.json({ error: "Your account does not have access to this webapp" }, { status: 403 });
   }
 

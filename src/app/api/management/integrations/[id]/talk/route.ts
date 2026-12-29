@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
@@ -26,7 +26,7 @@ async function find(req: NextRequest, ctx: Ctx) {
 const gone = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
 export async function GET(req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("devices");
   const f = await find(req, ctx);
   if (!f) return gone();
   const query = req.nextUrl.searchParams, ears = await findElevenLabs(), saved = ears && (await savedElevenLabs(ears)).speech;
@@ -38,7 +38,7 @@ const asked = z.union([z.object({ text: z.string().trim().min(1).max(MAX_TYPED) 
 
 // Typed: answered in writing, in the same conversation as what is said to the speaker. Or Yes or No to what waits for it
 export async function POST(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices");
   const f = await find(req, ctx);
   if (!f) return gone();
   const parsed = asked.safeParse(await req.json().catch(() => null));
@@ -58,14 +58,14 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
   const ip = getClientIp(req);
   return voiceStream(req, ears, async (send, signal) => {
-    const { words } = await answerVoice({ said: q.text, home: await readHome(), who, email: user.email, ip, user: user.id, asker: f.speaker, typed: true, send, signal });
+    const { words } = await answerVoice({ said: q.text, home: await readHome(), who, email: user.email, ip, user: user.id, access: user.access, asker: f.speaker, typed: true, send, signal });
     if (words) send({ type: "answer", text: words });
   });
 }
 
 // Everything that was said and is remembered; ?note=: one thing it remembers
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("devices:edit");
   const f = await find(req, ctx);
   if (!f) return gone();
   const note = req.nextUrl.searchParams.get("note");

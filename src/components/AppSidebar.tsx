@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Mic, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAccess } from "@/components/AccessProvider";
 import { HOME, sectionsFor, type NavItem } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
 import { WebappBrandText } from "@/components/WebappBrandText";
@@ -27,7 +28,7 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const isMac = useSyncExternalStore(() => () => {}, () => /Mac|iPhone|iPad/.test(navigator.platform), () => false);
 
-  const sections = sectionsFor(user.isAdmin);
+  const sections = sectionsFor(useAccess());
 
   // On a low screen the rows sit closer, so that the whole menu shows without scrolling
   const navLink = (item: NavItem) => {

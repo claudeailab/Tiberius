@@ -16,8 +16,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_token: "Invalid authentication response.",
   not_provisioned: "Your account has not been added to this webapp.",
   disabled: "Your account has been disabled.",
-  no_access: "Your account does not have access to this webapp. Ask an administrator to grant you User or Administrator permission.",
-  no_group: "Your account exists but has no permission group assigned. Ask an administrator to assign you to a group.",
+  no_access: "Your account doesn't have access to anything yet. Ask an administrator to give it to you.",
 };
 
 function MicrosoftLogo() {

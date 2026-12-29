@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
+import { DEVICES_SHOWN } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { accountOf, buildConfig, integrationInput } from "@/lib/integrations/input";
@@ -22,7 +23,7 @@ async function find(ctx: Ctx) {
 }
 
 export async function GET(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess(...DEVICES_SHOWN);
   const i = await find(ctx);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ integration: summarize(i) });
@@ -30,7 +31,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
 
 // Name and credentials; saved credentials are checked straight away
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const i = await find(ctx);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = integrationInput.safeParse(await req.json().catch(() => null));
@@ -52,7 +53,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 
 // ElevenLabs: the voice, the language and who thinks. An AI integration's model, one of those its account can use, and how much it thinks ("": as its maker sets it)
 export async function PATCH(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const i = await find(ctx);
   if (i && isElevenLabs(i)) {
     const did = await chooseSpeech(i, await req.json().catch(() => null));
@@ -78,7 +79,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const i = await find(ctx);
   if (!i) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (isAiIntegration(i)) await revokeAi(i);

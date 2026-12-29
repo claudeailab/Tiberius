@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -65,6 +66,7 @@ function Form({ provider, start, login, network, busy, submit, onSubmit, extra, 
 
 // Another one, on the integration's page. first: none yet, so it is what the page is for
 export function AddAddressDevice({ provider, first, onAdded }: { provider: Provider; first: boolean; onAdded: () => Promise<void> }) {
+  const may = useMay();
   const { noun, about, body } = KINDS[provider], title = `Add ${noun}`;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,6 +81,7 @@ export function AddAddressDevice({ provider, first, onAdded }: { provider: Provi
     await onAdded();
   }
 
+  if (!may("devices:edit", "integrations:edit")) return null;
   return (
     <>
       <Button variant={first ? "default" : "outline"} onClick={() => setOpen(true)} aria-label={title} title={title} className={COMPACT.button}><Plus className={COMPACT.icon} /><span className={COMPACT.text}>{title}</span></Button>
@@ -97,6 +100,7 @@ export function AddAddressDevice({ provider, first, onAdded }: { provider: Provi
 
 // Its name, address and login or key, and its removal: on its page
 export function EditAddressDevice({ provider, integration: i, device, onSaved }: { provider: Provider; integration: IntegrationSummary; device: Device; onSaved: () => void }) {
+  const may = useMay();
   const router = useRouter();
   const { noun, path, body } = KINDS[provider], what = noun.toLowerCase(), url = path(i.id, device.id);
   const [start, setStart] = useState<(AddressForm & { name: string; login: boolean; network?: Network }) | null>(null);
@@ -130,6 +134,7 @@ export function EditAddressDevice({ provider, integration: i, device, onSaved }:
     router.refresh();
   }
 
+  if (!may("devices:edit", "integrations:edit")) return null;
   return (
     <>
       <Button variant="outline" onClick={open} loading={busy === "open"} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>

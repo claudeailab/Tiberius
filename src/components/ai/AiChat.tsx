@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { ArrowUp, Check, ChevronDown, ExternalLink, FileText, ImageIcon, Paperclip, Square, Undo2, X } from "lucide-react";
+import { useMay } from "@/components/AccessProvider";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,44 +11,33 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Markdown } from "@/components/ui/markdown";
 import { MAX_MESSAGE, joined, type ChatEvent, type Said } from "@/lib/ai-chat/types";
 import { PICTURES, isSvg } from "@/lib/floorplan/pictures";
-import type { AiChoice } from "@/lib/integrations/types";
+import { aiName, type AiChoice, type AiPlace } from "@/lib/integrations/types";
 import { menuContent, menuItem } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
 type Message<T> = Said & { before?: T };   // before: what this answer replaced
 
-// Which AI answers: one choice for everyone, kept by the server (which gives the one that answers first)
+// Which AI answers here: one choice for everyone and each place, kept by the server (which gives the one that answers first)
 interface Answering { ais: AiChoice[]; ai?: AiChoice; choose: (id: number) => void }
-const OLD_KEY = "flow-ai";   // until v0.1.194 each browser had its own: the first one that comes sets it for everyone
-function useAnswering(ais: AiChoice[]): Answering {
+function useAnswering(place: AiPlace, ais: AiChoice[]): Answering {
   const [id, setId] = useState<number>();
   const choose = useCallback(async (next: number) => {
     setId(next);
-    const res = await fetch("/api/management/ai-chat", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: next }) }).catch(() => null);
+    const res = await fetch("/api/management/ai-uses", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place, id: next }) }).catch(() => null);
     if (res?.ok) return;
     setId(undefined);
     toast.error((await res?.json().catch(() => null))?.error ?? "Couldn't change who answers");
-  }, []);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      try {
-        const old = Number(localStorage.getItem(OLD_KEY));
-        localStorage.removeItem(OLD_KEY);
-        if (old && !ais.some(a => a.chosen) && ais.some(a => a.id === old)) choose(old);
-      } catch { /* storage off */ }
-    }, 0);
-    return () => clearTimeout(t);
-  }, [ais, choose]);
+  }, [place]);
   return { ais, ai: ais.find(a => a.id === id) ?? ais[0], choose };
 }
 
 // The talk about one flow, scene, dashboard or floorplan (url: its API), going on from what was said before (`said`). `now`: what it is at this
 // moment, sent with the question; `onResult` puts what the AI built (or, on Undo, what was there before) on the page
 // prepare: what else goes with a question, such as the picture that was attached once it is uploaded (see AiChat's pictures)
-export function useAiChat<T extends object>({ url, said, ais, now, onResult, prepare }: { url: string; said: Said[]; ais: AiChoice[]; now: () => T; onResult: (r: T) => void; prepare?: (picture?: File) => Promise<object> }) {
+export function useAiChat<T extends object>({ place, url, said, ais, now, onResult, prepare }: { place: AiPlace; url: string; said: Said[]; ais: AiChoice[]; now: () => T; onResult: (r: T) => void; prepare?: (picture?: File) => Promise<object> }) {
   const [messages, setMessages] = useState<Message<T>[]>(said);
   const [status, setStatus] = useState<string | null>(null);   // what the AI is doing; null: nothing
-  const answering = useAnswering(ais);
+  const answering = useAnswering(place, ais);
   const running = useRef<AbortController | null>(null);
   const page = useRef({ now, onResult, prepare, ai: answering.ai });
   useEffect(() => { page.current = { now, onResult, prepare, ai: answering.ai }; });
@@ -230,28 +220,30 @@ export function AiChat({ chat, intro, pictures, className }: { chat: Chat; intro
 // Who answers, with ChatGPT that its plan is used. Its menu: another AI when several are connected, the plan's usage, Clear chat
 const USAGE = { openai: ["ChatGPT", "https://chatgpt.com/settings/usage"], anthropic: ["Claude", "https://claude.ai/settings/usage"] } as const;
 function AiMenu({ ais, ai, choose, clear }: Answering & { clear?: () => void }) {
+  const pick = useMay()("integrations:edit") && ais.length > 1;   // one choice for everyone
   if (!ai) return null;
   const openai = ai.provider === "openai", [plan, usage] = USAGE[ai.provider];
-  const label = <span className="min-w-0 wrap-break-word">{ai.model} · {openai ? "ChatGPT plan" : ai.name}</span>;
+  const several = ais.some(a => a.id !== ai.id && a.provider === ai.provider);
+  const label = <span className="min-w-0 wrap-break-word">{ai.model} · {openai && !several ? "ChatGPT plan" : aiName(ai, ais)}</span>;
   const line = "flex min-h-8 max-w-full items-center gap-1 rounded-lg px-1.5 text-left text-xs text-muted-foreground";
   return (
     <DropdownMenuPrimitive.Root modal={false}>
-      <DropdownMenuPrimitive.Trigger aria-label={`Who answers: ${ai.name} · ${ai.model}`} className={cn(line, "outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=open]:bg-accent")}>
+      <DropdownMenuPrimitive.Trigger aria-label={`Who answers: ${aiName(ai, ais)} · ${ai.model}`} className={cn(line, "outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=open]:bg-accent")}>
         {label}<ChevronDown className="h-3.5 w-3.5 shrink-0" />
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content side="top" align="start" sideOffset={6} collisionPadding={16} className={cn(menuContent, "min-w-60 max-w-[calc(100vw-2rem)]")}>
-          {ais.length > 1 && (
+          {pick && (
             <DropdownMenuPrimitive.RadioGroup value={String(ai.id)} onValueChange={v => choose(Number(v))}>
               {ais.map(a => (
                 <DropdownMenuPrimitive.RadioItem key={a.id} value={String(a.id)} className={cn(menuItem, "justify-between")}>
-                  <span className="min-w-0 wrap-break-word">{a.name} · {a.model}</span>
+                  <span className="min-w-0 wrap-break-word">{aiName(a, ais)} · {a.model}</span>
                   <DropdownMenuPrimitive.ItemIndicator><Check className="h-4 w-4 text-brand" /></DropdownMenuPrimitive.ItemIndicator>
                 </DropdownMenuPrimitive.RadioItem>
               ))}
             </DropdownMenuPrimitive.RadioGroup>
           )}
-          {ais.length > 1 && <DropdownMenuPrimitive.Separator className="my-1 h-px bg-border" />}
+          {pick && <DropdownMenuPrimitive.Separator className="my-1 h-px bg-border" />}
           <DropdownMenuPrimitive.Item asChild className={cn(menuItem, "justify-between")}><a href={usage} target="_blank" rel="noopener noreferrer">Manage {plan} usage<ExternalLink className="h-4 w-4 text-muted-foreground" /></a></DropdownMenuPrimitive.Item>
           {clear && <DropdownMenuPrimitive.Item onSelect={clear} className={menuItem}>Clear chat</DropdownMenuPrimitive.Item>}
         </DropdownMenuPrimitive.Content>

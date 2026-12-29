@@ -2,21 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RowsSkeleton } from "@/components/ui/skeleton";
-import { AreaChoice, toggled } from "@/components/security/GroupsTab";
+import { AccessChooser } from "@/components/security/AccessChooser";
+import { toggled } from "@/components/security/GroupsTab";
+import { FIRST_ACCESS, WIDE } from "@/components/security/UsersTab";
+import { keysOf } from "@/lib/permissions";
 
 interface DirectoryGroup { oid: string; name: string; description: string | null }
 
-// Groups of the directory that aren't here yet: tick them and what they open; their members come along as users
+// Groups of the directory that aren't here yet: tick them, then choose what their members may do; those come along as users
 export function EntraGroupsDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [groups, setGroups] = useState<DirectoryGroup[] | null>(null);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
-  const [permissions, setPermissions] = useState<string[]>(["user"]);
+  const [access, setAccess] = useState(FIRST_ACCESS);
+  const [step, setStep] = useState<1 | 2>(1);
   const [busy, setBusy] = useState(false);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
@@ -37,7 +41,7 @@ export function EntraGroupsDialog({ onClose, onDone }: { onClose: () => void; on
     let count = 0, members = 0;
     // The API takes up to 50 groups per request. What was added before a failure stays, and shows in the list
     for (let i = 0; i < picked.length; i += 50) {
-      const r = await fetch("/api/configuration/groups/entra", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groups: picked.slice(i, i + 50), permissions }) }).catch(() => null);
+      const r = await fetch("/api/configuration/groups/entra", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groups: picked.slice(i, i + 50), access }) }).catch(() => null);
       const d = await r?.json().catch(() => null);
       if (!r?.ok || !d) { toast.error(d?.error ?? "Couldn't add the groups", { duration: 15000, closeButton: true }); setBusy(false); onDone(); return; }
       count += d.count; members += d.members;
@@ -52,12 +56,12 @@ export function EntraGroupsDialog({ onClose, onDone }: { onClose: () => void; on
   const shown = (groups ?? []).filter(g => !q || g.name.toLowerCase().includes(q));
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={step === 2 ? WIDE : "max-w-lg"}>
         <DialogHeader>
-          <DialogTitle>Add groups from Entra ID</DialogTitle>
-          <DialogDescription>Their members can sign in with Microsoft. Who is in a group stays up to Entra ID.</DialogDescription>
+          <DialogTitle>{step === 1 ? "Add groups from Entra ID" : `Access for ${chosen.length} new group${chosen.length === 1 ? "" : "s"}`}</DialogTitle>
+          <DialogDescription>{step === 1 ? "Their members can sign in with Microsoft. Who is in a group stays up to Entra ID." : groups?.filter(g => chosen.includes(g.oid)).map(g => g.name).join(", ")}</DialogDescription>
         </DialogHeader>
-        {!groups ? <RowsSkeleton rows={4} /> : (
+        {!groups ? <RowsSkeleton rows={4} /> : step === 2 ? <AccessChooser value={access} onChange={setAccess} /> : (
           <div className="flex flex-col gap-4">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -75,12 +79,20 @@ export function EntraGroupsDialog({ onClose, onDone }: { onClose: () => void; on
                 </label>
               ))}
             </div>
-            <AreaChoice value={permissions} onChange={setPermissions} />
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={add} disabled={!chosen.length || !permissions.length} loading={busy}>{chosen.length > 1 ? `Add ${chosen.length} Groups` : "Add Group"}</Button>
+          {step === 1 ? (
+            <>
+              <Button variant="outline" onClick={onClose}>Cancel</Button>
+              <Button onClick={() => setStep(2)} disabled={!chosen.length}>Next: access<ArrowRight className="ml-1.5 h-4 w-4" /></Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => setStep(1)} disabled={busy}><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Button>
+              <Button onClick={add} disabled={!keysOf(access).length} loading={busy}>{chosen.length > 1 ? `Add ${chosen.length} Groups` : "Add Group"}</Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

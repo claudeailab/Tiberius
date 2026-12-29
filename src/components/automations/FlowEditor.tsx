@@ -354,7 +354,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     edited();
     refit();
   }, [refit, edited]);
-  const chat = useAiChat({ url: `/api/automations/flows/${initial.id}`, said, ais, now: () => ({ name, graph: graph() }), onResult: showFlow });
+  const chat = useAiChat({ place: "flow", url: `/api/automations/flows/${initial.id}`, said, ais, now: () => ({ name, graph: graph() }), onResult: showFlow });
 
   async function save(quiet = false) {
     const incomplete = nodes.find(n => !isComplete(n.data, catalog));

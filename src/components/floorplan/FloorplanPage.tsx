@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ImageUp, Map as MapIcon, Pencil, Plus, Sparkles, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { DashContext, type Dash } from "@/components/dashboards/context";
@@ -77,6 +78,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const router = useRouter();
   const { formatTime } = useDateTime();
   const { devices, setDevices, context, areas } = useHome();
+  const edit = useMay()("floorplans:edit");
   const { id: planId, number } = initial.plan, url = `/api/management/floorplans/${planId}`;
   const [name, setName] = useState(initial.plan.name);
   const [plan, setPlan] = useState<Floorplan>(() => { const { imageId, ratio, items, home, sketch, drawing } = initial.plan; return { imageId, ratio, items, home, sketch, drawing }; });
@@ -165,7 +167,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const onUndrawn = useEffectEvent(() => { if (initial.plan.undrawn && plan.home) drawIt(plan.home); });
   useEffect(() => { onUndrawn(); }, []);
   const chat = useAiChat<HomeNow & { sketch?: number; was?: Floorplan }>({
-    url, said, ais, now: () => ({ home: plan.home, sketch: plan.sketch, was: plan }),
+    place: "floorplan", url, said, ais, now: () => ({ home: plan.home, sketch: plan.sketch, was: plan }),
     prepare: async picture => {
       sent.current = undefined;
       if (picture) return { picture: sent.current = await sendPicture(url, await forAi(await asPicture(picture)), "ai") };
@@ -187,7 +189,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const list = <PlaceList devices={devices} areas={areas} scenes={context.scenes} items={plan.items} full={full}
     onDrop={(t, x, y) => { const at = pointOn(stage.current, x, y); if (at) add(t, at); }} onPick={t => add(t, freeSpot(plan.items))} onFind={id => { setAdding(false); setOpen(id); }} />;
   const files = {
-    onDragOver: (e: React.DragEvent) => { if ((editing || !plan.imageId) && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } },
+    onDragOver: (e: React.DragEvent) => { if ((editing || edit && !plan.imageId) && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } },
     onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); },
     onDrop: (e: React.DragEvent) => { if (!over) return; e.preventDefault(); setOver(false); void newPicture(e.dataTransfer.files[0]); },
   };
@@ -203,16 +205,16 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
         {/* One line: back, the name (edited in place), what is on or saved, what to show, Edit; while editing Undo, Picture, Delete and Done */}
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <Button asChild variant="outline" size="icon" className="h-9 w-9 shrink-0 max-md:hidden"><Link href="/floorplans" aria-label="Back to Floorplans"><ChevronLeft className="h-4 w-4" /></Link></Button>
-          {editing || !plan.imageId ? (
+          {editing || edit && !plan.imageId ? (
             <input value={name} maxLength={100} onChange={e => setName(e.target.value)} aria-label="Floorplan name"
               className="ui-page-title min-w-0 max-w-full flex-1 basis-40 rounded-md bg-transparent text-xl font-semibold tracking-tight outline-none hover:bg-accent/50 focus:bg-accent/50 md:flex-none md:text-2xl [field-sizing:content]" />
           ) : <h1 className={pageTitle}>{name}</h1>}
-          {(plan.imageId || saved.state !== "saved" || saved.at) && (editing || !plan.imageId
+          {(plan.imageId || saved.state !== "saved" || saved.at) && (editing || edit && !plan.imageId
             ? <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", saved.state === "error" ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success")}>{saving}</span>
             : lit > 0 && <span className="text-sm text-muted-foreground max-sm:hidden">{lit} light{lit === 1 ? "" : "s"} on</span>)}
             <div className="ml-auto flex items-center gap-2">
-              {ais.length > 0 && <Button variant="outline" onClick={openChat} aria-label="AI" aria-pressed={chatOpen} title="AI" className={cn(plan.imageId && short, chatOpen && "lg:bg-accent")}><Sparkles className={cn(plan.imageId ? icon : "mr-1.5 h-4 w-4", "text-brand")} /><span className={cn(plan.imageId && "max-sm:hidden")}>AI</span></Button>}
-              {!plan.imageId ? bin : editing ? (
+              {edit && ais.length > 0 && <Button variant="outline" onClick={openChat} aria-label="AI" aria-pressed={chatOpen} title="AI" className={cn(plan.imageId && short, chatOpen && "lg:bg-accent")}><Sparkles className={cn(plan.imageId ? icon : "mr-1.5 h-4 w-4", "text-brand")} /><span className={cn(plan.imageId && "max-sm:hidden")}>AI</span></Button>}
+              {!edit ? null : !plan.imageId ? bin : editing ? (
                 <>
                   <Button variant="outline" className={short} disabled={!before.length} onClick={undo} aria-label="Undo"><Undo2 className={icon} /><span className="max-sm:hidden">Undo</span></Button>
                   <Button variant="outline" className={short} loading={sending === "plan"} onClick={() => picker.current?.click()} aria-label="Replace picture"><ImageUp className={icon} /><span className="max-sm:hidden">Replace picture</span></Button>
@@ -237,7 +239,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
           )}
         </div>
 
-        {!plan.imageId ? drawing.busy ? <EmptyState icon={Spinner} title="Drawing your home…" description="It takes a few seconds." /> : (
+        {!plan.imageId ? drawing.busy ? <EmptyState icon={Spinner} title="Drawing your home…" description="It takes a few seconds." /> : !edit ? <EmptyState icon={MapIcon} title="No picture yet" description="The devices show here once it has one." /> : (
           <div className={cn("rounded-xl transition-shadow", over && "ring-2 ring-primary")}>
             <EmptyState icon={MapIcon} title="Upload your floorplan"
               description={`A PNG, JPEG, WebP or SVG picture up to 5 MB, seen from above. ${ais.length ? "Or press AI at the top to have your home made in 3D, from a simple drawing or from your words. " : "With Anthropic or OpenAI connected in Integrations, AI can also make your home in 3D. "}Then drag your devices onto it.`}

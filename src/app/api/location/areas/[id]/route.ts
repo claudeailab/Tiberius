@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { deleteArea, listAreas, setDevicesArea, updateArea } from "@/lib/location/areas";
@@ -17,7 +17,7 @@ const ref = z.object({ integrationId: z.number().int().positive(), deviceId: z.s
 const schema = areaInput.partial().extend({ devices: z.array(ref).max(1000).optional() });
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("areas:edit");
   const area = await find(ctx);
   if (!area) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
@@ -35,7 +35,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("areas:edit");
   const area = await find(ctx);
   if (!area) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteArea(area.id);

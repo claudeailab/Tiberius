@@ -36,7 +36,7 @@ async function send(body: object) {
 
 // Configuration → Settings → Backup: the zones, areas, scenes, flows, dashboards and floorplans in one file, and from such a file into
 // another Tiberius. Both show the same lists to choose from
-export function BackupSettings({ items: here, admin }: { items: Lists; admin: boolean }) {
+export function BackupSettings({ items: here }: { items: Lists }) {
   const router = useRouter();
   const { formatDateTime } = useDateTime();
   const [side, setSide] = useState<"export" | "import">(KINDS.some(k => here[k].length) ? "export" : "import");
@@ -86,7 +86,7 @@ export function BackupSettings({ items: here, admin }: { items: Lists; admin: bo
       onDragOver={e => { if (side === "import" && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={e => { if (side !== "import") return; e.preventDefault(); setOver(false); void open(e.dataTransfer.files[0]); }}>
-      <SettingsPage admin={admin} tab="Backup" actions={
+      <SettingsPage tab="Backup" actions={
         <>
           <Segmented value={side} onChange={setSide} options={[{ value: "export", label: "Export" }, { value: "import", label: "Import" }]} />
           {side === "export" ? some && (count

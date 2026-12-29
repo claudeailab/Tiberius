@@ -53,6 +53,16 @@ Then run `docker compose up -d`.
 
 Its page shows your plan and how much of each limit is used (5 hours, week), with the moment it starts again. Claude gives this only to a sign-in, not to a token: if you added it in Docker, press **Sign In Again** on its page once to see it.
 
+## Several accounts
+
+Add Anthropic again under **Integrations** for each account, and sign in to it with that account. Then, on any AI's page, **Which account is used where** gives each its own: Flows, Scenes, Dashboards, Floorplans, Notifications and Voice. **Default** is used where nothing else is chosen. Claude and ChatGPT accounts can be mixed.
+
+In Docker, a second one is `TIBERIUS_ANTHROPIC_2_ENABLED`, `TIBERIUS_ANTHROPIC_2_TOKEN` and so on.
+
+<Shot name="ai-accounts" alt="Which account is used where" />
+
+## Notifications
+
 In a flow, Claude can also [write your notifications](../../guides/flows/#a-notification-written-by-ai).
 
 <p class="checked">Checked December 2026: <a href="https://code.claude.com/docs/en/authentication">Claude Code authentication</a></p>

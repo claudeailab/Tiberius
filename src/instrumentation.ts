@@ -98,6 +98,12 @@ export async function register() {
         UNIQUE KEY \`webapp_entra_groups_oid\` (\`oid\`),
         CONSTRAINT \`webapp_entra_groups_group_fk\` FOREIGN KEY (\`group_id\`) REFERENCES \`webapp_permission_groups\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_user_access\` (
+        \`user_id\` int NOT NULL,
+        \`permissions\` text NOT NULL,
+        PRIMARY KEY (\`user_id\`),
+        CONSTRAINT \`webapp_user_access_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_user_themes\` (
         \`user_id\` int NOT NULL,
         \`theme\` varchar(10) NULL,
@@ -406,14 +412,29 @@ export async function register() {
       await db.delete(settings).where(inArray(settings.key, ["feature_users", "feature_notifications", "feature_m365", "feature_email", "feature_audit"]));
     }
 
-    // Create the default permission groups on a fresh install
+    // Until v0.1.284 a group made its people administrators or users, and everyone was in one. Now each user has their own
+    // access: what the two groups Tiberius made itself gave goes to their members, and those groups go. Others keep giving it
     {
-      const { permission_groups } = await import("./lib/db/schema");
-      const { DEFAULT_GROUPS } = await import("./lib/permissions");
-      const { sql: dsql } = await import("drizzle-orm");
-      const [{ n }] = await db.select({ n: dsql<number>`COUNT(*)` }).from(permission_groups);
-      if (!Number(n)) {
-        await db.insert(permission_groups).values(DEFAULT_GROUPS.map(g => ({ name: g.name, permissions: JSON.stringify(g.permissions) })));
+      const { getSetting, setSetting } = await import("./lib/encryption");
+      if (await getSetting("access_by_section") !== "true") {
+        const { entra_groups, permission_groups, user_access, user_groups } = await import("./lib/db/schema");
+        const { ADMINISTRATOR, FORMER_USER, accessOf, keysOf } = await import("./lib/permissions");
+        const { eq } = await import("drizzle-orm");
+        await db.transaction(async tx => {
+          const groups = await tx.select({ id: permission_groups.id, name: permission_groups.name, permissions: permission_groups.permissions, oid: entra_groups.oid }).from(permission_groups).leftJoin(entra_groups, eq(entra_groups.groupId, permission_groups.id));
+          const own = new Map<number, string[]>();
+          for (const g of groups) {
+            const was = JSON.parse(g.permissions || "[]") as string[], now = was.includes(ADMINISTRATOR) ? [ADMINISTRATOR] : was.includes("user") ? FORMER_USER : was;
+            if (g.oid || g.name !== (now[0] === ADMINISTRATOR ? "Administrators" : "Users")) {
+              await tx.update(permission_groups).set({ permissions: JSON.stringify(now) }).where(eq(permission_groups.id, g.id));
+              continue;
+            }
+            for (const m of await tx.select({ id: user_groups.userId }).from(user_groups).where(eq(user_groups.groupId, g.id))) own.set(m.id, [...own.get(m.id) ?? [], ...now]);
+            await tx.delete(permission_groups).where(eq(permission_groups.id, g.id));
+          }
+          for (const [userId, keys] of own) await tx.insert(user_access).values({ userId, permissions: JSON.stringify(keysOf(accessOf(keys))) });
+        });
+        await setSetting("access_by_section", "true");
       }
     }
 
@@ -421,28 +442,23 @@ export async function register() {
 
     // Create the system admin and user accounts from env vars (once)
     {
-      const { users, permission_groups, user_groups } = await import("./lib/db/schema");
-      const { DEFAULT_GROUPS } = await import("./lib/permissions");
+      const { users } = await import("./lib/db/schema");
+      const { EVERYTHING, FORMER_USER, accessOf } = await import("./lib/permissions");
+      const { setUserAccess } = await import("./lib/user-groups");
       const { eq, or } = await import("drizzle-orm");
       const bcrypt = (await import("bcrypt")).default;
-      const [adminGroup, userGroup] = DEFAULT_GROUPS;
       const accounts = [
-        { username: process.env.TIBERIUS_ADMIN_USERNAME, password: process.env.TIBERIUS_ADMIN_PASSWORD, group: adminGroup.name },
-        { username: process.env.TIBERIUS_USER_USERNAME, password: process.env.TIBERIUS_USER_PASSWORD, group: userGroup.name },
+        { username: process.env.TIBERIUS_ADMIN_USERNAME, password: process.env.TIBERIUS_ADMIN_PASSWORD, access: EVERYTHING },
+        { username: process.env.TIBERIUS_USER_USERNAME, password: process.env.TIBERIUS_USER_PASSWORD, access: accessOf(FORMER_USER) },
       ];
-      for (const { username, password, group } of accounts) {
+      for (const { username, password, access } of accounts) {
         if (!username || !password) continue;
         // Renamed in Security → Users, it is still known by its email, which was the username
         const [existing] = await db.select({ id: users.id }).from(users).where(or(eq(users.username, username), eq(users.email, username))).limit(1);
         if (existing) continue;
-        const [g] = await db.select({ id: permission_groups.id }).from(permission_groups).where(eq(permission_groups.name, group)).limit(1);
-        if (!g) {
-          console.error(`[auth] Cannot create system account "${username}": group "${group}" does not exist`);
-          continue;
-        }
         const [{ id }] = await db.insert(users).values({ email: username, username, source: "local", passwordHash: await bcrypt.hash(password, 12) }).$returningId();
-        await db.insert(user_groups).values({ userId: id, groupId: g.id });
-        console.log(`[auth] Created system account "${username}" in group "${group}"`);
+        await setUserAccess(id, access);
+        console.log(`[auth] Created system account "${username}"`);
       }
     }
 
@@ -552,7 +568,7 @@ export async function register() {
         const sent = await sendMail(reminderEmail, `Action required: M365 client secret expires in ${dayLabel}`, [
           `Your Microsoft 365 client secret for ${APP_NAME} expires on ${expiryShown} (${dayLabel} remaining).`,
           "",
-          "Please renew the secret in the Microsoft Entra admin center and update it under Configuration → Connectivity → Microsoft 365.",
+          "Please renew the secret in the Microsoft Entra admin center and update it under Configuration → Connect → Microsoft 365.",
           "",
           `Expiry date: ${expiryShown}`,
           `Days remaining: ${daysRemaining}`,

@@ -128,7 +128,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
     setSelected(null);
   }, [pageId]);
   const narrow = () => matchMedia("(max-width: 63.999rem)").matches;
-  const chat = useAiChat({ url: `/api/management/dashboards/${initial.id}`, said, ais, now: () => ({ name, layout }), onResult: showPages });
+  const chat = useAiChat({ place: "dashboard", url: `/api/management/dashboards/${initial.id}`, said, ais, now: () => ({ name, layout }), onResult: showPages });
   const answering = chat.status !== null;
   useLayoutEffect(() => { asked.current = answering ? { base: current.current, before: null } : null; }, [answering]);
 

@@ -10,8 +10,10 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { AccessChooser } from "@/components/security/AccessChooser";
 import type { Group } from "@/components/security/GroupsTab";
-import { groupsOf, RemoveUserDialog } from "@/components/security/UsersTab";
+import { groupsOf, NOTHING, RemoveUserDialog } from "@/components/security/UsersTab";
+import { keysOf } from "@/lib/permissions";
 import { save, goUp } from "@/lib/instant-save";
 import type { PagedUser } from "@/lib/use-user-pages";
 
@@ -50,6 +52,7 @@ export function UserSettings({ user, groups, isSelf }: { user: PagedUser; groups
   }
 
   const local = groups.filter(g => !g.entra), managed = groupsOf(user, groups).filter(g => g.entra);
+  const nothing = !keysOf(state.access).length && !state.groupIds.length;
   const toggleGroup = (id: number) => put({ groupIds: state.groupIds.includes(id) ? state.groupIds.filter(g => g !== id) : [...state.groupIds, id] });
 
   return (
@@ -72,10 +75,13 @@ export function UserSettings({ user, groups, isSelf }: { user: PagedUser; groups
         </ListRow>
       </ListSection>
 
-      <ListSection header="Groups" footer={state.groupIds.length === 0 ? "Without a group, they can't sign in." : managed.length ? "The groups of Entra ID are chosen there." : undefined}>
+      <div className={nothing ? "mb-2" : "mb-8"}><AccessChooser value={state.access} onChange={access => put({ access })} /></div>
+      {nothing && <p className="mb-8 px-4 text-[0.8125rem] text-warning">{NOTHING}</p>}
+
+      {(local.length > 0 || managed.length > 0) && <ListSection header="Groups" footer={`What a group gives comes on top.${managed.length ? " The groups of Entra ID are chosen there." : ""}`}>
         {local.map(g => <ListRow key={g.id} label={g.name} checked={state.groupIds.includes(g.id)} onClick={() => toggleGroup(g.id)} />)}
         {managed.map(g => <ListRow key={g.id} label={g.name} value="Entra ID" />)}
-      </ListSection>
+      </ListSection>}
 
       {!entra && (
         <ListSection>

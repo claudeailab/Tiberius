@@ -1,53 +1,55 @@
 import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
 
-export interface NavItem { href: string; label: string; icon: React.ElementType; exact?: boolean; admin?: boolean; app?: boolean }   // admin: only administrators see it, and its page lets in nobody else. app: only in the iPhone app
+import { may, type Access, type Section } from "@/lib/permissions";
+
+export interface NavItem { href: string; label: string; icon: React.ElementType; exact?: boolean; section?: Section; app?: boolean }   // section: only who has it sees it, and its page lets in nobody else. app: only in the iPhone app
 
 // The first page: the house as it is now
 export const HOME: NavItem = { href: "/", label: "Home", icon: LayoutDashboard, exact: true };
 
-const shownTo = (admin: boolean) => (item: NavItem) => admin || !item.admin;
+const shownTo = (access: Access) => (item: NavItem) => !item.section || may(access, item.section);
 
 // The sections of the desktop sidebar, and of the Management tab's grouped list on a phone
-export const sectionsFor = (admin: boolean) => SECTIONS.map(s => ({ ...s, items: s.items.filter(shownTo(admin)) }));
+export const sectionsFor = (access: Access) => SECTIONS.map(s => ({ ...s, items: s.items.filter(shownTo(access)) })).filter(s => s.items.length);
 const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Management", items: [
-      { href: "/devices", label: "Devices", icon: Cpu },
-      { href: "/integrations", label: "Integrations", icon: PlugZap },
-      { href: "/dashboards", label: "Dashboards", icon: MonitorSmartphone },
-      { href: "/floorplans", label: "Floorplans", icon: Map },
+      { href: "/devices", label: "Devices", icon: Cpu, section: "devices" },
+      { href: "/integrations", label: "Integrations", icon: PlugZap, section: "integrations" },
+      { href: "/dashboards", label: "Dashboards", icon: MonitorSmartphone, section: "dashboards" },
+      { href: "/floorplans", label: "Floorplans", icon: Map, section: "floorplans" },
     ],
   },
   {
     title: "Automations", items: [
-      { href: "/flows", label: "Flows", icon: Workflow },
-      { href: "/scenes", label: "Scenes", icon: Palette },
+      { href: "/flows", label: "Flows", icon: Workflow, section: "flows" },
+      { href: "/scenes", label: "Scenes", icon: Palette, section: "scenes" },
     ],
   },
   {
     title: "Location", items: [
-      { href: "/areas", label: "Areas", icon: House },
-      { href: "/zones", label: "Zones", icon: MapPin },
-      { href: "/people", label: "People", icon: UsersRound },
+      { href: "/areas", label: "Areas", icon: House, section: "areas" },
+      { href: "/zones", label: "Zones", icon: MapPin, section: "zones" },
+      { href: "/people", label: "People", icon: UsersRound, section: "people" },
     ],
   },
   {
     title: "Configuration", items: [
-      { href: "/audit", label: "Audit", icon: ClipboardList, admin: true },
-      { href: "/connectivity", label: "Connectivity", icon: Cable, admin: true },
-      { href: "/security", label: "Security", icon: ShieldCheck, admin: true },
+      { href: "/audit", label: "Audit", icon: ClipboardList, section: "audit" },
+      { href: "/connect", label: "Connect", icon: Cable, section: "connect" },
+      { href: "/security", label: "Security", icon: ShieldCheck, section: "security" },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
 
 // Configuration → Settings: a tab each, a page each on a phone. First one's own, then what is the same for everyone
-export const settingsFor = (admin: boolean, app: boolean) => SETTINGS.filter(shownTo(admin)).filter(t => app || !t.app);
+export const settingsFor = (access: Access, app: boolean) => SETTINGS.filter(shownTo(access)).filter(t => app || !t.app);
 const SETTINGS: NavItem[] = [
   { href: "/settings/visual", label: "Visual", icon: SunMoon },
   { href: "/settings/notifications", label: "Notifications", icon: Bell, app: true },
-  { href: "/settings/backup", label: "Backup", icon: DatabaseBackup },
-  { href: "/settings/timezone", label: "Timezone", icon: Clock, admin: true },
+  { href: "/settings/backup", label: "Backup", icon: DatabaseBackup, section: "backup" },
+  { href: "/settings/timezone", label: "Timezone", icon: Clock, section: "timezone" },
 ];
 
 // Pages below a page (not a tab) on a phone: their back button goes one level up and shows that page's title
@@ -63,8 +65,8 @@ export const PAGE_TITLES: Record<string, string> = {
   "/people": "People",
   "/settings": "Settings",
   "/settings/timezone": "Timezone",
-  "/connectivity": "Connectivity",
-  "/connectivity/m365": "Microsoft 365",
+  "/connect": "Connect",
+  "/connect/m365": "Microsoft 365",
 };
 
 // A person's and a group's page go back to the tab of Security they are listed in

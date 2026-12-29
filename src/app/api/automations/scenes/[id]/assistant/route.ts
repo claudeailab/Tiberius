@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { answer, question } from "@/lib/ai-chat/answer";
 import { deleteTalk } from "@/lib/ai-chat/talks";
 import { assistScene } from "@/lib/automations/scene-assistant";
@@ -17,7 +17,7 @@ const find = async (ctx: Ctx) => getScene(Number((await ctx.params).id) || 0);
 const body = question.extend({ ...sceneInput.shape, name: z.string().max(100) });
 
 export async function POST(req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("scenes:edit");
   const scene = await find(ctx);
   if (!scene) return NextResponse.json({ error: "This scene was removed" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
 // Forgets the talk
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("scenes:edit");
   const scene = await find(ctx);
   if (!scene) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteTalk("scene", scene.id);

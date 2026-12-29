@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { useMay } from "@/components/AccessProvider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { deviceKey, type Area } from "@/lib/location/area-types";
 
@@ -10,6 +11,7 @@ const NONE = "none";
 
 // A device's room, chosen on its page (Location → Areas lists every room's devices)
 export function AreaSelect({ integrationId, deviceId, deviceName }: { integrationId: number; deviceId: string; deviceName: string }) {
+  const edit = useMay()("devices:edit", "areas:edit");
   const [areas, setAreas] = useState<Area[] | null>(null);
   const [value, setValue] = useState(NONE);
 
@@ -34,6 +36,7 @@ export function AreaSelect({ integrationId, deviceId, deviceName }: { integratio
   }
 
   if (!areas) return <span className="text-muted-foreground">…</span>;
+  if (!edit) return areas.find(a => String(a.id) === value)?.name ?? "No area";
   if (!areas.length) return <Link href="/areas" className="text-brand hover:underline">Add areas</Link>;
   return (
     <Select value={value} onValueChange={change}>

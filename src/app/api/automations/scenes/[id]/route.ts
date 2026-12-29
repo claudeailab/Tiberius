@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/client-ip";
 import { deleteScene, getScene, saveScene } from "@/lib/automations/scenes";
@@ -9,13 +9,13 @@ type Ctx = { params: Promise<{ id: string }> };
 const find = async (ctx: Ctx) => getScene(Number((await ctx.params).id) || 0);
 
 export async function GET(_req: NextRequest, ctx: Ctx) {
-  await requireUser();
+  await requireAccess("scenes");
   const scene = await find(ctx);
   return scene ? NextResponse.json({ scene }) : NextResponse.json({ error: "Not found" }, { status: 404 });
 }
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("scenes:edit");
   const scene = await find(ctx);
   if (!scene) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const parsed = sceneInput.safeParse(await req.json().catch(() => null));
@@ -26,7 +26,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const user = await requireUser();
+  const user = await requireAccess("scenes:edit");
   const scene = await find(ctx);
   if (!scene) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await deleteScene(scene.id);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { logAudit } from "@/lib/audit";
 import { integrations } from "@/lib/db/schema";
 import { numberOf } from "@/lib/numbers";
@@ -14,7 +14,7 @@ import { restart } from "@/lib/integrations/hub";
 
 // Shelly sends the browser back here with `code` and our `state`
 export async function GET(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("integrations:edit");
   const base = getBaseUrl(req);
   const [state, idText] = (req.cookies.get(SHELLY_STATE_COOKIE)?.value ?? "").split(".");
   const id = Number(idText);

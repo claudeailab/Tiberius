@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-auth";
+import { requireAccess } from "@/lib/api-auth";
 import { getClientIp } from "@/lib/client-ip";
 import { describeError } from "@/lib/errors";
 import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenlabs";
@@ -11,7 +11,7 @@ import { MAX_SOUND } from "@/lib/voice/types";
 
 // The microphone button: a recording in, what comes of it out, as it happens
 export async function POST(req: NextRequest) {
-  const user = await requireUser();
+  const user = await requireAccess("devices");
   if (Number(req.headers.get("content-length")) > MAX_SOUND + 100_000) return NextResponse.json({ error: "That was too long. Say it in half a minute" }, { status: 413 });
   const form = await req.formData().catch(() => null), sound = form?.get("sound");
   if (!(sound instanceof Blob) || !sound.size || sound.size > MAX_SOUND) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     const text = await hear(ears, sound, namesOf(home), signal);
     if (!text) { send({ type: "error", error: "I didn't hear anything" }); return; }
     send({ type: "heard", text });
-    const { words } = await answerVoice({ said: text, home, who, email: user.email, ip, user: user.id, asker: `user:${user.id}`, send, signal });
+    const { words } = await answerVoice({ said: text, home, who, email: user.email, ip, user: user.id, access: user.access, asker: `user:${user.id}`, send, signal });
     if (!words) return;
     send({ type: "answer", text: words });
     // No sound is no reason to lose the answer

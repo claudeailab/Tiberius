@@ -73,7 +73,7 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
   }, []);
   // The AI's scene (or the one before it, on Undo) takes the page; saving it stays with the person
   const chat = useAiChat({
-    url: `/api/automations/scenes/${scene.id}`, said, ais, now: () => ({ name, icon, actions }),
+    place: "scene", url: `/api/automations/scenes/${scene.id}`, said, ais, now: () => ({ name, icon, actions }),
     onResult: s => { setName(s.name); setIcon(s.icon); setActions(s.actions); edited(); },
   });
 
