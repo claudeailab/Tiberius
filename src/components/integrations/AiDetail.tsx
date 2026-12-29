@@ -42,7 +42,6 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
   const [opened, setOpened] = useState<"sign-in" | "backup" | null>(null);   // Claude: its page was opened for this, the code it shows is asked for
   const [answer, setAnswer] = useState("");
   const [device, setDevice] = useState<{ url: string; code: string } | null>(null);   // ChatGPT: its page and the code to enter there
-  const [address, setAddress] = useState<string | null>(null);   // Claude: its sign-in page, to open in a private window
   const [busy, setBusy] = useState(false);
 
   const i = group.integration, id = initial.integration.id;
@@ -71,7 +70,6 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
     setGroup(g);
     setAnswer("");
     setOpened(null);
-    setAddress(null);
     setDevice(null);
     setAgain(false);
     router.refresh();   // the microphone button needs an AI
@@ -133,34 +131,11 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
     setGroup(g => ({ ...g, integration: json.integration! }));
   }
 
-  // Claude's sign-in for another account: its address, for a private window
-  async function getLink() {
-    setBusy(true);
-    const res = await fetch(`/api/management/anthropic/start?id=${i.id}&link=1`, { cache: "no-store" }).catch(() => null);
-    const json = await res?.json().catch(() => null) as { url?: string; error?: string } | null;
-    setBusy(false);
-    if (!res?.ok || !json?.url) { failed(json?.error ?? "The sign-in didn't start"); return; }
-    setAddress(json.url);
-    setOpened("sign-in");
-  }
-
   const meta = [providerInfo(i.provider)?.methods[0].label, i.account, i.checkedAt && `checked ${formatRecent(i.checkedAt)}`].filter(Boolean).join(" · ");
   const usage = group.usage, plan = usage?.plan ? ` ${usage.plan}` : "", extra = `${usage?.workspace ? ` · ${usage.workspace}` : ""}${usage?.credits ? ` · credits: ${usage.credits}` : ""}`;
   const uses = group.uses;
   const signing = edit && (!i.signedIn || again);
   const efforts = models?.find(m => m.value === i.model)?.efforts;
-
-  // Its maker's page takes the account this browser is signed in to there: a private window has none yet
-  const privately = (url: string) => (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium">Another account</span>
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Input readOnly value={url} aria-label="The sign-in page" onFocus={e => e.target.select()} className="min-w-0 flex-1" />
-        <Button type="button" variant="outline" size="icon" aria-label="Copy the address" title="Copy the address" className="shrink-0" onClick={async () => { if (await copyText(url)) toast.success("Copied"); else toast.error("Couldn't copy. Select the address and copy it."); }}><Copy className="h-4 w-4" /></Button>
-      </span>
-      <p className="text-xs text-muted-foreground">Open this address in a private window and sign in there with the other account.</p>
-    </div>
-  );
 
   const codeForm = (
     <form onSubmit={e => { e.preventDefault(); if (answer.trim()) finish(); }} className="flex flex-col gap-1.5">
@@ -183,14 +158,14 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
           {i.signedIn && (
             <>
               <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-              {edit && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAddress(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
+              {edit && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
             </>
           )}
           <IntegrationActions integration={i} onSaved={g => { changes.current++; setGroup(g); }} />
         </div>
       </div>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
-      {group.twin && !signing && <p className="mb-3 text-sm text-warning">{group.twin} uses the same account. For another one, press Sign In Again and open the sign-in page in a private window.</p>}
+      {group.twin && !signing && <p className="mb-3 text-sm text-warning">{group.twin} uses the same account. For another one, {openai ? "press Sign In Again and open the sign-in page in a private window" : "sign out at claude.ai, then press Sign In Again"}.</p>}
       {i.backup?.used && !again && <p className="mb-3 text-sm text-warning">Claude runs on its backup token, which can&apos;t show how much of your plan is used: press Sign In Again.</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -209,15 +184,18 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
                 </div>
                 <p className="flex items-center gap-2 text-sm"><Spinner className="h-4 w-4" />Enter the code there. This page goes on by itself.</p>
                 <p className="text-xs text-muted-foreground">If ChatGPT says codes are turned off, allow device code login once in <a href={CHATGPT_SECURITY} target="_blank" rel="noopener noreferrer" className={link}>ChatGPT → Settings → Security</a>.</p>
-                {privately(device.url)}
+                {/* ChatGPT's page takes the account this browser is signed in to there: a private window has none yet */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium">Another account</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Input readOnly value={device.url} aria-label="The sign-in page" onFocus={e => e.target.select()} className="min-w-0 flex-1" />
+                    <Button type="button" variant="outline" size="icon" aria-label="Copy the address" title="Copy the address" className="shrink-0" onClick={async () => { if (await copyText(device.url)) toast.success("Copied"); else toast.error("Couldn't copy. Select the address and copy it."); }}><Copy className="h-4 w-4" /></Button>
+                  </span>
+                  <p className="text-xs text-muted-foreground">Open this address in a private window and sign in there with the other account.</p>
+                </div>
               </>
             ) : <div><Button onClick={getCode} loading={busy}>Sign in with ChatGPT</Button></div>
-              : address ? privately(address) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <a href={`/api/management/anthropic/start?id=${i.id}`} target="_blank" rel="noopener" onClick={() => setOpened("sign-in")} className={buttonVariants()}>Sign in with Claude</a>
-                  {opened !== "sign-in" && <Button variant="outline" onClick={getLink} loading={busy}>Use another account</Button>}
-                </div>
-              )}
+              : <div><a href={`/api/management/anthropic/start?id=${i.id}`} target="_blank" rel="noopener" onClick={() => setOpened("sign-in")} className={buttonVariants()}>Sign in with Claude</a></div>}
             {opened === "sign-in" && codeForm}
           </>
         ) : (
