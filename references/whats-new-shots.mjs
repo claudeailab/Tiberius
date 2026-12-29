@@ -1993,6 +1993,28 @@ const scenes = [
       };
       return phones(p, [player, { ...player, run: list }]);
     } },
+  // HomePods join Spotify: the window after the sign-in on a phone, before and while they are chosen
+  { image: "homepod-connect", path: "/api/health", admin: true,
+    before() {
+      sampleRows();
+      sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('spotify', 'Spotify', '${encrypt({ provider: "spotify", clientId: "shot" })}', 'connected')`);
+      this.id = Number(sql("SELECT MAX(id) FROM webapp_integrations"));
+    },
+    after: () => sql("DELETE FROM webapp_integrations"),
+    run(p) {
+      const { group } = devicePages({ reolink: this.id }), names = ["Bedroom", "Kitchen", "Living Room"];
+      const shows = ready => ({ path: "/api/health", run: async q => {
+        await q.route("**/api/live", r => r.abort());
+        await q.route(`**/integrations/${this.id}/devices`, r => r.fulfill({ json: { integration: group("spotify", "Spotify"), devices: [] } }));
+        let reads = 0;   // all wait when it opens; then some are ticked off
+        await q.route("**/connect", r => { const now = reads++ > 1 ? ready : 0; return r.fulfill({ json: { phase: ready ? "playing" : null, speakers: names.map((name, n) => ({ name, state: n < now ? "ready" : "pair", text: "" })) } }); });
+        await q.goto(`${base}/integrations/${num("integrations", this.id)}?signin=ok`, { waitUntil: "load" });
+        await q.getByRole("button", { name: ready ? "Open Spotify again" : "Connect", exact: true }).waitFor();
+        if (ready) await q.getByLabel("Connected", { exact: true }).nth(ready - 1).waitFor();
+        await q.locator("[data-sonner-toast]").waitFor({ state: "detached", timeout: 9000 }).catch(() => {});
+      } });
+      return phones(p, [shows(0), shows(2)]);
+    } },
   // A conversation with a speaker: its switch, the AI that answers, and where that is chosen
   { image: "conversation", path: "/api/health", admin: true,
     before() {

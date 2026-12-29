@@ -183,7 +183,7 @@ export function MediaTitle({ media: m, className, album = true }: { media: Media
 }
 
 // The device page's player: `search` (Spotify), artwork and what plays, its place, the buttons, volume and where it plays
-export function MediaPanel({ media: m, run, disabled, speakers, search, manage, onChanged }: { media: MediaState; run: MediaRun; disabled?: boolean; speakers?: Speaker[]; search?: React.ReactNode; manage?: string; onChanged?: () => void }) {
+export function MediaPanel({ media: m, run, disabled, speakers, connect, search, manage, onChanged }: { media: MediaState; run: MediaRun; disabled?: boolean; speakers?: Speaker[]; connect?: string; search?: React.ReactNode; manage?: string; onChanged?: () => void }) {
   return (
     <div className="@container flex flex-col gap-3">
       {search}
@@ -194,7 +194,7 @@ export function MediaPanel({ media: m, run, disabled, speakers, search, manage, 
       <MediaProgress media={m} run={run} disabled={disabled} />
       <MediaButtons media={m} run={run} disabled={disabled} extra size="h-10 w-10" bigSize="h-14 w-14" />
       {m.also?.length ? <Volumes media={m} run={run} disabled={disabled} /> : <MediaVolume media={m} run={run} disabled={disabled} />}
-      <PlaysOn media={m} run={run} disabled={disabled} speakers={speakers} manage={manage} onChanged={onChanged} />
+      <PlaysOn media={m} run={run} disabled={disabled} speakers={speakers} connect={connect} manage={manage} onChanged={onChanged} />
     </div>
   );
 }

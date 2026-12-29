@@ -374,7 +374,7 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
       ))}
     </dl>
   );
-  const mediaPanel = player && <MediaPanel media={player} run={media} disabled={disabled} speakers={device.speakers}
+  const mediaPanel = player && <MediaPanel media={player} run={media} disabled={disabled} speakers={device.speakers} connect={integration.provider === "spotify" ? `/api/management/integrations/${integration.id}/connect` : undefined}
     search={integration.provider === "spotify" && player.supports.length > 0 && <SongSearch url={`/api/management/integrations/${integration.id}/songs?`} onPick={playSong} />}
     manage={integration.provider === "spotify" && edit ? `/api/management/integrations/${integration.id}/players` : undefined} onChanged={() => reload(true)} />;
   const speaker = isSpeaker(device);

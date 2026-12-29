@@ -154,7 +154,7 @@ async function apiError(res: Response): Promise<string> {
   return message ? `Spotify: ${message}` : `Spotify answered HTTP ${res.status}`;
 }
 
-async function call(i: Integration, method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<unknown> {
+export async function call(i: Integration, method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<unknown> {
   // Asked to wait: asking again before that only makes it longer
   const rest = waits.get(i.id);
   if (rest && rest.until > Date.now()) throw new Error(rest.why);
@@ -176,8 +176,8 @@ async function call(i: Integration, method: "GET" | "PUT" | "POST", path: string
 }
 
 interface SpotifyImage { url: string; width?: number | null }
-interface ConnectDevice { id: string | null; name: string; type: string; is_active: boolean; is_restricted?: boolean; volume_percent: number | null; supports_volume?: boolean }
-interface Playback {
+export interface ConnectDevice { id: string | null; name: string; type: string; is_active: boolean; is_restricted?: boolean; volume_percent: number | null; supports_volume?: boolean }
+export interface Playback {
   device?: ConnectDevice;
   shuffle_state?: boolean;
   repeat_state?: "off" | "track" | "context";

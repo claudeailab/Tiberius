@@ -642,4 +642,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Tiberius keeps the video of all your cameras open, not only of those on dashboards, so it is there wherever you look. To open one only when someone looks, turn off Show at once on its page, under Device info. Works with Reolink cameras that aren't on a battery, and any camera with an RTSP address.",
     image: "camera-ready",
   },
+  {
+    date: "2026-12-29",
+    title: "HomePods join Spotify in one go",
+    description: "After signing in to Spotify, press Connect: Spotify opens and a song starts there. Choose the HomePod from its devices, and the music goes on there. Several HomePods are ticked off in one window. No Spotify on the computer? Scan the code with your phone. Needed once for each HomePod.",
+    image: "homepod-connect",
+  },
 ];

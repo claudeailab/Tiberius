@@ -350,6 +350,9 @@ export interface Song { play: string; kind: "song" | "artist" | "album" | "playl
 
 // Spotify: how far a HomePod is as one of its speakers
 export interface Speaker { name: string; state: "ready" | "pair" | "wait" | "problem"; text: string }
+// While HomePods are connected to Spotify for the first time: waiting for its app to open, a song plays there, or one must be
+// started by hand (null: not under way)
+export interface ConnectInfo { phase: "open" | "playing" | "press" | null; speakers: Speaker[] }
 
 // Spotify's players that were removed here, by name (Spotify may give one a new id), and the speakers that can play along (ms later than the HomePod)
 export interface PlayersInfo { removed: string[]; speakers: { ref: string; name: string; later: number }[] }

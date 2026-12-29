@@ -1767,3 +1767,14 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Home Assistant's camera cards (`camera_view: auto`) show a still picture every 10 s, no video: compare the same thing.
 - One held camera: about 2% of a core, 37 to 39 MB resident (17 MB of its own).
 - Spotify: pressing Play already goes on where it last played. Look at what is there before offering it as something new.
+
+## "4 steps, then play a song, then select a player: too much" (v0.1.292)
+
+- The first connection of a HomePod to Spotify keeps one step, choosing it in the Spotify app. The song, the player and the instructions screen are gone (conventions: HomePods on the Spotify page).
+- Agree on the design before building when the user says "tell me before implementing anything".
+- Tested with a pretend Spotify (`tests/spotify-connect.test.ts`) and the window in a browser. Not checked: a real HomePod and account, and whether the iPhone link opens the list of devices directly.
+
+## "Why are we Matter Test in Apple Home?" (v0.1.292)
+
+- Apple's title is the vendor of the fabric's `adminVendorId`; the line below is our label ("Tiberius"). matter.js uses 0xFFF1, the test vendor, when none is given. Only a vendor ID given out by the CSA changes it. Never use another maker's (Home Assistant's is 0x134B).
+- A new ID counts for a new fabric only: a change means that every device is paired again, or its fabric is updated. Plan that before setting one.

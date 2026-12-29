@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ListMusic, Trash2 } from "lucide-react";
 import { failed } from "@/components/integrations/device-ui";
-import { PairSteps } from "@/components/integrations/PairSteps";
+import { ConnectHomePods } from "@/components/integrations/ConnectHomePods";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Range } from "@/components/ui/range";
@@ -39,13 +39,14 @@ export function PlayerList({ of, value, onChange, disabled, remove }: { of: Play
 }
 const list = (names: string[]) => names.length > 3 ? "The Echo Dots" : new Intl.ListFormat("en").format(names);
 
-// Where it plays: a button with the names, and the list behind it. speakers: Spotify's HomePods that aren't connected to it yet;
-// manage: the address where players are removed and timed (the player's own page); trigger: a dashboard card's own button
-export function PlaysOn({ media: m, run, disabled, speakers = [], manage, onChanged, trigger }: {
-  media: MediaState; run: (key: "source", value: string, label?: string) => unknown; disabled?: boolean; speakers?: Speaker[]; manage?: string; onChanged?: () => void; trigger?: React.ReactNode;
+// Where it plays: a button with the names, and the list behind it. speakers: Spotify's HomePods that aren't connected to it yet, and connect: the address that
+// helps with it; manage: the address where players are removed and timed (the player's own page); trigger: a dashboard card's own button
+export function PlaysOn({ media: m, run, disabled, speakers = [], connect, manage, onChanged, trigger }: {
+  media: MediaState; run: (key: "source", value: string, label?: string) => unknown; disabled?: boolean; speakers?: Speaker[]; connect?: string; manage?: string; onChanged?: () => void; trigger?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
+  // Those that wait when the window opens stay in it until all are ticked off
+  const [joining, setJoining] = useState<Speaker[]>([]);
   const [info, setInfo] = useState<PlayersInfo | null>(null);
   const [drag, setDrag] = useState<{ ref: string; ms: number } | null>(null);
   useEffect(() => {
@@ -74,7 +75,7 @@ export function PlaysOn({ media: m, run, disabled, speakers = [], manage, onChan
   };
 
   return (
-    <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) setAsked(null); }}>
+    <Dialog open={open} onOpenChange={o => { setOpen(o); setJoining(o ? speakers : []); }}>
       <DialogTrigger asChild>
         {trigger ?? <Button variant="outline" disabled={disabled} aria-label={`${MEDIA_LABELS.source}: ${name ?? "not chosen"}`} className="h-auto min-h-9 w-full py-2 justify-start gap-2 whitespace-normal text-left font-normal"><ListMusic aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 wrap-anywhere">{name ?? "Choose where it plays"}</span></Button>}
       </DialogTrigger>
@@ -82,17 +83,10 @@ export function PlaysOn({ media: m, run, disabled, speakers = [], manage, onChan
         <DialogHeader><DialogTitle>{MEDIA_LABELS.source}</DialogTitle><DialogDescription className={cn(options.length > 0 && "sr-only")}>{options.length ? "Tick where it plays." : "Spotify lists no player now. Open it on one."}</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-5">
           {options.length > 0 && <PlayerList of={of} value={m.source ?? ""} disabled={disabled} onChange={(v, l) => run("source", v, l)} remove={info ? gone => setRemoved([...new Set([...info.removed, gone])]) : undefined} />}
-          {speakers.length > 0 && (
+          {connect && joining.length > 0 && (
             <section>
               <h3 className="font-semibold">Not connected to Spotify yet</h3>
-              <ul>
-                {speakers.map(s => (
-                  <li key={s.name} className="border-b border-border py-2 text-sm last:border-b-0">
-                    <div className="flex items-center justify-between gap-3"><span className="min-w-0 font-medium wrap-anywhere">{s.name}</span>{s.state === "pair" && asked !== s.name && <Button size="sm" variant="outline" onClick={() => setAsked(s.name)}>Connect</Button>}</div>
-                    {(s.state !== "pair" || asked === s.name) && <div className={cn("mt-1.5", s.state === "problem" ? "text-destructive" : "text-muted-foreground")}>{s.state === "pair" ? <PairSteps name={s.name} /> : s.text}</div>}
-                  </li>
-                ))}
-              </ul>
+              <ConnectHomePods url={connect} known={joining} onChanged={onChanged} onDone={() => setOpen(false)} />
             </section>
           )}
           {!!info?.speakers.length && (
