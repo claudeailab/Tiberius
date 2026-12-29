@@ -293,7 +293,8 @@ const STEP = 2, ANSWERS = 3000;
 function asAsked(l: Link, built: ReturnType<typeof esphomeDevice>) {
   const { asked } = l, { media } = built, said = media?.volume;
   if (!asked || said === undefined) return media;
-  const near = Math.abs(said - asked.volume) <= STEP && (said > 0 || asked.volume === 0), early = Date.now() - asked.at < ANSWERS;
+  const sent = asked.volume && Math.max(asked.volume, built.least ?? 0);   // 1 % is its first step, 3 %
+  const near = Math.abs(said - sent) <= STEP && (said > 0 || asked.volume === 0), early = Date.now() - asked.at < ANSWERS;
   if (said !== asked.said && !(near && (early || asked.said === undefined))) { if (!early) l.asked = undefined; return media; }
   asked.said = said;
   built.controls = built.controls.map(c => c.type === "number" && c.key === mediaKey("volume") ? { ...c, value: asked.volume } : c);

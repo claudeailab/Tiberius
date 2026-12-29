@@ -1,5 +1,6 @@
 "use client";
 
+import { deviceHref } from "@/lib/integrations/href";
 import Link from "next/link";
 import { acText } from "@/lib/integrations/ac";
 import { useState } from "react";
@@ -20,10 +21,6 @@ export interface DeviceItem { integration: IntegrationSummary; device: Device }
 
 export const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
-// One page per device: the integration's number, then the device's own id
-export function deviceHref(integrationNumber: number, deviceId: string) {
-  return `/devices/${integrationNumber}-${encodeURIComponent(deviceId)}`;
-}
 
 export { countOf, isOn, powerSwitchesOf, stateText, switchesOf } from "@/lib/integrations/state";
 

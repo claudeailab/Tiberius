@@ -80,7 +80,7 @@ export function mediaControls(m: MediaState): DeviceControl[] {
   for (const k of ["play", "pause", "previous", "next"] as const) if (has(k)) c.push({ type: "button", key: mediaKey(k), label: MEDIA_LABELS[k] });
   if (has("volume")) c.push({ type: "number", key: mediaKey("volume"), label: m.also?.length ? `Volume of ${leadName(m)}` : MEDIA_LABELS.volume, value: m.volume ?? null, min: 0, max: 100, step: 1, unit: "%" });
   // Listed as soon as several can be chosen: a flow or scene may choose them and set this next
-  if (has("volume") && m.speakers) c.push({ type: "number", key: ALL_VOLUMES, label: "Volume of all speakers", value: loudest(m), min: 0, max: 100, step: 1, unit: "%" });
+  if (has("volume") && (m.speakers || m.also?.length)) c.push({ type: "number", key: ALL_VOLUMES, label: "Volume of all speakers", value: loudest(m), min: 0, max: 100, step: 1, unit: "%" });
   for (const a of m.also ?? []) if (a.volume !== null) c.push({ type: "number", key: alsoKey(a.ref), label: `Volume of ${a.name}`, value: a.volume, min: 0, max: 100, step: 1, unit: "%" });
   if (has("seek") && m.duration) c.push({ type: "number", key: mediaKey("seek"), label: MEDIA_LABELS.seek, value: null, min: 0, max: Math.round(m.duration), step: 1, unit: "s" });
   if (has("shuffle")) c.push({ type: "switch", key: mediaKey("shuffle"), label: MEDIA_LABELS.shuffle, on: !!m.shuffle });

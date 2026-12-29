@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useAccess } from "@/components/AccessProvider";
-import { MENU_PAGES } from "@/lib/nav";
+import { MENU_PAGES, seesNotices } from "@/lib/nav";
 import { may } from "@/lib/permissions";
 import { isKnown, readPage } from "@/lib/page-memory";
 
@@ -17,7 +17,7 @@ export function PagesReady() {
     const timer = setTimeout(async () => {
       for (const { page, section } of MENU_PAGES) {
         if (closed) return;
-        if (page && !isKnown(page) && (!section || may(access, section))) await readPage(page);
+        if (page && !isKnown(page) && (!section || may(access, section)) && (page !== "notifications" || seesNotices(access))) await readPage(page);
       }
     }, START);
     return () => { closed = true; clearTimeout(timer); };

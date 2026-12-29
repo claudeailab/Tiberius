@@ -1,6 +1,7 @@
 // What the voice assistant is told about the home, and what it may do in it
 import { buildScene, sceneDevices, type SceneDevices } from "@/lib/automations/scene-build";
 import type { FlowGraph } from "@/lib/automations/flow-types";
+import { areaSends, groupSends, type GroupDo } from "@/lib/automations/group";
 import { getFlow, listFlows } from "@/lib/automations/flows";
 import { testFlow } from "@/lib/automations/engine";
 import { getScene, listScenes, runScene } from "@/lib/automations/scenes";
@@ -121,10 +122,15 @@ const sceneAsks = async (h: HomeNow, id: number) => (await getScene(id))?.action
 // Whether a flow would do such a thing by itself
 export async function flowAsks(h: HomeNow, cards: FlowGraph["cards"], depth = 0): Promise<boolean> {
   for (const { type, params } of cards) {
-    const p = params as { device?: string; key?: string; scene?: number; flow?: number };
+    const p = params as { device?: string; devices?: string[]; do?: string; area?: number; what?: string; on?: boolean; key?: string; scene?: number; flow?: number };
     if (type === "device_set") {
       const d = h.devices.get(p.device ?? "")?.device;
       if (d && letsIn(d, d.controls.find(c => c.key === p.key)?.label ?? "")) return true;
+    }
+    const several = type === "group_set" ? p.devices ?? [] : type === "area_power" && p.area ? h.areas.find(a => a.id === p.area)?.devices ?? [] : [];
+    for (const ref of several) {
+      const d = h.devices.get(ref)?.device, sends = !d ? [] : type === "area_power" ? areaSends(d, p.what ?? "", !!p.on) : groupSends(d, p.do === "toggle" ? "on" : p.do as GroupDo);
+      if (d && sends.some(s => letsIn(d, s.control.label))) return true;
     }
     if (type === "scene" && p.scene && await sceneAsks(h, p.scene)) return true;
     if (type === "flow_run" && p.flow && depth < 5 && await flowAsks(h, (await getFlow(p.flow))?.graph.cards ?? [], depth + 1)) return true;

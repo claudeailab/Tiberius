@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/BrandMark";
 import { WebappBrandText } from "@/components/WebappBrandText";
 import { Spinner } from "@/components/ui/spinner";
-import { fetchWhole, HOME, PAGE_PARENTS, PAGE_TITLES } from "@/lib/nav";
+import { fetchWhole, HOME, NOTICES, PAGE_PARENTS, PAGE_TITLES } from "@/lib/nav";
+import { NoticeCount } from "@/components/NoticeCount";
 import { useNavPath } from "@/lib/use-nav-path";
 import { standalone } from "@/lib/standalone";
 
@@ -47,7 +48,7 @@ function movesSideways(target: Element, page: Element) {
 // the large title has scrolled away (with a back button on pages below a tab or a page), and a floating glass tab bar that shrinks
 // to the current tab while scrolling down. Pages slide in when going deeper and back when going up; tab switches are
 // instant, as on iOS. Hidden from md (globals.css), where the sidebar takes over.
-export function MobileShell({ onTalk }: { onTalk?: () => void }) {
+export function MobileShell({ notices, onTalk }: { notices: boolean; onTalk?: () => void }) {
   const path = usePathname();
   const router = useRouter();
   const nav = useNavPath();
@@ -56,10 +57,10 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
     { href: "/management", label: "Management", icon: Briefcase },
     { href: "/account", label: "Account", icon: CircleUserRound },
   ];
-  // What's New is below Account, every other page below Management
+  // What's New is below Account, Notifications below Home, every other page below Management
   const isTab = tabs.some(t => t.href === path);
   const tab = isTab ? tabs.find(t => t.href === path)!
-    : path === "/whats-new" ? tabs[2] : tabs[1];
+    : path === "/whats-new" ? tabs[2] : path === NOTICES.href ? tabs[0] : tabs[1];
   // The back button goes one level up: to the page above when it has a title (Security → a person), else to the tab. A device
   // opened from the Integrations page or from an integration goes back there
   const [trail, setTrail] = useState({ path, from: "" });
@@ -236,6 +237,12 @@ export function MobileShell({ onTalk }: { onTalk?: () => void }) {
           >
             {title}
           </p>
+          {notices && path !== NOTICES.href && (
+            <Link href={NOTICES.href} prefetch={fetchWhole(NOTICES.href)} aria-label={NOTICES.label} className="press relative ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/80">
+              <NOTICES.icon className="h-6 w-6" strokeWidth={1.75} />
+              <NoticeCount className="absolute top-0.5 right-0" />
+            </Link>
+          )}
         </div>
         {(pull > 0 || refreshing) && (
           <div aria-hidden className="pull-indicator" style={{ opacity: refreshing ? 1 : pull }}>

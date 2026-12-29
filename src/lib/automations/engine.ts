@@ -6,11 +6,11 @@ import { describeError } from "@/lib/errors";
 import { calendarDateIn, clockIn, formatCalendarDate, formatTimeOfDay } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { getIntegration } from "@/lib/integrations/store";
-import { loadDevices } from "@/lib/integrations";
+import { loadAllDevices, loadDevices } from "@/lib/integrations";
 import { devices as hubDevices, subscribe, watch } from "@/lib/integrations/hub";
 import { onMqttMessage, sendMqtt, topicMatches, wantMqttTopics } from "@/lib/integrations/mqtt";
 import { controlDevice } from "@/lib/integrations/control";
-import { powerSwitchesOf } from "@/lib/integrations/state";
+import { isNetworkClient, isOn } from "@/lib/integrations/state";
 import type { Device } from "@/lib/integrations/types";
 import { getScene, runScene } from "./scenes";
 import { listAreas } from "@/lib/location/areas";
@@ -18,11 +18,12 @@ import { isIn, onMoved } from "@/lib/location/people";
 import { flowPhones, notifyFlow } from "@/lib/notifications/push";
 import { writeNotification } from "./ai-notify";
 import { isDue } from "./due";
+import { areaSends, groupSends, type GroupDo, type Send } from "./group";
 import { homeSun } from "@/lib/integrations/weather";
 import { getFlow, listFlows, recordRun, setFlowEnabled } from "./flows";
 import { keep, tidyMemory, variable } from "./memory";
 import {
-  CARD_TYPES, compare, deviceValues, fillText, numberOf, outputsOf, spanText, textUses, valueText, variableKey, variableNow,
+  CARD_TYPES, compare, deviceValues, fillText, numberOf, outputsOf, spanText, startsOf, textUses, valueText, variableKey, variableNow,
   type COMPARE, type DeviceValue, type FlowCard, type FlowRun, type FlowSummary, type TextValue,
 } from "./flow-types";
 
@@ -383,7 +384,8 @@ export async function runFlow(f: FlowSummary, from: string[], trigger: string, {
       const said = () => outputsOf(c).find(o => o.id === way)?.label;
       try {
         way = c.type === "choose" ? await chosen(c.params, run.device) : await check(c, run) ? "yes" : "no";
-        log.push(`${label}: ${said()}`);
+        const { what, now } = await asked(c, run);
+        log.push(`${what}: ${said()}${now === undefined ? "" : ` (now ${now})`}`);
       } catch (err) { log.push(`${label}: ${describeError(err)} → ${said()}`); }
       return follow([c.id], way);
     }
@@ -408,7 +410,8 @@ export async function runFlow(f: FlowSummary, from: string[], trigger: string, {
   }
 
   g.runs.add(run);
-  try { await follow(from); await settle(); } finally { g.runs.delete(run); }
+  const isWhen = (id: string) => CARD_TYPES[cards.get(id)!.type].kind === "when";
+  try { await Promise.all([follow(from.filter(isWhen)), ...from.filter(id => !isWhen(id)).map(id => visit(cards.get(id)!, 0))]); await settle(); } finally { g.runs.delete(run); }
   const result: FlowRun["result"] = failed ? "failed" : acted ? "ok" : "stopped";
   const detail = log.join("\n") || "Nothing is joined to the card that started it";
   await recordRun(f.id, trigger, result, detail, startedAt).catch(err => console.error(`[flows] ${f.name}: run not saved: ${describeError(err)}`));
@@ -473,6 +476,15 @@ async function check(c: FlowCard, { flow, device }: Run): Promise<boolean> {
   }
 }
 
+// What a check looked at and what it found, for the log: "Hall: Door is Open: No (now Closed)"
+const OPS: Record<string, string> = { is: "is", is_not: "is not", above: "is above", below: "is below" };
+async function asked({ type, params: p }: FlowCard, { device }: Run): Promise<{ what: string; now?: string }> {
+  const { label } = CARD_TYPES[type];
+  if (type !== "device_is" && type !== "variable_is" && type !== "choose") return { what: label };
+  const v = await valueOf(p, device), what = typeof p.name === "string" ? p.name : `${(await device(p.device)).name}: ${v.label}`;
+  return { what: type === "choose" ? what : `${what} ${OPS[String(p.op)] ?? ""} ${String(p.value)}`, now: v.value === null ? "unknown" : v.unset ? "off" : valueText(v, v.value) };
+}
+
 // Until what the card says is so; false: it took too long
 async function waitUntil(c: FlowCard, run: Run): Promise<boolean> {
   const p = c.params as Record<string, unknown>, patience = p.limit ? Number(p.limit) * 1000 : undefined, stays = Number(p.stays ?? 0);
@@ -500,6 +512,28 @@ async function filled(p: Record<string, unknown>, run: Run, texts: string[]): Pr
     known.set(v.name, !is || is.value === null ? "unknown" : is.unset ? "off" : valueText(is, is.value));
   }
   return known;
+}
+
+// Several devices at once: what was done, in words. every: each of them was chosen, so one that can't do it is said
+async function tellAll({ by, device }: Run, refs: string[], sends: (d: Device) => Send[], done: string, every = false): Promise<string> {
+  const errors: string[] = [], away: string[] = [];
+  let told = 0;
+  await Promise.all(refs.map(async ref => {
+    const { integrationId, deviceId } = splitRef(ref), d = await device(ref).catch(() => null), known = d ?? hubDevices(integrationId)?.devices.find(x => x.id === deviceId);
+    const what = known ? sends(known) : [];
+    if (!what.length) { if (every) errors.push(known ? `${known.name} can't do that` : "a device wasn't found"); return; }
+    if (!d?.online) { away.push(known!.name); return; }
+    const i = await getIntegration(integrationId);
+    if (!i) return;
+    touch(ref);
+    try {
+      for (const s of what) await controlDevice(i, { deviceId: d.id, deviceName: d.name, key: s.control.key, label: s.control.label, value: s.value, valueLabel: s.valueLabel }, by);
+      told++;
+    } catch (err) { errors.push(`${d.name}: ${describeError(err)}`); }
+  }));
+  const text = `${told} device${told === 1 ? "" : "s"} ${done}${away.length ? `; not reached: ${away.join(", ")}` : ""}`;
+  if (errors.length || (!told && away.length)) throw new Error([...errors, text].join("; "));
+  return text;
 }
 
 async function act(c: FlowCard, run: Run): Promise<string> {
@@ -533,28 +567,17 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       return `${d.name}: ${control.label}${value === undefined ? " pressed" : ` → ${valueLabel ?? (typeof value === "boolean" ? (value ? "on" : "off") : value)}`}`;
     }
     case "area_power": {
-      const area = (await listAreas()).find(a => a.id === p.area);
+      const area = p.area ? (await listAreas()).find(a => a.id === p.area) : { name: "Whole home", devices: (await loadAllDevices()).flatMap(g => g.devices.filter(d => !isNetworkClient(d)).map(d => `${g.integration.id}:${d.id}`)) };
       if (!area) throw new Error("The area was removed");
-      const kinds = p.what === "lights" ? ["light"] : p.what === "switches" ? ["switch", "plug"] : ["light", "switch", "plug"];
-      let changed = 0;
-      const errors: string[] = [], away: string[] = [];
-      await Promise.all(area.devices.map(async ref => {
-        const { integrationId, deviceId } = splitRef(ref);
-        const d = await device(ref).catch(() => null), known = d ?? hubDevices(integrationId)?.devices.find(x => x.id === deviceId);
-        if (!known || !kinds.includes(known.kind)) return;
-        if (!d?.online) { away.push(known.name); return; }
-        const i = await getIntegration(integrationId);
-        if (!i) return;
-        touch(ref);
-        // Every switch is told, also one that seems right already: what is known of it can be minutes old
-        for (const s of powerSwitchesOf(d)) {
-          try { await controlDevice(i, { deviceId: d.id, deviceName: d.name, key: s.key, label: s.label, value: p.on as boolean }, by); if (s.on !== p.on) changed++; }
-          catch (err) { errors.push(`${d.name}: ${describeError(err)}`); }
-        }
-      }));
-      const missed = away.length ? `; not reached: ${away.join(", ")}` : "";
-      if (errors.length) throw new Error(errors.join("; ") + missed);
-      return `${area.name}: ${changed} turned ${p.on ? "on" : "off"}${missed}`;
+      const on = p.on as boolean;
+      return `${area.name}: ${await tellAll(run, area.devices, d => areaSends(d, String(p.what), on), `turned ${on ? "on" : "off"}`)}`;
+    }
+    case "group_set": {
+      const refs = p.devices as string[];
+      let to = p.do as GroupDo | "toggle";
+      if (to === "toggle") to = (await Promise.all(refs.map(ref => device(ref).catch(() => null)))).some(d => d && isOn(d)) ? "off" : "on";
+      const act = to, said = act === "on" ? `turned on${p.level ? ` at ${p.level} %` : ""}` : act === "off" ? "turned off" : act === "open" ? "opened" : "closed";
+      return `${p.name || "Group"}: ${await tellAll(run, refs, d => groupSends(d, act, p.level as number | undefined), said, true)}`;
     }
     case "scene": {
       const scene = await getScene(p.scene as number);
@@ -591,8 +614,8 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       const target = await getFlow(p.flow as number);
       if (!target) throw new Error("The flow was removed");
       if (!target.enabled) throw new Error(`Flow ${target.name} is off`);
-      const starts = target.graph.cards.filter(x => x.type === "manual").map(x => x.id);
-      if (!starts.length) throw new Error(`Flow ${target.name} has no "This flow is started" card`);
+      const starts = startsOf(target.graph);
+      if (!starts.length) throw new Error(`Flow ${target.name} has no action to run`);
       if (p.wait) {
         const { result, detail } = await runFlow(target, starts, `Started by flow ${f.name}`, { depth: depth + 1 });
         if (result === "failed") throw new Error(`Flow ${target.name} failed: ${detail.split("\n").find(l => l.includes("failed")) ?? detail}`);
@@ -611,7 +634,7 @@ async function act(c: FlowCard, run: Run): Promise<string> {
     }
     case "notify": {
       const title = String(p.title ?? ""), message = String(p.message), known = await filled(p, run, [title, message]);
-      const sent = await notifyFlow(fillText(title, known).slice(0, 100), fillText(message, known).slice(0, 500));
+      const sent = await notifyFlow(fillText(title, known).slice(0, 100), fillText(message, known).slice(0, 500), p.to as string[] | undefined);
       return `Notification sent to ${sent} device${sent === 1 ? "" : "s"}`;
     }
     case "web_request": {
@@ -626,27 +649,29 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       return `Sent to ${url.host}: answered ${res.status}`;
     }
     case "ai_notify": {
-      const title = String(p.title ?? ""), phones = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
-      await flowPhones();   // nobody to tell: the AI isn't asked
+      const title = String(p.title ?? ""), to = p.to as string[] | undefined, phones = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
+      await flowPhones(to);   // nobody to tell: the AI isn't asked
       let words: string;
       try { words = await writeNotification({ ai: Number(p.ai ?? 0), instructions: String(p.instructions), flow: f.name, trigger: run.trigger, steps: [...run.log] }); }
       catch (err) {
         // What happened is told all the same, in plain words
-        const sent = await notifyFlow(title || f.name, run.trigger);
+        const sent = await notifyFlow(title || f.name, run.trigger, to);
         throw new Error(`the AI didn't write it: ${describeError(err)}. “${run.trigger}” was sent to ${phones(sent)} instead`);
       }
-      return `Notification sent to ${phones(await notifyFlow(title, words))}: “${words}”`;
+      return `Notification sent to ${phones(await notifyFlow(title, words, to))}: “${words}”`;
     }
     default: throw new Error("Not an action");
   }
 }
 
-// Test: from its "This flow is started" cards, or from every When card when none of those leads anywhere
+// Test, and a flow started by voice
 export async function testFlow(flowId: number, trigger: string) {
   const f = await getFlow(flowId);
   if (!f) return null;
-  const when = f.graph.cards.filter(c => CARD_TYPES[c.type].kind === "when");
-  if (!when.length) return { result: "stopped" as const, detail: "The flow has no When card" };
-  const joined = when.filter(c => f.graph.wires.some(w => w.from === c.id)), manual = joined.filter(c => c.type === "manual");
-  return runFlow(f, (manual.length ? manual : joined).map(c => c.id), trigger, { test: true });
+  const starts = startsOf(f.graph), kindOf = (id: string) => CARD_TYPES[f.graph.cards.find(c => c.id === id)!.type].kind;
+  if (!starts.length) return { result: "stopped" as const, detail: "It has no action yet. Add a Then card" };
+  const done = await runFlow(f, starts, trigger, { test: true });
+  // It did what its cards say, but nothing leads to them: said, or it would seem to work
+  const alone = kindOf(starts[0]) !== "when" && f.graph.cards.some(c => CARD_TYPES[c.type].kind === "when");
+  return alone ? { ...done, detail: `${done.detail}\nThe When card isn't joined to these cards, so it won't start them. Drag a line from its dot` } : done;
 }

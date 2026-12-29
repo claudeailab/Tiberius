@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Mic, Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAccess } from "@/components/AccessProvider";
-import { HOME, fetchWhole, sectionsFor, type NavItem } from "@/lib/nav";
+import { HOME, NOTICES, fetchWhole, sectionsFor, seesNotices, type NavItem } from "@/lib/nav";
 import { useNavPath } from "@/lib/use-nav-path";
 import { WebappBrandText } from "@/components/WebappBrandText";
 import { BrandMark } from "@/components/BrandMark";
@@ -13,6 +13,7 @@ import { AccountMenu } from "@/components/AccountMenu";
 import { CommandPalette, type PaletteItem } from "@/components/CommandPalette";
 import { MobileShell } from "@/components/MobileShell";
 import { VoiceSheet } from "@/components/voice/VoiceSheet";
+import { NoticeCount } from "@/components/NoticeCount";
 import { useVoice } from "@/components/voice/use-voice";
 
 interface Props {
@@ -28,7 +29,7 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const isMac = useSyncExternalStore(() => () => {}, () => /Mac|iPhone|iPad/.test(navigator.platform), () => false);
 
-  const sections = sectionsFor(useAccess());
+  const access = useAccess(), sections = sectionsFor(access), notices = seesNotices(access);
 
   // On a low screen the rows sit closer, so that the whole menu shows without scrolling
   const navLink = (item: NavItem) => {
@@ -40,21 +41,22 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
         prefetch={fetchWhole(item.href)}
         onClick={press(item.href)}
         className={cn(
-          "ui-nav-item group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors [@media(max-height:48rem)]:py-1",
+          "ui-nav-item group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors [@media(max-height:53rem)]:py-1",
           active ? "nav-active font-medium" : "text-muted-foreground hover:bg-accent hover:text-foreground"
         )}
       >
         <item.icon className={cn("h-4 w-4 shrink-0", active ? "nav-active-icon" : "opacity-70 group-hover:opacity-100")} />
         {item.label}
+        {item === NOTICES && <NoticeCount className="ml-auto" />}
       </Link>
     );
   };
 
   const navList = () => (
     <>
-      {navLink(HOME)}
+      <div className="flex flex-col gap-px">{navLink(HOME)}{notices && navLink(NOTICES)}</div>
       {sections.map(section => (
-        <div key={section.title} className="mt-4 [@media(max-height:48rem)]:mt-2">
+        <div key={section.title} className="mt-4 [@media(max-height:53rem)]:mt-2">
           <p className="ui-nav-section px-2.5 pb-1 text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{section.title}</p>
           <div className="flex flex-col gap-px">
             {section.items.map(item => navLink(item))}
@@ -66,6 +68,7 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
 
   const paletteItems: PaletteItem[] = [
     { group: "Pages", ...HOME },
+    ...(notices ? [{ group: "Pages", ...NOTICES }] : []),
     ...sections.flatMap(section => section.items.map(item => ({ group: section.title, ...item }))),
     ...(user.isAdmin ? [{ group: "Account", href: "/whats-new", label: "What's New", icon: Sparkles }] : []),
   ];
@@ -95,7 +98,7 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
           )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 flex flex-col [@media(max-height:48rem)]:py-2">
+        <nav className="flex-1 overflow-y-auto p-3 flex flex-col [@media(max-height:53rem)]:py-2">
           {navList()}
         </nav>
 
@@ -104,7 +107,7 @@ export default function AppSidebar({ user, voice: canTalk }: Props) {
         </div>
       </aside>
 
-      <MobileShell onTalk={canTalk ? voice.start : undefined} />
+      <MobileShell notices={notices} onTalk={canTalk ? voice.start : undefined} />
       <VoiceSheet voice={voice} />
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} pages={paletteItems} />

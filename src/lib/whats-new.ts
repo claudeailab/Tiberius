@@ -110,12 +110,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     image: "floorplan-3d",
   },
   {
-    date: "2026-12-27",
-    title: "The iPhone app notifies you",
-    description: "At home or away, without an HTTPS address, and encrypted for your iPhone alone. Choose what you are told in the app, or let a flow send it: AI can write the message from what happened, which needs Anthropic or OpenAI in Integrations. A second home with Tiberius fits in the same app.",
-    image: "notifications-app",
-  },
-  {
     date: "2026-12-28",
     title: "Build by asking",
     description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices. Ask for changes, attach a file, undo, or edit by hand. It needs Anthropic or OpenAI in Integrations.",
@@ -222,5 +216,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "The AI remembers how you like it",
     description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, on each of their pages, lists what it remembers: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic or OpenAI in Integrations.",
     image: "memory",
+  },
+  {
+    date: "2026-12-29",
+    title: "The iPhone app notifies you",
+    description: "At home or away, without an HTTPS address, and encrypted for your iPhone alone. Choose what you are told in the app, or let a flow send it, to everyone or only to who you choose: AI can write the message from what happened, which needs Anthropic or OpenAI in Integrations. A second home with Tiberius fits in the same app.",
+    image: "notifications-app",
+  },
+  {
+    date: "2026-12-29",
+    title: "Notifications in one place",
+    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to open what it is about, or dismiss it. Earlier keeps the last 30 days.",
+    image: "notices",
   },
 ];

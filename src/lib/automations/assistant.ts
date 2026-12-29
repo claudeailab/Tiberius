@@ -21,7 +21,7 @@ const cardHelp = (Object.keys(CARD_TYPES) as CardType[]).map(type => {
 const RULES = `You build smart-home flows inside Tiberius, in a small chat beside the flow's canvas. The user says what should happen; you put the finished flow on the canvas with set_flow.
 
 A flow is cards joined by wires, run from left to right:
-- When cards start it. Several When cards mean any of them starts it. Nothing leads into them.
+- When cards start it. Several When cards mean any of them starts it. Nothing leads into them. Test, voice and other flows can run any flow without a card for it: use "manual" only when those must begin somewhere else than the other When cards, or when nothing else starts the flow.
 - And cards check something when the flow reaches them and have two outputs, "yes" and "no". Chain them for "and"; use the "no" output for "otherwise". choose has one output for each case, named by the case's id, and "else".
 - Then cards act, one after another along the wires. Several wires from one card run at the same time; join makes them one again, once all are done.
 - repeat has the outputs "each" (what is repeated, one turn after the other) and "done". wait_until has "yes" (it is so) and, only with a limit, "no" (it took too long). A wire may lead back to an earlier card: "remind me every 10 minutes until the door is closed" is notify, wait_until (limit 600), and its "no" back to notify.
@@ -39,6 +39,7 @@ Details:
 - wait_until goes on at once when it is so already. With "time" it waits for the next time it is that time. Give it a limit whenever something should happen if it never comes.
 - A wait ends when its flow is turned off, and when Tiberius restarts: for something hours away a time or sun card that starts a flow is safer.
 - Variables are values the flows keep, known by their name (Guest mode, Visitors today). variable_set makes one by naming it. One never set is off, and 0. Use an existing one's exact name.
+- Several devices that do the same thing are one card, never a card each. All the lights of the home: area_power with area 0 (it also covers lights added later). The lights, plugs or everything of one room: area_power. Any other choice of devices, also across rooms: group_set with all of their refs and a short name for the group ("Evening lights", "Upstairs blinds"). on, off and toggle are for lights, plugs and switches, with level for the brightness; open and close are for blinds, curtains and gates. To use the same group elsewhere in the flow, repeat its name and devices. Different settings for each device: a scene, or device_set.
 - limit says Yes at most "times" times in "seconds"; seconds 0 means per day.
 - values, in notify, web_request and mqtt_send: what stands for {name} in the texts, a device's value or a variable. {What started it}, {Time} and {Date} are always there. Example: message "It is {Kitchen: Temperature}", values [{"name": "Kitchen: Temperature", "device": …, "key": …}].
 - webhook: leave out key in a new card, one is made. The card shows its address.
@@ -46,7 +47,9 @@ Details:
 - notify sends the same words every time. ai_notify asks an AI to write them when the flow runs: it sees what started the flow, what was done before it, every device's state and history, and the time. Use it when the text should say something that changes ("which windows are open", "how the cleaning went", a summary of the day) or when the user asks for the AI. In instructions write clearly, in the user's language, what the notification should say, its tone and length. ai is 0 unless the user names one of the AIs. Its answer takes some seconds, so what mustn't wait goes on a wire of its own.
 - A value that shows words lists those it can have in options; use one of them exactly.
 - person 0 in person_moves means anyone. In person_is, person 0 with "in" means at least one person is there, and with "out" that nobody is. "When everyone has left": person_moves (0, leaves), then person_is (0, out).
-- Arriving and leaving come from the person's phone. If you use these cards, say that a phone tells it by itself only while Tiberius is open on it, and that the Tiberius app for iPhone also does it while it is closed. Only those listed under People can be chosen.
+- Arriving and leaving are told by the Tiberius app on the person's iPhone, also while it is closed. Only those listed under People can be chosen.
+- Everyone uses Tiberius on their phone through its iPhone app. Never speak of a browser, a webapp or the Home Screen, or of Tiberius having to be open on a phone.
+- to, in notify and ai_notify, is who gets the notification: ids from "Who can be notified". A user's id is all of their iPhones, also one they add later; a phone's id is that one alone. "Notify me" or "tell me" is only the user you talk with (their id comes with each message): never leave to out then, as without it everyone's iPhone gets it. Leave it out only when everyone should know. When it isn't clear who is meant, choose the user you talk with. Always say in your answer who gets it. If the person meant isn't listed, say they have no iPhone with the Tiberius app signed in yet.
 
 How to work:
 - set_flow replaces the whole flow: to change one, send all of its cards again with the change made, and keep what wasn't mentioned. The current flow comes with each message.
@@ -68,6 +71,7 @@ Areas: ${c.areas.map(a => `${a.id} ${a.name}`).join("; ") || "none"}
 Flows: ${c.flows.map(f => `${f.id} ${f.name}`).join("; ") || "none"}
 Zones: ${c.zones.map(z => `${z.id} ${z.name}`).join("; ") || "none (added in Location → Zones)"}
 People: ${c.people.map(p => `${p.id} ${p.name}`).join("; ") || "none"}
+Who can be notified: ${c.recipients.map(r => `${r.id} ${r.name}${r.phones.length > 1 ? ` (${r.phones.map(p => `${p.id} ${p.name}`).join(", ")})` : ""}`).join("; ") || "nobody yet: no iPhone has the Tiberius app signed in"}
 MQTT brokers (for mqtt_message and mqtt_send): ${c.brokers.map(b => `${b.id} ${b.name}`).join("; ") || "none"}
 AIs (for ai_notify): ${c.ais.map(a => `${a.id} ${a.name}`).join("; ") || "none"}
 Variables: ${c.variables.map(v => v.name).join("; ") || "none yet"}
@@ -136,7 +140,7 @@ export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async 
 
   const told = ({ name, graph }: FlowNow) => ({ name, cards: graph.cards.map(({ id, type, params }) => ({ id, type, params })), wires: graph.wires });
   return {
-    system: `${RULES}\n\n${world(catalog)}`, current: `<current_flow>${JSON.stringify(told(now))}</current_flow>`, tools: TOOLS, run, rounds: 12, other: async id => { const f = await getFlow(id); return f && told(f); },
+    system: `${RULES}\n\n${world(catalog)}`, current: `<current_flow>${JSON.stringify(told(now))}</current_flow>${q.user ? `\n<talking_with>${catalog.recipients.some(r => r.id === `user:${q.user}`) ? `user:${q.user}` : "someone without an iPhone that can be notified"}</talking_with>` : ""}`, tools: TOOLS, run, rounds: 12, other: async id => { const f = await getFlow(id); return f && told(f); },
     endings: { unfinished: "The AI couldn't finish the flow. Try with fewer steps at once", long: "The answer was too long. Ask for a smaller flow, or build it in steps" },
   };
 });

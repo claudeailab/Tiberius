@@ -241,3 +241,32 @@ export function HookAddress({ value, onChange }: { value: string; onChange: (key
     </Field>
   );
 }
+
+// Who gets a notification: everyone, or the people and iPhones ticked. A person with one iPhone is one box; ticking a person with
+// several takes all of theirs
+export function SendTo({ catalog, to = [], onChange }: { catalog: Catalog | null; to?: string[]; onChange: (to: string[] | undefined) => void }) {
+  const people = catalog?.recipients ?? [], known = people.flatMap(r => [r.id, ...r.phones.map(p => p.id)]);
+  const tick = (id: string, on: boolean, instead: string[] = []) => {
+    const next = [...to.filter(x => x !== id && !instead.includes(x) && known.includes(x)), ...on ? [id] : []];
+    onChange(next.length ? next : undefined);
+  };
+  const box = (id: string, name: string, on: boolean, change: (on: boolean) => void, className?: string, disabled?: boolean) => (
+    <label key={id} className={cn("flex min-w-0 items-center gap-2.5 py-1 text-sm", disabled ? "opacity-60" : "cursor-pointer", className)}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={e => change(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--color-primary)]" />
+      <span className="min-w-0 wrap-anywhere">{name}</span>
+    </label>
+  );
+  return (
+    <Field label="Who gets it" hint={!catalog ? undefined : !people.length ? <span className="text-destructive">No iPhone has the Tiberius app signed in yet.</span> : !to.length ? "Every iPhone with notifications on." : to.some(x => !known.includes(x)) ? <span className="text-destructive">Someone chosen here was removed. Choose again.</span> : undefined}>
+      <div>
+        {box("all", "Everyone", !to.length, on => { if (on) onChange(undefined); }, undefined, !people.length)}
+        {people.map(r => (
+          <div key={r.id}>
+            {box(r.id, r.name, to.includes(r.id), on => tick(r.id, on, r.phones.map(p => p.id)))}
+            {r.phones.length > 1 && r.phones.map(p => box(p.id, p.name, to.includes(r.id) || to.includes(p.id), on => tick(p.id, on), "ml-7", to.includes(r.id)))}
+          </div>
+        ))}
+      </div>
+    </Field>
+  );
+}

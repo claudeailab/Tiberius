@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { deviceHref, runControl } from "@/components/integrations/device-ui";
+import { runControl } from "@/components/integrations/device-ui";
+import { deviceHref } from "@/lib/integrations/href";
 import type { PeopleNow } from "@/lib/dashboards/people";
 import { withPeople, type DeviceMap } from "@/lib/dashboards/entities";
 import { refKey, type EntityRef } from "@/lib/dashboards/types";

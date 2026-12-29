@@ -107,6 +107,14 @@ function addAis() {
   for (const [provider, name, config] of rows) sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('${provider}', '${name}', '${encrypt(config)}', 'connected')`);
   return Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t")));
 }
+// The Notifications page. Tiberius looks at the real devices every minute and ends what isn't so: add them just before the picture
+const addNotices = () => {
+  const rows = [["alert", "Basement leak sensor: Water leak", "Leak", 4], ["alert", "Bedroom window sensor", "Battery: 9 %", 1500], ["problem", "Garden camera is offline", "It hasn't answered for 10 minutes", 42], ["problem", "Flow Morning coffee failed", "Its last run didn't finish. Runs says why", 190],
+    ["update", "Hallway light", "Firmware 1.7.1 is available", 2900], ["update", "Front door camera", "New firmware is available", 4300], ["update", "Living room speaker", "Firmware 0.24.0 is available", 5800],
+    ["alert", "Kitchen smoke alarm: Smoke", "Detected", 3000, 2980], ["problem", "Music needs attention", "It isn't answering", 6100, 5900], ["problem", "Office plug is offline", "It hasn't answered for 10 minutes", 8800, 8700], ["update", "Kitchen display", "Firmware 2.4.3 is available", 9900, 8600]];
+  sql("DELETE FROM webapp_notices");
+  rows.forEach(([area, title, body, since, ended], n) => sql(`INSERT INTO webapp_notices (fact,area,need,title,body,href,since,ended) VALUES ('shot|${n}|','${area}','devices','${title.replace(/'/g, "''")}','${body.replace(/'/g, "''")}','/devices',NOW() - INTERVAL ${since} MINUTE,${ended ? `NOW() - INTERVAL ${ended} MINUTE` : "NULL"})`));
+};
 const removeAis = () => sql("DELETE FROM webapp_integrations WHERE provider IN ('anthropic', 'openai')");
 
 function sampleRows() {
@@ -1025,6 +1033,13 @@ const scenes = [
       await p.setViewportSize({ width: 1280, height: 800 });
       await p.goto(`${base}/integrations`, { waitUntil: "load" });
       await p.getByRole("button", { name: "Add Integration" }).click();
+    } },
+  { image: "notices", path: "/api/health", admin: true,
+    after: () => sql("DELETE FROM webapp_notices"),
+    async run(p) {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      addNotices();
+      await p.goto(`${base}/notifications`, { waitUntil: "networkidle" });
     } },
   // In the iPhone app, which says that this is the iPhone in the list
   { image: "notifications-app", path: "/api/health", admin: true,

@@ -112,7 +112,7 @@
 			},
 			{
 				"name": "Can do",
-				"text": "Control a device or a whole room, set a scene, wait until something is so, repeat, notify, keep a variable, send a web request or an MQTT message, start, stop or switch another flow."
+				"text": "Control a device, a group of devices, a room or all the lights, set a scene, wait until something is so, repeat, notify, keep a variable, send a web request or an MQTT message, start, stop or switch another flow."
 			},
 			{
 				"name": "Easy to build",
@@ -204,11 +204,11 @@
 		"items": [
 			{
 				"name": "App",
-				"text": "Add it to the Home Screen and it looks and works like an app."
+				"text": "An iPhone app of its own, with Face ID, notifications and more than one home."
 			},
 			{
 				"name": "Notifications",
-				"text": "Your flows notify you in the iPhone app. Tiberius also tells you when a device goes offline or an integration disconnects."
+				"text": "Your flows notify everyone, or only the people you choose, in the iPhone app. Tiberius also tells you when a device goes offline or an integration disconnects."
 			}
 		]
 	},

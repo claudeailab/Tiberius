@@ -3,6 +3,7 @@ import type { IncomingMessage } from "http";
 import type { Duplex } from "stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { listFlows, getFlow, setFlowEnabled } from "@/lib/automations/flows";
+import { startsOf } from "@/lib/automations/flow-types";
 import { listScenes, getScene, runScene } from "@/lib/automations/scenes";
 import { describeError } from "@/lib/errors";
 import { HOME_ASSISTANT } from "@/lib/home-assistant";
@@ -115,7 +116,7 @@ async function carryOut(order: Order, e: Entity, c: Client) {
     if (!flow) throw new Error("The flow was deleted");
     // A flow can wait for hours: the button doesn't
     const { runFlow } = await import("@/lib/automations/engine");
-    void runFlow(flow, flow.graph.cards.filter(x => x.type === "manual").map(x => x.id), `Started by ${c.name}`).catch(err => console.error(`[flows] ${flow.name}: ${describeError(err)}`));
+    void runFlow(flow, startsOf(flow.graph), `Started by ${c.name}`).catch(err => console.error(`[flows] ${flow.name}: ${describeError(err)}`));
   } else if ("enable" in order) {
     await setFlowEnabled(order.enable, order.on);
     await (await import("@/lib/automations/engine")).reloadFlowsSurely();

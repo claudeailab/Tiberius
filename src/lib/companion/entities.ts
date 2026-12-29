@@ -1,7 +1,7 @@
 // Bitfocus Companion knows a home as Home Assistant describes it: entities (light.kitchen, cover.blind) with a state in one
 // word, attributes, and services that change them. Here Tiberius' devices, scenes, flows and areas become that. No Node
 // imports and nothing kept: the same device always gives the same entities
-import { deviceValues, type FlowSummary } from "@/lib/automations/flow-types";
+import { deviceValues, startsOf, type FlowSummary } from "@/lib/automations/flow-types";
 import { settable, type Scene } from "@/lib/automations/scene-types";
 import type { ControlValue } from "@/lib/integrations/control";
 import { acKey } from "@/lib/integrations/ac";
@@ -205,14 +205,14 @@ export function entitiesOf(integrationId: number, d: Device): Entity[] {
   return out;
 }
 
-// Scenes; flows, to turn on or off, and to start when they have a card for that; the lights of each area together
+// Scenes; flows, to turn on or off, and to start; the lights of each area together
 export function homeEntities(scenes: Pick<Scene, "id" | "name">[], flows: Pick<FlowSummary, "id" | "name" | "enabled" | "graph">[]): Entity[] {
   return [
     ...scenes.map((s): Entity => ({ ref: `scene|${s.id}`, domain: "scene", name: s.name, state: "unknown", attributes: {}, can: { turn_on: () => [{ scene: s.id }] } })),
     ...flows.map((f): Entity => ({ ref: `input_boolean|${f.id}`, domain: "input_boolean", name: `Flow ${f.name}`, state: f.enabled ? "on" : "off", attributes: {}, can: {
       turn_on: () => [{ enable: f.id, on: true }], turn_off: () => [{ enable: f.id, on: false }], toggle: () => [{ enable: f.id, on: !f.enabled }],
     } })),
-    ...flows.filter(f => f.graph.cards.some(c => c.type === "manual")).map((f): Entity => ({ ref: `script|${f.id}`, domain: "script", name: f.name, state: "off", attributes: {}, can: { turn_on: () => [{ flow: f.id }] } })),
+    ...flows.filter(f => startsOf(f.graph).length).map((f): Entity => ({ ref: `script|${f.id}`, domain: "script", name: f.name, state: "off", attributes: {}, can: { turn_on: () => [{ flow: f.id }] } })),
   ];
 }
 

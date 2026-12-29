@@ -10,15 +10,16 @@ import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
 import { CARD_TYPES, MAX_CASES, WEEK, numberOf, valueText, type CardType, type Catalog, type DeviceValue, type TextValue } from "@/lib/automations/flow-types";
 import { DevicePick } from "@/components/automations/DevicePick";
+import { GroupInput } from "@/components/automations/GroupInput";
 import { PickMenu } from "@/components/automations/PickMenu";
-import { ClockInput, Days, Field, HookAddress, NumberInput, OptionalWait, SunOffset, TextWithValues, TryIt, ValueInput, VariablePick, WaitInput, variableValue, type Params } from "@/components/automations/card-inputs";
+import { ClockInput, Days, Field, HookAddress, NumberInput, OptionalWait, SendTo, SunOffset, TextWithValues, TryIt, ValueInput, VariablePick, WaitInput, variableValue, type Params } from "@/components/automations/card-inputs";
 import { AI_NEEDED, CARD_ICONS, KIND_STYLE, WAIT_FOR, canSet } from "@/components/automations/flow-ui";
 
 type Case = { id: string; op: string; value: string };
 
 // Cards without settings of their own: what they do
 const NOTES: Partial<Record<CardType, string>> = {
-  manual: "Starts the flow when you press Test, or when a Stream Deck, a voice or another flow starts it.",
+  manual: "Not needed to start a flow by Test, voice, a Stream Deck or another flow. With it, those begin here and not at the other When cards.",
   starts: "Starts the flow about 15 seconds after Tiberius itself has started, when its integrations have connected.",
   join: "Join several cards to this one: the flow goes on from here once, when all that leads here is done. What an And card didn't choose isn't waited for.",
 };
@@ -241,13 +242,14 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       )}
       {type === "area_power" && (
         <>
-          <Field label="Area" hint={catalog && !catalog.areas.length ? "No areas yet: add them in Location → Areas." : undefined}>
-            <PickMenu label="Area" value={params.area as number | undefined} items={(catalog?.areas ?? []).map(a => ({ value: a.id, label: a.name }))} onChange={area => set({ area })} placeholder="Choose an area" />
+          <Field label="Area" hint={params.area === 0 ? "Every light, also one you add later." : undefined}>
+            <PickMenu label="Area" value={params.area as number | undefined} items={[{ value: 0, label: "The whole home", first: true }, ...(catalog?.areas ?? []).map(a => ({ value: a.id, label: a.name }))]} onChange={area => set({ area, ...(area ? {} : { what: "lights" }) })} placeholder="Choose an area" />
           </Field>
-          <Field label="Which"><Segmented value={(params.what as string) ?? "lights"} options={[{ value: "lights", label: "Lights" }, { value: "switches", label: "Switches" }, { value: "all", label: "All" }]} onChange={what => set({ what })} /></Field>
+          {params.area !== 0 && <Field label="Which"><Segmented value={(params.what as string) ?? "lights"} options={[{ value: "lights", label: "Lights" }, { value: "switches", label: "Switches" }, { value: "all", label: "All" }]} onChange={what => set({ what })} /></Field>}
           <Field label="Turn"><Segmented value={params.on ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ on: x === "on" })} /></Field>
         </>
       )}
+      {type === "group_set" && <GroupInput catalog={catalog} params={params} set={set} />}
       {type === "scene" && (
         <Field label="Scene" hint={catalog && !catalog.scenes.length ? "No scenes yet: add them in Automations → Scenes." : undefined}>
           <PickMenu label="Scene" value={params.scene as number | undefined} items={(catalog?.scenes ?? []).map(s => ({ value: s.id, label: s.name }))} onChange={scene => set({ scene })} placeholder="Choose a scene" />
@@ -290,6 +292,7 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onChange
       )}
       {type === "flow_enable" && <Field label="Turn"><Segmented value={params.enabled ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ enabled: x === "on" })} /></Field>}
       {type === "flow_run" && <Field label="Then"><Segmented value={params.wait ? "wait" : "go"} options={[{ value: "go", label: "Go on at once" }, { value: "wait", label: "When it is done" }]} onChange={x => set({ wait: x === "wait" || undefined })} /></Field>}
+      {(type === "notify" || type === "ai_notify") && <SendTo catalog={catalog} to={params.to as string[] | undefined} onChange={to => set({ to })} />}
       {type === "notify" && (
         <>
           <Field label="Title" hint="Empty: the app's name."><Input aria-label="Title" value={String(params.title ?? "")} maxLength={100} onChange={e => set({ title: e.target.value })} /></Field>

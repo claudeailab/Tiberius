@@ -8,6 +8,10 @@ export interface NavItem { href: string; label: string; icon: React.ElementType;
 // The first page: the house as it is now
 export const HOME: NavItem = { href: "/", label: "Home", icon: LayoutDashboard, exact: true, page: "home" };
 
+// What is wrong, new or in need of a look: below Home in the sidebar, the bell in a phone's title bar
+export const NOTICES: NavItem = { href: "/notifications", label: "Notifications", icon: Bell, page: "notifications" };
+export const seesNotices = (access: Access) => may(access, "devices", "integrations", "flows");
+
 const shownTo = (access: Access) => (item: NavItem) => !item.section || may(access, item.section);
 
 // The sections of the desktop sidebar, and of the Management tab's grouped list on a phone
@@ -44,7 +48,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-export const MENU_PAGES: NavItem[] = [HOME, ...SECTIONS.flatMap(s => s.items)];
+export const MENU_PAGES: NavItem[] = [HOME, NOTICES, ...SECTIONS.flatMap(s => s.items)];
 // The pages that have nothing in them that changes: a link to one fetches it whole while the link is on screen, so that a
 // press opens it without the server
 const WHOLE = new Set([...MENU_PAGES.map(i => i.href), "/management", "/account", "/whats-new"]);

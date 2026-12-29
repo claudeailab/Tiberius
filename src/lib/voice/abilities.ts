@@ -70,7 +70,7 @@ const BY_VOICE = `<by_voice>This was said aloud, away from the page, and is pass
 
 async function ask<T>(a: Asker, request: string, about: Question<T>["about"], go: (q: Question<T>) => Promise<void>): Promise<{ words: string; result?: T }> {
   let words = "", problem = "", result: T | undefined;
-  await go({ ai: a.ai, about, before: [], text: BY_VOICE + request, signal: a.signal, send: e => {
+  await go({ ai: a.ai, user: a.user, about, before: [], text: BY_VOICE + request, signal: a.signal, send: e => {
     if (e.type === "text") words = joined(words, e.text);
     else if (e.type === "result") { result = e.result; words = ""; }
     else if (e.type === "status") a.status(e.text === "Getting ready…" ? "Thinking…" : e.text);

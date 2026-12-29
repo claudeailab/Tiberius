@@ -244,6 +244,20 @@ export async function register() {
         \`from_id\` int NULL,
         PRIMARY KEY (\`id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_notices\` (
+        \`id\` int NOT NULL AUTO_INCREMENT,
+        \`fact\` varchar(255) NOT NULL,
+        \`area\` varchar(10) NOT NULL,
+        \`need\` varchar(20) NOT NULL,
+        \`title\` varchar(255) NOT NULL,
+        \`body\` varchar(500) NOT NULL,
+        \`href\` varchar(255) NOT NULL,
+        \`since\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`ended\` timestamp NULL,
+        \`dismissed\` boolean NOT NULL DEFAULT false,
+        PRIMARY KEY (\`id\`),
+        KEY \`webapp_notices_ended\` (\`ended\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_voice_memory\` (
         \`id\` varchar(100) NOT NULL,
         \`user_id\` int NULL,

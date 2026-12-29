@@ -60,6 +60,11 @@ test("one volume for all speakers: they all get the same", () => {
   assert.deepEqual([now.volume, now.also![0].volume], [20, 20]);
 });
 
+test("all speakers can be set as long as one plays along, also when no other can be chosen", () => {
+  const media = { state: "playing", supports: ["volume"], volume: 6, also: [{ ref: "a", name: "A", volume: 10, there: true }] } as unknown as NonNullable<Device["media"]>;
+  assert.ok(mediaControls(media).some(c => c.key === ALL_VOLUMES));
+});
+
 test("each speaker that plays along has its own volume", () => {
   const media = { state: "playing", supports: ["volume", "source"], volume: 20, source: "together:a+7:echo", sources: [], also: [{ ref: "7:echo", name: "Echo Dot", volume: 30, there: true }] } as NonNullable<Device["media"]>;
   assert.equal(mediaControls(media).find(c => c.key === alsoKey("7:echo"))?.label, "Volume of Echo Dot");

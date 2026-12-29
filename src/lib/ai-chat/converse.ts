@@ -10,7 +10,7 @@ import { withMemory } from "./memory";
 import type { TalkAbout } from "./talks";
 import { MAX_MESSAGE, type ChatEvent, type Said } from "./types";
 
-export interface Question<T> { ai: number; about?: { kind: TalkAbout; id: number; follow?: true };   // follow: it follows the memory but doesn't add to it (voice, where nothing shows it)
+export interface Question<T> { ai: number; user?: number; about?: { kind: TalkAbout; id: number; follow?: true };   // follow: it follows the memory but doesn't add to it (voice, where nothing shows it)
   before: Said[]; text: string; send: (e: ChatEvent<T>) => void; signal: AbortSignal; model?: string; effort?: string }   // model, effort: instead of the integration's own
 export interface Subject extends Pick<AiQuestion, "tools" | "run" | "rounds" | "pictures" | "web"> {
   system: string;

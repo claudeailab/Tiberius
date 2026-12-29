@@ -1,12 +1,26 @@
 ---
 title: Notifications
-description: Get notifications on your iPhone, and test them.
-tableOfContents: false
+description: See what needs a look in Tiberius, and get notifications on your iPhone.
 ---
 import { Steps } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 
-Notifications come to the [iPhone app](../iphone/), at home or away. A browser doesn't get them, nor does Tiberius on the Home Screen.
+## In Tiberius
+
+**Notifications**, below **Home**, or the bell at the top on a phone, lists what is so now. The number says how many.
+
+<Shot name="notices" alt="The Notifications page, with alerts, problems and updates" />
+
+- **Alerts:** a leak, smoke or gas, a device that reports a fault, a low battery.
+- **Problems:** a device that has been offline for 10 minutes, an integration that stopped answering or whose sign-in ends within two weeks, a flow whose last run failed.
+- **Updates:** new firmware for a device that tells about it, and a new version of Tiberius.
+- **Earlier:** what is over or dismissed, for 30 days.
+
+Press one to open what it is about. **✕** dismisses it for everyone, until it happens again. Everyone sees only what they have [access](../../setup/users/) to: devices, integrations or flows.
+
+## On your iPhone
+
+Notifications come to the [iPhone app](../iphone/), at home or away.
 
 <Steps>
 
@@ -20,7 +34,7 @@ Notifications come to the [iPhone app](../iphone/), at home or away. A browser d
 
 ## What you are told
 
-- **From your flows:** add **Send a notification** to a flow under **Automations → Flows**. For a door left open: when the door becomes open, wait 10 minutes, and if it is still open, send a notification. For quiet hours, add **The time is between**.
+- **From your flows:** add **Send a notification** to a flow under **Automations → Flows**. For a door left open: when the door becomes open, wait 10 minutes, and if it is still open, send a notification. **Who gets it** on the card is everyone, or only the people and iPhones you tick. For quiet hours, add **The time is between**.
 - **In an AI's words:** the card **AI writes a notification** [writes a new one each time](../flows/#a-notification-written-by-ai), from your instructions. It needs Anthropic or OpenAI.
 - **Without a flow:** turn on **A device goes offline** or **An integration disconnects** on the same page.
 

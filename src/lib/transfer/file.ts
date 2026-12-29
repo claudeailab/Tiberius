@@ -81,11 +81,12 @@ function rewriteCard(c: Card, to: To): Card {
 function rewriteParams(p: Record<string, unknown>, to: To) {
   const next = { ...p };
   if (typeof p.device === "string") next.device = key(p.device, to);
+  if (Array.isArray(p.devices)) next.devices = (p.devices as string[]).map(k => key(k, to));
   if (Array.isArray(p.values)) next.values = (p.values as TextValue[]).map(v => v.device ? { ...v, device: key(v.device, to) } : v);
   if (typeof p.broker === "number") next.broker = to.integration(p.broker);
   if (p.person) next.person = to.person(Number(p.person));   // 0: anyone
   if (p.zone) next.zone = to.zone(Number(p.zone));
-  if (p.area) next.area = to.area(Number(p.area));
+  if (p.area) next.area = to.area(Number(p.area));               // 0: the whole home
   if (p.scene) next.scene = to.scene(Number(p.scene));
   if (p.flow) next.flow = to.flow(Number(p.flow));           // 0: this flow
   if (p.ai) next.ai = 0;                                     // an AI is signed in on each installation: the first account there

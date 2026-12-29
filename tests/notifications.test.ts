@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
+import { deviceFacts, flowFacts, integrationFacts, isNewer, unknownTo } from "@/lib/notifications/facts";
+import type { Device } from "@/lib/integrations/types";
 import { KINDS, readPrefs } from "@/lib/notifications/kinds";
 import { isPhoneKey, seal } from "@/lib/notifications/seal";
 
@@ -32,4 +34,37 @@ test("a notification for an iPhone is sealed for that iPhone alone, and fits", (
   assert.match(open(long, phone).body, /^(🚪)+…$/u);
   assert.ok(isPhoneKey(key));
   for (const bad of ["", "AAAA", Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64")]) assert.ok(!isPhoneKey(bad));
+});
+
+const thing = (id: string, readings: [string, string, string, boolean?][], more: Partial<Device> = {}) => ({ id, name: id, model: "", kind: "sensor", online: true, controls: [], details: [], readings: readings.map(([key, label, value, track]) => ({ key, label, value, track })), ...more }) as unknown as Device;
+
+test("what the Notifications page tells about devices", () => {
+  const facts = deviceFacts({ id: 3, number: 2 }, [
+    thing("Leak", [["leak", "Water leak", "Leak", true], ["battery", "Battery", "9 %"]]),
+    thing("Door", [["contact", "Door", "Open", true], ["motion", "Motion", "Motion", true], ["battery", "Battery", "80 %"]]),
+    thing("Plug", [["firmware", "Firmware", "Update available: 1.7.1"]]),
+    thing("Camera", [["firmware", "Firmware", "Update available"]]),
+    thing("Service", [["update", "Update", "0.17.0 available"]]),
+    thing("Bulb", [["update", "Update", "Available"], ["x", "State", "Available"]]),
+    thing("Fine", [["firmware", "Firmware", "Up to date"], ["leak", "Water leak", "Dry", true], ["fault", "Fault", "None"]]),
+    thing("Away", [["battery", "Battery", "2 %"]], { online: false }),
+    thing("client-1", [], { online: false, kind: "network" }),
+  ]);
+  assert.deepEqual(facts.map(f => [f.kind, f.name, f.body]), [
+    ["danger", "Leak", "Leak"], ["fault", "Leak", "Battery: 9 %"],
+    ["firmware", "Plug", "Firmware 1.7.1 is available"], ["firmware", "Camera", "New firmware is available"], ["firmware", "Service", "Update 0.17.0 is available"], ["firmware", "Bulb", "New update is available"],
+    ["offline", "Away", "It hasn't answered for 10 minutes"],
+  ]);
+  assert.equal(new Set(facts.map(f => f.key)).size, facts.length);
+  const unknown = unknownTo(new Set(["3", "4"]), new Set(["4"]));
+  assert.deepEqual([unknown(facts[0].key), unknown("offline|4:x|"), unknown("offline|9:x|"), unknown("flow|3|"), unknown("tiberius|1.0.0|")], [true, false, false, false, false]);
+});
+
+test("integrations, flows and a newer Tiberius", () => {
+  const i = { id: 1, number: 1, name: "Music", status: "connected", statusMessage: null }, now = Date.parse("2026-01-01T00:00:00Z"), at = (days: number) => new Date(now + days * 86_400_000).toISOString();
+  const kinds = (more: object) => integrationFacts({ ...i, ...more }, now, () => "15 January").map(f => f.kind);
+  assert.deepEqual([kinds({}), kinds({ status: "error" }), kinds({ signInEnds: at(13) }), kinds({ signInEnds: at(15) })], [[], ["integrations"], ["sign_in"], []]);
+  const flow = { id: 1, number: 1, name: "A", enabled: true, lastResult: "failed" };
+  assert.equal(flowFacts([flow, { ...flow, enabled: false }, { ...flow, lastResult: "ok" }]).length, 1);
+  assert.deepEqual(["0.1.10", "0.1.9", "0.1.8", "1.0.0", "", "x"].map(v => isNewer(v, "0.1.9")), [true, false, false, true, false, false]);
 });

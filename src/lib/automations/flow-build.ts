@@ -51,6 +51,10 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     const problem = v.device ? usable("device_changes", { ...v, op: "changes" }, catalog) : null;
     if (problem) return `values: ${problem}`;
   }
+  if (type === "notify" || type === "ai_notify") {
+    const ids = catalog.recipients.flatMap(r => [r.id, ...r.phones.map(x => x.id)]), lost = (p.to as string[] | undefined)?.find(x => !ids.includes(x));
+    if (lost) return `to: there is no ${lost}`;
+  }
   switch (type) {
     // {Kitchen: Temperature} in what a person reads must be one of its values
     case "notify": {
@@ -86,8 +90,14 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       if (v.kind === "option") return optionLabel(v, p.value) !== undefined ? null : `value must be ${options()}`;
       return null;
     }
+    case "group_set": {
+      if (p.level && p.do !== "on") return 'level goes with do "on" only';
+      const covers = p.do === "open" || p.do === "close", found = (p.devices as string[]).filter(ref => !catalog.unread.includes(Number(ref.split(":")[0]))).map(ref => ({ ref, d: catalog.devices.find(x => x.ref === ref) }));
+      const lost = found.find(x => !x.d), wrong = found.find(x => x.d && (covers ? x.d.kind !== "cover" : !x.d.values.some(v => v.kind === "switch")));
+      return lost ? `there is no device "${lost.ref}"` : wrong ? `${wrong.d!.name} can't be ${covers ? "opened or closed" : "turned on or off"}` : null;
+    }
     case "scene": return catalog.scenes.some(s => s.id === p.scene) ? null : `there is no scene ${String(p.scene)}`;
-    case "area_power": return catalog.areas.some(a => a.id === p.area) ? null : `there is no area ${String(p.area)}`;
+    case "area_power": return !p.area || catalog.areas.some(a => a.id === p.area) ? null : `there is no area ${String(p.area)}`;
     case "flow_run": return catalog.flows.some(f => f.id === p.flow) ? null : `there is no flow ${String(p.flow)}`;
     case "flow_enable": case "flow_stop": case "flow_fails": return !p.flow || catalog.flows.some(f => f.id === p.flow) ? null : `there is no flow ${String(p.flow)}`;
     case "person_moves": case "person_is":

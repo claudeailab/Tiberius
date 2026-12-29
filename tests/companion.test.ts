@@ -88,8 +88,8 @@ test("a player, scenes, flows and the lights of an area", () => {
   const player = device({ kind: "media", media: { state: "playing", title: "Song", volume: 30, supports: ["pause", "volume"] }, controls: [btn("media:pause", "Pause"), pct("media:volume", 30, 0, 100, "Volume")] });
   assert.deepEqual(sent(player, "media_player", "media_play_pause"), ["media:pause=undefined"]);
   assert.deepEqual(sent(player, "media_player", "volume_set", { volume_level: 0.45 }), ["media:volume=45"]);
-  const home = homeEntities([{ id: 4, name: "Movie" }], [{ id: 7, name: "Night", enabled: true, graph: { cards: [{ id: "a", type: "manual", x: 0, y: 0, params: {} }], wires: [] } }] as never);
-  assert.deepEqual(home.map(e => [e.domain, e.state, JSON.stringify((e.can.toggle ?? e.can.turn_on)({}))]), [["scene", "unknown", '[{"scene":4}]'], ["input_boolean", "on", '[{"enable":7,"on":false}]'], ["script", "off", '[{"flow":7}]']]);
+  const home = homeEntities([{ id: 4, name: "Movie" }], [{ id: 7, name: "Night", enabled: true, graph: { cards: [{ id: "a", type: "time", x: 0, y: 0, params: {} }, { id: "b", type: "device_set", x: 0, y: 0, params: {} }], wires: [{ from: "a", to: "b" }] } }, { id: 8, name: "Empty", enabled: false, graph: { cards: [], wires: [] } }] as never);
+  assert.deepEqual(home.map(e => [e.domain, e.state, JSON.stringify((e.can.toggle ?? e.can.turn_on)({}))]), [["scene", "unknown", '[{"scene":4}]'], ["input_boolean", "on", '[{"enable":7,"on":false}]'], ["input_boolean", "off", '[{"enable":8,"on":true}]'], ["script", "off", '[{"flow":7}]']]);
   assert.equal(areaGroup({ id: 1, name: "Hall" }, [{ id: "light.a", state: "off" }, { id: "light.b", state: "on" }]).state, "on");
 });
 

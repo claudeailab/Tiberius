@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
 import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
-import { PARAMS, compare, deviceValues, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
+import { PARAMS, compare, deviceValues, startsOf, toText, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
+import { areaSends, groupSends } from "@/lib/automations/group";
+import { REWRITE } from "@/lib/transfer/file";
 import type { Device, Reading } from "@/lib/integrations/types";
 
 const device = (kind: Device["kind"], readings: Reading[], controls: Device["controls"] = []): Device => ({ id: "1", name: "Thing", model: "", kind, online: true, controls, readings, details: [] }) as unknown as Device;
@@ -59,7 +61,7 @@ test("what the AI wrote becomes a notification's text", () => {
 });
 
 test("the AI can put a card that writes a notification, with an AI that is there", () => {
-  const catalog: Catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], brokers: [], ais: [{ id: 4, name: "Claude" }], home: false, unread: [], variables: [] };
+  const catalog: Catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], recipients: [], brokers: [], ais: [{ id: 4, name: "Claude" }], home: false, unread: [], variables: [] };
   const flow = (ai: number) => buildFlow({ name: "Summary", cards: [{ id: "a", type: "time", params: { at: 480, days: [] } }, { id: "b", type: "ai_notify", params: { title: "", instructions: "Sum up the night", ai } }], wires: [{ from: "a", to: "b" }] }, catalog);
   assert.equal(flow(0).ok, true);
   assert.equal(flow(4).ok, true);
@@ -71,7 +73,7 @@ const HOME: Catalog = {
     { ref: "1:door", name: "Front door", integration: "Home", kind: "sensor", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Closed", options: [{ value: "Open", label: "Open" }, { value: "Closed", label: "Closed" }] }] },
     { ref: "1:temp", name: "Kitchen", integration: "Home", kind: "sensor", online: true, values: [{ key: "t", label: "Temperature", kind: "number", value: 21, unit: "°C" }] },
   ],
-  scenes: [], areas: [], flows: [], zones: [], people: [], brokers: [], ais: [], home: false, unread: [], variables: [],
+  scenes: [], areas: [], flows: [], zones: [], people: [], recipients: [], brokers: [], ais: [], home: false, unread: [], variables: [],
 };
 const built = (cards: object[], wires: object[]) => buildFlow({ name: "x", cards, wires }, HOME);
 const START = { id: "s", type: "manual", params: {} }, NOTE = { id: "n", type: "notify", params: { title: "", message: "Hello" } };
@@ -145,3 +147,45 @@ test("a wait can be milliseconds", () => {
 });
 
 test("a time in words", () => assert.deepEqual([0.001, 0.5, 1.5, 90.25, 45, 90, 3600, 5400, 86_400, 180_000].map(spanText), ["1 ms", "500 ms", "1.5 s", "1 min 30.25 s", "45 s", "1 min 30 s", "1 h", "1 h 30 min", "1 day", "2 days 2 h"]));
+
+test("where a flow begins when it is run", () => {
+  const door = card("door", "device_changes"), start = card("start", "manual"), light = card("light", "device_set"), wait = card("wait", "delay"), more = card("more", "device_set");
+  const at = (cards: FlowCard[], ...wires: [string, string][]) => startsOf({ cards, wires: wires.map(([from, to]) => ({ from, to })) });
+  assert.deepEqual(at([door, light], ["door", "light"]), ["door"]);
+  assert.deepEqual(at([start, door, light], ["door", "light"]), ["door"], "a start card that leads nowhere is not in the way");
+  assert.deepEqual(at([start, door, light], ["door", "light"], ["start", "light"]), ["start"]);
+  assert.deepEqual(at([light, wait, more], ["light", "wait"]), ["light", "more"], "without a When card: the first of each group");
+  assert.deepEqual(at([door, light]), ["light"]);
+  assert.deepEqual([at([]), at([door])], [[], []]);
+});
+
+test("who gets a notification", () => {
+  const recipients = [{ id: "user:1", name: "Alex", phones: [{ id: "phone:4", name: "iPhone" }, { id: "phone:5", name: "Work iPhone" }] }, { id: "user:2", name: "Robin", phones: [{ id: "phone:6", name: "iPhone" }] }];
+  assert.deepEqual([undefined, [], ["user:2"], ["user:2", "phone:5"], ["phone:9"]].map(to => toText({ recipients }, to)), ["everyone", "everyone", "Robin", "Robin, Alex's Work iPhone", "someone removed"]);
+  const notify = { title: "", message: "Hi" };
+  assert.ok(PARAMS.notify.safeParse(notify).success && PARAMS.notify.safeParse({ ...notify, to: ["user:1", "phone:4"] }).success);
+  assert.ok(!PARAMS.notify.safeParse({ ...notify, to: ["alex"] }).success);
+  const catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], recipients, brokers: [], ais: [], home: false, unread: [], variables: [] } as Catalog;
+  const built = (to: string[]) => buildFlow({ name: "A", cards: [{ id: "a", type: "manual", params: {} }, { id: "b", type: "notify", params: { ...notify, to } }], wires: [{ from: "a", to: "b" }] }, catalog);
+  assert.ok(built(["user:1"]).ok);
+  const wrong = built(["user:7"]);
+  assert.ok(!wrong.ok && /there is no user:7/.test(wrong.errors.join()));
+});
+
+test("several devices in one card", () => {
+  const sw = (key: string, label: string, on = false) => ({ type: "switch" as const, key, label, on }), press = (key: string, label: string) => ({ type: "button" as const, key, label });
+  const named = (name: string, d: Device) => ({ ...d, name }), told = (list: ReturnType<typeof groupSends>) => list.map(s => `${s.control.key}=${s.value}`);
+  const lamp = device("light", [], [sw("switch:0", "Light"), { type: "number", key: "brightness:0", label: "Brightness", value: 40, min: 0, max: 100, step: 1, unit: "%" }]);
+  const relay = named("Hall lights", device("switch", [], [sw("switch:0", "Power", true)])), plug = named("Fridge", device("plug", [], [sw("switch:0", "Power", true)]));
+  const blind = device("cover", [], [press("cover:0:open", "Open"), press("cover:0:stop", "Stop"), press("cover:0:close", "Close")]);
+  assert.deepEqual([told(groupSends(lamp, "off")), told(groupSends(lamp, "on")), told(groupSends(lamp, "on", 30)), told(groupSends(plug, "on", 30))], [["switch:0=false"], ["switch:0=true"], ["switch:0=true", "brightness:0=30"], ["switch:0=true"]]);
+  assert.deepEqual([told(groupSends(blind, "close")), told(groupSends(blind, "on")), told(groupSends(lamp, "open"))], [["cover:0:close=undefined"], [], []]);
+  assert.deepEqual([lamp, relay, plug, blind].map(d => areaSends(d, "lights", false).length), [1, 1, 0, 0]);
+  assert.deepEqual([lamp, relay, plug, blind].map(d => areaSends(d, "switches", false).length), [0, 1, 1, 0]);
+  assert.deepEqual([lamp, relay, plug, blind].map(d => areaSends(d, "all", false).length), [1, 1, 1, 0]);
+  const group = { name: "Evening", devices: ["1:a", "2:b"], do: "off" };
+  assert.ok(PARAMS.group_set.safeParse(group).success && !PARAMS.group_set.safeParse({ ...group, devices: [] }).success);
+  assert.ok(PARAMS.area_power.safeParse({ area: 0, what: "lights", on: false }).success && !PARAMS.area_power.safeParse({ area: 0, what: "all", on: false }).success);
+  const to = { device: (i: number, d: string) => ({ integrationId: i + 10, deviceId: d }) } as never;
+  assert.deepEqual(REWRITE.flows({ id: 1, name: "A", enabled: true, graph: { cards: [card("a", "group_set", 0, 0, group)], wires: [] } } as never, to).graph.cards[0].params.devices, ["11:a", "12:b"]);
+});

@@ -69,11 +69,15 @@ export const MOMENT = 2000;                                                     
 
 const FIRST: DeviceKind[] = ["cover", "light", "plug", "switch", "other", "sensor", "remote"];
 
-export function esphomeDevice(about: About, entities: Entity[], states: Map<string, State>, now = Date.now()): Pick<Device, "kind" | "controls" | "readings" | "power" | "energy" | "media"> & { sends: Map<string, Send>; more: { label: string; value: string }[]; missed: { what: string; why: string }[] } {
+export function esphomeDevice(about: About, entities: Entity[], states: Map<string, State>, now = Date.now()): Pick<Device, "kind" | "controls" | "readings" | "power" | "energy" | "media"> & { least?: number; sends: Map<string, Send>; more: { label: string; value: string }[]; missed: { what: string; why: string }[] } {
   const controls: DeviceControl[] = [], readings: Reading[] = [], sends = new Map<string, Send>(), more: { label: string; value: string }[] = [], missed: { what: string; why: string }[] = [], kinds: DeviceKind[] = [];
   let power: number | undefined, energy: number | undefined, media: MediaState | undefined;
   const control = (c: DeviceControl, send: Send) => { controls.push(c); sends.set(c.key, send); };
   const setting = (e: Entity) => e.about.num(e.kind.category) > 0, hidden = (e: Entity) => e.about.bool(e.kind.hidden), prefs = about.prefs ?? DEFAULT_DATETIME;
+  // Its volume as a number on a scale of its own (TECHO5: 0 to 30) tells how many steps it has. Its first step, in %: anything
+  // less but not 0 is rounded down to silence by the speaker
+  const ownVolume = (e: Entity) => e.kind.what === "number" && !setting(e) && e.about.float(6) === 0 && /^volume$/i.test(e.about.text(3).trim());
+  const steps = entities.filter(ownVolume).map(e => e.about.float(7) / (e.about.float(8) || 1)).find(n => n >= 1), least = steps ? 100 / steps : 0;
 
   const build = (e: Entity) => {
     const { about: a, kind: k } = e, s = states.get(e.id), m = s?.message, part = a.num(k.part), aside = setting(e) || hidden(e), classed = k.class ? a.text(k.class) : "";
@@ -208,7 +212,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
       }
       case "media_player": {
         // One player to a device: another one's volume is a control like any other
-        const volume = (v: number) => to(65, 10, { 4: true, 5: { float: v / 100 } }), level = m ? Math.round(m.float(3) * 100) : null;
+        const volume = (v: number) => to(65, 10, { 4: true, 5: { float: (v && Math.max(v, least)) / 100 } }), level = m ? Math.round(m.float(3) * 100) : null;
         const order = (n: number) => to(65, 10, { 2: true, 3: n });
         control({ type: "switch", key: `set:mute:${id}`, label: media ? `${label("Player")}: mute` : "Mute", on: !!m?.bool(4) }, v => order(yesNo(v) ? 3 : 4));
         if (media) { slide(`volume:${id}`, `${label("Player")}: volume`, level, [0, 100, 1], "%", volume); say("player", label("Player"), playing(m?.num(2) ?? 0), { quiet: true }); return; }
@@ -286,7 +290,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
   // A speaker that says its volume twice, as its player's and as a number on a scale of its own (TECHO5: 0 to 30), has one
   // volume here: the player's. What was saved with the other key (a scene) still works
   if (media) for (const e of entities) {
-    if (e.kind.what !== "number" || setting(e) || e.about.float(6) !== 0 || !/^volume$/i.test(e.about.text(3).trim())) continue;
+    if (!ownVolume(e)) continue;
     const n = controls.findIndex(c => c.key === `number:${e.id}`);
     if (n >= 0) controls.splice(n, 1);
   }
@@ -294,6 +298,6 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
   for (const list of [controls, readings]) for (const x of list) { const same = (list as { label: string }[]).filter(y => y.label === x.label); if (same.length > 1) same.forEach((y, n) => { y.label = `${y.label} ${n + 1}`; }); }
   return {
     kind: about.voice || media ? "media" : FIRST.find(k => kinds.includes(k)) ?? "other", controls, readings, sends, more, missed,
-    ...(power !== undefined ? { power } : {}), ...(energy !== undefined ? { energy } : {}), ...(media ? { media } : {}),
+    ...(power !== undefined ? { power } : {}), ...(energy !== undefined ? { energy } : {}), ...(media ? { media, least } : {}),
   };
 }

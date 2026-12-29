@@ -1,10 +1,10 @@
 // The flow editor's words: what the editor gets from the server, and each card as one sentence
 import {
-  Activity, Bell, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Hand, Hourglass, House, Link2, MailOpen, MapPin, Merge, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
+  Activity, Bell, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Hourglass, House, Link2, MailOpen, MapPin, Merge, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
   ToggleRight, TriangleAlert, UserRound, Variable,
 } from "lucide-react";
 import { formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
-import { DAY_NAMES, PARAMS, newKey, numberOf, spanText, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard } from "@/lib/automations/flow-types";
+import { DAY_NAMES, PARAMS, newKey, numberOf, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard } from "@/lib/automations/flow-types";
 
 export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: string; ring: string; dot: string }> = {
   when: { title: "When", badge: "bg-amber-500 text-white", tint: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/60", dot: "!bg-amber-500" },
@@ -15,7 +15,7 @@ export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: 
 export const CARD_ICONS: Record<CardType, React.ElementType> = {
   device_changes: Activity, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, variable_changes: Variable, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
   device_is: Cpu, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, variable_is: Variable, limit: Gauge,
-  device_set: ToggleRight, area_power: House, scene: Palette, delay: Timer, wait_until: Hourglass, repeat: Repeat2, join: Merge, variable_set: Variable,
+  device_set: ToggleRight, area_power: House, group_set: Group, scene: Palette, delay: Timer, wait_until: Hourglass, repeat: Repeat2, join: Merge, variable_set: Variable,
   flow_run: Play, flow_stop: OctagonX, flow_enable: Power, notify: Bell, ai_notify: Sparkles, web_request: Globe, mqtt_send: Send,
 };
 
@@ -45,7 +45,8 @@ export function defaultParams(type: CardType): Record<string, unknown> {
     case "mqtt_send": return { payload: "" };
     case "notify": return { title: "", message: "" };
     case "ai_notify": return { title: "", instructions: "", ai: 0 };
-    case "area_power": return { what: "lights", on: false };
+    case "area_power": return { area: 0, what: "lights", on: false };
+    case "group_set": return { name: "", devices: [], do: "off" };
     case "device_changes": return { op: "becomes" };
     case "device_is": return { op: "is", value: "" };
     default: return {};
@@ -170,8 +171,15 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
       return p.person ? `${who} is ${p.is === "in" ? "at" : "not at"} ${zone}` : `${p.is === "in" ? "Anyone" : "Nobody"} is at ${zone}`;
     }
     case "area_power": {
+      if (p.area === 0) return `Turn all the lights of the home ${p.on ? "on" : "off"}`;
       const area = catalog?.areas.find(a => a.id === p.area);
       return area ? `${area.name}: turn ${p.what === "lights" ? "the lights" : p.what === "switches" ? "switches and plugs" : "everything"} ${p.on ? "on" : "off"}` : named("area", p.area);
+    }
+    case "group_set": {
+      const n = (p.devices as string[] | undefined)?.length ?? 0, names = (p.devices as string[] | undefined)?.slice(0, 3).map(ref => catalog?.devices.find(d => d.ref === ref)?.name ?? (catalog ? "a removed device" : READING)).join(", ");
+      if (!n) return "Choose the devices";
+      const what = p.do === "open" ? "open" : p.do === "close" ? "close" : p.do === "toggle" ? "turn on or off" : p.do === "on" ? `turn on${p.level ? ` at ${p.level} %` : ""}` : "turn off";
+      return `${p.name || names + (n > 3 ? ` and ${n - 3} more` : "")}: ${what}${p.name ? ` (${n} device${n === 1 ? "" : "s"})` : ""}`;
     }
     case "scene": return catalog?.scenes.find(s => s.id === p.scene)?.name ?? named("scene", p.scene);
     case "delay": return p.seconds === undefined ? "Wait …" : p.upTo ? `Wait ${spanText(Number(p.seconds))} to ${spanText(Number(p.upTo))}` : `Wait ${spanText(Number(p.seconds))}`;
@@ -185,8 +193,8 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
       const text = String(p.payload ?? "");
       return c.type === "mqtt_send" ? `Send ${text ? `“${text}”` : "an empty message"} to ${p.topic}` : `${text ? `“${text}”` : "Any message"} on ${p.topic}`;
     }
-    case "notify": return p.message ? short(String(p.message)) : "Write the message";
-    case "ai_notify": return p.instructions ? short(String(p.instructions)) : "Say what it should tell you";
+    case "notify": return p.message ? `To ${toText(catalog, p.to)}: ${short(String(p.message))}` : "Write the message";
+    case "ai_notify": return p.instructions ? `To ${toText(catalog, p.to)}: ${short(String(p.instructions))}` : "Say what it should tell you";
   }
 }
 
@@ -204,6 +212,5 @@ export function missing(type: CardType, c: Catalog | null): string | null {
   if ((type === "sun" || type === "sun_is") && !c.home) return "Set Home in Location → Zones first";
   if (type.startsWith("person_") && !c.zones.length) return "Needs a zone, in Location → Zones";
   if (type === "scene" && !c.scenes.length) return "No scenes yet";
-  if (type === "area_power" && !c.areas.length) return "No areas yet, in Location → Areas";
   return null;
 }

@@ -13,6 +13,11 @@
     "text": "Every room with its devices"
    },
    {
+    "name": "gallery/notifications",
+    "title": "Notifications",
+    "text": "What needs a look, in one place"
+   },
+   {
     "name": "floorplan-villa",
     "title": "Floorplan in 3D",
     "text": "Drawn by AI from a simple sketch, with your devices on it",

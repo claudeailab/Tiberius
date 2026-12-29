@@ -10,7 +10,7 @@ import { homepodSpotify, homepodVolume, onHomepodVolume, spotifyPods } from "./h
 import { esphomeJoiners, onJoiners } from "./esphome";
 import type { PushEmit } from "./hub";
 import { expectChange } from "./history";
-import { ALL_VOLUMES, PLAY_FOUND, allTo, alsoKey, alsoRef, applyMedia, mediaControls, mediaReadings, parseMediaKey, togetherOf, withMedia } from "./media";
+import { ALL_VOLUMES, PLAY_FOUND, alsoKey, alsoRef, applyMedia, mediaControls, mediaReadings, parseMediaKey, togetherOf, withMedia } from "./media";
 import { keepTogether, leaveTogether, speakerSet, togetherNow } from "./together";
 import type { Device, MediaKey, MediaState, PlayersInfo, Song } from "./types";
 import { tracked } from "./coverage";
@@ -474,11 +474,10 @@ async function setVolumes(i: Integration, value: unknown): Promise<unknown> {
   if (typeof value !== "number" || value < 0 || value > 100) throw new Error("Choose a volume from 0 to 100");
   const name = playerName(i), also = togetherNow(i.config as SpotifyConfig, name)?.also;
   if (!also) return spotifyAction(i, "player", "media:volume", value);
-  const next = allTo({ volume: homepodVolume(name)?.volume ?? shown.get(i.id)?.media?.volume, also }, Math.round(value));
-  const each = [{ name, key: "media:volume", volume: next.volume ?? null }, ...next.also.filter(a => a.there).map(a => ({ name: a.name, key: alsoKey(a.ref), volume: a.volume }))].filter(e => e.volume !== null);
+  const volume = Math.round(value), each = [{ name, key: "media:volume" }, ...also.filter(a => a.there).map(a => ({ name: a.name, key: alsoKey(a.ref) }))];
   const failed = (await Promise.all(each.map(async e => {
-    expectChange(i.id, "player", e.key, e.volume!);         // the history has the one change that was asked for
-    try { await spotifyAction(i, "player", e.key, e.volume); } catch (err) { return `${e.name}: ${describeError(err)}`; }
+    expectChange(i.id, "player", e.key, volume);         // the history has the one change that was asked for
+    try { await spotifyAction(i, "player", e.key, volume); } catch (err) { return `${e.name}: ${describeError(err)}`; }
   }))).filter(Boolean);
   if (failed.length) throw new Error(failed.join(". "));
 }

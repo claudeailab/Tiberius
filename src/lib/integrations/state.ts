@@ -89,9 +89,10 @@ export const isLight = (d: Pick<Device, "kind" | "name">, control = "") => d.kin
 
 // Something wrong that a device tells itself: a fault, an error, or its battery nearly empty; null: nothing
 const WRONG = /^(problem|fault|error|jammed|stuck|critical|low battery|wheels jammed|robot trapped)$/i, NOTHING = /^(none|no|ok|normal|off|clear|fine|0|—|no (error|fault|problem)s?)?$/i;
-export function faultOf(d: Device): string | null {
-  const r = d.readings.find(x => WRONG.test(x.value) || (/^(fault|faults|error|problem|dock)$/i.test(x.label) && !NOTHING.test(x.value))
+export const faultReading = (d: Device) => d.readings.find(x => WRONG.test(x.value) || (/^(fault|faults|error|problem|dock)$/i.test(x.label) && !NOTHING.test(x.value))
     || (/^battery( level)?$/i.test(x.label) && (/^low$/i.test(x.value) || (/^\d+(\.\d+)? ?%$/.test(x.value) && parseFloat(x.value) <= 15))));
+export function faultOf(d: Device): string | null {
+  const r = faultReading(d);
   return r ? `${r.label} ${r.value}` : null;
 }
 

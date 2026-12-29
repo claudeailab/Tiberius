@@ -12,7 +12,8 @@ import { WeatherIcon } from "@/components/dashboards/weather-icons";
 import { CATEGORIES, DeviceIcon, statesOf } from "@/components/integrations/DeviceCard";
 import { acText } from "@/lib/integrations/ac";
 import { UpdatingDot } from "@/components/integrations/UpdatingDot";
-import { DevicesUnread, deviceHref, onlySwitch, toggle, type DeviceItem, type DeviceUpdate } from "@/components/integrations/device-ui";
+import { DevicesUnread, onlySwitch, toggle, type DeviceItem, type DeviceUpdate } from "@/components/integrations/device-ui";
+import { deviceHref } from "@/lib/integrations/href";
 import { runSavedScene } from "@/components/automations/scene-run";
 import { sceneIcon } from "@/lib/automations/scene-icons";
 import type { Scene } from "@/lib/automations/scene-types";
@@ -24,6 +25,7 @@ import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 import { useMay } from "@/components/AccessProvider";
 import { Pack } from "@/components/Pack";
 import { HomePicker, useSetHome, type HomeChoice } from "@/components/HomePicker";
+import { NOTICES } from "@/lib/nav";
 import { pageTitle } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
@@ -96,7 +98,7 @@ export function HomePage({ devices, areas, scenes, choice }: { devices: Integrat
           {weather && <Pill href={hrefOf(outside!)} icon={<WeatherIcon code={weather.now.code} day={weather.now.day} className="h-3.5 w-3.5" />}>{Math.round(weather.now.temperature)}° outside</Pill>}
           {groups && lights > 0 && <Pill icon={<Lightbulb className="h-3.5 w-3.5" />}>{lights} light{lights === 1 ? "" : "s"} on</Pill>}
           {power !== null && <Pill icon={<Zap className="h-3.5 w-3.5" />}>{formatPower(power)}</Pill>}
-          {alert && <Pill alert href={warnings.length + offline === 1 ? hrefOf(warnings[0] ?? all.find(x => !x.device.online)!) : may("devices") ? "/devices" : undefined} icon={<TriangleAlert className="h-3.5 w-3.5 shrink-0" />}>{alert}</Pill>}
+          {alert && <Pill alert href={warnings.length + offline === 1 ? hrefOf(warnings[0] ?? all.find(x => !x.device.online)!) : may("devices") ? NOTICES.href : undefined} icon={<TriangleAlert className="h-3.5 w-3.5 shrink-0" />}>{alert}</Pill>}
           {scenes.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
               {scenes.map(s => {

@@ -91,6 +91,9 @@ test("a speaker that says its volume twice has one", () => {
   const d = read(twice);
   assert.deepEqual(d.controls.filter(c => /volume/i.test(c.label)).map(c => [c.key, c.label, (c as { value: number }).value]), [["media:volume", "Volume", 30]]);
   assert.ok([...d.sends.keys()].some(k => k.startsWith("number:")), "a scene saved before still works");
+  // 30 steps: 1 % would be rounded to silence
+  const asked = (v: number) => Math.round(new Message(encode(d.sends.get("media:volume")!(v).body)).float(5) * 30);
+  assert.deepEqual([0, 1, 2, 3, 4, 50, 100].map(asked), [0, 1, 1, 1, 1, 15, 30]);
   assert.equal(read(twice.slice(1)).controls.length, 2, "without a player it is the only one");
   const louder = applyMedia({ ...d, id: "x", name: "Dot" } as unknown as Device, "volume", 50);
   assert.deepEqual([louder.media?.volume, louder.controls.some(c => c.label === "Night light")], [50, true]);

@@ -21,8 +21,7 @@ import { paged } from "@/components/paged";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
-// A new flow starts with one card: "This flow is started" (Test runs it straight away)
-const FIRST: FlowGraph = { cards: [{ id: "start", type: "manual", params: {}, x: 0, y: 0 }], wires: [] };
+const EMPTY: FlowGraph = { cards: [], wires: [] };
 
 // Automations → Flows: one line with the title, Memory and Add Flow, and one card per flow (on or off in place, what starts it, its
 // last run), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
@@ -36,7 +35,7 @@ function FlowsList({ flows: initial, memory }: { flows: FlowSummary[]; memory: n
 
   async function add() {
     setAdding(true);
-    const number = await createFlow({ name: `Flow ${flows.length + 1}`, enabled: true, graph: FIRST });
+    const number = await createFlow({ name: `Flow ${flows.length + 1}`, enabled: true, graph: EMPTY });
     if (number) router.push(`/flows/${number}`); else setAdding(false);
   }
 
@@ -50,9 +49,11 @@ function FlowsList({ flows: initial, memory }: { flows: FlowSummary[]; memory: n
   async function run(f: FlowSummary) {
     setRunning(f.id);
     const res = await fetch(`/api/automations/flows/${f.id}/run`, { method: "POST" }).catch(() => null);
-    const result = (await res?.json().catch(() => null) as { result?: string } | null)?.result;
+    const { result, detail } = (await res?.json().catch(() => null) as { result?: string; detail?: string } | null) ?? {}, description = detail?.split("\n").join(" · ");
     setRunning(null);
-    if (!res?.ok || result === "failed") failed(`${f.name} failed`); else toast.success(result === "running" ? `${f.name} is running` : result === "stopped" ? `${f.name} stopped: its conditions weren't met` : `${f.name}: done`);
+    if (!res?.ok || result === "failed") toast.error(`${f.name} failed`, { description, duration: 15000, closeButton: true });
+    else if (result === "stopped") toast.warning(`${f.name}: nothing was done`, { description, duration: 15000, closeButton: true });
+    else toast.success(result === "running" ? `${f.name} is running` : `${f.name}: done`, { description });
     router.refresh();
   }
 

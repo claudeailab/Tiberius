@@ -198,6 +198,20 @@ export const ai_memory = mysqlTable("webapp_ai_memory", {
   fromId: int("from_id"),
 });
 
+// The Notifications page: what is or was wrong, new or in need of a look (lib/notifications/notices.ts)
+export const notices = mysqlTable("webapp_notices", {
+  id: int("id").autoincrement().primaryKey(),
+  fact: varchar("fact", { length: 255 }).notNull(),   // what it is: the same one while it lasts
+  area: varchar("area", { length: 10 }).notNull(),    // alert, problem or update
+  need: varchar("need", { length: 20 }).notNull(),    // the section whoever sees it has
+  title: varchar("title", { length: 255 }).notNull(),
+  body: varchar("body", { length: 500 }).notNull(),
+  href: varchar("href", { length: 255 }).notNull(),
+  since: timestamp("since").notNull(),
+  ended: timestamp("ended"),                          // null: it still is so
+  dismissed: boolean("dismissed").notNull().default(false),
+}, t => [index("webapp_notices_ended").on(t.ended)]);
+
 // What was said to a speaker ("integration:device") or by a user to the microphone button ("user:1"): see voice/memory.ts
 export const voice_memory = mysqlTable("webapp_voice_memory", {
   id: varchar("id", { length: 100 }).primaryKey(),

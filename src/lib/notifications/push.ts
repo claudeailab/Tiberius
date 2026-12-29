@@ -46,17 +46,31 @@ export async function deliver(devices: Phone[], message: Message): Promise<{ sen
   return { sent, unreachable: !sent && results.some(r => r.status === 0), error: failed.find(r => r.error)?.error };
 }
 
-// Every iPhone that is on; there is always at least one
-export async function flowPhones(): Promise<Phone[]> {
-  const devices = (await listeners()).flatMap(l => l.devices);
-  if (!devices.length) throw new Error("No iPhone has notifications on (in the iPhone app: Settings → Notifications)");
+// The iPhones a flow tells: those of the chosen users ("user:3", also one they add later) and the chosen ones ("phone:7");
+// nobody chosen: every iPhone that is on. There is always at least one
+export async function flowPhones(to?: string[]): Promise<Phone[]> {
+  const all = await listeners();
+  if (!all.length) throw new Error("No iPhone has notifications on (in the iPhone app: Settings → Notifications)");
+  if (!to?.length) return all.flatMap(l => l.devices);
+  const devices = all.flatMap(l => l.devices.filter(d => to.includes(`user:${l.userId}`) || to.includes(`phone:${d.id}`)));
+  if (!devices.length) throw new Error("Nobody chosen on the card has an iPhone with notifications on (in the iPhone app: Settings → Notifications)");
   return devices;
 }
 
-// A flow's notification to all of them; answers how many got it
-export async function notifyFlow(title: string, message: string): Promise<number> {
-  const devices = await flowPhones();
-  const { sent } = await deliver(devices, { title, body: message });
+// Who can be chosen: the users with an iPhone, each with theirs
+export interface Recipient { id: string; name: string; phones: { id: string; name: string }[] }
+export async function recipients(): Promise<Recipient[]> {
+  const rows = await db.select({ userId: iphones.userId, name: users.displayName, email: users.email, id: iphones.id, label: iphones.label })
+    .from(iphones).innerJoin(users, eq(users.id, iphones.userId)).where(eq(users.disabled, false)).orderBy(iphones.id);
+  return [...new Set(rows.map(r => r.userId))].map(id => {
+    const own = rows.filter(r => r.userId === id);
+    return { id: `user:${id}`, name: own[0].name || own[0].email, phones: own.map(r => ({ id: `phone:${r.id}`, name: r.label })) };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// A flow's notification to them; answers how many got it
+export async function notifyFlow(title: string, message: string, to?: string[]): Promise<number> {
+  const { sent } = await deliver(await flowPhones(to), { title, body: message });
   if (!sent) throw new Error("The notification wasn't delivered to any iPhone");
   return sent;
 }

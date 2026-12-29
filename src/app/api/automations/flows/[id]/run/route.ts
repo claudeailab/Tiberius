@@ -6,7 +6,7 @@ import { getFlow } from "@/lib/automations/flows";
 import { describeError } from "@/lib/errors";
 import { testFlow } from "@/lib/automations/engine";
 
-// Test: runs the saved flow now, from its "This flow is started" cards (or every When card), and answers its log; a flow
+// Test: runs the saved flow now, from where it begins (startsOf), and answers its log; a flow
 // that takes longer (a Wait) goes on by itself and answers "running"
 const LONGEST = 20_000;
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {

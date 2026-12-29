@@ -13,6 +13,7 @@ import { listed } from "./integrations/listed";
 import { listAreas } from "./location/areas";
 import { listPeople } from "./location/people";
 import { listZones } from "./location/zones";
+import { NOTICES_NEED, listNotices } from "./notifications/notices";
 import { may, type Need } from "./permissions";
 import { listGroups, listUsers } from "./user-groups";
 import { shownTheme } from "./user-theme";
@@ -54,6 +55,7 @@ async function together<T extends Record<string, unknown>>(parts: { [K in keyof 
 
 const PAGES = {
   home: { needs: [], load: home },
+  notifications: { needs: [...NOTICES_NEED], load: user => listNotices(user.access) },
   devices: { needs: ["devices"], load: () => together({ devices: devicesAsKnown(), areas: listAreas() }) },
   integrations: { needs: ["integrations"], load: () => together({ integrations: listed() }) },
   dashboards: { needs: ["dashboards"], load: dashboards },

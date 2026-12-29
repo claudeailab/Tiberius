@@ -7,7 +7,7 @@ import {
   Background, BackgroundVariant, BaseEdge, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, SelectionMode, addEdge, getBezierPath, useReactFlow, useUpdateNodeInternals, useReactFlowStoreApi,
   type Connection, type Edge, type EdgeChangeset, type EdgeProps, type Node, type NodeChangeset, type NodeProps,
 } from "@xyflow/react";
-import { ArrowLeft, Check, Copy, History, LayoutGrid, Play, Plus, Save, Sparkles, SquareDashedMousePointer, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CircleCheck, CircleSlash, Copy, History, LayoutGrid, Play, Plus, Save, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -169,6 +169,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [tested, setTested] = useState<{ result: FlowRun["result"] | "running"; detail: string } | null>(null);   // what the last Test did, until closed
   const [picking, setPicking] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
   const [runs, setRuns] = useState(initialRuns);
@@ -385,13 +386,12 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   async function test() {
     if (dirty && !await save(true)) return;
     setTesting(true);
+    setTested(null);
     const res = await fetch(`/api/automations/flows/${initial.id}/run`, { method: "POST" }).catch(() => null);
     const json = await res?.json().catch(() => null) as { result?: FlowRun["result"] | "running"; detail?: string } | null;
     setTesting(false);
     if (!res?.ok || !json?.result) { failed("The flow couldn't be started"); return; }
-    if (json.result === "running") { toast.success("Test: still running", { description: "It goes on by itself. When it is done, Runs shows how it went." }); return; }
-    if (json.result === "failed") failed(`Test: ${json.detail}`);
-    else toast.success(json.result === "ok" ? "Test: done" : "Test: stopped (no action ran)", { description: json.detail });
+    setTested({ result: json.result, detail: json.detail ?? "" });
     await readRuns();
   }
 
@@ -461,6 +461,8 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
       </div>
 
       <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Delete ${name}?`} description="Its cards and runs are deleted. This can't be undone." action="Delete Flow" busy={deleting} onConfirm={removeFlow} />
+
+      {tested && <TestResult {...tested} onClose={() => setTested(null)} />}
 
       <div ref={canvas} className="relative min-h-0 flex-1 border-t border-edge bg-muted/30"
         // A card reached with Tab opens like a pressed one
@@ -567,5 +569,23 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     </div>
     </EditingContext.Provider>
     </CatalogContext.Provider>
+  );
+}
+
+// What Test did, step by step, above the canvas until it is closed: a toast was gone before it was read
+const RESULTS = {
+  ok: { icon: CircleCheck, tone: "text-success", title: "Test done" },
+  failed: { icon: TriangleAlert, tone: "text-destructive", title: "Test failed" },
+  stopped: { icon: CircleSlash, tone: "text-warning", title: "Nothing was done" },
+  running: { icon: Play, tone: "text-brand", title: "Still running" },
+};
+function TestResult({ result, detail, onClose }: { result: keyof typeof RESULTS; detail: string; onClose: () => void }) {
+  const { icon: Icon, tone, title } = RESULTS[result];
+  return (
+    <div role="status" className="flex items-start gap-2 border-t border-edge px-4 py-2 text-sm md:px-8">
+      <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", tone)} />
+      <p className="max-h-[20dvh] min-w-0 flex-1 overflow-y-auto wrap-anywhere"><span className="mr-2 font-medium">{title}</span><span className="text-muted-foreground">{result === "running" ? "It goes on by itself. Runs shows how it went when it is done." : detail.split("\n").join(" · ")}</span></p>
+      <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"><X className="h-4 w-4" /></button>
+    </div>
   );
 }

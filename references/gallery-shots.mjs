@@ -3,7 +3,7 @@
 // Usage: node gallery-shots.mjs <folder> [page name regex]. What is in it: docs/src/data/gallery.json (a new page of the app goes in both).
 // One invented home for all of them: no real people, places or addresses.
 import { writeFileSync } from "fs";
-import { b, adminState, auth, sql, base, addAis, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard } from "./lib.mjs";
+import { b, adminState, auth, sql, base, addAis, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, addNotices } from "./lib.mjs";
 
 const [folder, pick] = process.argv.slice(2), wanted = new RegExp(pick ?? "");
 const place = (table, id) => sql(`SELECT COUNT(*) FROM webapp_${table} WHERE id<=${id}`), ago = m => new Date(Date.now() - m * 6e4).toISOString();
@@ -76,7 +76,7 @@ const user = sql("SELECT id FROM webapp_users WHERE username='alex.morgan'"), gr
 const pages = [
   ["areas-home", "/", async p => { await p.waitForTimeout(500); }], ["devices", "/devices"], ["device-blinds", of("s4")], ["device-music", of("sp")], ["device-vacuum", of("vac")], ["device-camera", of("0")], ["integrations", "/integrations"], ["integration-network", at("unifi")], ["integration-ai", at("anthropic")],
   ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["memory", "/flows/memory"], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
-  ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)],
+  ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)], ["notifications", "/notifications", async p => { addNotices(); await p.reload(); await p.waitForTimeout(900); }],
   ["audit", "/audit"], ["microsoft-365", "/connect"], ["email", "/connect?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
   ...["visual", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
 ];

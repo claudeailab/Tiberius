@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TabActions } from "@/components/ui/tab-card";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { DeviceIcon } from "@/components/integrations/DeviceCard";
-import { DeviceRow, deviceHref } from "@/components/integrations/device-ui";
+import { DeviceRow } from "@/components/integrations/device-ui";
+import { deviceHref } from "@/lib/integrations/href";
 import { clientConnected, clientState, whereOf } from "@/lib/integrations/state";
 import type { Device, IntegrationSummary } from "@/lib/integrations/types";
 import { LIST_SIZE, LIST_SIZES } from "@/lib/pagination";

@@ -1835,3 +1835,13 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Each chat had only its own talk (the last 20 messages). Now `src/lib/ai-chat/memory.ts` gives flows, scenes and dashboards one memory. The user refused a list inside the chat: it is a page of its own, `/flows/memory`, behind a button beside Add Flow.
 - The user wants no chat to open by itself, also where there is a talk: only the AI button opens it.
 - Trying an AI chat without an account: put a script in place of `<TMPDIR>/tiberius-ai/claude/<version>`. It gets `--system-prompt-file` and `--mcp-config` (the tools' address and key) and answers in stream-json: the whole server side runs as with Claude.
+
+## Volume 1 % on an Echo Dot, a silent Test, notifications, groups (v0.1.303)
+
+- The Echo Dot went back to 0 % when set to 1 %: TECHO5 rounds the volume × 30 to a step, and 0.3 is step 0. `esphomeDevice()` reads the number of steps from the speaker's own Volume number and sends at least the first one (`least`); `asAsked()` keeps showing the 1 %. Every speaker that plays along now gets the volume of "all", also one whose volume isn't known yet, and the control is there as long as one plays along.
+- "I run a flow and nothing happened": the result was a toast that went away, "A variable is: No" didn't say which, and cards that no When card led to weren't run. Now `startsOf()` (flow-types.ts) says where a flow begins for Test, voice, a Stream Deck and "Start a flow"; the editor keeps the result above the canvas (`TestResult`), and a check says what it looked at and what it found.
+- A new flow is empty: the user doesn't want the card "This flow is started" in it.
+- The Notifications page: `facts.ts` (what is so), `notices.ts` (its rows, `webapp_notices`), `watch.ts` (each minute; also what is sent to the iPhones). A thing that should be there is a new fact, not a page of its own.
+- Notifications of a flow went to every iPhone, and the AI could only say so. The cards have `to` now. The AI is told who it talks with (`Question.user`), and that nobody uses a browser on a phone.
+- "Turn off all the lights" was a card for each light. `group_set` is several devices in one card, `area_power` with area 0 the lights of the whole home; both send through `group.ts`. Whoever reads a card's devices (transfer, voice's `flowAsks`) must read `devices` too.
+- `deviceHref` was in a "use client" file: a server module can't call that. It is in `src/lib/integrations/href.ts`.
