@@ -68,13 +68,13 @@ export interface Built { words: string; save?: { what: string; alone: boolean; a
 
 const BY_VOICE = `<by_voice>This was said aloud, away from the page, and is passed on by the voice assistant. What you build is saved by itself, and a flow is turned on by itself: never say to check it, to save it or where to look. Choose sensibly instead of asking; ask only when it can't be built at all. Answer in one short sentence that can be read aloud, without formatting.</by_voice>\n\n`;
 
-async function ask<T>(a: Asker, request: string, go: (q: Question<T>) => Promise<void>): Promise<{ words: string; result?: T }> {
+async function ask<T>(a: Asker, request: string, about: Question<T>["about"], go: (q: Question<T>) => Promise<void>): Promise<{ words: string; result?: T }> {
   let words = "", problem = "", result: T | undefined;
-  await go({ ai: a.ai, before: [], text: BY_VOICE + request, signal: a.signal, send: e => {
+  await go({ ai: a.ai, about, before: [], text: BY_VOICE + request, signal: a.signal, send: e => {
     if (e.type === "text") words = joined(words, e.text);
     else if (e.type === "result") { result = e.result; words = ""; }
     else if (e.type === "status") a.status(e.text === "Getting ready…" ? "Thinking…" : e.text);
-    else problem = e.error;
+    else if (e.type === "error") problem = e.error;
   } });
   if (problem) throw new Error(problem);
   return { words: words.trim(), result };
@@ -92,7 +92,7 @@ export async function build(a: Asker, { what, id, name, request }: Building): Pr
   if (what === "flow") {
     const was = id ? await getFlow(id) : null;
     if (id && !was) throw gone(what);
-    const { words, result } = await ask<FlowNow>(a, request, q => assistFlow(q, { name: was?.name ?? name ?? "", graph: was?.graph ?? { cards: [], wires: [] } }));
+    const { words, result } = await ask<FlowNow>(a, request, { kind: "flow", id: was?.id ?? 0, follow: true }, q => assistFlow(q, { name: was?.name ?? name ?? "", graph: was?.graph ?? { cards: [], wires: [] } }));
     if (!result) return { words };
     const { graph, ...flow } = flowInput.parse({ ...result, enabled: was?.enabled ?? true });
     return { words, save: kept(flow.name, async () => { const saved = await saveFlow(was?.id ?? null, { ...flow, graph: graph as FlowGraph }); await reloadFlows(); return saved; }, await flowAsks(a.home, result.graph.cards)) };
@@ -100,7 +100,7 @@ export async function build(a: Asker, { what, id, name, request }: Building): Pr
   if (what === "scene") {
     const was = id ? await getScene(id) : null;
     if (id && !was) throw gone(what);
-    const { words, result } = await ask<SceneNow>(a, request, q => assistScene(q, { name: was?.name ?? name ?? "", icon: was?.icon ?? Object.keys(SCENE_ICONS)[0], actions: was?.actions ?? [] }));
+    const { words, result } = await ask<SceneNow>(a, request, { kind: "scene", id: was?.id ?? 0, follow: true }, q => assistScene(q, { name: was?.name ?? name ?? "", icon: was?.icon ?? Object.keys(SCENE_ICONS)[0], actions: was?.actions ?? [] }));
     if (!result) return { words };
     const scene = sceneInput.parse(result);
     return { words, save: kept(scene.name, () => saveScene(was?.id ?? null, scene)) };
@@ -109,14 +109,14 @@ export async function build(a: Asker, { what, id, name, request }: Building): Pr
     const was = id ? await getDashboard(id) : null;
     if (id && !was) throw gone(what);
     const { assist } = await import("@/lib/dashboards/assistant");   // only when needed: it brings the pages' icons along
-    const { words, result } = await ask<DashboardNow>(a, request, q => assist(q, { name: was?.name ?? name ?? "Dashboard", layout: was?.layout ?? EMPTY_LAYOUT }));
+    const { words, result } = await ask<DashboardNow>(a, request, { kind: "dashboard", id: was?.id ?? 0, follow: true }, q => assist(q, { name: was?.name ?? name ?? "Dashboard", layout: was?.layout ?? EMPTY_LAYOUT }));
     if (!result) return { words };
     return { words, save: kept(result.name, async () => { const saved = was?.id ?? await createDashboard(result.name); await saveDashboard(saved, result); return saved; }) };
   }
   const was = id ? await getFloorplan(id) : null;
   if (id && !was) throw gone(what);
   // Its pictures are kept under its number. A new one has none yet
-  const { words, result } = await ask<PlanNow>(a, request, q => assistFloorplan(q, was?.id ?? 0, { home: was?.home, sketch: was?.sketch }));
+  const { words, result } = await ask<PlanNow>(a, request, undefined, q => assistFloorplan(q, was?.id ?? 0, { home: was?.home, sketch: was?.sketch }));
   const home = result?.home;
   if (!home) return { words };
   const called = was?.name ?? (name || "Floorplan");

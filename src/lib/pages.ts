@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { memoryCount } from "./ai-chat/memory";
 import { requireAccess, requireUser, type User } from "./auth";
 import { listFlows } from "./automations/flows";
 import { listScenes } from "./automations/scenes";
@@ -33,8 +34,9 @@ async function home(user: User) {
 }
 
 async function dashboards() {
-  const [all, addresses, numbers] = await Promise.all([listDashboards(), headers().then(getAddresses), linkNumbers()]);
+  const [all, addresses, numbers, memory] = await Promise.all([listDashboards(), headers().then(getAddresses), linkNumbers(), memoryCount("dashboard")]);
   return {
+    memory,
     addresses,
     dashboards: all.map(d => ({ id: d.id, name: d.name, number: numbers[d.id], pages: d.layout.pages.length, cards: d.layout.pages.reduce((n, p) => n + p.cards.length, 0) })),
   };
@@ -56,8 +58,8 @@ const PAGES = {
   integrations: { needs: ["integrations"], load: () => together({ integrations: listed() }) },
   dashboards: { needs: ["dashboards"], load: dashboards },
   floorplans: { needs: ["floorplans"], load: async () => ({ plans: (await listFloorplans()).map(({ id, number, name, imageId, items }) => ({ id, number, name, imageId, placed: items.length })) }) },
-  flows: { needs: ["flows"], load: () => together({ flows: listFlows() }) },
-  scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes() }) },
+  flows: { needs: ["flows"], load: () => together({ flows: listFlows(), memory: memoryCount("flow") }) },
+  scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes(), memory: memoryCount("scene") }) },
   areas: { needs: ["areas"], load: () => together({ areas: listAreas(), devices: devicesAsKnown() }) },
   zones: { needs: ["zones"], load: () => together({ zones: listZones() }) },
   people: { needs: ["people"], load: () => together({ zones: listZones(), people: listPeople() }) },

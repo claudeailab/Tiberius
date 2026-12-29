@@ -6,6 +6,7 @@ import { CARD_TYPES, DAY_NAMES, PARAMS, wordsOf, type CardType, type Catalog, ty
 import { wordsSaid } from "@/lib/integrations/history";
 import { flowCatalog } from "./catalog";
 import { buildFlow } from "./flow-build";
+import { getFlow } from "./flows";
 
 export interface FlowNow { name: string; graph: FlowGraph }
 
@@ -133,9 +134,9 @@ export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async 
     return { text: "No such tool", failed: true };
   };
 
-  const current = JSON.stringify({ name: now.name, cards: now.graph.cards.map(({ id, type, params }) => ({ id, type, params })), wires: now.graph.wires });
+  const told = ({ name, graph }: FlowNow) => ({ name, cards: graph.cards.map(({ id, type, params }) => ({ id, type, params })), wires: graph.wires });
   return {
-    system: `${RULES}\n\n${world(catalog)}`, current: `<current_flow>${current}</current_flow>`, tools: TOOLS, run, rounds: 10,
+    system: `${RULES}\n\n${world(catalog)}`, current: `<current_flow>${JSON.stringify(told(now))}</current_flow>`, tools: TOOLS, run, rounds: 12, other: async id => { const f = await getFlow(id); return f && told(f); },
     endings: { unfinished: "The AI couldn't finish the flow. Try with fewer steps at once", long: "The answer was too long. Ask for a smaller flow, or build it in steps" },
   };
 });

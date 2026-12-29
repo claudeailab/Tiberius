@@ -236,6 +236,14 @@ export async function register() {
         \`messages\` mediumtext NOT NULL,
         PRIMARY KEY (\`kind\`, \`target_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_ai_memory\` (
+        \`id\` int NOT NULL AUTO_INCREMENT,
+        \`place\` varchar(20) NOT NULL,
+        \`text\` varchar(500) NOT NULL,
+        \`from_kind\` varchar(20) NULL,
+        \`from_id\` int NULL,
+        PRIMARY KEY (\`id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_voice_memory\` (
         \`id\` varchar(100) NOT NULL,
         \`user_id\` int NULL,
@@ -616,6 +624,8 @@ export async function register() {
       }
     }
 
+    // Once: what was said to the AI about flows, scenes and dashboards before it had a memory
+    setTimeout(() => { import("./lib/ai-chat/memory").then(m => m.learnFromTalks()).catch(err => console.error("[ai] older chats not read for its memory:", err)); }, 90_000);
     const cleanSessions = () => { import("./lib/auth").then(m => m.deleteEndedSessions()).catch(err => console.error("[auth] ended sessions not deleted:", err)); };
     setTimeout(cleanSessions, 60_000);
     setInterval(cleanSessions, MS_PER_DAY);

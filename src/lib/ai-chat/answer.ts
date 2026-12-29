@@ -23,11 +23,12 @@ export function answer<T>(req: Request, kind: TalkAbout, id: number, { ai, text 
       const send = (e: ChatEvent<T>) => {
         if (e.type === "text") reply.text = joined(reply.text, e.text);
         if (e.type === "error") reply.error = e.error;
+        if (e.type === "noted") (reply.noted ??= []).push(e.note);
         write(JSON.stringify(e));
       };
       const ping = setInterval(() => write(""), 10_000);
       try {
-        await ask({ ai, before: await getTalk(kind, id), text, send, signal: stopped.signal });
+        await ask({ ai, about: { kind, id }, before: await getTalk(kind, id), text, send, signal: stopped.signal });
       } catch (err) {
         if (!stopped.signal.aborted) {
           const message = describeError(err);

@@ -89,7 +89,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
   const [adding, setAdding] = useState(false);
   const [sending, setSending] = useState<"plan" | "light" | null>(null);
   const [over, setOver] = useState(false);
-  const [chatOpen, setChatOpen] = useState(ais.length > 0 && said.length > 0 && !initial.plan.imageId);
+  const [chatOpen, setChatOpen] = useState(false);   // only its AI button opens it
   const [chatSheet, setChatSheet] = useState(false);
   const stage = useRef<HTMLDivElement>(null), picker = useRef<HTMLInputElement>(null);
   const held = useRef<Floorplan | null>(null);   // as it was before what is dragged now was moved

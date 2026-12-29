@@ -668,6 +668,20 @@ const scenes = [
       await p.keyboard.press("Enter");
       await p.getByText("Check it and press Save").waitFor();
     } },
+  // What the AI remembers for every flow
+  { image: "memory", path: "/api/health", admin: true,
+    async before() {
+      addAis();
+      const from = {};
+      for (const name of ["Hallway light", "Window reminder", "Leaving home"]) from[name] = (await (await auth.request.post(base + "/api/automations/flows", { data: { name, enabled: true, graph: { cards: [], wires: [] } } })).json()).id;
+      for (const [place, text, name] of [["flow", "Lights that go off by themselves count from the last movement.", "Hallway light"], ["flow", "No notifications between 23:00 and 07:00.", "Window reminder"], ["all", "Never switch the fridge off.", "Leaving home"], ["flow", "When everyone leaves, wait 5 minutes before anything goes off.", "Leaving home"], ["all", "Bedroom blinds stay closed until 08:00 at weekends.", ""], ["flow", "Start the name with the room.", "Hallway light"]])
+        sql(`INSERT INTO webapp_ai_memory (place, text, from_kind, from_id) VALUES ('${place}', '${text}', ${name ? `'flow', ${from[name]}` : "NULL, NULL"})`);
+    },
+    after: () => { sql("DELETE FROM webapp_ai_memory"); sql("DELETE FROM webapp_flows"); removeAis(); },
+    async run(p) {
+      await p.setViewportSize({ width: 1100, height: 620 });
+      await p.goto(`${base}/flows/memory`, { waitUntil: "networkidle" });
+    } },
   // The AI integrations: each one's page, then the chooser in the flow chat
   { image: "ai-integrations", path: "/api/health", admin: true,
     before() { this.ids = addAis(); },

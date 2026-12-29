@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Copy, Play, Plus, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
+import { MemoryButton } from "@/components/ai/MemoryPage";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,9 +24,9 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 // A new flow starts with one card: "This flow is started" (Test runs it straight away)
 const FIRST: FlowGraph = { cards: [{ id: "start", type: "manual", params: {}, x: 0, y: 0 }], wires: [] };
 
-// Automations → Flows: one line with the title and Add Flow, and one card per flow (on or off in place, what starts it, its
+// Automations → Flows: one line with the title, Memory and Add Flow, and one card per flow (on or off in place, what starts it, its
 // last run), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
-function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
+function FlowsList({ flows: initial, memory }: { flows: FlowSummary[]; memory: number | null }) {
   const router = useRouter(), edit = useMay()("flows:edit");
   const [flows, setFlows] = useServerState(initial);
   const [adding, setAdding] = useState(false);
@@ -67,9 +68,9 @@ function FlowsList({ flows: initial }: { flows: FlowSummary[] }) {
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className={pageTitle}>Flows</h1>
         {flows.length > 0 && <span className="text-sm text-muted-foreground">{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</span>}
-        {edit && <Button onClick={add} loading={adding} aria-label="Add Flow" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
+        {edit && <div className="ml-auto flex shrink-0 gap-2"><MemoryButton place="flow" count={memory} /><Button onClick={add} loading={adding} aria-label="Add Flow" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
           <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Flow</span>
-        </Button>}
+        </Button></div>}
       </div>
       {flows.length ? (
         <div className={cardGrid}>

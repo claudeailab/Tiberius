@@ -8,6 +8,7 @@ import { DEVICE_KINDS } from "@/lib/integrations/types";
 import { listAreas } from "@/lib/location/areas";
 import { deviceValues } from "./flow-types";
 import { buildScene, refOf, sceneDevices, spoken, type SceneNow } from "./scene-build";
+import { getScene } from "./scenes";
 import { SCENE_ICONS } from "./scene-icons";
 import { MAX_ACTIONS, settable } from "./scene-types";
 
@@ -92,9 +93,9 @@ export const assistScene = (q: Question<SceneNow>, now: SceneNow) => converse(q,
   const world = `Devices a scene can set (ref | name | kind | integration | area):
 ${[...devices].filter(([ref, { device }]) => settable(device).length && (!isNetworkClient(device) || now.actions.some(a => refOf(a) === ref))).sort(([a], [b]) => a.localeCompare(b))
     .map(([ref, { integrationId, device: d }]) => [ref, d.name, DEVICE_KINDS[d.kind], integrations.get(integrationId), areas.find(a => a.devices.includes(ref))?.name ?? "no area"].join(" | ")).join("\n") || "none"}`;
-  const current = JSON.stringify({ name: now.name, icon: now.icon, settings: now.actions.map(a => ({ device: refOf(a), device_name: a.deviceName, key: a.key, label: a.label, value: spoken(devices, a) })) });
+  const told = (s: SceneNow) => ({ name: s.name, icon: s.icon, settings: s.actions.map(a => ({ device: refOf(a), device_name: a.deviceName, key: a.key, label: a.label, value: spoken(devices, a) })) });
   return {
-    system: `${RULES}\n\n${world}`, current: `<current_scene>${current}</current_scene>`, tools: TOOLS, run, rounds: 10,
+    system: `${RULES}\n\n${world}`, current: `<current_scene>${JSON.stringify(told(now))}</current_scene>`, tools: TOOLS, run, rounds: 12, other: async id => { const s = await getScene(id); return s && told(s); },
     endings: { unfinished: "The AI couldn't finish the scene. Try with fewer devices at once", long: "The answer was too long. Ask for a smaller scene, or build it in steps" },
   };
 });

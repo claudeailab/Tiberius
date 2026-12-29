@@ -217,4 +217,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "A HomePod shows what plays on it and is a speaker for Spotify, with your free Soloist key: press Connect, and choose it once in the Spotify app. Tick an Echo Dot too, and both play the same at the same moment. After a restart the music goes on where it was.",
     image: "together",
   },
+  {
+    date: "2026-12-29",
+    title: "The AI remembers how you like it",
+    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, on each of their pages, lists what it remembers: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic or OpenAI in Integrations.",
+    image: "memory",
+  },
 ];

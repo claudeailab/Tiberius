@@ -24,6 +24,19 @@ With [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/o
 
 **Add Card** shows every card at once. Type in **Search** and press Enter to take the first one found. The names Node-RED uses work too: *inject*, *switch*, *trigger*, *catch*…
 
+## The AI remembers how you like it
+
+Tell the AI once how you like things done, and it does so in every new flow. It needs [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/openai/).
+
+<Shot name="memory" alt="What the AI remembers for every flow" />
+
+- **In the chat:** say it with *always*, *never* or *in all my flows*. The chat shows what was remembered, with **Undo**.
+- **Memory**, on the Flows page, lists all of it. Change or delete an entry there, or press **Add to Memory**.
+- **Scenes and dashboards** have their own **Memory**. **Also for scenes and dashboards** makes an entry count everywhere.
+- **Another flow:** say "like in the hallway flow", and the AI looks at that flow and at what you said there.
+
+Everyone who may edit flows shares the same memory. Flows, scenes and dashboards made by voice follow it too, but only the chats add to it. What you said in chats before version 0.1.302 is read once, soon after the update.
+
 ## Choose, don't type
 
 <Shot name="flow-values" alt="A vacuum's states in a list, in a flow's card" />

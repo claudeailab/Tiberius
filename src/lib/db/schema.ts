@@ -189,6 +189,15 @@ export const ai_talks = mysqlTable("webapp_ai_talks", {
   messages: mediumtext("messages").notNull(),
 }, t => [primaryKey({ columns: [t.kind, t.targetId] })]);
 
+// What the AI remembers for every flow, scene or dashboard (place: one of them, or all): see ai-chat/memory.ts
+export const ai_memory = mysqlTable("webapp_ai_memory", {
+  id: int("id").autoincrement().primaryKey(),
+  place: varchar("place", { length: 20 }).notNull(),
+  text: varchar("text", { length: 500 }).notNull(),
+  fromKind: varchar("from_kind", { length: 20 }),   // the chat it was said in; null: added by hand
+  fromId: int("from_id"),
+});
+
 // What was said to a speaker ("integration:device") or by a user to the microphone button ("user:1"): see voice/memory.ts
 export const voice_memory = mysqlTable("webapp_voice_memory", {
   id: varchar("id", { length: 100 }).primaryKey(),

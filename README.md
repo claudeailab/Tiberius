@@ -17,7 +17,7 @@ One place for your smart home. Tiberius brings Shelly, Tuya, Matter, Reolink, Un
 
 With AI connected:
 
-- ✨ **Build by asking:** describe a flow, scene or dashboard, and it is made for you
+- ✨ **Build by asking:** describe a flow, scene or dashboard, and it is made for you, the way you like it: the AI remembers
 - ✨ **Your home in 3D:** a floorplan drawn from a simple sketch
 - ✨ **Voice:** ask Tiberius or an Echo Dot for anything, from a light to a new flow, and hear the answer
 

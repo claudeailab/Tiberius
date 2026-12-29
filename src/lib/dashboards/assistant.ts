@@ -12,6 +12,7 @@ import { listAreas } from "@/lib/location/areas";
 import { listIntegrations } from "@/lib/integrations/store";
 import { PLAIN, buildDashboard, describe, describeDevice, measures } from "./build";
 import { readPeople } from "./people";
+import { getDashboard } from "./store";
 import type { DeviceMap } from "./entities";
 import { COLORS, COLS, type Layout } from "./types";
 
@@ -125,7 +126,7 @@ The weather card: ${integrations.some(i => i.config.provider === "weather") ? "c
   };
 
   return {
-    system: `${RULES}\n\n${world}`, current: `<current_dashboard>${current()}</current_dashboard>`, tools: TOOLS, run, rounds: 16,
+    system: `${RULES}\n\n${world}`, current: `<current_dashboard>${current()}</current_dashboard>`, tools: TOOLS, run, rounds: 18, other: async id => { const d = await getDashboard(id); return d && describe(d.name, d.layout, devices); },
     endings: { unfinished: "The AI couldn't finish the dashboard. Ask for a page or two at once", long: "The answer was too long. Ask for a page or two at once" },
   };
 });

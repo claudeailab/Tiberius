@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { MonitorSmartphone, Plus } from "lucide-react";
 import { useMay } from "@/components/AccessProvider";
+import { MemoryButton } from "@/components/ai/MemoryPage";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,7 @@ type Item = { id: number; name: string; number: number; pages: number; cards: nu
 
 // Dashboards for wall screens: one card each (it opens the editor, or the dashboard itself for who may only use it), with its links, Open and Delete. The AI chat is in the
 // dashboard itself (its AI button), not here
-function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; addresses: Addresses }) {
+function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[]; addresses: Addresses; memory: number | null }) {
   const router = useRouter(), edit = useMay()("dashboards:edit");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -41,11 +42,12 @@ function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; address
 
   return (
     <>
-      {/* One line: title, total, New Dashboard (phones: icon) */}
+      {/* One line: title, total, Memory, New Dashboard (phones: icons) */}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className={pageTitle}>Dashboards</h1>
         {dashboards.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</span>}
-        {edit && <div className="ml-auto flex gap-2">
+        {edit && <div className="ml-auto flex shrink-0 gap-2">
+          <MemoryButton place="dashboard" count={memory} />
           <Button className="max-sm:h-9 max-sm:w-9 max-sm:px-0" onClick={() => setAdding(true)} aria-label="New Dashboard">
             <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">New Dashboard</span>
           </Button>

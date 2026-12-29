@@ -2,6 +2,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ai_talks, dashboards, floorplans, flows, scenes } from "@/lib/db/schema";
+import { stillNoted } from "./memory";
 import type { Said } from "./types";
 
 const ABOUT = { flow: flows, scene: scenes, dashboard: dashboards, floorplan: floorplans };
@@ -13,7 +14,7 @@ const about = (kind: TalkAbout, id: number) => and(eq(ai_talks.kind, kind), eq(a
 
 export async function getTalk(kind: TalkAbout, id: number): Promise<Said[]> {
   const [r] = await db.select({ messages: ai_talks.messages }).from(ai_talks).where(about(kind, id));
-  try { return r ? JSON.parse(r.messages) as Said[] : []; } catch { return []; }
+  try { return r ? await stillNoted(JSON.parse(r.messages) as Said[]) : []; } catch { return []; }
 }
 
 export async function addToTalk(kind: TalkAbout, id: number, said: Said[]) {

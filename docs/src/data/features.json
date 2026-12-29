@@ -137,6 +137,11 @@
 				"needs": "ai"
 			},
 			{
+				"name": "Remembers how you like it",
+				"text": "Say once what you always or never want, and every new flow, scene and dashboard follows it. You see and change all it remembers.",
+				"needs": "ai"
+			},
+			{
 				"name": "Notifications in its words",
 				"text": "Tell a flow what you want to know, and the AI writes the notification each time, from what happened and how your home is now.",
 				"needs": "ai"

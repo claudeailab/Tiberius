@@ -1829,3 +1829,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## A wait of half a second (v0.1.301)
 
 - Every time in a flow (Wait, its random time, Stays so, Time limit, Not too often) was whole seconds in the schema, the field and the AI's rules. `lasts()` in `flow-types.ts` takes them down to a millisecond, still kept in seconds (0.5), so saved flows and exports stay as they are; `WaitInput` has **ms**, `spanText()` says "500 ms". The AI learns the smallest value from the schema and one line in `assistant.ts`.
+
+## The AI knew nothing in a new flow (v0.1.302)
+
+- Each chat had only its own talk (the last 20 messages). Now `src/lib/ai-chat/memory.ts` gives flows, scenes and dashboards one memory. The user refused a list inside the chat: it is a page of its own, `/flows/memory`, behind a button beside Add Flow.
+- The user wants no chat to open by itself, also where there is a talk: only the AI button opens it.
+- Trying an AI chat without an account: put a script in place of `<TMPDIR>/tiberius-ai/claude/<version>`. It gets `--system-prompt-file` and `--mcp-config` (the tools' address and key) and answers in stream-json: the whole server side runs as with Claude.

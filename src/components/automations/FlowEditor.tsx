@@ -176,7 +176,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   const runPages = Math.max(1, Math.ceil(runs.length / runsShown.size));
   // Wide screens: settings beside the canvas; phones: a sheet, and cards stay readable (pan to see the rest)
   const [wide, setWide] = useState(() => typeof window === "undefined" || matchMedia("(min-width: 64rem)").matches);
-  const [chatOpen, setChatOpen] = useState(wide && ais.length > 0 && said.length > 0);   // a talk goes on where it was
+  const [chatOpen, setChatOpen] = useState(false);   // only its AI button opens it
   const canvas = useRef<HTMLDivElement>(null);
   const start = useRef({ x: 0, y: 0 });
   const moved = useRef(false);   // a pan, not a click

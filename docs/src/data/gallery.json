@@ -120,6 +120,12 @@
     "text": "Several devices at once"
    },
    {
+    "name": "gallery/memory",
+    "title": "Memory",
+    "text": "What the AI follows in every flow",
+    "needs": "ai"
+   },
+   {
     "name": "gallery/scenes",
     "title": "Scenes",
     "text": "Run them with one press"

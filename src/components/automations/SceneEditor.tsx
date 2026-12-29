@@ -64,7 +64,7 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
   const [empty, setEmpty] = useState<string[]>([]);
   // Below lg the chat is a sheet
   const [wide, setWide] = useState(() => typeof window === "undefined" || matchMedia("(min-width: 64rem)").matches);
-  const [chatOpen, setChatOpen] = useState(wide && ais.length > 0 && said.length > 0);   // a talk goes on where it was
+  const [chatOpen, setChatOpen] = useState(false);   // only its AI button opens it
   useEffect(() => {
     const media = matchMedia("(min-width: 64rem)");
     const update = () => setWide(media.matches);

@@ -56,8 +56,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
   const [pageId, setPageId] = useState(initial.layout.pages[0].id);
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // Open when there is a talk to go on with, or nothing on the pages yet
-  const [chatOpen, setChatOpen] = useState(ais.length > 0 && said.length > 0);
+  const [chatOpen, setChatOpen] = useState(false);   // only its AI button opens it
   const [chatSheet, setChatSheet] = useState(false);
   const { devices, setDevices, context, areas } = useHome();
   const [series, setSeries] = useState<Record<string, Series>>({});

@@ -11,7 +11,7 @@ const post = async (path, data) => { const r = await auth.request.post(base + pa
 const put = async (path, data) => { const r = await auth.request.put(base + path, { data }); if (!r.ok()) console.error(path, await r.text()); };
 
 // ---- The home ----
-const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
+const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "ai_memory", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
 empty();
 for (const [p, n, of] of [["shelly", "Home", "4 devices"], ["tuya", "Smart Life", "3 devices"], ["reolink", "Front Door Camera", "1 device"], ["broadlink", "Living Room Remote", "2 devices"], ["roborock", "Roborock", "1 device"], ["unifi", "UniFi", "13 devices"], ["spotify", "Spotify", "1 device"], ["homepod", "Apple HomePod", "1 device"], ["matter", "Matter", "2 devices"], ["weather", "Weather", "Forecast up to date"]])
   sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${p}', '${n}', 'x', 'connected', '${of}', NOW())`);
@@ -38,6 +38,8 @@ const graph = { cards: [c("w", "sun", 0, 0, { event: "sunset", offset: -15 }), c
 const flow = (await post("/api/automations/flows", { name: "Evening lights", enabled: true, graph })).id;
 for (const [name, enabled, type, params] of [["Good morning", true, "time", { at: 420, days: [0, 1, 2, 3, 4] }], ["Check the pump", true, "interval", { minutes: 30 }], ["Water the garden", false, "sun", { event: "sunrise", offset: 30 }]])
   await post("/api/automations/flows", { name, enabled, graph: { ...graph, cards: graph.cards.map(x => x.id === "w" ? { ...x, type, params } : x) } });
+for (const [place, text, from] of [["flow", "Lights that go off by themselves count from the last movement.", flow], ["flow", "No notifications between 23:00 and 07:00.", flow], ["all", "Never switch the fridge off.", flow], ["scene", "Evening scenes are never brighter than 40 percent.", 0], ["flow", "Start the name with the room.", 0]])
+  sql(`INSERT INTO webapp_ai_memory (place, text, from_kind, from_id) VALUES ('${place}', '${text}', ${from ? `'flow', ${from}` : "NULL, NULL"})`);
 addPeople(); sql("DELETE FROM webapp_people");
 for (const [email, phone, latitude, longitude] of [["alex.morgan@example.com", { model: "iPhone", system: "iOS 26.1", screen: "393 × 852", app: "iPhone app", notifications: true }, 40.0002, -29.9997], ["avery.clark@example.com", { model: "Pixel 10", system: "Android 16", screen: "412 × 915", battery: 82, network: "Mobile data" }, 40.0026, -29.995]])
   sql(`INSERT INTO webapp_people (user_id, phone, latitude, longitude, accuracy, altitude, located_at, seen_at) SELECT id, '${JSON.stringify({ language: "en-GB", timezone: "UTC", app: "Home Screen app", ...phone }).replaceAll('"', '\\"')}', ${latitude}, ${longitude}, 12, 14, NOW(), NOW() FROM webapp_users WHERE email = '${email}'`);
@@ -73,7 +75,7 @@ const press = name => async p => { await p.getByRole("button", { name }).first()
 const user = sql("SELECT id FROM webapp_users WHERE username='alex.morgan'"), group = sql("SELECT id FROM webapp_permission_groups WHERE name='Household'"), at = (p, tab = "") => `/integrations/${place("integrations", ids[p])}${tab}`;
 const pages = [
   ["areas-home", "/", async p => { await p.waitForTimeout(500); }], ["devices", "/devices"], ["device-blinds", of("s4")], ["device-music", of("sp")], ["device-vacuum", of("vac")], ["device-camera", of("0")], ["integrations", "/integrations"], ["integration-network", at("unifi")], ["integration-ai", at("anthropic")],
-  ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
+  ["floorplans", "/floorplans"], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["memory", "/flows/memory"], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
   ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)],
   ["audit", "/audit"], ["microsoft-365", "/connect"], ["email", "/connect?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
   ...["visual", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],

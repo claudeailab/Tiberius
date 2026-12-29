@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { ArrowUp, Check, ChevronDown, ExternalLink, FileText, ImageIcon, Paperclip, Square, Undo2, X } from "lucide-react";
+import { ArrowUp, Brain, Check, ChevronDown, ExternalLink, FileText, ImageIcon, Paperclip, Square, Undo2, X } from "lucide-react";
 import { useMay } from "@/components/AccessProvider";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
+import { saveMemory } from "@/components/ai/MemoryPage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Markdown } from "@/components/ui/markdown";
-import { MAX_MESSAGE, joined, type ChatEvent, type Said } from "@/lib/ai-chat/types";
+import { MAX_MESSAGE, MEMORY_PLACES, joined, type ChatEvent, type Noted, type Said } from "@/lib/ai-chat/types";
 import { PICTURES, isSvg } from "@/lib/floorplan/pictures";
 import { aiName, type AiChoice, type AiPlace } from "@/lib/integrations/types";
 import { menuContent, menuItem } from "@/lib/ui-conventions";
@@ -52,6 +53,7 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
     const take = (e: ChatEvent<T>) => {
       if (e.type === "status") setStatus(e.text);
       else if (e.type === "text") update(m => ({ ...m, text: joined(m.text, e.text) }));
+      else if (e.type === "noted") update(m => ({ ...m, noted: [...m.noted ?? [], e.note] }));
       else if (e.type === "error") update(m => ({ ...m, error: e.error }));
       else { const before = page.current.now(); page.current.onResult(e.result); update(m => ({ ...m, before: m.before ?? before })); }
     };
@@ -87,13 +89,19 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
     onResult(before);
     setMessages(list => list.map((m, i) => i === n ? { ...m, before: undefined } : m));
   };
+  // What was remembered in an answer is taken back: as it was before, or gone
+  const unnote = async (n: number, note: Noted) => {
+    const at = MEMORY_PLACES.find(p => p === place);
+    if (!at || !await saveMemory(at, note.gone ? null : note.id, note.gone ? note : note.was ?? null)) return;
+    setMessages(list => list.map((m, i) => i === n ? { ...m, noted: m.noted?.filter(x => x !== note) } : m));
+  };
   const clear = async () => {
     const res = await fetch(`${url}/assistant`, { method: "DELETE" }).catch(() => null);
     if (res?.ok) setMessages([]); else toast.error("Couldn't clear the chat");
   };
-  return { messages, status, ask, undo, clear, stop: () => running.current?.abort(), answering };
+  return { messages, status, ask, undo, unnote, clear, stop: () => running.current?.abort(), answering };
 }
-export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File) => void; undo: (n: number) => void; clear: () => void; stop: () => void; answering: Answering }
+export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File) => void; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear: () => void; stop: () => void; answering: Answering }
 
 const kb = (characters: number) => `${Math.ceil(characters / 1000)} KB`;
 
@@ -190,7 +198,7 @@ function Attached({ icon: Icon, name, size, onRemove }: { icon: React.ElementTyp
 
 // The chat; messages are formatted. intro: what can be asked, until something was
 export function AiChat({ chat, intro, pictures, className }: { chat: Chat; intro?: string; pictures?: string; className?: string }) {
-  const { messages, status, ask, undo, clear, stop, answering } = chat;
+  const { messages, status, ask, undo, unnote, clear, stop, answering } = chat;
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [messages, status]);
   const lastBuilt = messages.findLastIndex(m => m.before);
@@ -204,6 +212,7 @@ export function AiChat({ chat, intro, pictures, className }: { chat: Chat; intro
           : (
             <div key={n} className="mr-2 flex flex-col items-start gap-1">
               {m.text.trim() && <Markdown text={m.text} className="w-full" />}
+              {m.noted?.map((note, i) => <Remembered key={`${note.id}:${i}`} note={note} onUndo={() => unnote(n, note)} />)}
               {m.error && <p className="text-destructive wrap-anywhere">{m.error}</p>}
               {n === lastBuilt && !status && <button type="button" onClick={() => undo(n)} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><Undo2 className="h-3.5 w-3.5" />Undo this change</button>}
             </div>
@@ -213,6 +222,18 @@ export function AiChat({ chat, intro, pictures, className }: { chat: Chat; intro
       <MessageBox ask={ask} stop={stop} busy={!!status} pictures={pictures}>
         <AiMenu {...answering} clear={messages.length > 0 && !status ? clear : undefined} />
       </MessageBox>
+    </div>
+  );
+}
+
+// What this answer put in the AI's memory, changed or took out of it
+function Remembered({ note, onUndo }: { note: Noted; onUndo: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex w-full items-start gap-2 rounded-xl border border-brand/40 bg-brand/10 py-2 pl-2.5 pr-1.5">
+      <Brain className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+      <span className="min-w-0 flex-1 wrap-anywhere"><span className="block text-xs text-muted-foreground">{note.gone ? "Forgotten" : note.was ? "Changed in Memory" : "Remembered"}{note.everywhere && " for flows, scenes and dashboards"}</span>{note.text}</span>
+      <Button type="button" size="sm" variant="ghost" loading={busy} onClick={async () => { setBusy(true); await onUndo(); setBusy(false); }} className="shrink-0 self-center text-brand">Undo</Button>
     </div>
   );
 }
