@@ -165,7 +165,7 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
         </div>
       </div>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
-      {group.twin && !signing && <p className="mb-3 text-sm text-warning">{group.twin} uses the same account. For another one, {openai ? "press Sign In Again and open the sign-in page in a private window" : "sign out at claude.ai, then press Sign In Again"}.</p>}
+      {group.twin && !signing && <p className="mb-3 text-sm text-warning">{group.twin} uses the same account. For another one, sign out at {openai ? "chatgpt.com" : "claude.ai"}, then press Sign In Again.</p>}
       {i.backup?.used && !again && <p className="mb-3 text-sm text-warning">Claude runs on its backup token, which can&apos;t show how much of your plan is used: press Sign In Again.</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -184,15 +184,6 @@ export function AiDetail({ initial }: { initial: IntegrationDevices }) {
                 </div>
                 <p className="flex items-center gap-2 text-sm"><Spinner className="h-4 w-4" />Enter the code there. This page goes on by itself.</p>
                 <p className="text-xs text-muted-foreground">If ChatGPT says codes are turned off, allow device code login once in <a href={CHATGPT_SECURITY} target="_blank" rel="noopener noreferrer" className={link}>ChatGPT → Settings → Security</a>.</p>
-                {/* ChatGPT's page takes the account this browser is signed in to there: a private window has none yet */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-sm font-medium">Another account</span>
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Input readOnly value={device.url} aria-label="The sign-in page" onFocus={e => e.target.select()} className="min-w-0 flex-1" />
-                    <Button type="button" variant="outline" size="icon" aria-label="Copy the address" title="Copy the address" className="shrink-0" onClick={async () => { if (await copyText(device.url)) toast.success("Copied"); else toast.error("Couldn't copy. Select the address and copy it."); }}><Copy className="h-4 w-4" /></Button>
-                  </span>
-                  <p className="text-xs text-muted-foreground">Open this address in a private window and sign in there with the other account.</p>
-                </div>
               </>
             ) : <div><Button onClick={getCode} loading={busy}>Sign in with ChatGPT</Button></div>
               : <div><a href={`/api/management/anthropic/start?id=${i.id}`} target="_blank" rel="noopener" onClick={() => setOpened("sign-in")} className={buttonVariants()}>Sign in with Claude</a></div>}

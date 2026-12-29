@@ -1739,6 +1739,6 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Buttons as wide as their words, in lines that wrapped, had no order. They are now arranged by their names (`button-rows.ts`).
 - A remote without a type was taken for a possible air conditioner. Now something must say that it is one.
 
-## "Use another account" removed (v0.1.286)
+## "Use another account" removed (v0.1.286, ChatGPT's address v0.1.287)
 
-- The user didn't know what the button beside Sign in with Claude meant, and had it removed, with `?link=1` of the start route. For another account: sign out at claude.ai, then sign in here. The start route needs Tiberius's own session, so its address can't be opened in a private window.
+- The user didn't know what the button beside Sign in with Claude meant, and had it removed, with `?link=1` of the start route. For another account: sign out at claude.ai or chatgpt.com, then sign in here. The start route needs Tiberius's own session, so its address can't be opened in a private window.
