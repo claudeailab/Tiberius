@@ -1,18 +1,14 @@
-import { z } from "zod";
-import { SignInEnded, describeError } from "@/lib/errors";
-import { aiThinkers, connectedAis } from "./ai";
+import { SignInEnded } from "@/lib/errors";
 import { planName } from "./ai-program";
-import { logProblem } from "./log";
-import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration } from "./store";
-import { SPOKEN, aiName, type AiChoice, type IntegrationDevices, type SpeechUsage } from "./types";
+import type { ElevenLabsSettings, Integration } from "./store";
+import type { SpeechUsage } from "./types";
 
-// ElevenLabs: the ears and the voice of the microphone button (lib/voice). It has no devices. What was said goes there as a
+// ElevenLabs: ears and a voice (speech.ts). It has no devices. What was said goes there as a
 // recording and comes back as words; what the AI answers goes there as words and comes back as sound. Who thinks is an AI
 // integration (Anthropic or OpenAI), never ElevenLabs. Needs only an API key: its free plan is enough for a home
 
 const API = "https://api.elevenlabs.io";
 const HEARS = "scribe_v3", SPEAKS = "eleven_v4_turbo";   // turbo: speech starts sooner, and half the price
-const LONGEST_ANSWER = 600;                              // characters read aloud: the rest is on the screen
 
 export type ElevenLabs = Integration & { config: { provider: "elevenlabs" } & ElevenLabsSettings };
 export const isElevenLabs = (i: Integration): i is ElevenLabs => i.config.provider === "elevenlabs";
@@ -63,34 +59,19 @@ export async function hear(i: ElevenLabs, sound: Blob, names: string[], signal?:
   return (text ?? "").trim();
 }
 
-// Cut at the end of a sentence, where there is one
-export function readAloud(text: string): string {
-  const plain = text.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
-  if (plain.length <= LONGEST_ANSWER) return plain;
-  const cut = plain.slice(0, LONGEST_ANSWER), end = Math.max(...[". ", "! ", "? ", "; "].map(s => cut.lastIndexOf(s)));
-  return end > LONGEST_ANSWER / 3 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" "));
-}
-
 // An MP3; as: for a speaker that takes only plain sound. One without a chosen voice speaks with the first there is: whoever
 // asks for sound has no screen to read from
 export async function speak(i: ElevenLabs, text: string, signal?: AbortSignal, as = "mp3_44100_64"): Promise<Buffer> {
   const { language } = i.config, voice = i.config.voice || i.config.voices?.[0]?.value;
   if (!voice) throw new Error("The ElevenLabs account has no voice");
   const res = await call(i.config.apiKey, "speak", `/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=${as}`,
-    json({ text: readAloud(text), model_id: SPEAKS, ...(language ? { language_code: language } : {}) }), signal);
+    json({ text, model_id: SPEAKS, ...(language ? { language_code: language } : {}) }), signal);
   return Buffer.from(await res.arrayBuffer());
 }
 
 // ---- The integration ----
 
 interface Voice { value: string; label: string; sample?: string }
-const save = async (i: ElevenLabs, patch: Partial<ElevenLabsSettings>) => {
-  const now = await getIntegration(i.id);   // over what is saved now: a choice may have been made meanwhile
-  if (!now || !isElevenLabs(now)) return;
-  i.config = { ...now.config, ...patch };
-  await updateIntegration(i.id, { config: i.config });
-};
-
 async function readVoices(key: string): Promise<Voice[]> {
   const { voices } = await (await call(key, "voices", "/v2/voices?page_size=100&sort=name&sort_direction=asc")).json() as { voices: { voice_id: string; name: string; preview_url?: string | null }[] };
   return voices.map(v => ({ value: v.voice_id, label: v.name, ...(v.preview_url?.startsWith("https://") ? { sample: v.preview_url } : {}) }));
@@ -111,78 +92,16 @@ const readUsage = (key: string): Promise<SpeechUsage | null> => call(key, "usage
     ({ ...(s.tier ? { plan: planName(s.tier) } : {}), ...(s.status && !/^(active|free|trialing)$/.test(s.status) ? { problem: planName(s.status).toLowerCase() } : {}),
       ...(s.voice_limit ? { voices: { used: s.voice_slots_used ?? 0, of: s.voice_limit } } : {}), used: s.character_count, of: s.character_limit, ...(s.next_character_count_reset_unix ? { renews: new Date(s.next_character_count_reset_unix * 1000).toISOString() } : {}) }), () => null);
 
-// Its page as of the last check, without asking anything
-export async function savedElevenLabs(i: ElevenLabs): Promise<IntegrationDevices> {
-  return { integration: summarize(i), devices: [], speech: { voices: (i.config.voices ?? []).map(({ value, label, sample }) => ({ value, label, sample: !!sample })), usage: i.config.usage ?? null, ais: await aiThinkers(), thinks: (await thinker(i))?.label ?? null } };
-}
-
-// Reads the voices: this is the integration's connection check
-export async function loadElevenLabs(i: ElevenLabs): Promise<IntegrationDevices> {
-  const { apiKey } = i.config;
-  try {
-    const [voices, usage] = await Promise.all([readVoices(apiKey), readUsage(apiKey), mayBoth(apiKey)]);
-    // The first time, and when the chosen one is gone, a voice is chosen; "" is a choice too: no voice
-    const had = i.config.voice, voice = had === "" || voices.some(v => v.value === had) ? had : voices[0]?.value ?? "";
-    await save(i, { voices, usage: usage ?? undefined, ...(voice !== had ? { voice } : {}) });
-    const message = `${voices.length} voice${voices.length === 1 ? "" : "s"}`;
-    logProblem(`${i.id}`, "", null);
-    await setIntegrationStatus(i.id, "connected", message);
-    return savedElevenLabs({ ...i, status: "connected", statusMessage: message, checkedAt: new Date() });
-  } catch (err) {
-    const message = describeError(err);
-    logProblem(`${i.id}`, `[integration:elevenlabs] ${i.name}`, message);
-    await setIntegrationStatus(i.id, "error", message);
-    return { ...await savedElevenLabs({ ...i, status: "error", statusMessage: message, checkedAt: new Date() }), error: message };
-  }
+// What the account has, which is the integration's connection check
+export async function checkElevenLabs({ config: { apiKey } }: ElevenLabs): Promise<{ voices: Voice[]; usage?: SpeechUsage }> {
+  const [voices, usage] = await Promise.all([readVoices(apiKey), readUsage(apiKey), mayBoth(apiKey)]);
+  return { voices, usage: usage ?? undefined };
 }
 
 // A voice's own sample, which costs nothing
-export async function sampleOf(i: ElevenLabs, voice: string): Promise<ArrayBuffer | null> {
+export async function sampleOf(i: ElevenLabs, voice: string): Promise<Buffer | null> {
   const url = i.config.voices?.find(v => v.value === voice)?.sample;
   if (!url) return null;
   const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  return res.ok ? res.arrayBuffer() : null;
-}
-
-// ---- Who hears and who thinks ----
-
-// The first one, by name
-export const findElevenLabs = async () => (await listIntegrations()).find(isElevenLabs) ?? null;
-
-// The AI that answers what is said: the one chosen for it, while it is there, else the first account. It thinks as
-// little as its model can: someone is waiting
-export async function thinker(i: ElevenLabs): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
-  const ais = await connectedAis(), [id, ...rest] = (i.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
-  if (!ai) return null;
-  const c = (await getIntegration(ai.id))?.config, models = c && (c.provider === "anthropic" || c.provider === "openai") ? c.models ?? [] : [];
-  const model = models.find(m => m.value === (chosen ? rest.join(":") : undefined)) ?? models.find(m => c && "model" in c && m.value === c.model);
-  return { ai, label: `${aiName(ai, ais)} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
-}
-
-// The microphone button is there when something can hear and something can think
-export async function voiceReady(): Promise<boolean> {
-  return !!await findElevenLabs() && (await connectedAis()).length > 0;
-}
-
-const choice = z.object({ voice: z.string().max(100), language: z.enum(["", ...SPOKEN]), answers: z.string().max(200) }).partial();
-
-// Chosen on its page. Answers with what changed, for the audit log; null: it isn't there (any more)
-export async function chooseSpeech(i: ElevenLabs, input: unknown): Promise<string | null> {
-  const parsed = choice.safeParse(input);
-  if (!parsed.success) return null;
-  const { voice, language, answers } = parsed.data, did: string[] = [];
-  if (voice !== undefined) {
-    const v = i.config.voices?.find(x => x.value === voice);
-    if (voice && !v) return null;
-    did.push(v ? `voice ${v.label}` : "no voice");
-  }
-  if (language !== undefined) did.push(`language ${language || "any"}`);
-  if (answers !== undefined) {
-    const a = answers ? (await aiThinkers()).find(x => x.value === answers) : undefined;
-    if (answers && !a) return null;
-    did.push(a ? `${a.label} thinks` : "the first account thinks");
-  }
-  if (!did.length) return null;
-  await save(i, parsed.data);
-  return did.join(", ");
+  return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
 }

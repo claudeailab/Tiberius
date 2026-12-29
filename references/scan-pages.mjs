@@ -91,6 +91,7 @@ for (const [p, n] of [["tuya", "The summer house by the sea"], ["shelly", "Home"
 for (const d of [{ provider: "spotify", name: "Spotify", clientId: "0123456789abcdef0123456789abcdef" }]) await auth.request.post(base + "/api/management/integrations", { data: d });
 sql("INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('homepod', 'Apple HomePod', 'x', 'connected')");
 addAis(); sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "v1", language: "en", voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }] })}', 'connected')`);   // with these the microphone button is there
+sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('openai-voice', 'OpenAI Voice', '${encrypt({ provider: "openai-voice", method: "key", apiKey: "sk-shot", language: "en" })}', 'connected')`);
 sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('companion', 'Bitfocus Companion', '${encrypt({ provider: "companion", method: "token", hash: "" })}', 'pending')`);
 sql("UPDATE webapp_integrations SET status='connected', checked_at=NOW(), status_message='1 device'");
 const ids = Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t")));
@@ -134,9 +135,10 @@ const at = Object.fromEntries(all.map(({ g, d }) => [`${g.integration.id}:${d.id
 for (const [k, a] of Object.entries(at)) { const [i, ...d] = k.split(":"); sql(`REPLACE INTO webapp_device_areas (integration_id, device_id, area_id) VALUES (${i}, '${d.join(":")}', ${a})`); }
 const { plan: planId, image: planPicture } = await drawPlan("Ground floor and terrace"), planPath = `/floorplans/${place("floorplans", planId)}`;
 await auth.request.put(`${base}/api/management/floorplans/${planId}`, { data: { name: "Ground floor and terrace", plan: { imageId: planPicture, ratio: 1.75, items: all.filter(x => x.g.integration.provider !== "unifi").slice(0, 40).map((x, i) => ({ id: "p" + i, entity: { integrationId: Number(x.g.integration.id), deviceId: x.d.id }, x: 6 + i % 8 * 12.5, y: 10 + Math.floor(i / 8) * 20 })) } } });
-// What the pages without devices are answered: the AIs and ElevenLabs
+// What the pages without devices are answered: the AIs and what speaks
 const models = [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high"] }], quiet = Object.entries({
   anthropic: [{ name: "Anthropic", method: "oauth", signedIn: true, account: "alexandra.longname@example.com", model: "opus" }, { models }], openai: [{ name: "OpenAI", method: "oauth", signedIn: true, account: "alexandra.longname@example.com", model: "opus" }, { models }],
+  "openai-voice": [{ name: "OpenAI Voice", method: "key", language: "en", answers: "" }, { speech: { voices: [{ value: "marin", label: "Marin", sample: true }], usage: null, ais: [{ value: "1:opus", label: "Anthropic · Opus 5.6" }] } }],
   elevenlabs: [{ name: "ElevenLabs", method: "key", voice: "v1", language: "en", answers: "" }, { speech: { voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }], usage: { used: 4602, of: 10000, renews: "2027-01-15T00:00:00Z" }, ais: [{ value: "1:opus", label: "Anthropic · Opus 5.6" }] } }],
 }).map(([provider, [i, more]]) => ({ integration: { id: Number(ids[provider]), number: 1, provider, status: "connected", hosts: [], checkedAt: ago(1), ...i }, devices: [], ...more }));
 const press = n => async p => { await p.getByRole("button", { name: n }).first().click({ timeout: 6000 }); };

@@ -157,7 +157,7 @@
 			},
 			{
 				"name": "Talk with every chat",
-				"text": "Dictate a message, or have a conversation: you talk, it answers aloud and listens again.",
+				"text": "Dictate a message, or have a real conversation: interrupt it, take your time, and it does what you ask.",
 				"needs": "voice"
 			},
 			{

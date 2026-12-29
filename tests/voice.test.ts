@@ -1,7 +1,11 @@
 import { EVERYTHING } from "@/lib/permissions";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hints, problemOf, readAloud } from "@/lib/integrations/elevenlabs";
+import { hints, problemOf } from "@/lib/integrations/elevenlabs";
+import { openAiProblem, to16k } from "@/lib/integrations/openai-voice";
+import { readAloud } from "@/lib/integrations/speech";
+import { insideHeaders, insideName } from "@/lib/inside";
+import { justSaid, pieces } from "@/lib/voice/live";
 import { answered, manage, managing, wait, type Asker } from "@/lib/voice/abilities";
 import { described, everything, flowAsks, letsIn, namesOf, planOf, toConfirm, type HomeNow } from "@/lib/voice/home";
 import { listener } from "@/lib/voice/listener";
@@ -131,4 +135,37 @@ test("what was said is remembered after the conversation, what was only done isn
   assert.match(words, /26\/12\/2026 10:00 You: Why did the scarecrow/);
   assert.deepEqual(noted(memory.notes, { forget: [1] }), ["Call me Captain"]);
   assert.equal(inWords({ said: [], notes: [] }, now, { timezone: "UTC", dateFormat: "DD/MM/YYYY", timeFormat: "24h" }), "");
+});
+
+test("OpenAI's refusals say what to do", () => {
+  assert.match(openAiProblem(401, { error: { code: "invalid_api_key", message: "Incorrect API key provided" } }).message, /doesn't accept this API key/);
+  assert.match(openAiProblem(429, { error: { code: "insufficient_quota" } }).message, /no credit/);
+  assert.match(openAiProblem(429, {}).message, /busy/);
+  assert.match(openAiProblem(403, {}).message, /may not do this/);
+});
+
+test("24 kHz becomes 16 kHz, as long and as loud", () => {
+  const second = Buffer.alloc(48_000);
+  for (let n = 0; n < 24_000; n++) second.writeInt16LE(Math.round(10_000 * Math.sin(2 * Math.PI * 400 * n / 24_000)), n * 2);
+  const out = to16k(second), peak = Math.max(...Array.from({ length: 16_000 }, (_, n) => out.readInt16LE(n * 2)));
+  assert.equal(out.length, 32_000);
+  assert.ok(peak > 9000 && peak <= 10_000, `${peak}`);
+  assert.equal(to16k(Buffer.alloc(0)).length, 0);
+});
+
+test("what the live voice is given to say comes in pieces it takes", () => {
+  assert.deepEqual(pieces("**Done.** See [the page](/flows)."), ["Done. See the page."]);
+  assert.deepEqual(pieces(" "), []);
+  const all = pieces("This is a sentence. ".repeat(80));
+  assert.ok(all.length > 1 && all.every(p => p.length <= 600 && p.endsWith(".")));
+  assert.equal(pieces("x".repeat(9000)).length, 6);
+  assert.equal(justSaid(true), "");
+  assert.match(justSaid("User: hello"), /<just_said>\nUser: hello/);
+});
+
+test("only Tiberius itself comes in as a speaker", () => {
+  const its = insideHeaders("Kitchen é");
+  assert.equal(insideName(new Headers(its)), "Kitchen é");
+  assert.equal(insideName(new Headers()), null);
+  assert.equal(insideName(new Headers({ ...its, "x-tiberius-inside": "0".repeat(64) })), null);
 });

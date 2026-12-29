@@ -1865,3 +1865,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - An act that waits for a yes ran with the signal of the request that had ended: it has its own.
 - A connection lost before the answer began dropped the question: `begun` in `AiChat`.
 - The image carried the whole repository, because `soloist.ts` read a file at a path made while running. See Docker Image in `conventions.md`.
+
+## Talking as with ChatGPT, 5 minutes of silence, fewer questions (v0.1.306)
+
+- A conversation that records, writes down, thinks and reads aloud is never natural. Only a voice model that hears and speaks at once is: OpenAI's GPT-Live, which hands the work to our own AI.
+- A delegation has no text, and the transcript comes a little later: wait until it is quiet (`SETTLES`), then take what the person said last. Small talk before it must not be glued to it (`unsent()`), nor lost: it goes along as what was said before.
+- The live voice can be tested without OpenAI: a second page in the browser answers the offer and plays OpenAI's part over the data channel. `ws` is sent elsewhere by replacing `https.request` with one that has its own `createConnection`.
+- A speaker had fewer tools than a chat (`NOT_ALOUD`), and more waited for a yes than the user wanted. Both lists are gone; what is critical is one list in `system.ts`.
+- A longer wait in Tiberius alone would have done nothing on an Echo Dot: its own software gave up after 15 s. Read the other side's code (TECHO5 and its tests run on a computer with Go) before saying that it works. In a test, remove an integration through the API: a row deleted in the database leaves its connection open.

@@ -9,11 +9,11 @@ import { listed } from "@/lib/integrations/listed";
 import { pageWrapper } from "@/lib/ui-conventions";
 import { openIntegration } from "@/lib/integrations";
 import { isAiIntegration, savedAi } from "@/lib/integrations/ai";
-import { isElevenLabs, savedElevenLabs } from "@/lib/integrations/elevenlabs";
+import { isEars, savedSpeech } from "@/lib/integrations/speech";
 import { composeToken, isComposeToken } from "@/lib/companion/token";
 import { getAddresses } from "@/lib/dashboards/access";
 import { CompanionDetail } from "@/components/integrations/CompanionDetail";
-import { ElevenLabsDetail } from "@/components/integrations/ElevenLabsDetail";
+import { SpeechDetail } from "@/components/integrations/SpeechDetail";
 import { AiDetail } from "@/components/integrations/AiDetail";
 import { IntegrationsList } from "@/components/integrations/IntegrationsList";
 import { PROVIDERS } from "@/lib/integrations/types";
@@ -40,7 +40,7 @@ export default async function IntegrationPage({ params, searchParams }: { params
     // Full width: the device cards fill as many columns as fit
     <div className={pageWrapper}>
       {isAiIntegration(integration) ? <AiDetail key={integration.id} alone={alone} initial={await savedAi(integration)} />
-        : isElevenLabs(integration) ? <ElevenLabsDetail key={integration.id} initial={await savedElevenLabs(integration)} />
+        : isEars(integration) ? <SpeechDetail key={integration.id} initial={await savedSpeech(integration)} />
         : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} fixed={edit && integration.config.provider === "companion" && isComposeToken(integration.config.hash) ? composeToken() : null} />
         : <IntegrationDetail key={integration.id} alone={alone} devices={openIntegration(integration)} signin={signin === "ok" || signin === "failed" || signin === "address" ? signin : undefined} />}
     </div>

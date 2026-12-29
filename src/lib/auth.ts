@@ -1,11 +1,12 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest, NextResponse } from "next/server";
 import { db } from "./db";
 import { permission_groups, sessions, user_access, user_groups, user_themes, users } from "./db/schema";
 import { ownTheme } from "./design-themes";
-import { ADMINISTRATOR, accessOf, may, type Need } from "./permissions";
+import { ADMINISTRATOR, EVERYTHING, accessOf, may, type Need } from "./permissions";
+import { insideName } from "./inside";
 import { permissionsOf } from "./user-groups";
 import { and, eq, inArray, lt, notInArray } from "drizzle-orm";
 import crypto from "crypto";
@@ -22,7 +23,10 @@ const COOKIES = [sessionCookie, formerAdminCookie];
 // layout, the page and its parts each ask; API routes look up afresh
 export const currentUser = cache(async () => {
   const jar = await cookies(), tokens = COOKIES.flatMap(name => jar.get(name)?.value || []);
-  if (!tokens.length) return null;
+  if (!tokens.length) {
+    const speaker = insideName(await headers());
+    return speaker === null ? null : { id: 0, email: speaker, displayName: speaker, theme: ownTheme(null), isAdmin: true, access: EVERYTHING };
+  }
   const [found, groups] = await Promise.all([
     db.select({
       token: sessions.id,

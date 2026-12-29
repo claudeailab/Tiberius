@@ -135,15 +135,15 @@ test("what is said to a speaker", () => {
 });
 
 test("a speaker's question ends by itself when it is quiet, and a stop drops it", () => {
-  const steps: number[] = [], s = satellite({ id: "t", name: "Speaker", step: e => steps.push(e), stream: null, address: () => "", announce: null, talks: () => false, told: () => {} });
+  const steps: number[] = [], s = satellite({ id: "t", name: "Speaker", step: e => steps.push(e), stream: null, address: () => "", announce: null, limit: () => Infinity, talks: () => false, told: () => {} });
   const loud = Buffer.alloc(3200), still = Buffer.alloc(3200);
   for (let n = 0; n < loud.length; n += 2) loud.writeInt16LE(Math.round(6000 * Math.sin(n / 5)), n);
   s.start("Alexa");
   for (let n = 0; n < 10; n++) s.audio(loud, false);
   for (let n = 0; n < 20; n++) s.audio(still, false);
-  assert.deepEqual(steps, [STEP.begin, STEP.listen], "two seconds may be a pause to think");
+  assert.deepEqual(steps, [STEP.begin, STEP.listen, STEP.speaks], "two seconds may be a pause to think");
   for (let n = 0; n < 5; n++) s.audio(still, false);
-  assert.deepEqual(steps, [STEP.begin, STEP.listen, STEP.quiet]);
+  assert.deepEqual(steps, [STEP.begin, STEP.listen, STEP.speaks, STEP.quiet]);
   s.stop();
   assert.ok(!s.busy());
   steps.length = 0;

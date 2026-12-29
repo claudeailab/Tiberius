@@ -14,7 +14,7 @@ import { listMatterDevices, matterAction } from "./matter";
 import { listMqttDevices, mqttAction } from "./mqtt";
 import { listUnifiDevices, unifiAction } from "./unifi";
 import { isAiIntegration, loadAi } from "./ai";
-import { isElevenLabs, loadElevenLabs } from "./elevenlabs";
+import { isEars, loadSpeech } from "./speech";
 import { keepReports, reportOf } from "./coverage";
 import { whileReading } from "./answers";
 import { lastStates } from "./last-states";
@@ -54,7 +54,7 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
     case "mqtt": return listMqttDevices(i, c);
     case "unifi": return listUnifiDevices(i, c);
     case "weather": return listWeather(i, search);
-    case "anthropic": case "openai": case "elevenlabs": case "companion": return [];   // loadAi, loadElevenLabs, loadCompanion
+    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": return [];   // loadAi, loadSpeech, loadCompanion
   }
 }
 
@@ -64,7 +64,7 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
 // tell: given each device as it answers
 export async function loadDevices(i: Integration, search = false, tell?: (d: Device) => void): Promise<IntegrationDevices> {
   if (isAiIntegration(i)) return loadAi(i);
-  if (isElevenLabs(i)) return loadElevenLabs(i);
+  if (isEars(i)) return loadSpeech(i);
   if (i.config.provider === "companion") return (await import("@/lib/companion/server")).loadCompanion(i);
   const since = Date.now();
   try {
@@ -187,6 +187,6 @@ async function sendAction(i: Integration, deviceId: string, key: string, value: 
     case "esphome": return esphomeAction(i, c, deviceId, key, value);
     case "rtsp": throw new Error("This camera has nothing to control");
     case "weather": throw new Error("The weather can't be controlled");
-    case "anthropic": case "openai": case "elevenlabs": case "companion": throw new Error("It has no devices");
+    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": throw new Error("It has no devices");
   }
 }

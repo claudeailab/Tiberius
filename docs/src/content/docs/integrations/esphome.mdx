@@ -57,7 +57,7 @@ Changing the software wipes the Dot, and can break it for good. Use one you can 
 
 1. Follow TECHO5's guide for the [Echo Dot 2nd generation](https://github.com/HuskerMinion/techo5-dot/blob/main/docs/install-biscuit.md), up to and including **Install TECHO5**. Leave out its last step, Home Assistant.
 2. Keep the encryption key the installer prints.
-3. In Tiberius, connect [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/).
+3. In Tiberius, connect [OpenAI Voice](../openai-voice/) or [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/).
 4. Add the Dot as above. On its page, choose the **Wake word** to say.
 
 </Steps>
@@ -70,15 +70,15 @@ Say the wake word, then what you want:
 - "Every evening at eight, close the blinds"
 - "Will it rain tomorrow?"
 
-It can do everything the microphone button can: see [what you can ask for](../elevenlabs/#what-you-can-ask-for). What it does ends with a short sound; a question gets a spoken answer. When Tiberius asks something back, answer without the wake word. It also [remembers](../elevenlabs/#what-it-remembers) what you said.
+It can do everything in Tiberius: see [what you can ask for](../../guides/voice/#what-you-can-ask-for). What it does ends with a short sound; a question gets a spoken answer. When Tiberius asks something back, answer without the wake word. It also [remembers](../../guides/voice/#what-it-remembers) what you said.
 
 Something that takes longer than about half a minute, such as a large flow, goes on by itself. The speaker tells you when it is ready.
 
 :::caution
-Before it opens a door, gate or lock, turns an alarm off or deletes anything, it asks, and you answer "yes". It doesn't know who is speaking: anyone it can hear can say yes.
+It doesn't know who is speaking: anyone it can hear can do everything, also change flows and settings. Only [what is critical](../../guides/voice/#what-it-asks-first), such as unlocking a door, waits for a "yes", which anyone can say too.
 :::
 
-The Dot listens for the wake word by itself. Only what you say after it leaves your home, as with the [microphone button](../elevenlabs/#what-it-uses).
+The Dot listens for the wake word by itself. Only what you say after it leaves your home: it goes to OpenAI or ElevenLabs, to be written down.
 
 ### The speaker's page
 
@@ -88,9 +88,9 @@ What you use most is always there: the player, **Wake word**, **Who thinks**, **
 
 **Chat** shows everything you said to the speaker and what it answered, with the time and the AI that answered.
 
-- **Type instead of speaking:** the answer appears in the chat, and the speaker stays silent. It needs [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/), as speaking does.
+- **Type instead of speaking:** the answer appears in the chat, and the speaker stays silent. It needs [OpenAI Voice](../openai-voice/) or [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/), as speaking does.
 - **Search:** find what was said before.
-- **Remembers:** your [wishes](../elevenlabs/#what-it-remembers). Forget one, or keep them all.
+- **Remembers:** your [wishes](../../guides/voice/#what-it-remembers). Forget one, or keep them all.
 - **Forget:** deletes the chat and everything the speaker remembers.
 
 Everything since version 0.1.272 is kept. From before that, only the last messages it still remembered are there.
@@ -99,13 +99,17 @@ Everything since version 0.1.272 is kept. From before that, only the last messag
 
 Switch on **Conversation** under **Most used** on the speaker's page. Say the wake word once, then keep talking: the speaker listens again after every answer.
 
-It ends when nobody speaks for about 8 seconds, or when you say "thanks", "that's all" or "goodbye". Then it waits for its wake word again.
+An Echo Dot stops listening after 15 seconds by itself, so Tiberius sets its **Max listening time** to 60 seconds and its **Follow-up tone** to None, and starts the listening again without a sound. If you choose something else for the two, that stays.
 
-While it listens, it also hears a television or other people. The AI is told to ignore that, but what is heard goes to ElevenLabs and uses credits.
+It ends when nobody speaks for 5 minutes, or when you say "thanks", "that's all" or "goodbye". Then it waits for its wake word again.
+
+While it listens, it also hears a television or other people. The AI is told to ignore that, but what is heard goes to OpenAI or ElevenLabs and is paid for.
+
+A speaker listens and speaks one after the other: wait for its answer to end. In a [chat](../../guides/chat/#conversation) with OpenAI Voice you can interrupt it.
 
 ### Which AI answers
 
-Choose it with **Who thinks** on the speaker's page: any model of Claude or ChatGPT you have connected. It counts for all your speakers and the microphone button, as on the [ElevenLabs](../elevenlabs/#choose) page.
+Choose it with **Who thinks** on the speaker's page: any model of Claude or ChatGPT you have connected. It counts for all your speakers and the microphone button, as on the page of [OpenAI Voice](../openai-voice/#choose) or [ElevenLabs](../elevenlabs/#choose).
 
 Every answer in the chat names the AI behind it. **Last answer**, under **Device info**, also says how long it took.
 
@@ -117,7 +121,7 @@ Tick the HomePod and the Echo Dot in the list of players of [Spotify](../spotify
 
 1. In the old Tiberius, open the speaker's page, press **Edit**, then **Remove**. Voice goes to one program at a time.
 2. If it moves to another home, give it the Wi-Fi there: hold its mute button for 5 seconds, until the ring pulses teal, then open [improv-wifi.com](https://www.improv-wifi.com) in Chrome or Edge on a computer or Android phone with Bluetooth.
-3. In the new Tiberius, connect ElevenLabs, and Claude or ChatGPT.
+3. In the new Tiberius, connect OpenAI Voice or ElevenLabs, and Claude or ChatGPT.
 4. Add the speaker there with its address and the **same encryption key**: it is in `backups/<serial>/home-assistant.key`, on the computer you installed TECHO5 from.
 
 Its name in Tiberius, area, history, chat and Conversation switch don't move along. If you added it with `TIBERIUS_ESPHOME_1_…` variables, move those lines to the new compose file.

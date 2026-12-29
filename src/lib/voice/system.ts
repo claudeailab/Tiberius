@@ -5,15 +5,12 @@ import { readFileSync, readdirSync } from "fs";
 import path from "path";
 import { z } from "zod";
 import type { AiDid, AiQuestion } from "@/lib/integrations/ai-program";
-import { graphSchema, type FlowGraph } from "@/lib/automations/flow-types";
-import { getFlow } from "@/lib/automations/flows";
-import { sceneActions } from "@/lib/automations/scene-types";
 import { formatDateTime } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import type { Access } from "@/lib/permissions";
 import { logLines } from "@/lib/server-log";
 import { shared } from "@/lib/shared";
-import { flowAsks, letsIn, toConfirm, type HomeNow } from "./home";
+import { letsIn, toConfirm, type HomeNow } from "./home";
 import type { Did } from "./types";
 
 // ---- Its source and guides: they are in the image, see next.config.ts ----
@@ -27,7 +24,7 @@ const source = (file: string) => readFileSync(path.join(/* turbopackIgnore: true
 
 // Not through the AI: signing in and out, what never ends (live video, news as it happens), other chats, the wall screens' and
 // phones' own addresses, and files. A page does those
-const APART = /^\/api\/(auth|o365|kiosk|voice|push|live|automations\/hook|location\/(phone|here)|management\/(shelly|spotify|anthropic|openai|roborock|elevenlabs|transfer\/file))(\/|$)|\/(assistant|live|talk|token)$/;
+const APART = /^\/api\/(auth|o365|kiosk|voice|push|live|automations\/hook|location\/(phone|here)|management\/(shelly|spotify|anthropic|openai|roborock|speech|transfer\/file))(\/|$)|\/(assistant|live|talk|token)$/;
 
 export interface Address { path: string; methods: string[]; needs: string[]; about: string }
 const addresses = shared("own addresses", () => ({ list: null as Address[] | null }));
@@ -79,25 +76,20 @@ export const inside = (address: string): URL | null => {
   return url.host === "tiberius" && url.pathname.startsWith("/api/") && !/%2f|%5c|\/\//i.test(url.pathname) ? url : null;
 };
 
-// Whether a person agrees to it first: what is gone afterwards, what administrators set, and what may let someone in
+// Whether a person agrees to it first. Only what is critical (the user: "I dont want it asking questions all the time"): work or
+// a connection that is gone for good, who may sign in, everything replaced by an import, and what lets someone in now
+const GONE = /^\/api\/(management\/(integrations|dashboards|floorplans)|automations\/(flows|scenes))(\/|$)/, WHO = /^\/api\/(configuration\/(users|groups|m365)|management\/transfer)(\/|$)/;
 export async function needsYes(c: Pick<Call, "method" | "path" | "body">, home: HomeNow): Promise<boolean> {
   if (c.method === "GET") return false;
-  const at = inside(c.path)?.pathname ?? "", id = Number(/\/(\d+)(?:\/|$)/.exec(at)?.[1]), b = (c.body && typeof c.body === "object" ? c.body : {}) as Record<string, unknown>;
-  if (c.method === "DELETE" || /^\/api\/(configuration|management\/transfer)(\/|$)/.test(at)) return true;
-  if (/^\/api\/management\/integrations\/\d+\/action$/.test(at)) {
+  const at = inside(c.path)?.pathname ?? "", b = (c.body && typeof c.body === "object" ? c.body : {}) as Record<string, unknown>;
+  if (WHO.test(at) || (c.method === "DELETE" && GONE.test(at))) return true;
+  const [, id] = /^\/api\/management\/integrations\/(\d+)\/action$/.exec(at) ?? [];
+  if (id) {
     const d = home.devices.get(`${id}:${b.deviceId}`)?.device;
     return [b.label, d?.controls.find(x => x.key === b.key)?.label].some(label => letsIn({ name: d?.name ?? String(b.deviceName), kind: d?.kind ?? "other" }, String(label ?? "")));
   }
-  if (at.startsWith("/api/automations/flows")) {
-    if (b.enabled === false && !b.graph) return false;
-    const graph = graphSchema.safeParse(b.graph), now = graph.success ? graph.data as FlowGraph : id ? (await getFlow(id))?.graph : undefined;
-    return !!now && flowAsks(home, now.cards);
-  }
-  if (at.startsWith("/api/automations/scenes")) {
-    const actions = sceneActions.safeParse(b.actions);
-    return (await toConfirm(home, { actions: actions.success ? actions.data : [], scenes: actions.success || !id ? [] : [id], flows: [] })).length > 0;
-  }
-  return false;
+  const [, what, run] = /^\/api\/automations\/(flows|scenes)\/(\d+)\/run$/.exec(at) ?? [];
+  return !!run && (await toConfirm(home, { actions: [], scenes: what === "scenes" ? [Number(run)] : [], flows: what === "flows" ? [Number(run)] : [] })).length > 0;
 }
 
 interface Answer extends AiDid { status: number }
@@ -141,7 +133,7 @@ function read(input: unknown): AiDid {
 
 export interface System {
   headers: Record<string, string>; access: Access; admin: boolean; signal: AbortSignal; status: (text: string) => void;
-  home: () => Promise<HomeNow>; read: { web: boolean };
+  home: () => Promise<HomeNow>;
   waitFor: (what: string[], act: () => Promise<Did>) => AiDid;
 }
 
@@ -163,7 +155,7 @@ export async function carrySystem(s: System, name: string, input: unknown): Prom
   if (unnamed) return { text: `Nothing was done. Say in what, in the user's words, what ${unnamed.method} ${unnamed.path} does`, failed: true };
   if (writes.length) {
     const home = await s.home(), ask = await Promise.all(writes.map(c => needsYes(c, home)));
-    if (s.read.web || ask.some(Boolean)) return s.waitFor(writes.map(c => c.what!), async () => {
+    if (ask.some(Boolean)) return s.waitFor(writes.map(c => c.what!), async () => {
       const done: string[] = [], failed: string[] = [];
       const still = AbortSignal.timeout(10 * 60_000);   // the question it was asked in is over by now
       for (const c of list) {
@@ -189,5 +181,5 @@ export const SYSTEM_RULES = (admin: boolean) => `Everything else in Tiberius. Wh
 - What a camera sees: GET /api/management/integrations/<integration>/snapshot?device=<device>. You are shown the picture.
 - Checking an integration again: GET /api/management/integrations/<id>/devices. Memory of what the people here want every time: /api/management/ai-memory.
 - code says what an address takes and answers: read its route.ts, and what that uses, before you send it anything you aren't sure of. It also has the guides, for questions about how something is done.
-${admin ? "- log has what went wrong inside Tiberius, and why. Read it when something fails or the user reports a problem.\n" : ""}- What is deleted, what administrators set under Configuration, and what opens or unlocks waits for the user's yes: the tool says so.
+${admin ? "- log has what went wrong inside Tiberius, and why. Read it when something fails or the user reports a problem.\n" : ""}- Only what is critical waits for the user's yes: removing an integration, a dashboard, a floorplan, a flow or a scene, users and sign-in, an import, and opening or unlocking a door. The tool says so when it does. Everything else is done at once: never ask first by yourself.
 - Signing in to an account (Spotify, Shelly, Claude, ChatGPT…), pairing by scanning and downloading a file are done by the user on the page. Say which page and what to press there. Never ask for a password or a key in the chat.`;

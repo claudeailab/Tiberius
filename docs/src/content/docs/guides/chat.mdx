@@ -25,12 +25,12 @@ It works with every page of Tiberius, its log and these guides, so it can also t
 
 ## What it asks first
 
-It asks for your yes before it:
+Only what is critical waits for your yes:
 
-- unlocks or opens something
-- deletes anything
-- changes what is under **Configuration**
-- changes something after it searched the internet
+- unlocking or opening something now
+- deleting an integration, dashboard, floorplan, flow or scene
+- changing who can sign in
+- replacing your data with an import
 
 Everything else it does at once. The [audit log](../../setup/users/) shows it under your name.
 
@@ -51,10 +51,18 @@ Every chat has a microphone beside **Send**. Press it, talk, and press it again.
 
 ### Conversation
 
-The button beside the microphone starts a conversation, in every chat. Talk, and it answers aloud and listens again, hands-free.
+The button beside the microphone starts a conversation, in every chat, hands-free. It can do all that the chat can.
 
-- **It is sent** when you stop talking.
-- **Press the round button** to send at once, or to stop its answer and talk.
-- **It ends** when you say goodbye, press **End**, say nothing for about 12 seconds, or leave the page. What the Chat is doing then goes on.
+With [OpenAI Voice](../../integrations/openai-voice/) you talk as with a person:
 
-Both need [ElevenLabs](../../integrations/elevenlabs/), and the iPhone app or Tiberius's [HTTPS address](../https/).
+- **Interrupt it** whenever you like, and go on talking while it works.
+- **The round button** turns your microphone off and on.
+
+With [ElevenLabs](../../integrations/elevenlabs/) it goes one after the other:
+
+- **What you say is sent** when you stop talking.
+- **The round button** sends at once, or stops its answer so that you can talk.
+
+It ends when you say goodbye, press **End**, say nothing for 5 minutes, or leave the page. What the Chat is doing then goes on.
+
+Dictation and conversations need one of the two, and the iPhone app or Tiberius's [HTTPS address](../https/).

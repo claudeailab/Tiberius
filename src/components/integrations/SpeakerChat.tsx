@@ -55,9 +55,9 @@ export function useTalk(address: string | null, speaker: string) {   // null: wh
   useLive("connected", () => { if (!running.current) read(); });
 
   // aloud: said in a conversation. Gives what is read aloud of the answer
-  async function ask(text: string, aloud?: boolean): Promise<Spoken> {
+  async function ask(text: string, aloud?: true | string): Promise<Spoken> {
     const spoken: Spoken = { say: "" };
-    if (running.current) return spoken;
+    if (running.current) return { say: "It still works on what was asked before. Ask again when that is finished", failed: true };
     const mine = running.current = new AbortController();
     let last: Asking = { text, status: "Thinking…" };
     const set = (f: Partial<Asking>) => { last = { ...last, ...f }; setAsking(last); };
@@ -77,6 +77,7 @@ export function useTalk(address: string | null, speaker: string) {   // null: wh
           else if (e.type === "answer") spoken.say = e.text;
           else if (e.type === "bye") spoken.bye = true;
           else if (e.type === "did" && e.failed.length) Object.assign(spoken, { say: e.failed.join(". "), failed: true });
+          else if (e.type === "did" && typeof aloud === "string") spoken.say ||= `Done: ${e.done.join(", ")}`;
           else if (e.type === "error") { Object.assign(spoken, { say: e.error, failed: true }); set({ error: e.error }); }
         }
         if (done) break;
@@ -137,7 +138,7 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
   const { talk, find, setFind, asking, ask, settle, forget, older, stop, dismiss } = chat;
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
-  const talking = useConversation(said => ask(said, true));
+  const talking = useConversation(ask, () => talk?.said ?? []);
   const [open, setOpen] = useState<"find" | "notes" | "forget" | null>(null);
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);

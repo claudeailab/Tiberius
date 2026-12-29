@@ -41,9 +41,9 @@ function Choice({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
-// ElevenLabs: who thinks, how it sounds and in which language, and how much of the month is used. It opens as of the last
+// OpenAI Voice, ElevenLabs: who thinks, how it sounds and in which language, and what it uses. It opens as of the last
 // check while a new one runs
-export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
+export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
   const { formatRecent, formatDate } = useDateTime();
   const router = useRouter();
   const [group, setGroup] = useState(initial);
@@ -81,13 +81,13 @@ export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
 
   function hearIt() {
     if (playing) { sample.current?.pause(); return; }
-    const a = sample.current = new Audio(`/api/management/elevenlabs/sample?id=${id}&voice=${encodeURIComponent(i.voice ?? "")}`);
+    const a = sample.current = new Audio(`/api/management/speech/sample?id=${id}&voice=${encodeURIComponent(voice)}`);
     a.onpause = a.onended = () => setPlaying(false);
     setPlaying(true);
     a.play().catch(() => { setPlaying(false); failed("The sample couldn't be played"); });
   }
 
-  const usage = speech?.usage, thinks = speech?.ais ?? [];
+  const usage = speech?.usage, thinks = speech?.ais ?? [], openai = i.provider === "openai-voice", voice = i.voice || (openai && speech?.voices[0]?.value) || "";
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -103,22 +103,22 @@ export function ElevenLabsDetail({ initial }: { initial: IntegrationDevices }) {
       {speech && !thinks.length && <p className="mb-3 text-sm text-warning">Something has to think too: connect <Link href="/integrations" className="font-medium underline">Anthropic or OpenAI</Link>. The microphone button comes then.</p>}
 
       <div className="ui-card flex max-w-xl flex-col gap-4 rounded-xl border border-edge bg-card p-4 shadow-xs">
-        <p className="text-sm text-muted-foreground">Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want.</p>
+        <p className="text-sm text-muted-foreground">{openai ? "Press the microphone, or the conversation button in any chat, and talk as with a person. You can interrupt it." : "Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want. With the conversation button in a chat you go on talking."}</p>
         {thinks.length > 0 && (
           <Row label="Who thinks" hint={`${speech?.thinks && !thinks.some(a => a.value === i.answers) ? `Now ${speech.thinks}. ` : ""}A smaller model answers sooner.`}>
             <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The first account" }, ...thinks]} />
           </Row>
         )}
         <Row label="Voice" hint="Reads the answers aloud.">
-          <Choice label="Voice" value={i.voice ?? ""} onChange={voice => choose({ voice })} options={[{ value: "", label: "None, only on the screen" }, ...speech?.voices ?? []]} />
-          {speech?.voices.find(v => v.value === i.voice)?.sample && <Button size="icon" variant="outline" onClick={hearIt} aria-label={playing ? "Stop the sample" : "Play a sample"} title={playing ? "Stop the sample" : "Play a sample"} className="shrink-0">{playing ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</Button>}
+          <Choice label="Voice" value={voice} onChange={voice => choose({ voice })} options={[...openai ? [] : [{ value: "", label: "None, only on the screen" }], ...speech?.voices ?? []]} />
+          {speech?.voices.find(v => v.value === voice)?.sample && <Button size="icon" variant="outline" onClick={hearIt} aria-label={playing ? "Stop the sample" : "Play a sample"} title={playing ? "Stop the sample" : "Play a sample"} className="shrink-0">{playing ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</Button>}
         </Row>
         <Row label="Language" hint="What you speak.">
           <Choice label="Language" value={i.language ?? ""} onChange={l => choose({ language: l })} options={[{ value: "", label: "Any" }, ...LANGUAGES]} />
         </Row>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>{usage ? `${usage.plan ? `${usage.plan} plan${usage.problem ? ` (${usage.problem})` : ""} · ` : ""}${count.format(usage.used)} of ${count.format(usage.of)} credits used${usage.voices ? ` · ${usage.voices.used} of ${usage.voices.of} voice slots` : ""}${usage.renews ? ` · renews on ${formatDate(usage.renews)}` : ""}` : "Uses your ElevenLabs account"}</span>
-          <a href="https://elevenlabs.io/app/usage" target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
+          <span>{usage ? `${usage.plan ? `${usage.plan} plan${usage.problem ? ` (${usage.problem})` : ""} · ` : ""}${count.format(usage.used)} of ${count.format(usage.of)} credits used${usage.voices ? ` · ${usage.voices.used} of ${usage.voices.of} voice slots` : ""}${usage.renews ? ` · renews on ${formatDate(usage.renews)}` : ""}` : openai ? "Paid by use: about $0.05 for a minute of conversation" : "Uses your ElevenLabs account"}</span>
+          <a href={openai ? "https://platform.openai.com/usage" : "https://elevenlabs.io/app/usage"} target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
         </div>
       </div>
     </>

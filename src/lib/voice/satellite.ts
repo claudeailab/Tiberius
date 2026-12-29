@@ -1,6 +1,6 @@
-import { SignInEnded, describeError } from "@/lib/errors";
-import { findElevenLabs, hear, speak, thinker } from "@/lib/integrations/elevenlabs";
-import { setIntegrationStatus } from "@/lib/integrations/store";
+import { describeError } from "@/lib/errors";
+import { asSpeaker } from "@/lib/as-them";
+import { NO_AI, NO_EARS, earsEnded, findEars, hear, speak, speakPlain, thinker, type Ears } from "@/lib/integrations/speech";
 import { isRateLimited } from "@/lib/rate-limit";
 import type { sayLater } from "./assistant";
 import { namesOf, readHome } from "./home";
@@ -15,7 +15,7 @@ const assistant = () => import("./assistant");
 // out when the person is done, has it written down, does or answers it, and says where the answer's sound is. The steps are
 // told as ESPHome's voice assistant events, so the speaker's light shows them
 
-export const STEP = { error: 0, begin: 1, over: 2, listen: 3, heard: 4, think: 5, thought: 6, say: 7, sound: 8, quiet: 12, streamBegins: 98, streamEnds: 99 } as const;
+export const STEP = { error: 0, begin: 1, over: 2, listen: 3, heard: 4, think: 5, thought: 6, say: 7, sound: 8, speaks: 11, quiet: 12, streamBegins: 98, streamEnds: 99 } as const;
 export interface Speaker {
   id: string;                                                             // for the limit, and what it remembers (memory.ts)
   name: string;                                                           // who it was, in the history
@@ -23,6 +23,7 @@ export interface Speaker {
   stream: ((pcm: Buffer) => void) | null;                                 // it takes the sound itself (16 kHz); null: it fetches it
   announce: ((url: string, text: string, listen: boolean) => void) | null;   // says something nobody asked for just now; listen: and waits for an answer
   address: () => string;                                                  // Tiberius, as the speaker reaches it: "http://192.0.2.10:8028"
+  limit: () => number;                                                    // ms after which it stops listening by itself; Infinity: it doesn't
   talks: () => boolean;                                                   // it listens on after every answer, without its wake word
   told: (problem: string | null, by?: { who: string; seconds: number }) => void;   // how the last one went, and the AI that answered it
 }
@@ -31,7 +32,9 @@ const RATE = 16_000, WINDOW = RATE / 20 * 2;                              // 50 
 const FAINT = 0.002;                                                      // quieter than any voice
 const LONGEST = 20_000;                                                   // ms of one question
 const SLOWEST = 80_000;                                                   // ms to an answer: a speaker stops waiting after 90 s
+const SILENCE = 5 * 60_000;                                               // ms a conversation waits for somebody to go on
 const FOLLOWS = 60_000;                                                   // ms in which it was told to listen on
+const MARGIN = 3000;                                                      // ms before a speaker's own limit: it must not end first
 const NOTHING = "stt-no-text-recognized";                                 // what a speaker knows as "nobody said anything"
 
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -53,13 +56,14 @@ export function level(pcm: Buffer): number {
 }
 
 export function satellite(s: Speaker) {
-  let turn: { stop: AbortController; parts: Buffer[]; rest: Buffer; ms: number; loudest: number; hears: ReturnType<typeof listener>; listening: boolean; wake: string; late: NodeJS.Timeout; home: Promise<Awaited<ReturnType<typeof readHome>>> } | null = null;
+  let turn: { stop: AbortController; parts: Buffer[]; rest: Buffer; ms: number; spoke: number; loudest: number; hears: ReturnType<typeof listener>; follows: boolean; speaks: boolean; listening: boolean; wake: string; late: NodeJS.Timeout; home: Promise<Awaited<ReturnType<typeof readHome>>> } | null = null;
   let asked = 0;                                                          // when it was last told to listen on
+  let waited = 0;                                                         // ms nobody has said anything in a conversation
 
   // The answer's sound, and where it is
-  async function sounded(ears: NonNullable<Awaited<ReturnType<typeof findElevenLabs>>>, say: string, pieces: boolean, signal: AbortSignal) {
-    const rate = pieces ? RATE : 24_000, sound = !say ? doneSound(rate) : await speak(ears, say, signal, pieces ? "pcm_16000" : undefined);
-    const [type, file] = say && !pieces ? ["audio/mpeg", sound] : ["audio/wav", wav(sound, rate)];
+  async function sounded(ears: Ears, say: string, pieces: boolean, signal: AbortSignal) {
+    const rate = pieces ? RATE : 24_000, fine = say && !pieces ? await speak(ears, say, signal) : null;
+    const sound = fine?.file ?? (say ? await speakPlain(ears, say, signal) : doneSound(rate)), { type, file } = fine ?? { type: "audio/wav", file: wav(sound, rate) };
     return { sound, url: () => `${s.address()}/api/voice/sound/${keepSound(type, file)}` };
   }
 
@@ -67,8 +71,11 @@ export function satellite(s: Speaker) {
   async function later(ears: Parameters<typeof sounded>[0], who: Parameters<typeof sayLater>[1], said: string, text: string) {
     const words = await (await assistant()).sayLater(s.id, who, said, text), listen = isQuestion(words);
     if (!s.announce) { console.log(`[voice] ${s.name} can't speak by itself: ${words}`); return; }
-    const { url } = await sounded(ears, words, false, AbortSignal.timeout(60_000));
-    for (let n = 0; turn && n < 120; n++) await new Promise(r => setTimeout(r, 500));
+    const { url } = await sounded(ears, words, false, AbortSignal.timeout(60_000)), its = s.stream ? (await sounded(ears, words, true, AbortSignal.timeout(60_000))).sound : Buffer.alloc(0);
+    for (let n = 0; turn && n < 120; n++) {
+      if (turn.listening && turn.follows && !turn.speaks) { waited = 0; again(words, its, url()); return; }   // in a conversation, while nobody speaks
+      await new Promise(r => setTimeout(r, 500));
+    }
     s.announce(url(), words, listen);
     if (listen) asked = Date.now();
   }
@@ -83,7 +90,9 @@ export function satellite(s: Speaker) {
     const follows = Date.now() - asked < FOLLOWS, home = readHome();
     home.catch(() => {});                                                 // told when it is needed
     asked = 0;
-    turn = { stop: new AbortController(), parts: [], rest: Buffer.alloc(0), ms: 0, loudest: 0, hears: listener(follows ? { quiet: 1000, nothing: 8000 } : { quiet: 2200, nothing: 9000 }), listening: true, wake, late: setTimeout(() => heard(), LONGEST + 5000), home };
+    if (!follows) waited = 0;
+    const nothing = !follows ? 9000 : s.talks() ? Math.min(SILENCE - waited, Math.max(5000, s.limit() - MARGIN)) : 8000;
+    turn = { stop: new AbortController(), parts: [], rest: Buffer.alloc(0), ms: 0, spoke: 0, loudest: 0, hears: listener({ quiet: follows ? 1000 : 2200, nothing }), follows, speaks: false, listening: true, wake, late: setTimeout(() => heard(), nothing + LONGEST + 5000), home };
     s.step(STEP.begin);
     s.step(STEP.listen);
   }
@@ -96,10 +105,35 @@ export function satellite(s: Speaker) {
       turn.ms += 50;
       const loud = level(turn.rest.subarray(0, WINDOW)), now = turn.hears(loud, turn.ms);
       turn.loudest = Math.max(turn.loudest, loud);
+      if (now === "nothing" && turn.follows && s.talks() && (waited += turn.ms) < SILENCE) return again();
       if (now === "nothing") { quit(); return fail(NOTHING, "Nobody said anything"); }
-      if (now === "done" || turn.ms >= LONGEST) return heard();
+      if (now === "waiting") {                                            // only the last second before somebody speaks is kept
+        for (let had = turn.parts.reduce((n, p) => n + p.length, 0); had - turn.parts[0].length > WINDOW * 20; had -= turn.parts.shift()!.length);
+        turn.loudest = loud;
+      } else {
+        turn.spoke += 50;
+        if (!turn.speaks) { turn.speaks = true; waited = 0; s.step(STEP.speaks); }
+      }
+      if (now === "done" || turn.spoke >= LONGEST) return heard();
     }
     if (end) heard();
+  }
+
+  // Nobody has said anything yet, and the speaker would soon stop listening by itself: answered with silence, it listens again.
+  // Or with something that is ready now
+  function again(text = "", sound: Buffer = Buffer.alloc(RATE / 5 * 2), url = `${s.address()}/api/voice/sound/${keepSound("audio/wav", wav(sound, RATE))}`) {
+    const t = turn!;
+    t.listening = false;
+    clearTimeout(t.late);
+    s.step(STEP.quiet);
+    s.step(STEP.thought, { continue_conversation: "1" });
+    s.step(STEP.say, { text });
+    s.step(STEP.sound, { url });
+    (s.stream ? pour(s.stream, sound, () => { if (turn !== t) throw new Error("stopped"); }) : Promise.resolve()).then(() => {
+      asked = Date.now();
+      if (turn === t) turn = null;
+      s.step(STEP.over);
+    }, () => {});
   }
 
   function heard() {
@@ -124,14 +158,14 @@ export function satellite(s: Speaker) {
     // Silence isn't sent to be written down: speech recognition may make something of it
     if (t.loudest < FAINT) return fail(NOTHING, "Nobody said anything");
     if (isRateLimited(`voice:${s.id}`, 20, 60_000)) throw new Error("Too much at once. Wait a minute");
-    const ears = await findElevenLabs(), who = ears && await thinker(ears);
-    if (!ears) throw new Error("Add ElevenLabs in Integrations first");
-    if (!who) throw new Error("Connect Anthropic or OpenAI in Integrations first");
+    const ears = await findEars(), who = ears && await thinker(ears);
+    if (!ears) throw new Error(NO_EARS);
+    if (!who) throw new Error(NO_AI);
     const home = await t.home;
     let text: string;
     try { text = withoutWakeWord(await hear(ears, new Blob([new Uint8Array(wav(pcm, RATE))], { type: "audio/wav" }), namesOf(home), signal), t.wake); }
     catch (err) {
-      if (err instanceof SignInEnded) await setIntegrationStatus(ears.id, "error", err.message).catch(() => {});
+      await earsEnded(ears, err);
       throw err;
     }
     here();
@@ -142,7 +176,7 @@ export function satellite(s: Speaker) {
     const goesOn = s.talks();
     let done = "", wrong = "", ended = false;
     const { words, asks } = await (await assistant()).answerVoice({
-      said: text, home, who, access: EVERYTHING, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
+      said: text, home, who, access: EVERYTHING, system: { headers: asSpeaker(s.name), admin: true }, email: s.name, asker: s.id, aloud: { later: t => { later(ears, who, text, t).catch(err => console.error(`[voice] ${s.name}: ${describeError(err)}`)); } }, goodbye: goesOn ? () => { ended = true; } : undefined, signal,
       send: e => { if (e.type === "did") done = [done, ...e.done, ...e.failed].filter(Boolean).join(", "); else if (e.type === "error") wrong = e.error; },
     });
     here();

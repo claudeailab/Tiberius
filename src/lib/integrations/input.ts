@@ -33,6 +33,7 @@ export const integrationInput = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("unifi"), name, host, username: z.string().trim().max(200), password: secret, site: z.string().trim().max(50).regex(/^[A-Za-z0-9_-]*$/, "The site is a short name, such as default").optional() }),
   z.object({ provider: z.literal("weather"), name }),
   z.object({ provider: z.literal("elevenlabs"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,300}$/.test(k), "That isn't an ElevenLabs API key: copy it again when you create it").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
+  z.object({ provider: z.literal("openai-voice"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^sk-[!-~]{16,300}$/.test(k), "That isn't an OpenAI API key: it begins with sk-").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
   // Bitfocus Companion: its token is made on its page, or given as a variable
   z.object({ provider: z.literal("companion"), name, token: z.string().trim().max(200).refine(t => !t || /^[!-~]{24,}$/.test(t), "The token needs at least 24 letters, digits or signs").optional() }),
   // Signed in on their own page afterwards
@@ -146,6 +147,11 @@ export async function buildConfig(input: IntegrationInput, prev?: IntegrationCon
     }
     case "weather":
       return same || await getHome() ? { provider: "weather", method: "home" } : NO_HOME;
+    case "openai-voice": {
+      const p = same?.provider === "openai-voice" ? same : undefined, apiKey = input.apiKey || p?.apiKey;
+      if (!apiKey) return "Enter the API key";
+      return { ...p, provider: "openai-voice", method: "key", apiKey, language: input.language ?? p?.language ?? "" };
+    }
     case "elevenlabs": {
       const p = same?.provider === "elevenlabs" ? same : undefined, apiKey = input.apiKey || p?.apiKey;
       if (!apiKey) return "Enter the API key";

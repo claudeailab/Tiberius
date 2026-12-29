@@ -20,9 +20,9 @@ With AI connected:
 - ✨ **One chat for everything:** checks your system, finds flows in conflict, updates firmware, and does what you ask
 - ✨ **Build by asking:** describe a flow, scene or dashboard, and it is made for you, the way you like it: the AI remembers
 - ✨ **Your home in 3D:** a floorplan drawn from a simple sketch
-- ✨ **Voice:** ask Tiberius or an Echo Dot for anything, from a light to a new flow, and hear the answer
+- ✨ **Voice:** talk with Tiberius as with a person, or with an Echo Dot, and have anything done, from a light to a new flow
 
-✨ needs the [Anthropic](https://claudeailab.github.io/Tiberius/integrations/anthropic/) or [OpenAI](https://claudeailab.github.io/Tiberius/integrations/openai/) integration, with your own Claude or ChatGPT plan. Voice also needs a free [ElevenLabs](https://claudeailab.github.io/Tiberius/integrations/elevenlabs/) account. Everything else works without them.
+✨ needs the [Anthropic](https://claudeailab.github.io/Tiberius/integrations/anthropic/) or [OpenAI](https://claudeailab.github.io/Tiberius/integrations/openai/) integration, with your own Claude or ChatGPT plan. Voice also needs [OpenAI Voice](https://claudeailab.github.io/Tiberius/integrations/openai-voice/), paid by use, or a free [ElevenLabs](https://claudeailab.github.io/Tiberius/integrations/elevenlabs/) account. Everything else works without them.
 
 ✨ Your home in 3D, drawn by AI from a simple sketch, then drag & drop your devices:
 

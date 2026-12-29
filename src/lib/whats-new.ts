@@ -118,13 +118,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-28",
     title: "Talk to your home",
-    description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks before a door opens or something is deleted. It needs ElevenLabs, where a free account is enough, and Anthropic or OpenAI.",
+    description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks only before something critical, such as opening a door. It needs OpenAI Voice or ElevenLabs, and Anthropic or OpenAI.",
     image: "voice-anything",
   },
   {
     date: "2026-12-28",
     title: "Talk to a speaker in the room",
-    description: "A speaker with a microphone in ESPHome, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. With Conversation on, you just keep talking. Its page keeps all that was said, and you can type there too. It needs ElevenLabs, and Anthropic or OpenAI.",
+    description: "A speaker with a microphone in ESPHome, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. With Conversation on, you just keep talking. Its page keeps all that was said, and you can type there too. It needs OpenAI Voice or ElevenLabs, and Anthropic or OpenAI.",
     image: "speaker-chat",
   },
   {
@@ -232,7 +232,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "Chat: ask for anything",
-    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate instead of typing, or have a spoken conversation. It asks before it unlocks or deletes anything. It needs Anthropic or OpenAI in Integrations, and talking needs ElevenLabs.",
+    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate instead of typing, or have a spoken conversation: with OpenAI Voice you talk as with a person, and can interrupt it. It asks only before something critical. It needs Anthropic or OpenAI in Integrations, and talking needs OpenAI Voice or ElevenLabs.",
     image: "chat",
   },
 ];

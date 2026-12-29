@@ -7,6 +7,7 @@ import { useMay } from "@/components/AccessProvider";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
 import { saveMemory } from "@/components/ai/MemoryPage";
+import type { Line } from "@/components/voice/live";
 import { ConversationBar, ConversationButton, useConversation, type Spoken } from "@/components/voice/Conversation";
 import { Dictate, LISTENING, added } from "@/components/voice/Dictate";
 import { Button } from "@/components/ui/button";
@@ -47,9 +48,10 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
   useEffect(() => { page.current = { now, onResult, prepare, goesOn, ai: answering.ai }; });
 
   // aloud: said in a conversation. Gives what is read aloud of the answer
-  const ask = useCallback(async (text: string, picture?: File, aloud?: boolean): Promise<Spoken> => {
+  const ask = useCallback(async (text: string, picture?: File, aloud?: true | string): Promise<Spoken> => {
     const question = text.trim(), spoken: Spoken = { say: "" };
-    if (!question || running.current) return spoken;
+    if (!question) return spoken;
+    if (running.current) return { say: "It still works on what was asked before. Ask again when that is finished", failed: true };
     const mine = running.current = new AbortController();
     setMessages(list => [...list, { role: "user", text: question }, { role: "assistant", text: "" }]);
     setStatus("Thinking…");
@@ -67,7 +69,7 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
       const more = await page.current.prepare?.(picture);
       const res = await fetch(`${url}/assistant`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: mine.signal,
-        body: JSON.stringify({ ...page.current.now(), ...more, ai: page.current.ai?.id, text: question, ...(aloud && { aloud }) }),
+        body: JSON.stringify({ ...page.current.now(), ...more, ai: page.current.ai?.id, text: question, ...(aloud !== undefined && { aloud }) }),
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The AI didn't answer");
       begun = true;
@@ -115,7 +117,7 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
   };
   return { messages, status, ask, undo, unnote, clear, stop: () => { if (goesOn) void fetch(`${url}/assistant?stop=1`, { method: "DELETE" }).catch(() => {}).finally(goesOn); running.current?.abort(); }, answering };
 }
-export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File, aloud?: boolean) => Promise<Spoken>; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear: () => void; stop: () => void; answering: Answering }
+export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File, aloud?: true | string) => Promise<Spoken>; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear: () => void; stop: () => void; answering: Answering }
 
 const kb = (characters: number) => `${Math.ceil(characters / 1000)} KB`;
 
@@ -143,13 +145,13 @@ export const CHAT_AND_PAGE = "flex gap-2.5 md:h-full";
 
 // Where a message is written, one box: the text, and under it Add a file, who answers (children) and Send. Pasted, dropped
 // or picked text files are kept as files. pictures: what a message with only a picture says; without it none can be attached
-function MessageBox({ ask, stop, busy, pictures, className, children }: { className?: string; ask: Chat["ask"]; pictures?: string; stop: () => void; busy: boolean; children: React.ReactNode }) {
+function MessageBox({ ask, before, stop, busy, pictures, className, children }: { className?: string; ask: Chat["ask"]; before: () => Line[]; pictures?: string; stop: () => void; busy: boolean; children: React.ReactNode }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [picture, setPicture] = useState<File | null>(null);
   const [listening, setListening] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const talk = useConversation(said => ask(said, undefined, true));
+  const talk = useConversation((said, aloud) => ask(said, undefined, aloud), before);
   const empty = !text.trim() && !files.length && !picture;
   const send = () => {
     if (empty || busy) return;
@@ -241,7 +243,7 @@ export function AiChat({ chat, intro, pictures, column, className }: { chat: Cha
         {status && <p className="flex items-center gap-2 text-muted-foreground"><Spinner className="h-3.5 w-3.5" />{status}</p>}
       </div>
       </div>
-      <MessageBox className={column} ask={ask} stop={stop} busy={!!status} pictures={pictures}>
+      <MessageBox className={column} ask={ask} before={() => messages.map(({ role, text }) => ({ role, text }))} stop={stop} busy={!!status} pictures={pictures}>
         <AiMenu {...answering} clear={messages.length > 0 && !status ? clear : undefined} />
       </MessageBox>
     </div>

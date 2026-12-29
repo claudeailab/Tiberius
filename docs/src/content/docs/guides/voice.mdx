@@ -1,0 +1,88 @@
+---
+title: Talk to Tiberius
+description: Press the microphone, or speak to a speaker in the room, and have a real conversation with your home.
+---
+import Shot from '../../../components/Shot.astro';
+
+You need:
+
+- Something that hears and speaks: [OpenAI Voice](../../integrations/openai-voice/) or [ElevenLabs](../../integrations/elevenlabs/).
+- Something that thinks: [Claude](../../integrations/anthropic/) or [ChatGPT](../../integrations/openai/).
+- The iPhone app, or Tiberius open at its [HTTPS address](../https/).
+
+| | OpenAI Voice | ElevenLabs |
+|:--|:--|:--|
+| A conversation | As with a person: both can talk at the same time, and you can interrupt it | One after the other |
+| Dictation, and the speakers in your rooms | Yes | Yes |
+| Costs | By use, about $0.05 for a minute of conversation | A free plan with monthly credits |
+
+With both connected, OpenAI Voice is used.
+
+## The microphone button
+
+It is at the bottom on a phone, and beside the search on a computer. The first time, allow the microphone.
+
+- "Turn off the lights in the kitchen"
+- "When it gets dark, turn on the garden lights"
+- "Who won last night?"
+
+With OpenAI Voice, a conversation starts: just keep talking, and close the window to end it. With ElevenLabs, what you say is sent when you stop talking; press the button to speak again.
+
+<Shot name="voice" alt="The voice window after a light was turned on, a question with its answer, and the garage door asking first" />
+
+## In a chat
+
+Every AI chat has a microphone beside **Send**: press it, talk, and press it again. Your words appear in the box, so you can correct them before you send.
+
+The button next to it starts a [conversation](../chat/#conversation).
+
+## In the room
+
+An Echo Dot with other software listens for its own wake word and can do the same: see [ESPHome](../../integrations/esphome/#talk-to-an-echo-dot).
+
+## What you can ask for
+
+| Ask for | For example |
+|:--|:--|
+| Devices | "Turn the heating down to 20", "Is a window open?" |
+| Flows | "Every evening at eight, close the blinds", "Turn off the garden flow" |
+| Scenes | "Make a reading scene: only the lamp, at 40 %", "Start the movie scene" |
+| Dashboards | "Make a dashboard for the kitchen tablet" |
+| Floorplans | "Make a floorplan: two bedrooms, a bathroom and an open kitchen". It is drawn when you open its page |
+| Areas and zones | "Put the desk lamp in the office", "Make a zone around the school on Oak Street" |
+| Music, with [Spotify](../spotify/) | "Play some jazz in the kitchen" |
+| What happened | "When was the front door opened?" |
+| The internet | "Will it rain in Rome tomorrow?" |
+
+| Everything else | "Update every device that has an update", "Which batteries are low?", "Do any of my flows work against each other?" |
+
+<Shot name="voice-anything" alt="A flow made by voice, an answer from the internet, and a scene that is deleted only after a yes" />
+
+What it makes is saved at once, and a flow is on at once. Ask it to change, rename or delete anything later, or do it on its page.
+
+## What it asks first
+
+It does what you say, without questions. Only what is critical waits for your yes:
+
+- opening or unlocking a door, gate or lock, or turning an alarm off, now. Also when a scene or a flow it runs would do it
+- deleting an integration, dashboard, floorplan, flow or scene
+- changing who can sign in: users, groups and Microsoft 365
+- replacing your data with an import
+
+Say yes, or press **Yes, do it**. After 2 minutes it is forgotten.
+
+You can only do what [your access](../../setup/users/) allows. A speaker in a room can do everything, whoever speaks.
+
+Signing in to an account and entering a key are done on their page.
+
+## What it remembers
+
+Each speaker, and each person's microphone button, has a memory of its own. It is kept in your Tiberius, also after a restart.
+
+- **The conversation:** it goes on until nobody has spoken for 10 minutes.
+- **What was said before:** the last 80 messages, so that it can come back to them and doesn't tell the same joke twice.
+- **Your wishes:** say "remember that…", "call me…" or "stop telling me that joke". They stay until you say otherwise.
+
+A speaker also keeps the whole conversation, to read and search in the **Chat** on [its page](../../integrations/esphome/#the-speakers-page).
+
+Say "forget everything" to delete all of it. Removing the speaker or the user deletes it too.

@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SecretInput } from "@/components/ui/SecretInput";
 import { MethodChoice } from "@/components/integrations/MethodChoice";
 import { ProviderTiles } from "@/components/integrations/ProviderTiles";
-import { TUYA_REGIONS, providerInfo, splitStream, spotifyRedirect, type IntegrationDevices, type IntegrationSummary, type ProviderKey } from "@/lib/integrations/types";
+import { TUYA_REGIONS, isVoice, providerInfo, splitStream, spotifyRedirect, type IntegrationDevices, type IntegrationSummary, type ProviderKey } from "@/lib/integrations/types";
 
 interface Form {
   name: string; method: string; host: string; authKey: string;
@@ -27,7 +27,7 @@ interface Form {
   clientId: string;                                           // Spotify: the Client ID of the owner's Spotify app
   tls: boolean; prefix: string;                               // MQTT
   site: string;                                               // UniFi
-  apiKey: string;                                             // ElevenLabs
+  apiKey: string;                                             // OpenAI Voice, ElevenLabs
   discover: boolean;                                          // HomePod: find speakers on the network
 }
 
@@ -168,7 +168,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     : provider === "homepod" ? form.discover || !!form.host.trim()
     : provider === "mqtt" ? !!form.host.trim() && !!form.prefix.trim()
     : provider === "unifi" ? !!form.host.trim() && (form.username.trim() ? form.password !== "" || (editingSame && !!editing?.account) : editingSame && !editing?.account)
-    : provider === "elevenlabs" ? needs(form.apiKey.trim())
+    : provider && isVoice(provider) ? needs(form.apiKey.trim())
     : provider === "openai" || provider === "anthropic" || provider === "weather" || provider === "matter" || provider === "companion" ? true
     : false);
 
@@ -199,7 +199,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
       ...(provider === "spotify" ? { clientId: form.clientId.trim(), soloistKey: form.soloistKey.trim(), ...(editing ? { reminderEmail: form.reminderEmail.trim(), reminderDays: Number(form.reminderDays) } : {}) } : {}),
       ...(provider === "mqtt" ? { host: form.host, tls: form.tls, username: form.username.trim(), password: form.password, prefix: form.prefix } : {}),
       ...(provider === "unifi" ? { host: form.host, username: form.username.trim(), password: form.password, site: form.site } : {}),
-      ...(provider === "elevenlabs" ? { apiKey: form.apiKey.trim() } : {}),
+      ...(isVoice(provider) ? { apiKey: form.apiKey.trim() } : {}),
       ...(provider === "homepod" ? { discover: form.discover, hosts: form.host } : {}),
     };
     const res = await fetch(editing ? `/api/management/integrations/${editing.id}` : "/api/management/integrations", {
@@ -222,7 +222,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     else if (provider === "matter") toast.success(editing ? "Saved" : "Added. Now add its devices.");
     else toast.success(editing ? "Saved and connected" : "Integration added and connected");
     close(false);
-    if (provider === "elevenlabs") router.refresh();   // the microphone button
+    if (isVoice(provider)) router.refresh();   // the microphone button, and conversations
     if (editing && json.integration) onSaved?.({ ...json, integration: json.integration, devices: json.devices ?? [] });
     else router.push(`/integrations/${json.number}`);
   }
@@ -442,11 +442,12 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
               </>
             )}
 
-            {provider === "elevenlabs" && (
+            {provider && isVoice(provider) && (
               <>
                 <p className="text-sm text-muted-foreground">
-                  A free account is enough. Create a key and allow it Speech to Text, Text to Speech, and Voices (Read); a new key may do nothing until you do. User (Read) also shows how much of the month is used.
-                  {" "}<a href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Open API keys <ExternalLink className="h-3 w-3" /></a>
+                  {provider === "openai-voice" ? "Create a key, and add credit under Billing. It is paid by use, about $0.05 for a minute of conversation, and is separate from a ChatGPT plan, which can't be used for this."
+                    : "A free account is enough. Create a key and allow it Speech to Text, Text to Speech, and Voices (Read); a new key may do nothing until you do. User (Read) also shows how much of the month is used."}
+                  {" "}<a href={provider === "openai-voice" ? "https://platform.openai.com/api-keys" : "https://elevenlabs.io/app/developers/api-keys"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Open API keys <ExternalLink className="h-3 w-3" /></a>
                 </p>
                 <Field label="API key">
                   <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />

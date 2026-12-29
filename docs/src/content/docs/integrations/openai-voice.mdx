@@ -1,0 +1,94 @@
+---
+title: OpenAI Voice
+description: Talk with Tiberius as you talk with ChatGPT. Interrupt it, take your time, and have anything in your home done.
+---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Settings from '../../../components/Settings.astro';
+import Example from '../../../components/Example.astro';
+
+OpenAI Voice holds the conversation, with OpenAI's voice model GPT-Live. What you ask for is done by Claude or ChatGPT, with everything they can do in Tiberius.
+
+You need:
+
+- An [OpenAI API account](https://platform.openai.com/signup) with credit. It is paid by use, and is separate from a ChatGPT plan: OpenAI offers no speech for other apps in a plan.
+- [Claude](../anthropic/) or [ChatGPT](../openai/) connected.
+- The iPhone app, or Tiberius open at its [HTTPS address](../../guides/https/).
+
+## Get the key
+
+<Steps>
+
+1. Open [Billing](https://platform.openai.com/settings/organization/billing/overview) in the OpenAI API account and add credit.
+2. Open [API keys](https://platform.openai.com/api-keys), create a key with **All** permissions, and copy it. It begins with `sk-`.
+
+</Steps>
+
+## Add it
+
+<Tabs syncKey="way">
+<TabItem label="In Tiberius">
+
+<Steps>
+
+1. Open **Management → Integrations** and press **Add Integration**.
+2. Choose **OpenAI Voice**, paste the key, and press **Add**.
+
+</Steps>
+
+</TabItem>
+<TabItem label="In Docker">
+
+Add to `.env`:
+
+<Example of="openai-voice" />
+
+<Settings of="openai-voice" />
+
+Then run `docker compose up -d`.
+
+</TabItem>
+</Tabs>
+
+If ElevenLabs is connected too, OpenAI Voice is used. You can remove ElevenLabs.
+
+## Talk
+
+Press the microphone, or start a conversation in any chat: see [Talk to Tiberius](../../guides/voice/).
+
+- **Interrupt it** whenever you like. It stops and listens.
+- **Take your time.** It stays silent while you are, and ends after 5 minutes in which nobody spoke.
+- **Go on talking** while it works on something. It tells you when it is done.
+- **The round button** turns your microphone off and on.
+
+## Choose
+
+On the integration's page:
+
+- **Who thinks:** any model of Claude or ChatGPT you have connected. A smaller one answers sooner. **The first account** is the one you added first.
+- **Voice:** press the speaker beside it to hear it.
+- **Language:** what you speak. **Any:** it finds out by itself.
+
+## What it costs
+
+OpenAI's prices, taken from your credit:
+
+| | |
+|:--|:--|
+| A conversation | about $0.05 a minute, also while nobody speaks |
+| Dictation, and what is said to a speaker | about $0.0045 a minute |
+| Reading aloud on a speaker | $20 for a million sound tokens |
+
+[Usage](https://platform.openai.com/usage) shows what was used. You can set a limit under **Limits** there.
+
+## What leaves your home
+
+In a conversation, your device sends the sound of your microphone directly to OpenAI, while the conversation lasts. The names of your devices go along, so that they are understood. What you said, what it remembers and how your home is now go to Claude or ChatGPT.
+
+## If something is wrong
+
+| What you see | What to do |
+|:--|:--|
+| The account has no credit left | Add some under [Billing](https://platform.openai.com/settings/organization/billing/overview) |
+| OpenAI can't be reached from this device | The network blocks calls, as some at work do. Use another one, such as your phone's |
+
+<p class="checked">Checked December 2026 with OpenAI's guides, not yet with a real account: <a href="https://developers.openai.com/api/docs/guides/live">Live conversations</a>, <a href="https://developers.openai.com/api/docs/models/gpt-live-1.2">GPT-Live</a>, <a href="https://developers.openai.com/api/docs/pricing">prices</a></p>

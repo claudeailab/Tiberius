@@ -9,7 +9,7 @@ import { addCamera, addEsphome, changeCamera, changeEsphome } from "./cameras";
 import { accountOf, buildCamera, buildConfig, buildEsphome, cameraInput, esphomeInput, integrationInput } from "./input";
 import { forgetLinks } from "./links";
 import { createIntegration, getIntegration, listIntegrations, updateIntegration, type Integration, type IntegrationConfig } from "./store";
-import { EFFORTS, providerInfo, type ProviderKey } from "./types";
+import { EFFORTS, isVoice, providerInfo, type ProviderKey } from "./types";
 
 // Integrations set in docker-compose.yml, so that a new installation starts with them: TIBERIUS_<NAME>_ENABLED=true and
 // the settings of its form (.env.example has them all). Applied at startup, when they are new or have changed: what is
@@ -41,6 +41,7 @@ const KINDS: Kind[] = [
   { provider: "weather", prefix: "WEATHER", one: true, fields: () => ({}) },
   { provider: "anthropic", prefix: "ANTHROPIC", fields: () => ({}) },
   { provider: "openai", prefix: "OPENAI", fields: () => ({}) },
+  { provider: "openai-voice", prefix: "OPENAI_VOICE", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
   { provider: "elevenlabs", prefix: "ELEVENLABS", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
   { provider: "companion", prefix: "COMPANION", one: true, fields: v => ({ token: v("TOKEN") }) },
 ];
@@ -109,7 +110,7 @@ async function applyOne(kind: Kind, slot: string, applied: Applied): Promise<boo
   await setSetting(APPLIED, JSON.stringify(applied));
   await logAudit({ action: was ? "update" : "create", resource: "integration", detail: `${kind.provider}: ${name}, from the environment variables` });
   console.log(`[variables] ${name}: ${was ? "updated" : "added"}`);
-  if (config.provider === "elevenlabs") void import("./elevenlabs").then(async m => { const i = await getIntegration(id); if (i && m.isElevenLabs(i)) await m.loadElevenLabs(i); }).catch(err => say(name, describeError(err)));   // its voices
+  if (isVoice(config.provider)) void import("./speech").then(async m => { const i = await getIntegration(id); if (i && m.isEars(i)) await m.loadSpeech(i); }).catch(err => say(name, describeError(err)));   // its voices
   if (config.provider === "anthropic" || config.provider === "openai") {
     // Asks its maker which models there are: in the background, it takes seconds
     void import("./ai").then(async m => { const i = await getIntegration(id); if (i && m.isAiIntegration(i) && m.isSignedIn(i.config)) await m.loadAi(i); }).catch(err => say(name, describeError(err)));

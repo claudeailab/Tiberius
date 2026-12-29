@@ -1,13 +1,12 @@
 ---
 title: ElevenLabs (voice)
-description: Press the microphone, say what you want, and hear the answer.
+description: Hears what you say to Tiberius and reads the answers aloud, with a free plan.
 ---
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Settings from '../../../components/Settings.astro';
 import Example from '../../../components/Example.astro';
-import Shot from '../../../components/Shot.astro';
 
-ElevenLabs hears what you say and reads the answer aloud. Claude or ChatGPT does the thinking.
+ElevenLabs hears what you say and reads the answer aloud. Claude or ChatGPT does the thinking. For a conversation in which both can talk at the same time, use [OpenAI Voice](../openai-voice/) instead.
 
 You need:
 
@@ -52,65 +51,7 @@ Then run `docker compose up -d`.
 
 ## Talk
 
-Press the microphone: at the bottom on a phone, beside the search on a computer. The first time, allow the microphone.
-
-- "Turn off the lights in the kitchen"
-- "When it gets dark, turn on the garden lights"
-- "Who won last night?"
-
-It is sent when you stop talking. What it does ends with a short sound; a question gets a spoken answer.
-
-<Shot name="voice" alt="The voice window after a light was turned on, a question with its answer, and the garage door asking first" />
-
-## Talk in a chat
-
-Every AI chat has a microphone beside **Send**: press it, talk, and press it again. Your words appear in the box, so you can correct them before you send.
-
-The button next to it starts a [conversation](../../guides/chat/#conversation): you talk, it answers aloud and listens again.
-
-## What you can ask for
-
-| Ask for | For example |
-|:--|:--|
-| Devices | "Turn the heating down to 20", "Is a window open?" |
-| Flows | "Every evening at eight, close the blinds", "Turn off the garden flow" |
-| Scenes | "Make a reading scene: only the lamp, at 40 %", "Start the movie scene" |
-| Dashboards | "Make a dashboard for the kitchen tablet" |
-| Floorplans | "Make a floorplan: two bedrooms, a bathroom and an open kitchen". It is drawn when you open its page |
-| Areas and zones | "Put the desk lamp in the office", "Make a zone around the school on Oak Street" |
-| Music, with [Spotify](../spotify/) | "Play some jazz in the kitchen" |
-| What happened | "When was the front door opened?" |
-| The internet | "Will it rain in Rome tomorrow?" |
-
-<Shot name="voice-anything" alt="A flow made by voice, an answer from the internet, and a scene that is deleted only after a yes" />
-
-What it makes is saved at once, and a flow is on at once. Ask it to change, rename or delete anything later, or do it on its page.
-
-**It asks you first**, and waits 2 minutes for your yes, before it:
-
-- opens a door, gate or lock, or turns an alarm off, also when a flow or scene would do it
-- deletes anything
-- makes or changes anything after it searched the internet for the same question
-
-Press **Yes, do it**, or press the microphone and say yes.
-
-**Not by voice:** adding integrations, because they need a sign-in or a key, and Audit, Connect, Security, Backup and Timezone. With the microphone, you can only do what [your access](../../setup/users/) allows. A speaker in a room can do everything, whoever speaks.
-
-### What it remembers
-
-Each speaker, and each person's microphone button, has a memory of its own. It is kept in your Tiberius, also after a restart.
-
-- **The conversation:** it goes on until nobody has spoken for 10 minutes.
-- **What was said before:** the last 80 messages, so that it can come back to them and doesn't tell the same joke twice.
-- **Your wishes:** say "remember that…", "call me…" or "stop telling me that joke". They stay until you say otherwise.
-
-A speaker also keeps the whole conversation, to read and search in the **Chat** on [its page](../esphome/#the-speakers-page).
-
-Say "forget everything" to delete all of it. Removing the speaker or the user deletes it too.
-
-## Talk to a speaker
-
-An Echo Dot with other software can listen in the room, with its own wake word: see [ESPHome](../esphome/#talk-to-an-echo-dot).
+Press the microphone, or start a conversation in any chat: see [Talk to Tiberius](../../guides/voice/).
 
 ## Choose
 

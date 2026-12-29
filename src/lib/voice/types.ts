@@ -15,16 +15,19 @@ export type VoiceEvent =
   | { type: "confirm"; id: string; what: string[] }          // a door, an alarm, a removal: done once a person says or presses Yes
   | ({ type: "did" } & Did)
   | { type: "answer"; text: string }
-  | { type: "sound"; mp3: string }                           // the answer, base64
+  | { type: "sound"; file: string }                          // the answer, base64
   | { type: "note"; text: string }                           // why there is no sound
   | { type: "bye" }                                          // the person ended the conversation
   | { type: "error"; error: string };
 
 // One message of the chat on a speaker's page. who: the AI that answered, or who typed it; null: said aloud
 export interface TalkLine { id: number; role: "user" | "assistant"; text: string; who: string | null; at: string }
-// thinks: the AIs to choose from, and where the choice is kept (the ElevenLabs integration); null: something is missing
+// thinks: the AIs to choose from, and where the choice is kept (the voice integration); null: something is missing
 export interface Talk { said: TalkLine[]; more: boolean; notes: string[]; thinks: { id: number; value: string; now: string; ais: { value: string; label: string }[] } | null }
 export const MAX_TYPED = 2000;                               // characters of one typed question
+
+// Said in a conversation: true, or what was said just before by both, when the voice talks by itself (live.ts)
+export const spoken = z.union([z.boolean(), z.string().max(4000)]);
 
 export const MAX_SECONDS = 30;                               // of one recording
 export const MAX_SOUND = 4_000_000;                          // bytes: more than half a minute in any browser's format

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { describeError } from "@/lib/errors";
 import { getClientIp } from "@/lib/client-ip";
+import { spoken } from "@/lib/voice/types";
 import { asThem } from "@/lib/as-them";
 import { shared } from "@/lib/shared";
 import type { Who } from "@/lib/voice/hands";
@@ -13,7 +14,7 @@ import { MAX_MESSAGE, joined, type ChatEvent, type Said } from "./types";
 export const question = z.object({
   ai: z.number().int().positive(),   // the integration that answers
   text: z.string().trim().min(1).max(MAX_MESSAGE),
-  aloud: z.boolean().optional(),     // it was said, in a conversation: the answer is read aloud
+  aloud: spoken.optional(),     // it was said, in a conversation: the answer is read aloud
 });
 
 // The Chat goes on when its page is closed or the phone sleeps: some of what it is asked takes a while. By the person: what

@@ -4,13 +4,16 @@
 import type { AcAbout } from "./ac";
 import type { AirSetup } from "./infrared/types";
 
-export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "elevenlabs" | "companion" | AiProvider;
+export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | VoiceProvider | "companion" | AiProvider;
 // AI services: a sign-in and a model, no devices (ai.ts)
 export type AiProvider = "anthropic" | "openai";
 export const isAi = (p: ProviderKey): p is AiProvider => p === "anthropic" || p === "openai";
+// Ears and a voice for them (speech.ts)
+export type VoiceProvider = "openai-voice" | "elevenlabs";
+export const isVoice = (p: ProviderKey): p is VoiceProvider => p === "openai-voice" || p === "elevenlabs";
 // No devices to list, poll or keep: an AI, its ears and voice, or buttons that control the others'
-export type Deviceless = AiProvider | "elevenlabs" | "companion";
-export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || p === "elevenlabs" || p === "companion";
+export type Deviceless = AiProvider | VoiceProvider | "companion";
+export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || isVoice(p) || p === "companion";
 // How a service without devices is reached: the AIs and voices are their makers' clouds; Companion runs at home
 export const viaOf = (p: Deviceless): "local" | "cloud" => p === "companion" ? "local" : "cloud";
 export interface AiModel { value: string; label: string; efforts?: string[] }   // efforts: how much it may think, of EFFORTS
@@ -219,9 +222,19 @@ export const PROVIDERS: ProviderInfo[] = [
     ],
   },
   {
+    key: "openai-voice",
+    label: "OpenAI Voice",
+    description: "Talk with Tiberius as with ChatGPT: it answers at once, and you can interrupt it. Claude or ChatGPT does the thinking. Paid by use.",
+    group: "AI",
+    short: "Talk to Tiberius",
+    methods: [
+      { key: "key", label: "API key" },
+    ],
+  },
+  {
     key: "elevenlabs",
     label: "ElevenLabs",
-    description: "A microphone button in Tiberius: say what you want and hear the answer. Claude or ChatGPT does the thinking.",
+    description: "Say what you want and hear the answer, one after the other. Claude or ChatGPT does the thinking. A free account is enough.",
     group: "AI",
     short: "Talk to Tiberius",
     methods: [
@@ -254,7 +267,7 @@ export function providerInfo(key: string): ProviderInfo | undefined {
   return PROVIDERS.find(p => p.key === key);
 }
 
-// ElevenLabs: the languages that can be chosen, all heard and spoken; "": found out from what is said
+// The languages that can be chosen, all heard and spoken; "": found out from what is said
 export const SPOKEN = ["en", "ar", "bg", "zh", "hr", "cs", "da", "nl", "fil", "fi", "fr", "de", "el", "hi", "hu", "id", "it", "ja", "ko", "ms", "no", "pl", "pt", "ro", "ru", "sk", "es", "sv", "ta", "tr", "uk", "vi"] as const;
 export interface SpeechUsage { used: number; of: number; renews?: string; plan?: string; problem?: string; voices?: { used: number; of: number } }   // ElevenLabs: credits and when they start again; voices: places for voices
 // What its page offers. ais: every model that can think, "4:opus"; thinks: the one that does now
@@ -424,9 +437,9 @@ export interface IntegrationSummary {
   backup?: { ends: string; used: boolean };   // Anthropic: a backup token is kept, until when, and if it is in use
   model?: string;             // Anthropic, OpenAI: the model in use
   effort?: string;            // Anthropic, OpenAI: how much it thinks; none: as its maker sets it
-  voice?: string;             // ElevenLabs: "" answers on the screen only
-  language?: string;          // ElevenLabs: one of SPOKEN, or ""
-  answers?: string;           // ElevenLabs: who thinks, one of Speech.ais; "": the first account
+  voice?: string;             // ElevenLabs, OpenAI Voice; "": answers on the screen only (ElevenLabs)
+  language?: string;          // the same: one of SPOKEN, or ""
+  answers?: string;           // the same: who thinks, one of Speech.ais; "": the first account
   token?: boolean;            // Bitfocus Companion: it has an access token
   signInEnds?: string;        // Spotify, Anthropic: when the sign-in ends (ISO), and the email before that
   reminderEmail?: string;
@@ -442,7 +455,7 @@ export interface IntegrationDevices {
   models?: AiModel[];         // Anthropic, OpenAI: what the account can use
   usage?: AiUsage;            // and what of its plan is used
   twin?: string;              // the name of another integration signed in with the same account
-  speech?: Speech;            // ElevenLabs
+  speech?: Speech;            // ElevenLabs, OpenAI Voice
   searching?: boolean;        // a search of the local network for its devices is running (Tuya)
   waiting?: string[];         // as last known: the devices that have to be asked again (the others tell their changes themselves)
   unread?: boolean;           // never read yet: which devices it has isn't known

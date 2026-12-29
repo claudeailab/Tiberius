@@ -5,7 +5,7 @@ import { MAX_SECONDS } from "@/lib/voice/types";
 const FORMATS = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 
 // iPhone: recording and playing are two kinds of sound to it; as "playback" an answer is also heard with the ringer off
-const soundFor = (type: "play-and-record" | "playback" | "auto") => { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) try { s.type = type; } catch { /* not this one */ } };
+export const soundFor = (type: "play-and-record" | "playback" | "auto") => { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) try { s.type = type; } catch { /* not this one */ } };
 
 export interface Recording { stop: () => void; cancel: () => void; sound: Promise<Blob | null> }   // sound: null: nobody said anything, or it was cancelled
 
@@ -78,11 +78,11 @@ export async function writeDown(sound: Blob, signal?: AbortSignal): Promise<stri
 }
 
 // Answers with a way to stop it. over: it was heard to the end
-export async function play(context: AudioContext, mp3: string | ArrayBuffer, over?: () => void): Promise<() => void> {
+export async function play(context: AudioContext, file: string | ArrayBuffer, over?: () => void): Promise<() => void> {
   soundFor("playback");
   await context.resume();
   const from = context.createBufferSource();
-  from.buffer = await context.decodeAudioData(typeof mp3 === "string" ? Uint8Array.from(atob(mp3), c => c.charCodeAt(0)).buffer : mp3);
+  from.buffer = await context.decodeAudioData(typeof file === "string" ? Uint8Array.from(atob(file), c => c.charCodeAt(0)).buffer : file);
   if (over) from.onended = over;
   from.connect(context.destination);
   from.start();

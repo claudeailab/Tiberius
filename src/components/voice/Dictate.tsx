@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { micProblem, record, soundOver, writeDown, type Recording } from "./record";
 
-export const Ready = createContext<boolean | null>(null);   // whether something can write down what is said; null: not a page of the app
-export const DictationProvider = ({ ready, children }: { ready: boolean; children: React.ReactNode }) => <Ready.Provider value={ready}>{children}</Ready.Provider>;
+// no: nothing can write down what is said; ears: one after the other; live: it can also hold a conversation (live.ts). null: not a page of the app
+export const Ready = createContext<"no" | "ears" | "live" | null>(null);
+export const DictationProvider = ({ ready, live, children }: { ready: boolean; live: boolean; children: React.ReactNode }) => <Ready.Provider value={live ? "live" : ready ? "ears" : "no"}>{children}</Ready.Provider>;
+export const NEEDS = "Connect OpenAI Voice or ElevenLabs in Integrations";
 
 export const LISTENING = "Listening…";
 const LONGEST = 120, QUIET = 4000, NOTHING = 10_000;   // people stop to think while they dictate
@@ -34,7 +36,7 @@ export function Dictate({ onWords, onListening, className }: { onWords: (text: s
   async function listen() {
     if (recording.current) { recording.current.stop(); return; }
     if (phase !== "off") return;
-    if (!ready) { toast.error("Dictation needs ElevenLabs", { description: "Connect it in Integrations, then talk instead of typing" }); return; }
+    if (ready === "no") { toast.error("Nothing can listen yet", { description: NEEDS }); return; }
     const box = button.current?.closest("form")?.querySelector("textarea");
     setPhase("listening");
     try {

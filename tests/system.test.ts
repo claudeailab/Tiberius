@@ -21,14 +21,16 @@ test("only Tiberius itself is called", () => {
   for (const bad of ["https://example.com/api/x", "//example.com/api/x", "/login", "/api/../login", "/api/a%2f..%2fauth/login", "/api//auth/logout"]) assert.equal(inside(bad), null, bad);
 });
 
-test("a person agrees to what is deleted, what administrators set and what lets someone in", async () => {
+test("a person agrees only to what is critical: work that is gone, who may sign in, an import and what lets someone in", async () => {
   assert.equal(await post("/api/pages/flows", undefined, "GET"), false);
-  assert.equal(await post("/api/location/areas/3", undefined, "DELETE"), true);
-  assert.equal(await post("/api/configuration/timezone", {}), true);
+  for (const p of ["/api/automations/flows/3", "/api/management/integrations/3", "/api/management/dashboards/3"]) assert.equal(await post(p, undefined, "DELETE"), true, p);
+  for (const p of ["/api/configuration/users", "/api/configuration/m365", "/api/management/transfer"]) assert.equal(await post(p, {}), true, p);
+  assert.equal(await post("/api/location/areas/3", undefined, "DELETE"), false);
+  assert.equal(await post("/api/configuration/timezone", {}), false);
   assert.equal(await post("/api/management/integrations/1/action", { deviceId: "l", key: "on", label: "Power", value: true }), false);
   assert.equal(await post("/api/management/integrations/1/action", { deviceId: "l", deviceName: "Hall lamp", key: "sys:update", label: "Update firmware" }), false);
   assert.equal(await post("/api/management/integrations/2/action", { deviceId: "d", key: "lock", label: "Something harmless", value: false }), true);   // the device's own words count, not the AI's
-  assert.equal(await post("/api/automations/scenes", { name: "x", icon: "home", actions: [{ integrationId: 2, deviceId: "d", deviceName: "Front door", key: "lock", label: "Lock", value: false }] }), true);
+  assert.equal(await post("/api/automations/scenes", { name: "x", icon: "home", actions: [{ integrationId: 2, deviceId: "d", deviceName: "Front door", key: "lock", label: "Lock", value: false }] }), false);   // made, not run
   assert.equal(await post("/api/automations/flows/1", { enabled: false }, "PATCH"), false);
 });
 

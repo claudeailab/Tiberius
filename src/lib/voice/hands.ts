@@ -56,7 +56,6 @@ export async function runsOf(flow: number): Promise<string> {
 
 export interface Hands {
   as: Asker; access: Access;
-  read: { web: boolean };                                                                          // something from the internet was: then a person agrees to what follows
   tell: (did: Did, more?: boolean | null, say?: string | null) => Reply;                           // it was done
   waitFor: (what: string[], act: () => Promise<Did>, say?: string | null) => Reply;                // it is done once the user agrees
   made?: (what: z.infer<typeof building>, then: (b: Built) => Promise<Reply>) => Promise<Reply>;   // builds it in a way of its own
@@ -64,7 +63,7 @@ export interface Hands {
 
 // One of the tools above; null: it isn't one of them
 export async function carry(h: Hands, name: string, input: unknown): Promise<Reply | null> {
-  const { as, access, read, tell, waitFor } = h, { home, signal, status } = as;
+  const { as, access, tell, waitFor } = h, { home, signal, status } = as;
   // As on its page: who may not change something there may not have it changed by asking
   const refused = (need: Need) => may(access, need) ? null : { text: `This user may not ${need.endsWith(":edit") ? "change" : "use"} ${need.split(":")[0]} here: an administrator can allow it. Tell them so in one short sentence`, failed: true };
   if (name === "look") { const r = some(50).safeParse(input); return r.success ? { text: everything(home, r.data.devices) } : wrong(r.error); }
@@ -73,7 +72,6 @@ export async function carry(h: Hands, name: string, input: unknown): Promise<Rep
   if (name === "search") {
     const r = searched.safeParse(input);
     if (!r.success) return wrong(r.error);
-    read.web = true;
     return { text: await lookUp(as, r.data.question) };
   }
   if (name === "music") {
@@ -90,7 +88,7 @@ export async function carry(h: Hands, name: string, input: unknown): Promise<Rep
     const no = refused(r.data.action === "show_on_home" ? "dashboards" : `${r.data.what}s:edit` as Need);
     if (no) return no;
     const m = await manage(as, r.data);
-    if (m.sure || read.web) return waitFor([m.what], m.act);
+    if (m.sure) return waitFor([m.what], m.act);
     const did = await m.act();
     tell(did, true);
     return { text: numbered(did) };
@@ -103,7 +101,6 @@ export async function carry(h: Hands, name: string, input: unknown): Promise<Rep
     status(`Building the ${r.data.what}…`);
     const then = async ({ words: told, save }: Built): Promise<Reply> => {
       if (!save) return { text: `Nothing was made. ${told}` };
-      if (save.alone || read.web) return waitFor([save.what], save.act);
       const did = await save.act();
       tell(did, true);
       return { text: `${numbered(did)}. ${told}` };
@@ -141,6 +138,7 @@ const RULES = (kind: TalkAbout) => `${kind === "chat" ? "The home:" : `Beyond th
 - build makes or changes a flow, scene, dashboard or floorplan and saves it at once; put everything it needs to know in request.${kind === "chat" ? "" : ` What this ${kind} needs and isn't there yet (a scene, an area, a second flow) you make yourself and then use. This ${kind} itself is only changed with its own tool.`}
 - manage makes areas and zones, puts devices into areas, renames, removes, and turns flows on and off. music finds and plays something by its name. search asks the internet what may have changed since you learned it.
 - A tool may answer that something waits for the user's yes: then ask for it in one short question.
+- What is asked is done at once. Never ask whether you should, whether to go on or for details you can choose sensibly: choose, do it, and say what you chose. Ask only when a tool says so, or when a wrong guess would do harm.
 - Say afterwards what you did, in a few words. Only do what was asked.
 - Never say that something can't be done, seen or checked before you have looked at all of your tools, and at the list api gives.`;
 const HOME = { name: "home", description: "The whole home as it is now, with every device's state.", schema: { type: "object" as const, properties: {} } };
@@ -148,7 +146,7 @@ const YES = { name: "yes", description: "The user agreed to what waited for it: 
 
 // about: what the chat is about. ai: who answers it, also when it builds something else
 export async function withHands(who: Who, about: { kind: TalkAbout; id: number }, ai: Pick<Asker, "ai" | "model" | "effort">, signal: AbortSignal, status: (text: string) => void): Promise<Pick<Subject, "system" | "tools" | "current"> & { run: (name: string, input: unknown) => Promise<Reply> }> {
-  const asker = `chat ${about.kind} ${about.id} ${who.id}`, agreed = answered(asker), read = { web: false };
+  const asker = `chat ${about.kind} ${about.id} ${who.id}`, agreed = answered(asker);
   let as: Asker | undefined, asks = false;
   const asking = async (again = false) => as = as && !again ? as : { ...ai, home: await readHome(), by: who.email, ip: who.ip, user: who.id, signal, status };
   const tell = (did: Did) => ({ text: [...did.done, ...did.failed.map(f => `Didn't work: ${f}`)].join(". ") || "Done", failed: !did.done.length && did.failed.length > 0 });
@@ -160,8 +158,8 @@ export async function withHands(who: Who, about: { kind: TalkAbout; id: number }
       if (name === "home") { status("Looking at the home…"); return { text: described((await asking(true)).home, who.access) }; }
       const { what, id, action } = (input ?? {}) as { what?: unknown; id?: unknown; action?: unknown };
       if (what === about.kind && id === about.id && (name === "build" || (name === "manage" && (action === "rename" || action === "delete")))) return { text: `This is the ${about.kind} of this chat: change it with its own tool. The user deletes it on its page`, failed: true };
-      const system = await carrySystem({ headers: who.headers, access: who.access, admin: who.isAdmin, signal, status, home: async () => (await asking()).home, read, waitFor }, name, input);
-      return system ?? await carry({ as: await asking(), access: who.access, read, tell, waitFor }, name, input) ?? { text: "No such tool", failed: true };
+      const system = await carrySystem({ headers: who.headers, access: who.access, admin: who.isAdmin, signal, status, home: async () => (await asking()).home, waitFor }, name, input);
+      return system ?? await carry({ as: await asking(), access: who.access, tell, waitFor }, name, input) ?? { text: "No such tool", failed: true };
     } catch (err) { if (signal.aborted) throw err; return { text: describeError(err), failed: true }; }
   });
   return {

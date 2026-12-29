@@ -48,6 +48,9 @@ export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; acc
 // ElevenLabs: the voice ("": none), the language ("": any) and who thinks ("": the first account). voices, usage: as of the last check
 export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string; language: string; answers?: string; voices?: { value: string; label: string; sample?: string }[]; usage?: SpeechUsage };
 
+// OpenAI Voice: the same choices
+export type OpenAiVoiceSettings = Pick<ElevenLabsSettings, "method" | "apiKey" | "voice" | "language" | "answers">;
+
 export type IntegrationConfig =
   | ({ provider: "shelly" } & ShellyConfig)
   | ({ provider: "tuya" } & TuyaConfig)
@@ -64,6 +67,7 @@ export type IntegrationConfig =
   | ({ provider: "homepod" } & HomePodConfig)
   | { provider: "weather"; method: "home" }   // nothing to keep: it is for the Home zone
   | ({ provider: "elevenlabs" } & ElevenLabsSettings)
+  | ({ provider: "openai-voice" } & OpenAiVoiceSettings)
   | { provider: "companion"; method: "token"; hash: string }   // of the access token; "": none yet
   | ({ provider: "anthropic" | "openai" } & AiSettings);
 
@@ -218,7 +222,7 @@ export function summarize(i: Integration): IntegrationSummary {
     ...(c.provider === "spotify" ? { clientId: c.clientId, soloist: !!c.soloistKey, signInEnds: spotifySignInEnds(i) ?? undefined, reminderEmail: c.reminderEmail ?? "", reminderDays: c.reminderDays ?? 14, ...(c.account ? { account: c.account } : {}) } : {}),
     ...(c.provider === "homepod" ? { address: c.hosts.length ? `${c.discover ? "Network and " : ""}${c.hosts.length === 1 ? c.hosts[0] : `${c.hosts.length} addresses`}` : c.discover ? "Found on the network" : "No address", hosts: c.hosts, discover: c.discover } : {}),
     ...(c.provider === "anthropic" || c.provider === "openai" ? { account: c.account, signedIn: !!(c.signIn || c.backup), model: c.model, effort: c.effort, ...(c.signIn && c.signInEnds ? { signInEnds: new Date(c.signInEnds).toISOString() } : {}), ...(c.backup ? { backup: { ends: new Date(c.backup.ends).toISOString(), used: !c.signIn } } : {}) } : {}),
-    ...(c.provider === "elevenlabs" ? { voice: c.voice, language: c.language ?? "", answers: c.answers ?? "" } : {}),
+    ...(c.provider === "elevenlabs" || c.provider === "openai-voice" ? { voice: c.voice, language: c.language ?? "", answers: c.answers ?? "" } : {}),
     ...(c.provider === "companion" ? { token: !!c.hash } : {}),
     ...(i.link && i.link.total ? { link: i.link } : {}),
   };

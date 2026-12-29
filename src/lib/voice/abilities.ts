@@ -34,7 +34,7 @@ import { learnZone, peopleChanged } from "@/lib/location/people";
 import { RADIUS, zoneInput } from "@/lib/location/zone-types";
 import { deleteZone, listZones, saveZone } from "@/lib/location/zones";
 import { shared } from "@/lib/shared";
-import { flowAsks, type HomeNow } from "./home";
+import type { HomeNow } from "./home";
 import type { Did } from "./types";
 
 // Who asks, with which AI, in the home as it was read for the question
@@ -63,8 +63,8 @@ export function answered(who: string, id?: string): Waiting | null {
 export const BUILDS = ["flow", "scene", "dashboard", "floorplan"] as const;
 export const building = z.object({ what: z.enum(BUILDS), id: z.number().int().positive().nullish(), name: z.string().trim().max(100).nullish(), request: z.string().trim().min(1).max(4000) });
 type Building = z.infer<typeof building>;
-// words: the builder's answer, or its question when it built nothing. alone: it would let someone in by itself
-export interface Built { words: string; save?: { what: string; alone: boolean; act: () => Promise<Did> } }
+// words: the builder's answer, or its question when it built nothing
+export interface Built { words: string; save?: { act: () => Promise<Did> } }
 
 const BY_VOICE = `<by_voice>This was said aloud, away from the page, and is passed on by the voice assistant. What you build is saved by itself, and a flow is turned on by itself: never say to check it, to save it or where to look. Choose sensibly instead of asking; ask only when it can't be built at all. Answer in one short sentence that can be read aloud, without formatting.</by_voice>\n\n`;
 
@@ -82,7 +82,7 @@ async function ask<T>(a: Asker, request: string, about: Question<T>["about"], go
 const gone = (what: string) => new Error(`There is no ${what} with this number`);
 
 export async function build(a: Asker, { what, id, name, request }: Building): Promise<Built> {
-  const kept = (n: string, act: () => Promise<number>, alone = false) => ({ what: `${id ? "Change" : "Save"} the ${what} ${n}`, alone, act: async (): Promise<Did> => {
+  const kept = (n: string, act: () => Promise<number>) => ({ act: async (): Promise<Did> => {
     const saved = await act();
     await logAudit({ userEmail: a.by, action: id ? "update" : "create", resource: what, detail: n, ip: a.ip });
     const list: { id: number; name: string }[] = a.home[`${what}s`], old = list.find(x => x.id === saved);
@@ -95,7 +95,7 @@ export async function build(a: Asker, { what, id, name, request }: Building): Pr
     const { words, result } = await ask<FlowNow>(a, request, { kind: "flow", id: was?.id ?? 0, follow: true }, q => assistFlow(q, { name: was?.name ?? name ?? "", graph: was?.graph ?? { cards: [], wires: [] } }));
     if (!result) return { words };
     const { graph, ...flow } = flowInput.parse({ ...result, enabled: was?.enabled ?? true });
-    return { words, save: kept(flow.name, async () => { const saved = await saveFlow(was?.id ?? null, { ...flow, graph: graph as FlowGraph }); await reloadFlows(); return saved; }, await flowAsks(a.home, result.graph.cards)) };
+    return { words, save: kept(flow.name, async () => { const saved = await saveFlow(was?.id ?? null, { ...flow, graph: graph as FlowGraph }); await reloadFlows(); return saved; }) };
   }
   if (what === "scene") {
     const was = id ? await getScene(id) : null;
@@ -143,7 +143,7 @@ export const MANAGE = {
   }, required: ["action", "what"] },
 };
 
-// sure: it can't be taken back: only done after a yes
+// sure: work that is gone for good: only done after a yes. An area or a zone is soon made again
 export async function manage(a: Asker, m: z.infer<typeof managing>): Promise<{ what: string; sure: boolean; act: () => Promise<Did> }> {
   const { action, what, id, name } = m, h = a.home, list: { id: number; name: string }[] = h[`${what}s`], it = list.find(x => x.id === id);
   const plan = (text: string, act: () => Promise<string | number | void>, sure = false) => ({ what: text, sure, act: async (): Promise<Did> => {
@@ -174,9 +174,8 @@ export async function manage(a: Asker, m: z.infer<typeof managing>): Promise<{ w
   if (!it) throw gone(what);
   if (action === "turn_on" || action === "turn_off") {
     if (what !== "flow") throw new Error("Only flows are turned on and off here. Use do for devices");
-    const on = action === "turn_on", f = await getFlow(it.id);
-    if (!f) throw gone(what);
-    return { ...plan(`Flow ${it.name} turned ${on ? "on" : "off"}`, async () => { await setFlowEnabled(it.id, on); await reloadFlows(); }), sure: on && await flowAsks(h, f.graph.cards) };
+    const on = action === "turn_on";
+    return plan(`Flow ${it.name} turned ${on ? "on" : "off"}`, async () => { await setFlowEnabled(it.id, on); await reloadFlows(); });
   }
   if (action === "show_on_home") {
     if (what !== "dashboard") throw new Error("Home shows a dashboard");
@@ -185,7 +184,7 @@ export async function manage(a: Asker, m: z.infer<typeof managing>): Promise<{ w
   }
   if (action === "delete") {
     const remove = { flow: async (n: number) => { await deleteFlow(n); await reloadFlows(); }, scene: deleteScene, dashboard: deleteDashboard, floorplan: deleteFloorplan, area: deleteArea, zone: async (n: number) => { await deleteZone(n); peopleChanged(); } }[what];
-    return plan(`Delete the ${what} ${it.name}`, async () => { await remove(it.id); list.splice(list.indexOf(it), 1); }, true);
+    return plan(`Delete the ${what} ${it.name}`, async () => { await remove(it.id); list.splice(list.indexOf(it), 1); }, what !== "area" && what !== "zone");
   }
   if (!name) throw new Error("Say the new name");
   return plan(`${it.name} is now called ${name}`, async () => {

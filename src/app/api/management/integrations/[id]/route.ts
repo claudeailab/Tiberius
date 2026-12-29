@@ -8,7 +8,7 @@ import { deleteIntegration, getIntegration, listIntegrations, setIntegrationStat
 import { forgetLinks } from "@/lib/integrations/links";
 import { restartHomepodSpotify } from "@/lib/integrations/homepod";
 import { aiEnded, aiModels, effortFor, isAiIntegration, isSignedIn, revokeAi, saveAi, savedAi, usedNow } from "@/lib/integrations/ai";
-import { chooseSpeech, isElevenLabs, savedElevenLabs } from "@/lib/integrations/elevenlabs";
+import { chooseSpeech, isEars, savedSpeech } from "@/lib/integrations/speech";
 import { EFFORTS } from "@/lib/integrations/types";
 import { SignInEnded, describeError } from "@/lib/errors";
 import { loadDevices } from "@/lib/integrations";
@@ -51,15 +51,15 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   return NextResponse.json(isAiIntegration(updated) ? await savedAi(updated) : await loadDevices(updated));   // an AI's form has only its name
 }
 
-// ElevenLabs: the voice, the language and who thinks. An AI integration's model, one of those its account can use, and how much it thinks ("": as its maker sets it)
+// ElevenLabs, OpenAI Voice: the voice, the language and who thinks. An AI integration's model, one of those its account can use, and how much it thinks ("": as its maker sets it)
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const user = await requireAccess("integrations:edit");
   const i = await find(ctx);
-  if (i && isElevenLabs(i)) {
+  if (i && isEars(i)) {
     const did = await chooseSpeech(i, await req.json().catch(() => null));
     if (!did) return NextResponse.json({ error: "This can't be chosen any more. Press Check" }, { status: 400 });
-    await logAudit({ userEmail: user.email, action: "update", resource: "integration", detail: `elevenlabs: ${i.name}, ${did}`, ip: getClientIp(req) });
-    return NextResponse.json(await savedElevenLabs(i));
+    await logAudit({ userEmail: user.email, action: "update", resource: "integration", detail: `${i.config.provider}: ${i.name}, ${did}`, ip: getClientIp(req) });
+    return NextResponse.json(await savedSpeech(i));
   }
   if (!i || !isAiIntegration(i)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { model: wanted = i.config.model, effort = i.config.effort } = (await req.json().catch(() => null) ?? {}) as { model?: string; effort?: string };
