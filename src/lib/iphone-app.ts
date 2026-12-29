@@ -26,6 +26,6 @@ export const useAppNotifies = () => useSyncExternalStore(noSubscribe, appNotifie
 
 // The app says it again after each change
 const told = (event: string) => (then: () => void) => { addEventListener(event, then); return () => removeEventListener(event, then); };
-const onNotifications = told("tiberius-notifications"), onHomes = told("tiberius-homes"), NONE: AppHome[] = [];
+export const onNotifications = told("tiberius-notifications"), onHomes = told("tiberius-homes"), NONE: AppHome[] = [];
 export const useAppNotifications = () => useSyncExternalStore(onNotifications, appNotifications, () => undefined);
 export const useAppHomes = () => useSyncExternalStore(onHomes, () => (window as Bridge).__tiberiusHomes ?? NONE, () => NONE);

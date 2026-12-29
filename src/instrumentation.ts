@@ -142,6 +142,12 @@ export async function register() {
         UNIQUE KEY \`webapp_iphones_token\` (\`token\`),
         CONSTRAINT \`webapp_iphones_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_iphones_removed\` (
+        \`hash\` char(64) NOT NULL,
+        \`user_id\` int NOT NULL,
+        PRIMARY KEY (\`hash\`),
+        CONSTRAINT \`webapp_iphones_removed_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`webapp_users\` (\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_audit_logs\` (
         \`id\` int NOT NULL AUTO_INCREMENT,
         \`user_email\` varchar(255),

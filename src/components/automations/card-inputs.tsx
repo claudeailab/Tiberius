@@ -257,7 +257,7 @@ export function SendTo({ catalog, to = [], onChange }: { catalog: Catalog | null
     </label>
   );
   return (
-    <Field label="Who gets it" hint={!catalog ? undefined : !people.length ? <span className="text-destructive">No iPhone has the Tiberius app signed in yet.</span> : !to.length ? "Every iPhone with notifications on." : to.some(x => !known.includes(x)) ? <span className="text-destructive">Someone chosen here was removed. Choose again.</span> : undefined}>
+    <Field label="Who gets it" hint={!catalog ? undefined : !people.length ? <span className="text-destructive">No iPhone has notifications on yet. In the iPhone app: Settings → Notifications → This iPhone.</span> : !to.length ? "Every iPhone with notifications on." : to.some(x => !known.includes(x)) ? <span className="text-destructive">Someone chosen here was removed. Choose again.</span> : undefined}>
       <div>
         {box("all", "Everyone", !to.length, on => { if (on) onChange(undefined); }, undefined, !people.length)}
         {people.map(r => (

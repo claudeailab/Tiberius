@@ -1845,3 +1845,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Notifications of a flow went to every iPhone, and the AI could only say so. The cards have `to` now. The AI is told who it talks with (`Question.user`), and that nobody uses a browser on a phone.
 - "Turn off all the lights" was a card for each light. `group_set` is several devices in one card, `area_power` with area 0 the lights of the whole home; both send through `group.ts`. Whoever reads a card's devices (transfer, voice's `flowAsks`) must read `devices` too.
 - `deviceHref` was in a "use client" file: a server module can't call that. It is in `src/lib/integrations/href.ts`.
+
+## An iPhone that allows notifications wasn't in the list (v0.1.304)
+
+- After starting with a new database, the app still said `known`, and the server took a missing row for one its person had removed: nobody could be notified, though iOS allowed it. What was removed is now written down (`webapp_iphones_removed`); every other iPhone is added when the app is opened.
+- People said "Not allowed" for an iPhone that allows them: the page reports the phone before the app has told it (`appNotifications()` is undefined, or "off" until Apple's address is there). Nothing is said before it is known, and `LocationShare` reports again when the app says something else.

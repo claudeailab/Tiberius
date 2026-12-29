@@ -32,7 +32,7 @@ function browser(ua: string) {
 const NETWORKS: Record<string, string> = { wifi: "Wi-Fi", cellular: "Mobile data", ethernet: "Cable", none: "None" };
 
 async function phoneInfo(): Promise<Phone> {
-  const ua = navigator.userAgent, nav = navigator as Navigator & Extras, iphone = ua.includes("iPhone");
+  const told = appNotifications()?.state, ua = navigator.userAgent, nav = navigator as Navigator & Extras, iphone = ua.includes("iPhone");
   const [more, battery] = await Promise.all([
     nav.userAgentData?.getHighEntropyValues(["model", "platformVersion"]).catch(() => null),
     nav.getBattery?.().catch(() => null),
@@ -45,7 +45,7 @@ async function phoneInfo(): Promise<Phone> {
     system: iphone ? iosVersion(ua) : `Android ${android ?? ""}`.trim(),
     app: inApp() ? "iPhone app" : standalone() ? "Home Screen app" : browser(ua),
     screen: `${screen.width} × ${screen.height}`, language: navigator.language, timezone: browserTimezone(),
-    ...(inApp() ? { notifications: appNotifications()?.state === "on" } : {}),
+    ...(told ? { notifications: told === "on" } : {}),   // the app says it a moment after the page is there
     ...(battery ? { battery: Math.round(battery.level * 100), charging: battery.charging } : {}),
     ...(network ? { network } : {}),
   };

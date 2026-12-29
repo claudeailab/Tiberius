@@ -1,4 +1,4 @@
-import { mysqlTable, varchar, text, mediumtext, timestamp, int, double, boolean, primaryKey, index, uniqueIndex, customType, type AnyMySqlColumn } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, varchar, text, mediumtext, timestamp, int, double, boolean, primaryKey, index, uniqueIndex, customType, type AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import type { LocationProblem } from "@/lib/location/people-types";
 
 const mediumblob = customType<{ data: Buffer }>({ dataType: () => "mediumblob" });
@@ -93,6 +93,12 @@ export const iphones = mysqlTable("webapp_iphones", {
   label: varchar("label", { length: 100 }).notNull(),
   enabled: boolean("enabled").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Those their person removed in Settings: opening the app there doesn't add them again. hash is of the token
+export const iphones_removed = mysqlTable("webapp_iphones_removed", {
+  hash: char("hash", { length: 64 }).primaryKey(),
+  userId: int("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
 });
 
 // Connected platforms (Management → Integrations). `config` is the provider's settings and secrets as AES-256-GCM

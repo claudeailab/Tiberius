@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { inApp } from "@/lib/iphone-app";
+import { appNotifications, inApp, onNotifications } from "@/lib/iphone-app";
 import { isPhone, sendHere } from "@/lib/phone-info";
 
 const NEAR = 15, SOON = 5000, LATEST = 60_000;   // metres moved and ms since the last report
@@ -41,9 +41,12 @@ export function LocationShare() {
     };
     let gone = false;
     const change = () => { if (!gone) shown(); };
+    // The app says a moment later whether it may show notifications, and again when that changes
+    let state = appNotifications()?.state;
+    const heard = onNotifications(() => { const now = appNotifications()?.state; if (now !== state) { state = now; say(); } });
     change();
     document.addEventListener("visibilitychange", change);
-    return () => { gone = true; document.removeEventListener("visibilitychange", change); stop(); };
+    return () => { gone = true; heard(); document.removeEventListener("visibilitychange", change); stop(); };
   }, []);
   return null;
 }
