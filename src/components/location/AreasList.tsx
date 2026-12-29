@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UpdatingDot } from "@/components/integrations/UpdatingDot";
+import type { IntegrationDevices } from "@/lib/integrations/types";
 import { AreaForm } from "@/components/location/AreaForm";
 import { pageTitle, smallCardGrid } from "@/lib/ui-conventions";
 import { attentionText, isOn, powerSwitchesOf } from "@/lib/integrations/state";
@@ -17,11 +19,11 @@ import { isNetworkClient } from "@/lib/integrations/state";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 
 // Location → Areas: one card per room (its devices, what is on, what wants attention), as many per row as fit.
-// The devices are read once the page is open, then follow their changes.
-export function AreasList({ areas }: { areas: Area[] }) {
+// The devices come with the page as last known, are asked again as it opens, then follow their changes.
+export function AreasList({ areas, devices }: { areas: Area[]; devices: IntegrationDevices[] }) {
   const router = useRouter(), edit = useMay()("areas:edit");
   const [adding, setAdding] = useState(false);
-  const { groups, unread } = useDeviceGroups();
+  const { groups, unread, updating } = useDeviceGroups(devices);
 
   const placed = new Set(areas.flatMap(a => a.devices));
   const unplaced = (groups ?? []).flatMap(g => g.devices.filter(d => !isNetworkClient(d)).map(d => deviceKey(g.integration.id, d.id))).filter(k => !placed.has(k)).length;
@@ -54,7 +56,7 @@ export function AreasList({ areas }: { areas: Area[] }) {
               <Link key={a.id} href={`/areas/${a.number}`} className="ui-card flex min-w-0 flex-col rounded-xl border border-edge bg-card p-3 shadow-xs transition-colors hover:bg-accent/40 sm:p-4">
                 <ListTile icon={areaIcon(a.icon)} />
                 <span className="mt-2.5 wrap-break-word font-semibold">{a.name}</span>
-                <span className="wrap-break-word text-xs text-muted-foreground sm:text-sm">{count} device{count === 1 ? "" : "s"}</span>
+                <span className="wrap-break-word text-xs text-muted-foreground sm:text-sm">{count} device{count === 1 ? "" : "s"}{now?.items.some(x => updating(x.integration.id, x.device.id)) && <UpdatingDot className="ml-1.5 h-1.5 w-1.5 align-middle" />}</span>
                 {unread ? <span className="mt-1 text-xs text-destructive sm:text-sm">Couldn&apos;t read the devices</span> : !groups ? <Skeleton className="mt-1.5 h-4 w-2/3" /> : (
                   <span className="mt-1 line-clamp-2 text-xs sm:text-sm">
                     {attention.length > 0 && <span className="text-warning">{attention.join(", ")}</span>}

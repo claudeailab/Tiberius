@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import crypto from "crypto";
 import net from "net";
 import tls from "tls";
@@ -176,7 +177,7 @@ export async function listRtsp(i: Integration, c: RtspConfig): Promise<Device[]>
     }
     const about = abouts.get(key), problem = problems.get(at);
     logProblem(`${at}:there`, `[integration:rtsp] ${x.name}`, problem ?? null);
-    return {
+    const device: Device = {
       id: x.id, name: x.name, kind: "camera", online: !problem, via: "local", ip: new URL(x.url.replace(/^rtsp/, "http")).hostname, live: "mp4", controls: [], readings: [],
       details: [{ label: "Stream", value: shownAddress(x.url) }, ...(about ? [{ label: "Video", value: WORDS[about.codec] ?? about.codec }] : []), ...([["Resolution", about?.size], ["Frame rate", about?.fps], ["Sound", about?.sound]] as const).flatMap(([label, value]) => value ? [{ label, value }] : []), ...(problem ? [{ label: "Connection", value: problem }] : [])],
       report: { more: about?.more ?? [], missed: [
@@ -184,6 +185,8 @@ export async function listRtsp(i: Integration, c: RtspConfig): Promise<Device[]>
         ...(about ? [["Resolution", about.size], ["Frame rate", about.fps]].filter(([, v]) => !v).map(([what]) => ({ what: what!, why: "The camera doesn't say it when asked about its stream" })) : []),
       ] },
     };
+    answered(device);
+    return device;
   }));
 }
 

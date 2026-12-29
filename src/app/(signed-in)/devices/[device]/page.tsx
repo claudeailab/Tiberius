@@ -3,6 +3,9 @@ import { requireAccess } from "@/lib/auth";
 import { DEVICES_SHOWN } from "@/lib/permissions";
 import { integrations } from "@/lib/db/schema";
 import { idOf } from "@/lib/numbers";
+import { openDevice } from "@/lib/integrations";
+import { deviceEvents } from "@/lib/integrations/history";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { getIntegration, isAlone, summarize } from "@/lib/integrations/store";
 import { pageWrapper } from "@/lib/ui-conventions";
 import { DevicePage } from "@/components/integrations/DevicePage";
@@ -19,9 +22,11 @@ export default async function Page({ params }: { params: Promise<{ device: strin
   const integration = dash > 0 ? await getIntegration(await idOf(integrations, segment.slice(0, dash))) : null;
   if (!integration) notFound();
   const deviceId = segment.slice(dash + 1);
+  const known = openDevice(integration, deviceId);
+  const [alone, events] = await Promise.all([isAlone(integration), deviceEvents(integration.id, deviceId, 1, DEFAULT_PAGE_SIZE)]);
   return (
     <div className={pageWrapper}>
-      <DevicePage key={`${integration.id}:${deviceId}`} integration={summarize(integration)} alone={await isAlone(integration)} deviceId={deviceId} />
+      <DevicePage key={`${integration.id}:${deviceId}`} integration={summarize(integration)} known={known && { ...known, ...events }} alone={alone} deviceId={deviceId} />
     </div>
   );
 }

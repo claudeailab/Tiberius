@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import { shared } from "@/lib/shared";
 import crypto from "crypto";
 import { describeHttpFailure } from "@/lib/errors";
@@ -561,10 +562,14 @@ export async function listTuyaDevices(i: Integration): Promise<Device[]> {
     return cloud;
   };
   if (tuya.some(d => !reachable(d))) viaCloud();
+  const byId = new Map(tuya.map(d => [d.id, d.name]));
+  const behind = (d: TuyaLink) => d.sub && d.hub && d.hub !== d.id && byId.has(d.hub) ? { through: { id: d.hub, name: byId.get(d.hub)! } } : {};
+  const made = (d: TuyaLink, values: Parameters<typeof deviceOf>[1], cloudSays: TuyaDevice | undefined) => ({ ...deviceOf(d, values, cloudSays, scanning.has(i.id)), ...behind(d) });
   const local = await Promise.all(tuya.map(async d => {
     if (!reachable(d)) return null;
     const values = await readLocal(d);
     localResult(i.id, d.id, !!values);
+    if (values && !isIrHub(d.category)) answered(made(d, values, undefined));
     return values;
   }));
   // The cloud failing is only an error when no device answered locally either
@@ -576,11 +581,8 @@ export async function listTuyaDevices(i: Integration): Promise<Device[]> {
   if (missing.length && !(await linkData(i.id)).scannedAt) searchLocally(i, c, missing).catch(err => console.error(`[integration:tuya] ${i.name}: local search failed: ${err instanceof Error ? err.message : err}`));
   learnNativeOptions(i, c, tuya);
   readRemotes(i, c, tuya);
-  const searching = scanning.has(i.id);
   syncs.get(i.id)?.(tuya);
-  const byId = new Map(tuya.map(d => [d.id, d.name]));
-  const behind = (d: TuyaLink) => d.sub && d.hub && d.hub !== d.id && byId.has(d.hub) ? { through: { id: d.hub, name: byId.get(d.hub)! } } : {};
-  return withRemotes(i.id, tuya.map((d, n) => (failure && !local[n] ? lastFromCloud(i.id, d.id, failure) : undefined) ?? { ...deviceOf(d, local[n], fromCloud?.get(d.id), searching), ...behind(d) })).sort((a, b) => a.name.localeCompare(b.name));
+  return withRemotes(i.id, tuya.map((d, n) => (failure && !local[n] ? lastFromCloud(i.id, d.id, failure) : undefined) ?? made(d, local[n], fromCloud?.get(d.id)))).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── Infrared hubs (tuya-remotes.ts) ──

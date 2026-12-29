@@ -30,6 +30,7 @@ docker compose logs --tail 100 tiberius
 | What you see | What to do |
 |:--|:--|
 | Devices aren't found | The server must be on the same network, with `network_mode: host` |
+| A pulsing dot on a device | It takes longer than a second to answer. You see its last known state until the dot goes. If it always takes long, check its power and its Wi-Fi |
 | Only some cameras play at once | Browsers limit how many videos an `http://` address can play. Open Tiberius at its [HTTPS address](../../guides/https/) and all of them play |
 | A device was found, then lost | Give it a fixed IP address in your router |
 | Spotify refuses the address | The Redirect URI must match exactly, and be [HTTPS](../../guides/https/) |

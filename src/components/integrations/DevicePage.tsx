@@ -19,6 +19,7 @@ import { isSpeaker } from "@/lib/integrations/speaker";
 import { settingsOf, shownValue } from "@/lib/integrations/state";
 import { AddAddressDevice, EditAddressDevice } from "@/components/integrations/AddressDevice";
 import { DEVICE_KINDS, behindOf, type BehindDevice, type Device, type DeviceControl, type DeviceReport, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { CameraView } from "@/components/integrations/CameraView";
 import { ScreenView } from "@/components/integrations/ScreenView";
@@ -45,13 +46,14 @@ import { Pagination } from "@/components/ui/pagination";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pageSizeFrom } from "@/lib/pagination";
 
 interface DeviceEvent { id: number; text: string; userEmail: string | null; at: string }
-interface Loaded { integration?: IntegrationSummary; device: Device | null; behind: BehindDevice[]; error?: string; events: DeviceEvent[]; total: number; readAt: string }
+export interface Loaded { integration?: IntegrationSummary; device: Device | null; behind: BehindDevice[]; error?: string; events: DeviceEvent[]; total: number; readAt: string }
 
 // The page of Activity shown, and how many entries a page holds (remembered on this device)
 interface Shown { page: number; size: number }
 const SIZE_KEY = "activity-page-size";
+const FIRST: Shown = { page: 1, size: DEFAULT_PAGE_SIZE };
 function firstPage(): Shown {
-  try { return { page: 1, size: pageSizeFrom(localStorage.getItem(SIZE_KEY)) }; } catch { return { page: 1, size: DEFAULT_PAGE_SIZE }; }
+  try { return { page: 1, size: pageSizeFrom(localStorage.getItem(SIZE_KEY)) }; } catch { return FIRST; }
 }
 
 async function fetchDevice(integrationId: number, deviceId: string, { page, size }: Shown): Promise<Loaded | null> {
@@ -88,19 +90,21 @@ function freshen(page: Device, live: Device): Device {
 // On and off of a wall display's screen, shown with it
 const SCREEN_KEYS = ["ui:on", "ui:off"];
 
-// One device, read when the page opens and on Refresh; its changes then arrive as they happen (with its history).
+// One device: as last known (known, with the page), read when it opens and on Refresh; its changes then arrive as they happen
+// (with its history). While a read takes longer than a second, the dot of its state says so.
 // Its cards: what it does most (its switches, a cover's buttons, a camera's picture, its map); its other controls and
 // sensors; diagnostics and history; what it is. Pack arranges them to fit the screen.
-export function DevicePage({ integration, alone, deviceId }: { integration: IntegrationSummary; alone: boolean; deviceId: string }) {
+export function DevicePage({ integration, known, alone, deviceId }: { integration: IntegrationSummary; known: Loaded | null; alone: boolean; deviceId: string }) {
   const { formatRecent } = useDateTime();
   const router = useRouter();
   // Back to the page the device was opened from (the list, an integration); straight from a link: to Devices
   const back = () => (window.history.length > 1 ? router.back() : router.push("/devices"));
   const may = useMay(), edit = may("devices:edit", "integrations:edit");
-  const [data, setData] = useState<Loaded | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [data, setData] = useState(known);
+  const [loaded, setLoaded] = useState(!!known);
+  const [late, setLate] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [shown, setShown] = useState(firstPage);
+  const [shown, setShown] = useState(FIRST);
   const latest = useRef(shown);   // an answer for a page no longer shown is dropped
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [learnName, setLearnName] = useState("");
@@ -108,8 +112,16 @@ export function DevicePage({ integration, alone, deviceId }: { integration: Inte
 
   useEffect(() => {
     let live = true;
-    fetchDevice(integration.id, deviceId, latest.current).then(d => { if (live) { setData(d); setLoaded(true); } });
-    return () => { live = false; };
+    const slow = setTimeout(() => setLate(true), 1000), asked = latest.current = firstPage();
+    fetchDevice(integration.id, deviceId, asked).then(d => {
+      clearTimeout(slow);
+      if (!live) return;
+      setData(x => kept(d, x, asked));
+      setShown(latest.current);
+      setLoaded(true);
+      setLate(false);
+    });
+    return () => { live = false; clearTimeout(slow); };
   }, [integration.id, deviceId]);
 
   useLive("devices", m => {
@@ -122,15 +134,19 @@ export function DevicePage({ integration, alone, deviceId }: { integration: Inte
   });
   useLive("connected", () => { reload(true); });
 
-  // A read that fails keeps the device as it was; quiet: not asked for by the user, so it says nothing
+  // A read that fails keeps the device as it was, and an activity page no longer shown is left out
+  function kept(d: Loaded | null, was: Loaded | null, asked: Shown): Loaded | null {
+    if (!d || !was) return d ?? was;
+    const now = !d.device && d.error && was.device ? { ...d, device: was.device, readAt: was.readAt } : d;
+    return asked === latest.current ? now : { ...now, events: was.events, total: was.total };
+  }
+
+  // quiet: not asked for by the user, so it says nothing
   async function reload(quiet = false) {
     const asked = latest.current;
     const d = await fetchDevice(integration.id, deviceId, asked);
     if (!d) { if (!quiet) failed("Couldn't read the device"); return; }
-    setData(x => {
-      const kept = !d.device && d.error && x?.device ? { ...d, device: x.device, readAt: x.readAt } : d;
-      return asked === latest.current || !x ? kept : { ...kept, events: x.events, total: x.total };
-    });
+    setData(x => kept(d, x, asked));
     if (d.error && !quiet) failed(d.error);
   }
 
@@ -475,7 +491,7 @@ export function DevicePage({ integration, alone, deviceId }: { integration: Inte
         <h1 className={cn(pageTitle, "min-w-0 wrap-break-word max-sm:flex-1")}>{device.name}</h1>
         <span className="min-w-0 text-sm text-muted-foreground max-sm:order-last max-sm:w-full sm:flex-1 sm:basis-40">
           <span className={cn("mr-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 align-[0.0625rem] text-xs font-medium", device.online ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive")}>
-            <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", device.online ? "bg-success" : "bg-destructive")} />
+            {late ? <UpdatingDot className="h-1.5 w-1.5" /> : <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", device.online ? "bg-success" : "bg-destructive")} />}
             {device.online ? "Online" : "Offline"}
           </span>
           <span className="text-sm text-muted-foreground">

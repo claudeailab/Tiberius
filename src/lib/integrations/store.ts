@@ -172,6 +172,7 @@ export async function deleteIntegration(id: number) {
   await forgetIntegration(id);
   await (await import("@/lib/voice/memory")).forgetSpeakers(id);
   await forgetLinks(id);
+  await (await import("./last-states")).forgetLastStates(id);
   await forgetIntegrationAreas([id]);
   forgetHomePods(id, true);
   if (gone?.config.provider === "spotify") { const t = await import("./together"); t.leaveTogether(gone.config.together); t.stopTogether(); }

@@ -636,4 +636,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     description: "Every integration is one card now. Open it and press Add Account for another one: Claude, ChatGPT, Tuya, Shelly, Spotify and more. With several, it shows a card for each. Which Claude or ChatGPT answers is chosen where you use it, such as in the chat of a flow.",
     image: "ai-accounts",
   },
+  {
+    date: "2026-12-29",
+    title: "Pages open at once",
+    description: "Home, Devices, areas and every device open with what is known already, also right after an update, and change as each device answers. One that doesn't answer no longer holds up the rest. A small dot marks a device that takes longer than a second: until it goes, you see its last known state.",
+    image: "instant-pages",
+  },
 ];

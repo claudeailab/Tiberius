@@ -5,6 +5,7 @@ import { watchPeople } from "@/lib/dashboards/people";
 import { forScreen } from "@/lib/dashboards/read";
 import { loadDevices } from "./index";
 import { trackDevices } from "./history";
+import { keepLastStates } from "./last-states";
 import { configureHub, startHub, subscribe, type DeviceProvider, type PushStart } from "./hub";
 import { dropYouTubeMusic, getIntegration, listIntegrations } from "./store";
 import { watchShelly } from "./shelly";
@@ -64,6 +65,7 @@ export async function startDeviceHub() {
   await joinCameras().catch(err => console.error(`[integration:rtsp] cameras not brought together: ${describeError(err)}`));
   await applyVariables().catch(err => console.error(`[variables] not applied: ${describeError(err)}`));
   configureHub(read, sourcesFor);
+  await keepLastStates().catch(err => console.error(`[hub] last states not read: ${describeError(err)}`));
   // Device history: each change, as it happens
   subscribe(async c => {
     if (c.changed.length) await trackDevices(c.integrationId, c.changed).catch(err => console.error(`[hub] history not saved: ${describeError(err)}`));

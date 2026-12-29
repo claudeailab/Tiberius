@@ -1748,3 +1748,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - There were two ways: cameras in one integration, but a second account of Claude, Tuya or Spotify as a second card on the Integrations page; and a card "Which account is used where" on every AI's page. The user asked for one way everywhere: see "Several of one integration" in conventions.md. Each choice of an AI already stood where it is used, so the card went.
 - `chat_ai` (one default for all chats) is moved once to `ai_places` at the start.
 - Ask first what the other integrations do before giving one of them a screen of its own.
+
+## "Why does it take so much time to load? Home Assistant is instant" (v0.1.289)
+
+- Measured first: each page opened empty, asked the server, and the server waited for the slowest device. One camera that was off made Home 4.2 s; with all answering 0.35 s. Home Assistant shows what it knows and changes it later. Now so does Tiberius: 0.2 to 0.45 s with the same camera off. See "Pages open at once" in conventions.md.
+- Test it with one quick and one silent device (a stand-in Shelly, and an address where nothing answers), also right after a restart and with a change made elsewhere: showing old values quickly is only right if the new ones come at once.
+- Stop a test app by its port (`kill -TERM $(fuser 8041/tcp)`), never by a name such as `next-server`: other apps on the machine have the same.

@@ -23,6 +23,8 @@ export async function register() {
       announceShutdown();
       // Reolink devices have only a few sessions each: give ours back rather than leave them until their lease ends
       import("./lib/integrations/reolink").then(m => m.reolinkLogoutAll()).catch(() => {});
+      // Pages show the devices as they are now as soon as it has started again
+      import("./lib/integrations/last-states").then(m => m.saveLastStates()).catch(() => {});
       // HomePods playing are let go, and their Spotify receivers end
       import("./lib/integrations/homepod").then(m => m.closeHomePods()).catch(() => {});
       // Matter devices: what they said last is kept
@@ -168,6 +170,12 @@ export async function register() {
         \`local\` int NOT NULL DEFAULT 0,
         \`total\` int NOT NULL DEFAULT 0,
         \`updated_at\` timestamp NULL,
+        PRIMARY KEY (\`integration_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_device_last\` (
+        \`integration_id\` int NOT NULL,
+        \`devices\` mediumtext NOT NULL,
+        \`updated_at\` timestamp NOT NULL,
         PRIMARY KEY (\`integration_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_companion_entities\` (

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/switch";
 import { ListTile } from "@/components/ui/inset-list";
+import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
 import { DEVICE_KINDS, formatPower, type Device, type IntegrationSummary } from "@/lib/integrations/types";
@@ -85,7 +86,7 @@ export function summaryOf(d: Device) {
 }
 
 // A list row: the device opens its page; a single switch works in place, a sensor shows its state
-export function DeviceRow({ item, onChange }: { item: DeviceItem; onChange: DeviceUpdate }) {
+export function DeviceRow({ item, updating, onChange }: { item: DeviceItem; updating?: boolean; onChange: DeviceUpdate }) {
   const { integration, device } = item;
   const sw = onlySwitch(device);
   const state = !powerSwitchesOf(device).length && device.online ? stateOf(device) : undefined;
@@ -96,7 +97,7 @@ export function DeviceRow({ item, onChange }: { item: DeviceItem; onChange: Devi
         <Link href={deviceHref(integration.number, device.id)} className="min-w-0 flex-1">
           <span className="block wrap-break-word">{device.name}</span>
           <span className={`flex items-center gap-1.5 text-[0.8125rem] ${device.online ? "text-muted-foreground" : "text-destructive"}`}>
-            {!isNetworkClient(device) && <ViaChip device={device} />}<span className="wrap-break-word">{summaryOf(device)}</span>
+            {!isNetworkClient(device) && <ViaChip device={device} />}<span className="wrap-break-word">{summaryOf(device)}</span>{updating && <UpdatingDot className="h-1.5 w-1.5" />}
           </span>
         </Link>
         {sw && device.online

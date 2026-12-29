@@ -16,13 +16,16 @@ import { listUnifiDevices, unifiAction } from "./unifi";
 import { isAiIntegration, loadAi } from "./ai";
 import { isElevenLabs, loadElevenLabs } from "./elevenlabs";
 import { keepReports, reportOf } from "./coverage";
-import { devices as lastRead, publish } from "./hub";
+import { whileReading } from "./answers";
+import { lastStates } from "./last-states";
+import { arrived, devices as lastRead, heardAt, publish, toBeAsked } from "./hub";
 import { countOf } from "./state";
 import { logProblem } from "./log";
 import { countLinks, saveLinkCounts } from "./links";
 import { listIntegrations, setIntegrationStatus, summarize, type Integration } from "./store";
 import { behindOf, isDeviceless, type Device, type IntegrationDevices } from "./types";
 import { asCommand } from "./again";
+import { shared } from "@/lib/shared";
 
 // One entry point per job, whatever the platform
 
@@ -56,14 +59,15 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
 }
 
 // Reads the devices and records the outcome as the integration's status; the hub gets every read. search: the integration's Check also starts a
-// search of the local network for devices not found there yet (Roborock; Tuya has its own Search for Devices button)
-export async function loadDevices(i: Integration, search = false): Promise<IntegrationDevices> {
+// search of the local network for devices not found there yet (Roborock; Tuya has its own Search for Devices button).
+// tell: given each device as it answers
+export async function loadDevices(i: Integration, search = false, tell?: (d: Device) => void): Promise<IntegrationDevices> {
   if (isAiIntegration(i)) return loadAi(i);
   if (isElevenLabs(i)) return loadElevenLabs(i);
   if (i.config.provider === "companion") return (await import("@/lib/companion/server")).loadCompanion(i);
   const since = Date.now();
   try {
-    const devices = keepReports(i.id, await devicesOf(i, search));
+    const devices = keepReports(i.id, await whileReading(d => { const now = arrived(i.id, keepReports(i.id, [d])[0], since); tell?.(now); }, () => devicesOf(i, search)));
     const message = countOf(devices);
     const link = countLinks(i.id, devices);
     logProblem(`${i.id}`, "", null);
@@ -82,24 +86,75 @@ export async function loadDevices(i: Integration, search = false): Promise<Integ
   }
 }
 
-// One integration that doesn't answer (a camera that is off can take half a minute to say so) never holds the others back:
-// after a moment it is shown as it was last, and open pages get what it says when it does
+export const withDevices = async () => (await listIntegrations()).filter(i => !isDeviceless(i.config.provider));
+
+// An integration's devices as last known, without asking them: as the hub has them, or as they were before a restart
+export function knownDevices(i: Integration): IntegrationDevices {
+  const now = lastRead(i.id), before = lastStates(i.id);
+  if (now && (now.devices.length || !now.error || !before)) return { ...now, waiting: toBeAsked(i.id) };
+  if (before) return { integration: now?.integration ?? summarize(i), devices: before.devices, waiting: before.devices.map(d => d.id), ...(now?.error ? { error: now.error } : {}) };
+  return { integration: summarize(i), devices: [], unread: true };
+}
+
+// The devices asked for a page, each handed over as it answers. A page starts asking while it is still being made; what
+// it asks for once it is open joins that
+interface Reading { at: number; told: Map<string, Device>; tell: Set<(d: Device) => void>; done: Promise<IntegrationDevices> }
+const readings = shared("devices read for pages", () => new Map<number, Reading>());
+const JOIN = 1000, OPENED = 200;   // ms since it began. A page that opens asks anew: what changed since the one before must show
+export async function readNow(i: Integration, tell: (d: Device) => void = () => {}, search = false, join = JOIN): Promise<IntegrationDevices> {
+  let r = readings.get(i.id);
+  if (!r || search || Date.now() - r.at > join) {
+    const told = new Map<string, Device>(), all = new Set<(d: Device) => void>();
+    r = { at: Date.now(), told, tell: all, done: loadDevices(i, search, d => { told.set(d.id, d); for (const t of all) t(d); }) };
+    r.done.catch(() => {});
+    readings.set(i.id, r);
+  }
+  for (const d of r.told.values()) tell(d);
+  r.tell.add(tell);
+  try {
+    const read = await r.done, now = knownDevices(i);
+    return { ...(now.unread ? read : now), waiting: undefined, searching: read.searching };
+  } finally { r.tell.delete(tell); }
+}
+
+// For a page that is being made: every device as last known, while they are asked for how they are now
+export async function openDevices(): Promise<IntegrationDevices[]> {
+  const list = await withDevices();
+  return list.map(openIntegration);
+}
+export function openIntegration(i: Integration): IntegrationDevices {
+  readNow(i, undefined, false, OPENED).catch(() => {});
+  return knownDevices(i);
+}
+
+// Every device as last known (the hub is told of changes, or asks); an integration never read before is waited for, a moment
 const PATIENCE = 4000;
 export async function loadAllDevices(): Promise<IntegrationDevices[]> {
-  return Promise.all((await listIntegrations()).filter(i => !isDeviceless(i.config.provider)).map(i => {
-    const read = loadDevices(i);
-    read.catch(() => {});
+  return Promise.all((await withDevices()).map(i => {
+    const known = knownDevices(i);
+    if (!known.unread) return known;
     let timer: NodeJS.Timeout;
-    const last = new Promise<IntegrationDevices>(done => { timer = setTimeout(() => done(lastRead(i.id) ?? { integration: summarize(i), devices: [], error: "Not answering yet" }), PATIENCE); });
-    return Promise.race([read, last]).finally(() => clearTimeout(timer));
+    const late = new Promise<IntegrationDevices>(done => { timer = setTimeout(() => done({ ...known, error: "Not answering yet" }), PATIENCE); });
+    return Promise.race([readNow(i), late]).finally(() => clearTimeout(timer));
   }));
 }
 
-// One device's page: the integration's devices are read, then the one asked for,
-// with what only its page needs (Tuya: units, scales and option lists from its specification)
+// One device's page, as last known, while it is asked how it is now
+export function openDevice(i: Integration, deviceId: string) {
+  readNow(i, undefined, false, OPENED).catch(() => {});
+  const { integration, devices, error } = knownDevices(i), device = devices.find(d => d.id === deviceId);
+  if (!device) return null;
+  return { integration, device: { ...device, report: device.report ?? reportOf(i.id, deviceId) }, behind: devices.filter(d => d.through?.id === deviceId).map(behindOf), error, readAt: new Date(heardAt(i.id) ?? lastStates(i.id)?.at ?? Date.now()).toISOString() };
+}
+
+// And as it is now: once it has answered, whatever the integration's others do, with what only its page needs (Tuya: units,
+// scales and option lists from its specification)
 export async function loadDevice(i: Integration, deviceId: string) {
-  const result = await loadDevices(i);
-  let device = result.devices.find(d => d.id === deviceId) ?? null;
+  const read = await new Promise<{ device: Device | null; error?: string }>((done, fail) => {
+    readNow(i, d => { if (d.id === deviceId) done({ device: d }); }).then(g => done({ device: g.devices.find(d => d.id === deviceId) ?? null, error: g.error }), fail);
+  });
+  let { device } = read;
+  const now = knownDevices(i);
   if (device && i.config.provider === "tuya" && device.online) {
     device = await withTuyaSpecification(i, device).catch(err => {
       console.error(`[integration:tuya] ${i.name} ${deviceId}: specification not read: ${describeError(err)}`);
@@ -107,10 +162,11 @@ export async function loadDevice(i: Integration, deviceId: string) {
     });
   }
   if (device) device = { ...device, report: device.report ?? reportOf(i.id, deviceId) };
-  return { integration: result.integration, device, behind: result.devices.filter(d => d.through?.id === deviceId).map(behindOf), error: result.error };
+  return { integration: now.integration, device, behind: now.devices.filter(d => d.through?.id === deviceId).map(behindOf), error: read.error };
 }
 
 export function runDeviceAction(i: Integration, deviceId: string, key: string, value: unknown) {
+  readings.delete(i.id);   // what was read before it no longer counts
   return asCommand(`${i.id}:${deviceId}`, () => sendAction(i, deviceId, key, value));
 }
 

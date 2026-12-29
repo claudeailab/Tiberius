@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import net from "net";
 import { DEFAULT_DATETIME, type DateTimePrefs } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
@@ -351,7 +352,7 @@ export async function listEsphome(i: Integration, c: EsphomeConfig): Promise<Dev
   const mine = connect(i, c);
   clock.prefs = await getDateTimePrefs().catch(() => clock.prefs);
   hearing.who = await findElevenLabs().then(async ears => ears ? (await thinker(ears))?.label ?? null : null).catch(() => null);
-  await Promise.all(mine.map(l => l.settled));
+  await Promise.all(mine.map(l => l.settled.then(() => { if (l.ready) answered(deviceOf(l).device); })));
   return mine.map(l => {
     logProblem(`${l.key}:there`, `[integration:esphome] ${l.device.name}`, l.ready ? null : l.problem);
     return deviceOf(l).device;

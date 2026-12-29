@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import { shared } from "@/lib/shared";
 import crypto from "node:crypto";
 import { refresh, type PushEmit } from "./hub";
@@ -308,7 +309,14 @@ export async function listRoborockDevices(i: Integration, force = false): Promis
   }
   const reachable = (d: RoborockLink) => usable(d) && !!d.ip && !triedRecently(i.id, d.duid);
   const learned = new Map<string, { ip: string }>();
-  const reads = await Promise.all(links.map(async d => {
+  type Read = { via: "local" | "cloud" | null; values: Values | null; error: string | null };
+  const about = { rooms: (await linkData(i.id)).roborockRooms ?? {}, prefs: await getDateTimePrefs().catch(() => DEFAULT_DATETIME) };
+  const made = (d: RoborockLink, r: Read): Device => {
+    const ip = learned.get(d.duid)?.ip ?? d.ip, device = roborockDevice(d, r.values, r.via, ip, { seldom: seldom.get(d.duid)?.values ?? {}, ...about });
+    const protocol = r.via === "local" ? d.version ?? "1.0" : d.pv;
+    return { ...device, details: [...device.details, { label: "Connection", value: connectionNote(d, r.via, ip, scanning.has(i.id), r.error) }, ...protocol ? [{ label: "Protocol", value: protocol }] : []] };
+  };
+  const readOne = async (d: RoborockLink): Promise<Read> => {
     if (!usable(d)) return { via: null, values: null, error: null };
     if (reachable(d)) {
       try {
@@ -327,6 +335,11 @@ export async function listRoborockDevices(i: Integration, force = false): Promis
       if (r.ip) learned.set(d.duid, { ip: r.ip });
       return { via: "cloud" as const, values: r.values, error: null };
     } catch (err) { return { via: null, values: null, error: err instanceof Error ? err.message : String(err) }; }
+  };
+  const reads = await Promise.all(links.map(async d => {
+    const r = await readOne(d);
+    if (r.via) answered(made(d, r));
+    return r;
   }));
   if (learned.size) {
     await saveAddresses(i.id, new Map([...learned].map(([duid, l]) => [duid, { ip: l.ip, version: links!.find(d => d.duid === duid)?.version }]))).catch(() => {});
@@ -339,15 +352,7 @@ export async function listRoborockDevices(i: Integration, force = false): Promis
   // The cloud refusing the sign-in is the integration's error, not each vacuum's
   const refused = reads.find(r => r.error && /sign-in/.test(r.error))?.error;
   if (refused && reads.every(r => !r.via)) throw new Error(refused);
-  const searching = scanning.has(i.id), rooms = (await linkData(i.id)).roborockRooms ?? {}, prefs = await getDateTimePrefs().catch(() => DEFAULT_DATETIME);
-  return links.map((d, n) => {
-    const ip = learned.get(d.duid)?.ip ?? d.ip;
-    const r = reads[n];
-    const device = roborockDevice(d, r.values, r.via, ip, { seldom: seldom.get(d.duid)?.values ?? {}, rooms, prefs });
-    const protocol = r.via === "local" ? d.version ?? "1.0" : d.pv;
-    return { ...device, details: [...device.details, { label: "Connection", value: connectionNote(d, r.via, ip, searching, r.error) },
-      ...protocol ? [{ label: "Protocol", value: protocol }] : []] };
-  }).sort((a, b) => a.name.localeCompare(b.name));
+  return links.map((d, n) => made(d, reads[n])).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Why a vacuum is (or isn't) reached on the local network: shown with its details

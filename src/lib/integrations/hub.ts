@@ -109,6 +109,12 @@ export function lastFromCloud(integrationId: number, deviceId: string, why: stri
   if (d?.via !== "cloud") return undefined;
   return { ...d, details: d.details?.map(x => x.label === "Connection" ? { ...x, value: `Cloud: no answer now, this is its last known state (${why})` } : x) };
 }
+// Of those, the ones that don't tell their changes themselves: only asking says how they are now
+export function toBeAsked(integrationId: number): string[] {
+  const e = g.entries.get(integrationId);
+  return e?.result ? e.result.devices.filter(d => e.result!.error !== undefined || !coveredBy(e, d.id)).map(d => d.id) : [];
+}
+export const heardAt = (integrationId: number) => g.entries.get(integrationId)?.at || null;
 // Every device of every integration, as last read or pushed
 export const knownDevices = (): Device[] => [...g.entries.values()].flatMap(e => e.result?.devices ?? []);
 export const hubStarted = () => g.started;
@@ -167,14 +173,29 @@ export function publish(result: IntegrationDevices, since: number): IntegrationD
   return result;
 }
 
+// One device answered while the others of its integration are still being asked: everyone has it at once. since: as in
+// publish(). Returns the device as it is now
+export function arrived(integrationId: number, d: Device, since: number): Device {
+  const e = g.entries.get(integrationId), before = e?.result, was = before?.devices.find(x => x.id === d.id);
+  if (!e || !before || !was) return d;   // the first read: publish() brings them together
+  if ((e.pushed.get(d.id) ?? 0) > since) return was;
+  const now = withAsked(e, d);
+  if (JSON.stringify(now) === JSON.stringify(was)) return was;
+  e.result = { ...before, devices: before.devices.map(x => x.id === d.id ? now : x) };
+  tellListeners({ integrationId, result: e.result, changed: [now], first: false });
+  return now;
+}
+
+function tellListeners(c: HubChange) {
+  for (const fn of g.listeners) Promise.resolve().then(() => fn(c)).catch(err => console.error(`[hub] listener: ${describeError(err)}`));
+}
+
 function emitChange(id: number, before: IntegrationDevices | null, result: IntegrationDevices) {
   const old = new Map((before?.devices ?? []).map(d => [d.id, JSON.stringify(d)]));
   const changed = result.devices.filter(d => old.get(d.id) !== JSON.stringify(d));
   const statusChanged = !!before && JSON.stringify(before.integration) !== JSON.stringify(result.integration);
   if (before && !changed.length && !statusChanged) return;
-  for (const fn of g.listeners) {
-    Promise.resolve().then(() => fn({ integrationId: id, result, changed, first: !before })).catch(err => console.error(`[hub] listener: ${describeError(err)}`));
-  }
+  tellListeners({ integrationId: id, result, changed, first: !before });
 }
 
 // Fresh devices from a push, merged into the integration's list

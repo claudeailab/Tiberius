@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, PlugZap, RefreshCw, Search, SearchX, X } from "lucide-react";
@@ -17,9 +17,10 @@ import { deviceKey, type Area } from "@/lib/location/area-types";
 import { DeviceRow, deviceHref, isOn, onlySwitch, runControl, stateOf, stateText, powerSwitchesOf, toggle, DevicesUnread, failed, type DeviceItem, type DeviceUpdate } from "@/components/integrations/device-ui";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
-import { DEVICE_KINDS, formatPower, type Device, type DeviceKind } from "@/lib/integrations/types";
+import { DEVICE_KINDS, formatPower, type Device, type DeviceKind, type IntegrationDevices } from "@/lib/integrations/types";
 import { COMPACT } from "@/components/integrations/IntegrationActions";
 import { cn } from "@/lib/utils";
+import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import { useDeviceGroups } from "@/lib/use-device-groups";
 import { pageTitle } from "@/lib/ui-conventions";
 import { clientConnected, clientState, isNetworkClient, whereOf } from "@/lib/integrations/state";
@@ -65,26 +66,19 @@ function compare(a: DeviceItem, b: DeviceItem, key: SortKey, areaOf: (x: DeviceI
   }
 }
 
-export function DevicesPage() {
+export function DevicesPage({ devices, areas }: { devices: IntegrationDevices[]; areas: Area[] }) {
   const router = useRouter();
-  const { groups, unread, read, change } = useDeviceGroups();
+  const { groups, unread, read, change, updating } = useDeviceGroups(devices);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [integration, setIntegration] = useState("all");
   const [kind, setKind] = useState<"all" | Kind>("all");
   const [area, setArea] = useState("all");
-  const [areas, setAreas] = useState<Area[]>([]);
   const [status, setStatus] = useState<Status>("all");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(LIST_SIZE);
   const [busy, setBusy] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    fetch("/api/location/areas", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then((j: { areas: Area[] } | null) => { if (live && j) setAreas(j.areas); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
 
   async function refresh() {
     setRefreshing(true);
@@ -237,7 +231,7 @@ export function DevicesPage() {
                 <div className="md:hidden">
                   {Object.entries(rows.reduce<Record<string, DeviceItem[]>>((acc, r) => { (acc[r.integration.name] ??= []).push(r); return acc; }, {})).map(([name, items]) => (
                     <ListSection key={name} header={name}>
-                      {items.map(item => <DeviceRow key={item.device.id} item={item} onChange={update(item)} />)}
+                      {items.map(item => <DeviceRow key={item.device.id} item={item} updating={updating(item.integration.id, item.device.id)} onChange={update(item)} />)}
                     </ListSection>
                   ))}
                 </div>
@@ -278,7 +272,7 @@ export function DevicesPage() {
                             <td className="px-3 py-2 @max-4xl:hidden">{i.name}</td>
                             <td className="px-3 py-2 whitespace-nowrap">
                               <span className="inline-flex items-center gap-1.5">
-                                <span aria-hidden className={cn("h-2 w-2 rounded-full", !d.online ? "bg-destructive" : isNetworkClient(d) && !clientConnected(d) ? "bg-muted-foreground/60" : "bg-success")} />
+                                {updating(i.id, d.id) ? <UpdatingDot /> : <span aria-hidden className={cn("h-2 w-2 rounded-full", !d.online ? "bg-destructive" : isNetworkClient(d) && !clientConnected(d) ? "bg-muted-foreground/60" : "bg-success")} />}
                                 {isNetworkClient(d) ? clientState(d) : d.online ? "Online" : "Offline"}
                                 <ViaChip device={d} />
                               </span>

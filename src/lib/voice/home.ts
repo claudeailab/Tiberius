@@ -13,10 +13,8 @@ import { formatDateTime, formatWeekday } from "@/lib/datetime";
 import { describeError } from "@/lib/errors";
 import { loadAllDevices } from "@/lib/integrations";
 import { actionText } from "@/lib/integrations/history";
-import { devices as lastRead } from "@/lib/integrations/hub";
 import { clientConnected, isNetworkClient, settingsOf, shownValue } from "@/lib/integrations/state";
-import { listIntegrations } from "@/lib/integrations/store";
-import { isDeviceless, type Device, type DeviceControl, type IntegrationDevices } from "@/lib/integrations/types";
+import type { Device, DeviceControl } from "@/lib/integrations/types";
 import { listDashboards } from "@/lib/dashboards/store";
 import { listFloorplans } from "@/lib/floorplan/store";
 import { listAreas } from "@/lib/location/areas";
@@ -28,9 +26,8 @@ export interface HomeNow { devices: SceneDevices; areas: (Named & { devices: str
 
 // The devices as the hub has them: someone is waiting, and it is told of every change. Only what it doesn't have is read
 export async function readHome(): Promise<HomeNow> {
-  const known = (await listIntegrations()).filter(i => !isDeviceless(i.config.provider)).map(i => lastRead(i.id));
   const [groups, areas, scenes, flows, people, prefs, dashboards, floorplans, zones] = await Promise.all([
-    known.every(g => g !== null) ? known as IntegrationDevices[] : loadAllDevices(), listAreas(), listScenes(), listFlows(), readPeople(), getDateTimePrefs(), listDashboards(), listFloorplans(), listZones(),
+    loadAllDevices(), listAreas(), listScenes(), listFlows(), readPeople(), getDateTimePrefs(), listDashboards(), listFloorplans(), listZones(),
   ]);
   const now = new Date();
   return {

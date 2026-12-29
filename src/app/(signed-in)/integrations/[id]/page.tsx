@@ -7,6 +7,7 @@ import { idOf } from "@/lib/numbers";
 import { getIntegration, isAlone, summarize } from "@/lib/integrations/store";
 import { listed } from "@/lib/integrations/listed";
 import { pageWrapper } from "@/lib/ui-conventions";
+import { openIntegration } from "@/lib/integrations";
 import { isAiIntegration, savedAi } from "@/lib/integrations/ai";
 import { isElevenLabs, savedElevenLabs } from "@/lib/integrations/elevenlabs";
 import { composeToken, isComposeToken } from "@/lib/companion/token";
@@ -41,7 +42,7 @@ export default async function IntegrationPage({ params, searchParams }: { params
       {isAiIntegration(integration) ? <AiDetail key={integration.id} alone={alone} initial={await savedAi(integration)} />
         : isElevenLabs(integration) ? <ElevenLabsDetail key={integration.id} initial={await savedElevenLabs(integration)} />
         : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} fixed={edit && integration.config.provider === "companion" && isComposeToken(integration.config.hash) ? composeToken() : null} />
-        : <IntegrationDetail key={integration.id} alone={alone} initial={summarize(integration)} signin={signin === "ok" || signin === "failed" || signin === "address" ? signin : undefined} />}
+        : <IntegrationDetail key={integration.id} alone={alone} devices={openIntegration(integration)} signin={signin === "ok" || signin === "failed" || signin === "address" ? signin : undefined} />}
     </div>
   );
 }

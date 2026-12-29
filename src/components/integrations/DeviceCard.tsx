@@ -7,6 +7,7 @@ import { BlindsOpen, SocketUk } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Range } from "@/components/ui/range";
 import { Switch } from "@/components/ui/switch";
+import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { deviceHref, putBack, runControl, summaryOf, withSwitch } from "@/components/integrations/device-ui";
 import { attentionOf, firstButtons, isLight, isNetworkClient, isOpenCover, powerSwitchesOf, shownValue, trackedOf } from "@/lib/integrations/state";
@@ -71,8 +72,8 @@ export type CardAccess = {
 
 // One device as a card, by what it is: its one or two most used controls work in place, everything else is on its page
 // (the whole card is a link there). Used on an integration's page and on dashboards.
-export function DeviceCard({ integration, device: d, onChange, access, className }: {
-  integration: IntegrationSummary; device: Device; onChange: (d: Device) => void; access?: CardAccess; className?: string;
+export function DeviceCard({ integration, device: d, updating, onChange, access, className }: {
+  integration: IntegrationSummary; device: Device; updating?: boolean; onChange: (d: Device) => void; access?: CardAccess; className?: string;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [drag, setDrag] = useState<number | null>(null);   // where the slider is held now: the number follows it
@@ -141,6 +142,7 @@ export function DeviceCard({ integration, device: d, onChange, access, className
   return (
     <div className={cn("ui-card relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-edge bg-card shadow-xs transition-colors", href && "hover:bg-accent/40", off && "opacity-75", className)}>
       {d.live && <CameraPicture url={access?.picture(d) ?? `/api/management/integrations/${integration.id}/snapshot?device=${encodeURIComponent(d.id)}`} device={d} />}
+      {tiles && updating && <UpdatingDot className="absolute top-1.5 right-1.5 h-1.5 w-1.5" />}
       <div className={cn("flex min-w-0 flex-col gap-2 px-3 py-2.5", tiles && "flex-1 pb-3")}>
         <div className={cn("flex items-center gap-2.5", tiles && "@container")}>
           {d.media?.artwork && !off ? <MediaArt media={d.media} className="w-10 rounded-md" />
@@ -149,7 +151,7 @@ export function DeviceCard({ integration, device: d, onChange, access, className
             {/* The whole card opens the device; its controls sit above that link */}
             {href ? <Link href={href} className={cn("leading-snug font-medium after:absolute after:inset-0 after:rounded-xl", tiles ? "block" : "line-clamp-3 wrap-break-word")}>{title}</Link> : <span className={cn("leading-snug font-medium", tiles ? "block" : "line-clamp-3 wrap-break-word")}>{title}</span>}
             {!tiles && <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-              <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", off ? "bg-destructive" : "bg-success")} />
+              {updating ? <UpdatingDot /> : <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", off ? "bg-destructive" : "bg-success")} />}
               <span className={cn("line-clamp-2 max-w-[calc(100%-0.875rem)] min-w-0 wrap-break-word", off && "text-destructive", stateBelow && cn("font-medium", attentionOf(state!) ? "text-warning" : attentionOf(state!) === false ? "text-success" : "text-foreground"))}>{sub}</span>
               {d.live && state && <span className={cn("shrink-0 font-medium", attentionOf(state) && "text-warning")}>· {state.label} {state.value}</span>}
               <ViaChip device={d} />

@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import { shared } from "@/lib/shared";
 import crypto from "crypto";
 import http from "http";
@@ -731,7 +732,7 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
     const got = answers(results);
     const e = s.online === 1 ? channelEntities(a, s.channel, got.results) : { controls: [], readings: [] };
     if (num(s.sleep) !== undefined) e.readings.push({ key: "sleep", label: "Asleep", value: s.sleep === 1 ? "Yes" : "No", group: "diagnostic" });   // a battery camera, most of the day
-    return {
+    const camera = {
       id: String(s.channel),
       name: s.name || `Channel ${s.channel + 1}`,
       model: s.typeInfo || undefined,
@@ -742,6 +743,8 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
       live: true, ...sharper(got.results),
       report: { more: [...told.left(), ...about?.left() ?? [], ...got.left()], missed: [...failed, ...(s.online === 1 ? missedOf(c, results, unusedAbilities(ability, seenAbilities, s.channel), s.channel) : []), ...(s.online === 1 ? leftOut(a, s.channel, results) : [])] },
     };
+    answered({ ...camera, via: "local" });
+    return camera;
   }));
   const recorder: Device = {
     id: "nvr", name: dev.name || dev.model || "Recorder", model: dev.model, kind: "other", online: true, ip: c.host.replace(/:\d+$/, ""),

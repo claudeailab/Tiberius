@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import { shared } from "@/lib/shared";
 import { getIntegration, updateIntegration, type Integration, type ShellyConfig } from "./store";
 import { isBluetooth, shellyModel } from "./shelly-models";
@@ -618,7 +619,10 @@ export async function listShellyDevices(i: Integration): Promise<Device[]> {
     if (!d.ip || triedRecently(i.id, d.id)) return null;
     const s = await localStatus(d);
     localResult(i.id, d.id, !!s);
-    if (s) await readAdded(i.id, d, s);
+    if (s) {
+      await readAdded(i.id, d, s);
+      answered(devicesFrom(i, d, s, "local")[0]);   // what is added to it may be heard by another one too: with all of them
+    }
     return s;
   }));
   // The cloud failing is only an error when no device answered locally either

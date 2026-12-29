@@ -58,6 +58,7 @@ export function Pack({ cards, steady = false, className }: { cards: PackCard[]; 
   useLayoutEffect(() => {
     const root = box.current!, els = [...root.children] as HTMLElement[];
     const what = shape ? shape.split("|").map(s => { const [wide, hero] = s.split(":").slice(-2); return { wide: Number(wide), hero: hero === "1" }; }) : [];
+    root.style.visibility = "visible";
     if (!els.length) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = parseFloat(getComputedStyle(root).rowGap) || rem;
     const page = root.closest<HTMLElement>(".ui-page") ?? document.documentElement;
@@ -166,8 +167,9 @@ export function Pack({ cards, steady = false, className }: { cards: PackCard[]; 
     return () => { watch.disconnect(); window.removeEventListener("resize", resized); root.removeEventListener("pointerdown", used); root.removeEventListener("keydown", used); clear(); };
   }, [shape, steady]);
 
+  // As the page arrives they stand one under the other: right on a phone, elsewhere kept out of sight until arranged
   return (
-    <div ref={box} className={cn("relative flex flex-col gap-4", className)}>
+    <div ref={box} className={cn("relative flex flex-col gap-4 md:invisible", className)}>
       {cards.map(c => <div key={c.key} className="min-w-0">{c.node}</div>)}
     </div>
   );

@@ -15,12 +15,12 @@ export type MediaRun = (key: MediaCommand, value?: boolean | number | string, va
 
 // Where the song is, moved on every second while it plays (on screen only: nothing is read again)
 export function useMediaPosition(m: MediaState | undefined) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0);   // the page arrives with the position as it was read: the server's clock isn't this one's
   const playing = m?.state === "playing";
   useEffect(() => {
     if (!playing) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const tick = () => setNow(Date.now()), first = setTimeout(tick, 0), t = setInterval(tick, 1000);
+    return () => { clearTimeout(first); clearInterval(t); };
   }, [playing]);
   return m ? positionNow(m, Math.max(now, m.at ?? 0)) : null;   // `now` may be from before a pause
 }

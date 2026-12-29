@@ -119,7 +119,7 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
                   <span className="block wrap-break-word">{n > 1 ? info?.label : i.name}</span>
                 </Link>
                 <p className="wrap-break-word text-xs text-muted-foreground sm:text-sm">
-                  {n > 1 ? `${countOfThem(i.provider, n)}${up < n ? ` · ${up} connected` : ""}` : <>{info?.label}<span className="max-sm:hidden">{addressOf(i) ? ` · ${addressOf(i)}` : ""}</span></>}
+                  {n > 1 ? (up < n ? `${up} of ${n} connected` : countOfThem(i.provider, n)) : <>{info?.label}<span className="max-sm:hidden">{addressOf(i) ? ` · ${addressOf(i)}` : ""}</span></>}
                 </p>
                 {found && (
                   <p className={cn("mt-1 wrap-break-word text-xs sm:text-sm", n === 1 && i.status === "error" ? "text-destructive" : "text-muted-foreground")}>

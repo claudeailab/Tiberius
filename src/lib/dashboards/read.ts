@@ -1,4 +1,4 @@
-import { loadDevices } from "@/lib/integrations";
+import { knownDevices, loadDevices } from "@/lib/integrations";
 import { devices as hubDevices } from "@/lib/integrations/hub";
 import { getIntegration } from "@/lib/integrations/store";
 import type { Device, IntegrationDevices, IntegrationSummary } from "@/lib/integrations/types";
@@ -6,12 +6,14 @@ import type { DeviceEntry, DeviceMap } from "./entities";
 import { readPeople } from "./people";
 import { PEOPLE, refKey, type EntityRef } from "./types";
 
-// As the device hub has it (kept current by pushes and polling); read only when the hub has nothing yet
+// As the device hub has it (kept current by pushes and polling), or as it was before a restart; read only when nothing is known
 async function read(id: number): Promise<IntegrationDevices | null> {
   const held = hubDevices(id);
-  if (held) return held;
+  if (held?.devices.length) return held;
   const i = await getIntegration(id);
-  return i ? loadDevices(i) : null;
+  if (!i) return null;
+  const known = knownDevices(i);
+  return known.unread ? loadDevices(i) : known;
 }
 
 // What a wall screen gets of a device: what its cards show. Its link needs no sign-in, so addresses, accounts, ids and

@@ -1,3 +1,4 @@
+import { answered } from "./answers";
 import { shared } from "@/lib/shared";
 import crypto from "crypto";
 import dgram from "dgram";
@@ -435,6 +436,7 @@ async function readOrLast(c: BroadlinkConfig, host: string): Promise<Device> {
     const device = await readDevice(c, host);
     seen.set(host, { device, at: Date.now() });
     missing.delete(host);
+    answered({ ...device, via: "local" });
     return device;
   } catch (err) {
     const last = seen.get(host);

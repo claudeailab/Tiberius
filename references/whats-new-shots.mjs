@@ -207,7 +207,7 @@ function sampleDevices(ids) {
     await page.route("**/api/management/integrations/*/devices/*", r => {
       const g = groups.find(x => r.request().url().includes(`/integrations/${x.integration.id}/`));
       const device = g?.devices.find(d => r.request().url().split("?")[0].endsWith(`/${d.id}`)) ?? null;
-      r.fulfill({ json: { integration: g?.integration, device, events: device?.id === "s2" ? events : [], more: false } });
+      r.fulfill({ json: { integration: g?.integration, device, behind: [], events: device?.id === "s2" ? events : [], total: device?.id === "s2" ? events.length : 0 } });
     });
     await page.reload({ waitUntil: "networkidle" });
   };
@@ -763,6 +763,25 @@ const scenes = [
         { ...sensor("weather", "Weather", "Open-Meteo", []), via: "cloud", weather: { now: { temperature: 21.4, humidity: 56, wind: 12, code: 2, day: true }, days: [] } });
       await p.setViewportSize({ width: 1280, height: 800 });
       await answer(p);
+    } },
+  // Home as it opens, with two devices that haven't answered yet: the stream of device-stream.ts, which doesn't end
+  { image: "instant-pages", path: "/api/health", admin: true,
+    before() { return scenes.find(s => s.image === "home").before.call(this); },
+    after: () => scenes.find(s => s.image === "home").after(),
+    async run(p) {
+      await p.addInitScript(() => {
+        const plain = window.fetch;
+        window.fetch = async (url, o) => {
+          const res = await plain(url, o);
+          if (url !== "/api/management/devices") return res;
+          const { groups } = await res.json(), late = { reolink: ["0"], tuya: ["t1"] };
+          const line = `data: ${JSON.stringify({ groups: groups.map(g => ({ ...g, waiting: late[g.integration.provider] ?? [] })) })}\n\n`;
+          return new Response(new ReadableStream({ start: c => c.enqueue(new TextEncoder().encode(line)) }));
+        };
+      });
+      await p.goto(base + "/", { waitUntil: "load" });
+      await scenes.find(s => s.image === "home").run.call(this, p);
+      await p.getByLabel("Updating").first().waitFor();
     } },
   { image: "frigate-roborock", path: "/api/health", admin: true,
     async before() { this.ids = await addSampleIntegrations(); },

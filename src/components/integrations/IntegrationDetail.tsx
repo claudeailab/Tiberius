@@ -20,25 +20,20 @@ import { isNetworkClient } from "@/lib/integrations/state";
 import { cn } from "@/lib/utils";
 import { pageTitle } from "@/lib/ui-conventions";
 import { AddAddressDevice } from "@/components/integrations/AddressDevice";
-import { TUYA_REGIONS, addsDevices, providerInfo, spotifyRedirect, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
-import { mergeDevices, useLive } from "@/lib/live-client";
-
-// search: Check also searches the local network for devices not found there yet (Roborock; Tuya has Search for Devices)
-async function fetchDevices(id: number, search = false): Promise<IntegrationDevices | null> {
-  const res = await fetch(`/api/management/integrations/${id}/devices${search ? "?search=1" : ""}`, { cache: "no-store" }).catch(() => null);
-  return res?.ok ? res.json() : null;
-}
+import { TUYA_REGIONS, addsDevices, providerInfo, spotifyRedirect, type IntegrationDevices } from "@/lib/integrations/types";
+import { useDeviceGroups } from "@/lib/use-device-groups";
 
 // One integration: one header line (Back to the Integrations page or, with several of it, to their list, except on phones, whose title bar has it; name, state, what it found, when it was checked, its actions; phones: icon buttons)
-// over its devices as cards. The devices are read when the page opens and on Check (which also checks the connection);
-// changes then arrive as they happen.
-export function IntegrationDetail({ initial, alone, signin }: { initial: IntegrationSummary; alone: boolean; signin?: "ok" | "failed" | "address" }) {
+// over its devices as cards. The devices come with the page as last known, and are read when it opens and on Check (which
+// also checks the connection, and searches the local network for devices not found there yet); changes then arrive as they happen.
+export function IntegrationDetail({ devices: known, alone, signin }: { devices: IntegrationDevices; alone: boolean; signin?: "ok" | "failed" | "address" }) {
   const edit = useMay()("integrations:edit");
   const router = useRouter();
   const path = usePathname(), query = useSearchParams();
   const { formatRecent } = useDateTime();
-  const [group, setGroup] = useState<IntegrationDevices | null>(null);
-  const [unread, setUnread] = useState(false);   // the first read failed: there is nothing to show
+  const initial = known.integration;
+  const { groups, unread, read, put, updating } = useDeviceGroups([known], `/api/management/integrations/${initial.id}/devices`);
+  const group = groups?.[0] ?? null, change = (f: (g: IntegrationDevices) => IntegrationDevices) => put(initial.id, f);
   const [checking, setChecking] = useState(false);
   const [finding, setFinding] = useState(false);
 
@@ -48,18 +43,6 @@ export function IntegrationDetail({ initial, alone, signin }: { initial: Integra
   const signInHref = i.provider === "shelly" && i.method === "oauth" ? `/api/management/shelly/start?id=${i.id}`
     : i.provider === "spotify" ? `/api/management/spotify/start?id=${i.id}` : null;
 
-  useEffect(() => {
-    let live = true;
-    fetchDevices(initial.id).then(g => { if (!live) return; if (g) setGroup(g); setUnread(!g); });
-    return () => { live = false; };
-  }, [initial.id]);
-
-  // Changes as they happen (the device hub, over the live stream); everything again after the stream reconnects
-  useLive("devices", m => {
-    if (m.integration.id !== initial.id) return;
-    setGroup(g => g && { ...g, integration: m.integration, devices: mergeDevices(g.devices, m.devices), error: m.error, searching: m.searching });
-  });
-  useLive("connected", () => { fetchDevices(initial.id).then(g => { if (g) setGroup(g); }); });
   const searching = !!group?.searching;
 
   // Back from the platform's sign-in page: say how it went once, then drop the query
@@ -74,10 +57,9 @@ export function IntegrationDetail({ initial, alone, signin }: { initial: Integra
 
   async function check() {
     setChecking(true);
-    const g = await fetchDevices(i.id, true);
+    const ok = await read(true);
     setChecking(false);
-    if (g) setGroup(g);
-    else toast.error("Couldn't check the connection", { duration: 15000, closeButton: true });
+    if (!ok) toast.error("Couldn't check the connection", { duration: 15000, closeButton: true });
   }
 
   // Tuya: new devices in the account, then the local network for the devices not reached there yet
@@ -88,8 +70,7 @@ export function IntegrationDetail({ initial, alone, signin }: { initial: Integra
     setFinding(false);
     if (res?.ok && d?.message) toast.success(d.message, { duration: 15000, closeButton: true });
     else toast.error(d?.error ?? "Couldn't search for devices", { duration: 15000, closeButton: true });
-    const g = await fetchDevices(i.id);
-    if (g) setGroup(g);
+    await read();
   }
 
   const devices = group?.devices ?? [];
@@ -121,14 +102,14 @@ export function IntegrationDetail({ initial, alone, signin }: { initial: Integra
           {edit && i.provider === "tuya" && (
             <Button variant="outline" onClick={findDevices} loading={finding || searching} aria-label="Search for Devices" title="Search for Devices" className={COMPACT.button}><ScanSearch className={COMPACT.icon} /><span className={COMPACT.text}>Search for Devices</span></Button>
           )}
-          {(i.provider === "rtsp" || i.provider === "esphome") && <AddAddressDevice provider={i.provider} first={!!group && !group.error && !devices.length} onAdded={async () => { const g = await fetchDevices(i.id); if (g) setGroup(g); }} />}
-          {i.provider === "matter" && <AddMatterDevice integration={i} first={!!group && !group.error && !devices.length} onAdded={async () => { const g = await fetchDevices(i.id); if (g) setGroup(g); }} />}
+          {(i.provider === "rtsp" || i.provider === "esphome") && <AddAddressDevice provider={i.provider} first={!!group && !group.error && !devices.length} onAdded={async () => { await read(); }} />}
+          {i.provider === "matter" && <AddMatterDevice integration={i} first={!!group && !group.error && !devices.length} onAdded={async () => { await read(); }} />}
           {edit && signInHref && (
             <a href={signInHref} aria-label={i.status === "pending" ? "Sign In" : "Sign In Again"} title={i.status === "pending" ? "Sign In" : "Sign In Again"} className={cn(buttonVariants({ variant: i.status === "connected" ? "outline" : "default" }), COMPACT.button)}>
               <LogIn className={COMPACT.icon} /><span className={COMPACT.text}>{i.status === "pending" ? "Sign In" : "Sign In Again"}</span>
             </a>
           )}
-          <IntegrationActions integration={i} alone={alone} onSaved={setGroup} />
+          <IntegrationActions integration={i} alone={alone} onSaved={g => change(() => g)} />
         </div>
       </div>
       {i.status === "error" && i.statusMessage && !group?.error && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
@@ -136,10 +117,10 @@ export function IntegrationDetail({ initial, alone, signin }: { initial: Integra
       {group ? clients.length ? (
         // The tab is in the address: coming back from a client's page finds the clients again
         <TabCard tab={query.get("tab") ?? undefined} tabs={[
-          { value: "devices", label: <Counted n={hardware}>UniFi devices</Counted>, content: <div className="p-3"><DeviceGrid titled group={{ ...group, devices: devices.filter(d => !isNetworkClient(d)) }} onChange={f => setGroup(g => g && f(g))} /></div> },
+          { value: "devices", label: <Counted n={hardware}>UniFi devices</Counted>, content: <div className="p-3"><DeviceGrid titled group={{ ...group, devices: devices.filter(d => !isNetworkClient(d)) }} updating={updating} onChange={change} /></div> },
           { value: "clients", label: <Counted n={clients.length}>Clients</Counted>, content: <ClientsTable integration={i} clients={clients} /> },
         ]} />
-      ) : <DeviceGrid group={group} onChange={f => setGroup(g => g && f(g))} /> : unread ? <DevicesUnread onRetry={async () => { const g = await fetchDevices(i.id); if (g) setGroup(g); }} /> : <RowsSkeleton rows={6} boxed />}
+      ) : <DeviceGrid group={group} updating={updating} onChange={change} /> : unread ? <DevicesUnread onRetry={read} /> : <RowsSkeleton rows={6} boxed />}
     </>
   );
 }

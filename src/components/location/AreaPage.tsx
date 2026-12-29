@@ -16,7 +16,7 @@ import { DeviceCards } from "@/components/integrations/DeviceGrid";
 import { DevicesUnread, type DeviceItem } from "@/components/integrations/device-ui";
 import { listTitle, pageTitle } from "@/lib/ui-conventions";
 import { isNetworkClient, isOn } from "@/lib/integrations/state";
-import { DEVICE_KINDS } from "@/lib/integrations/types";
+import { DEVICE_KINDS, type IntegrationDevices } from "@/lib/integrations/types";
 import { AREA_ICONS, areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 import { useServerState } from "@/lib/use-server-state";
@@ -27,10 +27,10 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 
 // One room: its devices as cards in category order (they work in place, as on an integration's page); Devices chooses which
 // devices are in it
-export function AreaPage({ initial, areas }: { initial: Area; areas: Area[] }) {
+export function AreaPage({ initial, areas, devices }: { initial: Area; areas: Area[]; devices: IntegrationDevices[] }) {
   const router = useRouter(), edit = useMay()("areas:edit");
   const [area, setArea] = useServerState(initial);
-  const { groups, unread, read, change } = useDeviceGroups();
+  const { groups, unread, read, change, updating } = useDeviceGroups(devices);
   const [editing, setEditing] = useState(false);
   const [forms, setForms] = useState(0);   // each opening of Edit starts from the saved name and icon
   const [choosing, setChoosing] = useState(false);
@@ -81,7 +81,7 @@ export function AreaPage({ initial, areas }: { initial: Area; areas: Area[] }) {
 
       {unread ? <DevicesUnread onRetry={read} />
         : !groups ? <RowsSkeleton rows={4} boxed />
-        : items.length ? <DeviceCards items={items} onChange={changed} />
+        : items.length ? <DeviceCards items={items} updating={updating} onChange={changed} />
         : <EmptyState icon={areaIcon(area.icon)} title={count ? "Its devices aren't answering" : "No devices here yet"} description={edit ? "Choose the devices in this room." : "They show here once they are put in this room."} action={edit && <Button onClick={choose} loading={opening}><ListChecks className="h-4 w-4 mr-1.5" />Choose Devices</Button>} />}
 
       <AreaForm key={forms} open={editing} onOpenChange={setEditing} editing={area} onSaved={({ name, icon }) => { setArea(a => ({ ...a, name, icon })); router.refresh(); }} />

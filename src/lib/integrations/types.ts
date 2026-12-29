@@ -439,7 +439,13 @@ export interface IntegrationDevices {
   twin?: string;              // the name of another integration signed in with the same account
   speech?: Speech;            // ElevenLabs
   searching?: boolean;        // a search of the local network for its devices is running (Tuya)
+  waiting?: string[];         // as last known: the devices that have to be asked again (the others tell their changes themselves)
+  unread?: boolean;           // never read yet: which devices it has isn't known
 }
+
+// What a page of devices is sent while they are read (device-stream.ts): all as last known; one that answered (device: when
+// it differs); an integration read to its end (its devices that differ, and which it has now)
+export type DeviceLine = { groups: IntegrationDevices[] } | { id: number; answered: string; device?: Device } | { group: IntegrationDevices; ids: string[] };
 
 // Spotify's Redirect URI for this Tiberius, and why Spotify would refuse it: it takes https://… or a loopback IP, never
 // "localhost" or http with a name

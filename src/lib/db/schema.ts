@@ -125,6 +125,13 @@ export const integration_links = mysqlTable("webapp_integration_links", {
   updatedAt: timestamp("updated_at"),
 });
 
+// Each integration's devices as they last were (encrypted JSON), for the pages after a restart (last-states.ts)
+export const device_last = mysqlTable("webapp_device_last", {
+  integrationId: int("integration_id").primaryKey(),
+  devices: mediumtext("devices").notNull(),
+  updatedAt: timestamp("updated_at").notNull(),
+});
+
 // Spotify on a HomePod: the sign-in of its Spotify player (Soloist's own files), compressed and encrypted, as bytes.
 export const homepod_spotify = mysqlTable("webapp_homepod_spotify", {
   integrationId: int("integration_id").notNull(),

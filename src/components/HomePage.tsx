@@ -11,13 +11,14 @@ import { Switch } from "@/components/ui/switch";
 import { WeatherIcon } from "@/components/dashboards/weather-icons";
 import { CATEGORIES, DeviceIcon, statesOf } from "@/components/integrations/DeviceCard";
 import { acText } from "@/lib/integrations/ac";
+import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import { DevicesUnread, deviceHref, onlySwitch, toggle, type DeviceItem, type DeviceUpdate } from "@/components/integrations/device-ui";
 import { runSavedScene } from "@/components/automations/scene-run";
 import { sceneIcon } from "@/lib/automations/scene-icons";
 import type { Scene } from "@/lib/automations/scene-types";
 import { mediaStateText } from "@/lib/integrations/media";
 import { attentionOf, attentionText, isNetworkClient, isOn, powerSwitchesOf, stateText, trackedOf } from "@/lib/integrations/state";
-import { formatPower, type Device } from "@/lib/integrations/types";
+import { formatPower, type Device, type IntegrationDevices } from "@/lib/integrations/types";
 import { areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 import { useMay } from "@/components/AccessProvider";
@@ -59,8 +60,8 @@ function valueOf(d: Device): { text: string; tone?: string } | null {
 
 // Home: the state of the house in one line (weather, lights, power, what needs a look) with the scenes, then a card per
 // area with its devices; a single switch works in place, everything else is on the device's page
-export function HomePage({ areas, scenes, choice }: { areas: Area[]; scenes: Scene[]; choice: HomeChoice }) {
-  const { groups, unread, read, change } = useDeviceGroups();
+export function HomePage({ devices, areas, scenes, choice }: { devices: IntegrationDevices[]; areas: Area[]; scenes: Scene[]; choice: HomeChoice }) {
+  const { groups, unread, read, change, updating } = useDeviceGroups(devices);
   const [running, setRunning] = useState<number | null>(null);
   const may = useMay();
 
@@ -110,7 +111,7 @@ export function HomePage({ areas, scenes, choice }: { areas: Area[]; scenes: Sce
       {unread ? <DevicesUnread onRetry={read} />
         : !groups ? <RowsSkeleton rows={4} boxed />
         : shown.length ? (
-          <Pack steady className="gap-3" cards={shown.map(({ area, items: list }) => ({ key: String(area.id), wide: Math.min(4, Math.ceil(list.length / 5)), node: <AreaCard area={area} items={list} update={update} /> }))} />
+          <Pack steady className="gap-3" cards={shown.map(({ area, items: list }) => ({ key: String(area.id), wide: Math.min(4, Math.ceil(list.length / 5)), node: <AreaCard area={area} items={list} update={update} updating={updating} /> }))} />
         )
         : silent ? <EmptyState icon={CloudOff} title="Your devices aren't answering" description="They show here as soon as their integrations answer." action={may("integrations") && <Link href="/integrations" className={buttonVariants()}>Integrations</Link>} />
         : <EmptyHome choice={choice} connected={groups.length > 0} />}
@@ -146,7 +147,7 @@ function Pill({ icon, alert, href, children }: { icon: React.ReactNode; alert?: 
 }
 
 // One area: its climate beside its name (that sensor then needs no row), then its devices, lights first
-function AreaCard({ area, items, update }: { area: Area; items: DeviceItem[]; update: (item: DeviceItem) => DeviceUpdate }) {
+function AreaCard({ area, items, update, updating }: { area: Area; items: DeviceItem[]; update: (item: DeviceItem) => DeviceUpdate; updating: (integrationId: number, deviceId: string) => boolean }) {
   const climate = items.find(x => isClimate(x.device));
   const rows = items.filter(x => x !== climate && x.device.kind !== "remote")
     .sort((a, b) => ORDER.indexOf(a.device.kind) - ORDER.indexOf(b.device.kind) || a.device.name.localeCompare(b.device.name));
@@ -157,17 +158,20 @@ function AreaCard({ area, items, update }: { area: Area; items: DeviceItem[]; up
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-brand">{createElement(areaIcon(area.icon), { className: "h-4 w-4" })}</span>
           <span className="min-w-0 wrap-break-word">{area.name}</span>
         </Name>
-        {climate && <Link href={hrefOf(climate)} className="shrink-0 text-sm text-muted-foreground tabular-nums hover:text-foreground">{valueOf(climate.device)!.text}</Link>}
+        {climate && <Link href={hrefOf(climate)} className="relative shrink-0 text-sm text-muted-foreground tabular-nums hover:text-foreground">{updating(climate.integration.id, climate.device.id) && <UpdatingDot className="absolute top-1/2 right-full mr-1 h-1.5 w-1.5 -translate-y-1/2" />}{valueOf(climate.device)!.text}</Link>}
       </div>
       <div className="gap-x-8 @xl:columns-2 @4xl:columns-3 @7xl:columns-4">
       {rows.map(x => {
-        const d = x.device, sw = d.online ? onlySwitch(d) : undefined, value = valueOf(d);
+        const d = x.device, sw = d.online ? onlySwitch(d) : undefined, value = valueOf(d), late = updating(x.integration.id, d.id);
         return (
           <div key={deviceKey(x.integration.id, d.id)} className="flex min-h-9 break-inside-avoid items-center gap-2.5">
             <Link href={hrefOf(x)} className="group flex min-w-0 flex-1 items-center gap-2.5 py-1 text-sm">
               <span className={cn("shrink-0", isOn(d) ? "text-brand" : "text-muted-foreground")}><DeviceIcon device={d} /></span>
               <span className="min-w-0 flex-1 wrap-break-word group-hover:underline">{d.name}</span>
-              {value && <span className={cn("max-w-[50%] text-right text-xs wrap-break-word tabular-nums", value.tone ?? "text-muted-foreground")}>{value.text}</span>}
+              <span className={cn("relative max-w-[50%] text-right text-xs wrap-break-word tabular-nums", value?.tone ?? "text-muted-foreground")}>
+                {late && <UpdatingDot className="absolute top-1/2 right-full mr-1 h-1.5 w-1.5 -translate-y-1/2" />}
+                <span className={cn("transition-opacity", late && "opacity-60")}>{value?.text}</span>
+              </span>
             </Link>
             {sw && <Switch checked={sw.on} onCheckedChange={on => toggle(x, sw.key, on, update(x))} aria-label={`${d.name}: ${sw.label}`} />}
           </div>

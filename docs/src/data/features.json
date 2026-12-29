@@ -16,7 +16,7 @@
 			},
 			{
 				"name": "Live updates",
-				"text": "Changes appear at once, without reloading."
+				"text": "Pages open at once with the last known states, and changes appear without reloading. A small dot marks a device that is still being updated."
 			},
 			{
 				"name": "Local first",

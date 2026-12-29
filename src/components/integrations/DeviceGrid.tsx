@@ -8,9 +8,12 @@ import { Pack } from "@/components/Pack";
 import { cardGrid } from "@/lib/ui-conventions";
 import type { DeviceItem } from "@/components/integrations/device-ui";
 
+type Updating = (integrationId: number, deviceId: string) => boolean;   // still asked how it is now
+
 // An integration's devices on its page: a section per category (Lights, Switches and plugs, Covers, Sensors…), each a
 // grid of device cards (one per row on phones, up to four on wide screens). A card opens the device's page.
-export function DeviceGrid({ group, titled, onChange }: {
+export function DeviceGrid({ group, titled, updating, onChange }: {
+  updating: Updating;
   group: IntegrationDevices;
   titled?: boolean;   // what stands above says what they are: a lone section needs no title
   onChange: (f: (group: IntegrationDevices) => IntegrationDevices) => void;
@@ -33,25 +36,25 @@ export function DeviceGrid({ group, titled, onChange }: {
   return (
     <>
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
-      <DeviceSections titled={titled} items={devices.map(device => ({ integration, device }))} onChange={item => changed(item.device)} />
+      <DeviceSections titled={titled} updating={updating} items={devices.map(device => ({ integration, device }))} onChange={item => changed(item.device)} />
     </>
   );
 }
 
 const byCategory = (items: DeviceItem[]) => CATEGORIES.map(c => ({ ...c, items: items.filter(x => c.kinds.includes(x.device.kind)) })).filter(c => c.items.length);
 
-function Cards({ items, onChange }: { items: DeviceItem[]; onChange: (item: DeviceItem) => void }) {
-  return items.map(x => <DeviceCard key={`${x.integration.id}:${x.device.id}`} integration={x.integration} device={x.device} onChange={device => onChange({ ...x, device })} />);
+function Cards({ items, updating, onChange }: { items: DeviceItem[]; updating: Updating; onChange: (item: DeviceItem) => void }) {
+  return items.map(x => <DeviceCard key={`${x.integration.id}:${x.device.id}`} integration={x.integration} device={x.device} updating={updating(x.integration.id, x.device.id)} onChange={device => onChange({ ...x, device })} />);
 }
 
 // An integration's devices: a section per category, each a grid of device cards; small ones stand side by side
-function DeviceSections({ items, titled, onChange }: { items: DeviceItem[]; titled?: boolean; onChange: (item: DeviceItem) => void }) {
+function DeviceSections({ items, titled, updating, onChange }: { items: DeviceItem[]; updating: Updating; titled?: boolean; onChange: (item: DeviceItem) => void }) {
   const sections = byCategory(items);
   return (
     <Pack steady className="gap-x-3" cards={sections.map(s => ({ key: s.title, wide: s.items.length, node: (
       <section aria-label={s.title}>
         {!(titled && sections.length === 1) && <h2 className="mb-2 font-semibold">{s.title}</h2>}
-        <div className={cardGrid}><Cards items={s.items} onChange={onChange} /></div>
+        <div className={cardGrid}><Cards items={s.items} updating={updating} onChange={onChange} /></div>
       </section>
     ) }))} />
   );
@@ -59,7 +62,7 @@ function DeviceSections({ items, titled, onChange }: { items: DeviceItem[]; titl
 
 // An area's devices (a room has few), in category order, cameras first: each stands right under the one above, so a
 // camera's tall picture leaves no hole beside it
-export function DeviceCards({ items, onChange }: { items: DeviceItem[]; onChange: (item: DeviceItem) => void }) {
+export function DeviceCards({ items, updating, onChange }: { items: DeviceItem[]; updating: Updating; onChange: (item: DeviceItem) => void }) {
   const sorted = byCategory(items).flatMap(s => s.items).sort((a, b) => Number(!!b.device.live) - Number(!!a.device.live));
-  return <Pack steady className="gap-3" cards={sorted.map(x => ({ key: `${x.integration.id}:${x.device.id}`, node: <Cards items={[x]} onChange={onChange} /> }))} />;
+  return <Pack steady className="gap-3" cards={sorted.map(x => ({ key: `${x.integration.id}:${x.device.id}`, node: <Cards items={[x]} updating={updating} onChange={onChange} /> }))} />;
 }

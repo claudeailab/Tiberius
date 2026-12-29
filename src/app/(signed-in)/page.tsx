@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { homeChoices, homeOf } from "@/lib/dashboards/home";
 import { kioskState } from "@/lib/dashboards/kiosk";
 import { getDashboard, linkNumbers } from "@/lib/dashboards/store";
+import { openDevices } from "@/lib/integrations";
 import { listAreas } from "@/lib/location/areas";
 import { listScenes } from "@/lib/automations/scenes";
 import { may } from "@/lib/permissions";
@@ -26,10 +27,10 @@ export default async function Page() {
         : <EmptyState icon={House} title={`Welcome, ${user.displayName || user.email}`} description="What you have access to is in the menu." />}
     </div>
   );
-  const scenes = may(user.access, "scenes") ? await listScenes() : [];
+  const [scenes, devices] = await Promise.all([may(user.access, "scenes") ? listScenes() : [], openDevices()]);
   return (
     <div className={pageWrapper}>
-      <HomePage areas={areas} scenes={scenes} choice={choice} />
+      <HomePage devices={devices} areas={areas} scenes={scenes} choice={choice} />
     </div>
   );
 }
