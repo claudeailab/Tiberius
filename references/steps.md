@@ -1798,3 +1798,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## "I have to select Home but it doesn't let me" (v0.1.295)
 
 - The window that connects a HomePod to Spotify showed an empty circle before its name: it stood for "not yet", and read as a choice. "Home" was the HomePod's own name (AirPlay's `info.name`), with nothing saying so. A state is an icon of the thing with words, never an empty circle or box. The window that opened by itself after the sign-in is a card on the page now.
+
+## Dashes in the Matter code while typing (v0.1.296)
+
+- `spacedCode` (`matter-code.ts`) formats and says where the cursor goes; the field's value and cursor are set before the state, or React sends the cursor to the end. A dash comes with the digit after it, so Backspace always takes a digit back.

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { COMPACT } from "@/components/integrations/IntegrationActions";
 import { failed } from "@/components/integrations/device-ui";
+import { spacedCode } from "@/lib/integrations/matter-code";
 import type { Device, IntegrationSummary } from "@/lib/integrations/types";
 
 const send = async (id: number, method: string, body: unknown) => {
@@ -28,6 +29,13 @@ export function AddMatterDevice({ integration: i, first, onAdded }: { integratio
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const digits = code.replace(/[\s-]/g, ""), valid = /^(\d{11}|\d{21})$/.test(digits) || /^MT:.{19,}$/i.test(code.trim());
+
+  // The dashes come by themselves. Put in the field at once, or React would send the cursor to the end
+  function type(field: HTMLInputElement) {
+    const next = spacedCode(field.value, field.selectionStart ?? undefined);
+    if (next.text !== field.value) { field.value = next.text; field.setSelectionRange(next.at, next.at); }
+    setCode(next.text);
+  }
 
   async function add() {
     setBusy(true);
@@ -57,7 +65,7 @@ export function AddMatterDevice({ integration: i, first, onAdded }: { integratio
               <li>Still in the Home app, open the device&apos;s settings, scroll to the end and tap <span className="font-medium text-foreground">Turn On Pairing Mode</span>.</li>
               <li>Type the new code it shows here, within a few minutes. The code printed on the device doesn&apos;t work.</li>
             </ol>
-            <label className={label}>Pairing code<Input autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" value={code} maxLength={200} placeholder="1234-567-8901" onChange={e => setCode(e.target.value)} className="font-mono" /></label>
+            <label className={label}>Pairing code<Input autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" value={code} maxLength={200} placeholder="1234-567-8901" onChange={e => type(e.target)} className="font-mono" /></label>
             <label className={label}>Name (optional)<Input autoComplete="off" value={name} maxLength={60} placeholder="Kitchen window" onChange={e => setName(e.target.value)} /></label>
             {busy && <p role="status" className="text-sm text-muted-foreground">Pairing. A battery sensor can take a minute.</p>}
             <DialogFooter>
