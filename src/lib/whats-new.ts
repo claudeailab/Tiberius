@@ -118,7 +118,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-28",
     title: "Talk to your home",
-    description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks only before something critical, such as opening a door. It needs OpenAI Voice or ElevenLabs, and Anthropic or OpenAI.",
+    description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks only before something critical, such as opening a door. It needs a paid ChatGPT plan, or Anthropic or OpenAI with ElevenLabs or OpenAI Voice.",
     image: "voice-anything",
   },
   {
@@ -232,7 +232,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "Chat: ask for anything",
-    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate instead of typing, or have a spoken conversation about anything, and interrupt it by talking. It asks only before something critical. It needs Anthropic or OpenAI in Integrations, and talking needs OpenAI Voice or ElevenLabs.",
+    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate, and see your words as you say them, or have a spoken conversation about anything, with ChatGPT's own voice if you have a paid ChatGPT plan. It asks only before something critical. It needs Anthropic or OpenAI in Integrations. Dictation needs ElevenLabs or OpenAI Voice, a conversation one of these or the ChatGPT plan.",
     image: "chat",
   },
 ];

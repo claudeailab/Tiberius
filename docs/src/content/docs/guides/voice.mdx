@@ -4,20 +4,17 @@ description: Press the microphone, or speak to a speaker in the room, and have a
 ---
 import Shot from '../../../components/Shot.astro';
 
-You need:
+You need the iPhone app, or Tiberius open at its [HTTPS address](../https/), and something that hears and speaks:
 
-- Something that hears and speaks: [OpenAI Voice](../../integrations/openai-voice/) or [ElevenLabs](../../integrations/elevenlabs/).
-- Something that thinks: [Claude](../../integrations/anthropic/) or [ChatGPT](../../integrations/openai/).
-- The iPhone app, or Tiberius open at its [HTTPS address](../https/).
+| | [ChatGPT](../../integrations/openai/#conversations) | [ElevenLabs](../../integrations/elevenlabs/) | [OpenAI Voice](../../integrations/openai-voice/) |
+|:--|:--|:--|:--|
+| A conversation | As in the ChatGPT app: both can talk at the same time | It answers when you stop talking, and you can interrupt it | As in the ChatGPT app |
+| Dictation, and the speakers in your rooms | No | Yes | Yes |
+| Costs | Part of a paid ChatGPT plan: a minute counts as about $0.05 of its use | Has a free plan | By use: about $0.05 a minute |
 
-| | OpenAI Voice | ElevenLabs |
-|:--|:--|:--|
-| A conversation | As with a person: both can talk at the same time | It answers when you stop talking, and you can interrupt it |
-| Dictation, and the speakers in your rooms | Yes | Yes |
-| Costs | By use, about $0.05 for a minute of conversation, silence included | About 20 minutes of its talking a month are free, 150 for $6 |
-| Who thinks | Your Claude or ChatGPT plan | Your Claude or ChatGPT plan |
+**The best of both:** ChatGPT for conversations, and ElevenLabs for dictation and speakers. Connect both, and each does its part. If ChatGPT's voice can't be reached, the conversation goes on with the other one.
 
-With both connected, OpenAI Voice is used.
+What you ask for is done by your [Claude](../../integrations/anthropic/) or [ChatGPT](../../integrations/openai/) plan, whichever voice you use.
 
 ## Have a conversation
 
@@ -34,13 +31,13 @@ It is at the bottom on a phone, and beside the search on a computer. The first t
 - "When it gets dark, turn on the garden lights"
 - "Who won last night?"
 
-With OpenAI Voice, a conversation starts: just keep talking, and close the window to end it. With ElevenLabs, what you say is sent when you stop talking; press the button to speak again.
+Your words appear while you say them. With ChatGPT or OpenAI Voice, a conversation starts: just keep talking, and close the window to end it. With ElevenLabs, what you say is sent when you stop talking; press the button to speak again.
 
 <Shot name="voice" alt="The voice window after a light was turned on, a question with its answer, and the garage door asking first" />
 
 ## In a chat
 
-Every AI chat has a microphone beside **Send**: press it, talk, and press it again. Your words appear in the box, so you can correct them before you send.
+Every AI chat has a microphone beside **Send**: press it and talk. Your words appear in the box while you say them. Press it again to stop, correct them if you like, and send.
 
 The button next to it starts a [conversation](../chat/#conversation).
 
@@ -61,7 +58,6 @@ An Echo Dot with other software listens for its own wake word and can do the sam
 | Music, with [Spotify](../spotify/) | "Play some jazz in the kitchen" |
 | What happened | "When was the front door opened?" |
 | The internet | "Will it rain in Rome tomorrow?" |
-
 | Everything else | "Update every device that has an update", "Which batteries are low?", "Do any of my flows work against each other?" |
 
 <Shot name="voice-anything" alt="A flow made by voice, an answer from the internet, and a scene that is deleted only after a yes" />

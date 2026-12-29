@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDateTime } from "@/components/DateTimeProvider";
@@ -18,7 +19,7 @@ import { failed } from "@/components/integrations/device-ui";
 import { copyText } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 import { pageTitle } from "@/lib/ui-conventions";
-import { EFFORTS, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { EFFORTS, PATIENCES, patienceName, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
 const CHATGPT_USAGE = "https://chatgpt.com/settings/usage";
 const CHATGPT_SECURITY = "https://chatgpt.com/#settings/Security";
@@ -129,6 +130,15 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
     setGroup(g => ({ ...g, integration: json.integration! }));
   }
 
+  // ChatGPT's own voice in the conversations, and how long they listen
+  async function talk(change: { talks: boolean } | { patience: number }) {
+    const before = group.talks;
+    changes.current++;
+    setGroup(g => ({ ...g, talks: g.talks && ("talks" in change ? { ...g.talks, on: change.talks } : { ...g.talks, ...change }) }));
+    const res = await fetch(`/api/management/integrations/${i.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }).catch(() => null);
+    if (res?.ok) router.refresh(); else { setGroup(g => ({ ...g, talks: before })); failed((await res?.json().catch(() => null))?.error ?? "Couldn't save"); }
+  }
+
   const meta = [providerInfo(i.provider)?.methods[0].label, i.account, i.checkedAt && `checked ${formatRecent(i.checkedAt)}`].filter(Boolean).join(" · ");
   const usage = group.usage, plan = usage?.plan ? ` ${usage.plan}` : "", extra = `${usage?.workspace ? ` · ${usage.workspace}` : ""}${usage?.credits ? ` · credits: ${usage.credits}` : ""}`;
   const signing = edit && (!i.signedIn || again);
@@ -206,6 +216,21 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
                     <SelectItem value="default">Default</SelectItem>
                     {efforts.map(e => <SelectItem key={e} value={e}>{EFFORTS[e]}</SelectItem>)}
                   </SelectContent>
+                </Select>
+              </div>
+            )}
+            {group.talks && (
+              <label className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium">Conversations<span className="block text-xs font-normal text-muted-foreground">With ChatGPT&apos;s own voice, in every chat. Uses your plan: about $0.05 of it a minute.</span></span>
+                <Switch checked={group.talks.on} onCheckedChange={talks => talk({ talks })} disabled={!edit} aria-label="Conversations" />
+              </label>
+            )}
+            {group.talks?.on && group.talks.patience !== null && (
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium">Listens for<span className="block text-xs font-normal text-muted-foreground">A conversation ends when nobody speaks for this long.</span></span>
+                <Select disabled={!edit} value={`${group.talks.patience}`} onValueChange={p => talk({ patience: Number(p) })}>
+                  <SelectTrigger className="w-auto shrink-0" aria-label="Listens for"><SelectValue /></SelectTrigger>
+                  <SelectContent>{PATIENCES.map(p => <SelectItem key={p} value={`${p}`}>{patienceName(p)}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             )}

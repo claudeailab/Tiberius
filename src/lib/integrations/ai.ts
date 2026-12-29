@@ -2,9 +2,9 @@ import { SignInEnded, describeError } from "@/lib/errors";
 import { getRawSetting, setRawSetting } from "@/lib/encryption";
 import type { Keeper } from "./ai-program";
 import { BACKUP_ENDED, CLAUDE_ENDED, claudeAccount, claudeCode, claudeModels, endClaudeSignIn } from "./claude-code";
-import { codex, codexAccount, endCodexSignIn } from "./codex";
+import { codex, codexAccount, endCodexSignIn, openCodexVoice } from "./codex";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type AiSettings, type Integration, type IntegrationConfig } from "./store";
-import { aiName, isAi, type AiChoice, type AiModel, type AiPlace, type AiUsage, type AiProvider, type IntegrationDevices } from "./types";
+import { PATIENCE, aiName, isAi, isVoice, type AiChoice, type AiModel, type AiPlace, type AiUsage, type AiProvider, type IntegrationDevices } from "./types";
 
 // The AI integrations (Claude, ChatGPT): no devices, only a sign-in, a model and its effort. What uses AI (the flow chat)
 // asks here for the connected ones; with none connected it isn't shown at all.
@@ -88,9 +88,19 @@ export const usedNow = (i: AiIntegration, model: AiModel) => i.config.signIn ? m
 // Another integration signed in with the same account: the browser was still signed in to it
 const twinOf = async (i: AiIntegration) => i.config.account ? (await listIntegrations()).find(o => o.id !== i.id && isAiIntegration(o) && o.config.provider === i.config.provider && isSignedIn(o.config) && o.config.account === i.config.account)?.name : undefined;
 
+// ---- ChatGPT's own voice, for conversations ----
+
+// In every plan that is paid for (learn.chatgpt.com/docs/pricing)
+const canTalk = (i: AiIntegration) => i.config.provider === "openai" && !!i.config.signIn && !!i.config.model && !/^(free|go)$/i.test(i.config.usage?.plan ?? "");
+// The account whose voice holds the conversations; null: none may, or it was turned off
+export const planVoice = async (): Promise<AiIntegration | null> => (await listIntegrations()).filter(isAiIntegration).find(i => canTalk(i) && i.config.talks !== false) ?? null;
+export const openPlanVoice = (i: AiIntegration, talk: { sdp: string; instructions: string; before: { role: "user" | "assistant"; text: string }[] }) =>
+  openCodexVoice(keeper(i), { ...talk, model: (i.config.models?.find(m => /luna|mini|nano/i.test(m.value)))?.value ?? i.config.model! });
+
 // Its page as of the last check, without asking anything
 export const savedAi = async (i: AiIntegration): Promise<IntegrationDevices> =>
-  ({ integration: summarize(i), devices: [], models: i.config.models, usage: i.config.usage, twin: await twinOf(i) });
+  ({ integration: summarize(i), devices: [], models: i.config.models, usage: i.config.usage, twin: await twinOf(i),
+    ...(canTalk(i) ? { talks: { on: i.config.talks !== false, patience: (await listIntegrations()).some(o => isVoice(o.config.provider)) ? null : i.config.patience ?? PATIENCE } } : {}) });
 
 const FIRST_CHOICE = "opus";
 

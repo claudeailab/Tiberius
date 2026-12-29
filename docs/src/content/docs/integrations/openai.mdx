@@ -1,6 +1,6 @@
 ---
 title: OpenAI (ChatGPT)
-description: Ask ChatGPT to build flows, scenes, dashboards and floorplans, and to write your notifications.
+description: Talk with ChatGPT's own voice, and ask it to build flows, scenes, dashboards and floorplans.
 ---
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Settings from '../../../components/Settings.astro';
@@ -41,6 +41,21 @@ Then run `docker compose up -d`, open the integration in Tiberius and press **Si
 
 Its page shows your plan and how much of each limit is used, with the moment it starts again.
 
+## Conversations
+
+With a paid plan (not Free or Go), [conversations](../../guides/chat/#conversation) in every chat use ChatGPT's own voice, as in the ChatGPT app. There is nothing to set up.
+
+- **Which voice:** the one chosen in ChatGPT, under **Settings → Voice**.
+- **Who does the work:** the model chosen in the chat, also one of Claude.
+- **What it uses:** your plan. OpenAI counts a minute as about $0.05 of its use.
+- **Listens for:** a conversation ends when nobody speaks for this long. With ElevenLabs or OpenAI Voice connected, choose it on their page.
+
+OpenAI calls this part of Codex experimental. If it can't be reached, the conversation goes on with [ElevenLabs](../elevenlabs/) or [OpenAI Voice](../openai-voice/), if one is connected. To always use that one, turn off **Conversations** on OpenAI's page.
+
+It is for conversations only. Dictation, and the speakers in your rooms, need ElevenLabs or OpenAI Voice.
+
+In a conversation, your device sends the sound of your microphone directly to OpenAI. The names of your devices go along, so that they are understood.
+
 ## Several accounts
 
 1. At [chatgpt.com](https://chatgpt.com), sign out, or sign in to the account you want to add. ChatGPT's page takes the one your browser is signed in to.
@@ -60,4 +75,4 @@ In Docker, a second one is `TIBERIUS_OPENAI_2_ENABLED`, `TIBERIUS_OPENAI_2_NAME`
 
 In a flow, ChatGPT can also [write your notifications](../../guides/flows/#a-notification-written-by-ai).
 
-<p class="checked">Checked December 2026: <a href="https://learn.chatgpt.com/docs/auth">OpenAI: Codex sign-in</a></p>
+<p class="checked">Checked December 2026: <a href="https://learn.chatgpt.com/docs/auth">OpenAI: Codex sign-in</a>, <a href="https://learn.chatgpt.com/docs/pricing">OpenAI: what voice uses of a plan</a></p>

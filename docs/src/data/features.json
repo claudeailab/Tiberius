@@ -157,7 +157,7 @@
 			},
 			{
 				"name": "Talk with every chat",
-				"text": "Dictate a message, or have a real conversation: interrupt it, take your time, and it does what you ask.",
+				"text": "Dictate a message and see your words as you say them, or have a real conversation as in the ChatGPT app: interrupt it, take your time, and it does what you ask.",
 				"needs": "voice"
 			},
 			{

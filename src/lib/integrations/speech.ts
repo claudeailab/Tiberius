@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { SignInEnded, describeError } from "@/lib/errors";
 import { wav } from "@/lib/voice/sounds";
-import { aiThinkers, connectedAis } from "./ai";
+import { aiThinkers, connectedAis, planVoice } from "./ai";
 import * as eleven from "./elevenlabs";
 import { isElevenLabs, type ElevenLabs } from "./elevenlabs";
 import { logProblem } from "./log";
 import * as openai from "./openai-voice";
 import { OPENAI_VOICES, isOpenAiVoice, type OpenAiVoice } from "./openai-voice";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration, type IntegrationConfig } from "./store";
-import { PATIENCES, SPOKEN, aiName, patienceName, providerInfo, type AiChoice, type IntegrationDevices } from "./types";
+import { PATIENCE, PATIENCES, SPOKEN, aiName, patienceName, providerInfo, type AiChoice, type IntegrationDevices } from "./types";
 
 // What hears and speaks: OpenAI Voice or ElevenLabs. Everything that talks or listens (lib/voice, the chats, the speakers) asks
 // here and doesn't know which one it is. Who thinks is an AI integration (Anthropic or OpenAI)
@@ -34,6 +34,11 @@ export function readAloud(text: string): string {
 }
 
 export const hear = (i: Ears, sound: Blob, names: string[], signal?: AbortSignal) => isOpenAiVoice(i) ? openai.hear(i, sound, names, signal) : eleven.hear(i, sound, names, signal);
+
+// Where a page sends the microphone's sound to get the words while they are said (components/voice/writer.ts)
+export interface Writing { by: Ears["config"]["provider"]; url: string; protocols?: string[]; rate: number; names: string[] }
+export const writer = async (i: Ears, names: string[], turns: boolean): Promise<Writing> => isOpenAiVoice(i)
+  ? { by: "openai-voice", ...await openai.writer(i, names), rate: 24_000, names: [] } : { by: "elevenlabs", url: await eleven.writer(i, turns), rate: 16_000, names: eleven.hints(names) };
 
 export interface Sound { type: "audio/mpeg" | "audio/wav"; file: Buffer }
 export async function speak(i: Ears, text: string, signal?: AbortSignal): Promise<Sound> {
@@ -66,7 +71,7 @@ const voicesOf = (i: Ears) => isOpenAiVoice(i) ? OPENAI_VOICES.map(v => ({ ...v,
 
 // Its page as of the last check, without asking anything
 export async function savedSpeech(i: Ears): Promise<IntegrationDevices> {
-  return { integration: summarize(i), devices: [], speech: { voices: voicesOf(i), usage: isElevenLabs(i) ? i.config.usage ?? null : null, ais: await aiThinkers(), thinks: (await thinker(i))?.label ?? null } };
+  return { integration: summarize(i), devices: [], speech: { voices: voicesOf(i), usage: isElevenLabs(i) ? i.config.usage ?? null : null, ais: await aiThinkers(), thinks: (await thinker(i))?.label ?? null, plan: (await planVoice())?.id ?? null } };
 }
 
 // The integration's connection check
@@ -101,17 +106,20 @@ export async function earsEnded(i: Ears, err: unknown) {
 
 // The AI that answers what is said: the one chosen for it, while it is there, else the first account. It thinks as
 // little as its model can: someone is waiting
-export async function thinker(i: Ears): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
-  const ais = await connectedAis(), [id, ...rest] = (i.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
+export async function thinker(i: Ears | null): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
+  const ais = await connectedAis(), [id, ...rest] = (i?.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
   if (!ai) return null;
   const c = (await getIntegration(ai.id))?.config, models = c && (c.provider === "anthropic" || c.provider === "openai") ? c.models ?? [] : [];
   const model = models.find(m => m.value === (chosen ? rest.join(":") : undefined)) ?? models.find(m => c && "model" in c && m.value === c.model);
   return { ai, label: `${aiName(ai, ais)} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
 }
 
-// The microphone button is there when something can hear and something can think
-export async function voiceReady(): Promise<boolean> {
-  return !!await findEars() && (await connectedAis()).length > 0;
+// What the pages can do. writes: put down what is said. talks: hold a conversation, with a voice that hears and speaks at the
+// same time (live), or one after the other (turns). patience: seconds it listens while nobody speaks
+export interface Voices { writes: boolean; talks: "live" | "turns" | null; patience: number }
+export async function voices(): Promise<Voices> {
+  const [ears, plan] = await Promise.all([findEars(), planVoice()]);
+  return { writes: !!ears, talks: plan || (ears && isOpenAiVoice(ears)) ? "live" : ears ? "turns" : null, patience: ears?.config.patience ?? plan?.config.patience ?? PATIENCE };
 }
 
 const choice = z.object({ voice: z.string().max(100), language: z.enum(["", ...SPOKEN]), answers: z.string().max(200), patience: z.number().refine(n => PATIENCES.includes(n)) }).partial();

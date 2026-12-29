@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
 import { SignInEnded, describeError } from "@/lib/errors";
+import { shared } from "@/lib/shared";
 import { lines, program, programEnv, remove, saveNewSignIn, scratch, planName, withSignIn, type AiEnd, type AiQuestion, type Keeper, type Program, type SignInFiles } from "./ai-program";
 import { EFFORTS, type AiModel, type AiUsage } from "./types";
 
@@ -38,13 +39,13 @@ const FILES: SignInFiles = {
 
 const SETTINGS = ['cli_auth_credentials_store="file"', "analytics.enabled=false", "features.apps=false", "features.plugins=false", "check_for_update_on_startup=false"].flatMap(s => ["-c", s]);
 
-// Only its web search is left: no commands, no other agents, no pictures. A patch it can still write has nowhere to go ("read-only")
-const WEB = ['web_search="live"', ...["shell_tool", "unified_exec", "view_image", "multi_agent", "image_generation", "tool_suggest", "sleep_tool"].map(f => `features.${f}=false`)].flatMap(s => ["-c", s]);
+// No commands, no other agents, no pictures, and only its web search or not even that. A patch it can still write has nowhere to go ("read-only")
+const only = (search: "live" | "disabled") => [`web_search="${search}"`, ...["shell_tool", "unified_exec", "view_image", "multi_agent", "image_generation", "tool_suggest", "sleep_tool"].map(f => `features.${f}=false`)].flatMap(s => ["-c", s]);
 
 interface TurnError { message: string; codexErrorInfo?: string | Record<string, unknown> | null }
 interface Message {
   id?: number | string; method?: string; result?: unknown; error?: { message?: string };
-  params?: { loginId?: string; success?: boolean; error?: string | TurnError | null; willRetry?: boolean; delta?: string; tool?: string; arguments?: unknown; turn?: { status: string; error?: TurnError | null } };
+  params?: { sdp?: string; message?: string; reason?: string | null; loginId?: string; success?: boolean; error?: string | TurnError | null; willRetry?: boolean; delta?: string; tool?: string; arguments?: unknown; threadId?: string; turn?: { id: string; status: string; error?: TurnError | null } };
 }
 interface Session { ask: <T>(method: string, params?: object) => Promise<T>; close: () => void }
 
@@ -213,7 +214,7 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
           else if (/Policy(Violation)?$/.test(why)) finish("declined");
           else fail(new Error(`ChatGPT: ${e?.message ?? "the answer was cut off. Send it again"}`));
         }
-      }, () => fail(new Error("ChatGPT's answer was cut off. Send it again")), q.web ? WEB : []);
+      }, () => fail(new Error("ChatGPT's answer was cut off. Send it again")), q.web ? only("live") : []);
       // A thread of its own with nothing but these instructions and tools
       const { thread } = await s.ask<{ thread: { id: string } }>("thread/start", {
         model: q.model, cwd: dir, ephemeral: true, approvalPolicy: "never", sandbox: "read-only", environments: [], ...(q.web ? {} : { isolatedDynamicTools: true }),
@@ -226,5 +227,47 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
       q.signal.removeEventListener("abort", stop);
       s?.close();
     }
+  });
+}
+
+// ---- Its own voice ----
+
+const ANSWERS = 25_000, LONGEST_TALK = 2 * 3_600_000;   // ms until OpenAI answers a call; of one conversation
+// Codex starts to work on every request the voice passes on too, whoever does it: that is stopped at once, and told to do nothing
+const IDLE = "Another program does everything that is asked for here. Whatever you get, reply with only: ok";
+
+const open = shared("codexTalks", () => new Map<string, () => void>());
+export const hangUp = (id: string) => open.get(id)?.();
+
+// Opens a conversation with ChatGPT's own voice for a page, which made the offer (sdp) and talks with OpenAI directly from then
+// on. It counts towards the plan. Codex stays open beside it until OpenAI or the page (hangUp) ends it. model: the smallest there is, for IDLE.
+// OpenAI calls this part of the app-server experimental: whatever goes wrong here, another voice takes over (voice/live)
+export function openCodexVoice(k: Keeper, { sdp, model, instructions, before }: { sdp: string; model: string; instructions: string; before: { role: "user" | "assistant"; text: string }[] }): Promise<{ sdp: string; id: string }> {
+  const id = crypto.randomUUID();
+  return new Promise((answered, refused) => {
+    withSignIn(k, FILES, async dir => {
+      let over: () => void = () => {};
+      const ended = new Promise<void>(r => { over = r; });
+      open.set(id, () => over());
+      const end = (why: string) => { refused(new Error(`ChatGPT's voice: ${why}`)); over(); };   // once it was answered this only ends it
+      const s = await session(dir, m => {
+        if (m.method === "thread/realtime/sdp" && m.params?.sdp) { clearTimeout(late); answered({ sdp: m.params.sdp, id }); }
+        else if (m.method === "turn/started" && m.params?.turn) void s.ask("turn/interrupt", { threadId: m.params.threadId, turnId: m.params.turn.id }).catch(() => {});
+        else if (m.method === "thread/realtime/error") end(m.params?.message ?? "it didn't start");
+        else if (m.method === "thread/realtime/closed") end(m.params?.reason ?? "it didn't start");
+      }, () => end("Codex stopped"), only("disabled"));
+      const late = setTimeout(() => end("it didn't answer"), ANSWERS), longest = setTimeout(over, LONGEST_TALK);
+      longest.unref();
+      try {
+        const { thread } = await s.ask<{ thread: { id: string } }>("thread/start", {
+          model, cwd: dir, ephemeral: true, approvalPolicy: "never", sandbox: "read-only", environments: [], dynamicTools: [], baseInstructions: IDLE, developerInstructions: IDLE,
+        });
+        await s.ask("thread/realtime/start", {
+          threadId: thread.id, version: "v3", outputModality: "audio", transport: { type: "webrtc", sdp }, prompt: instructions, initialItems: before,
+          includeStartupContext: false, clientManagedHandoffs: true, realtimeStartInstructions: IDLE,
+        });
+        await ended;
+      } finally { open.delete(id); clearTimeout(late); clearTimeout(longest); s.close(); }
+    }).catch(refused);
   });
 }

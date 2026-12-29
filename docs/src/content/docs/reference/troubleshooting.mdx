@@ -40,7 +40,9 @@ docker compose logs --tail 100 tiberius
 | A flow says **Stopped: what flows do keeps starting this flow** | It starts itself, alone or through another flow. Change what starts it, or what it does |
 | The microphone in a chat says nothing can listen yet | Connect [OpenAI Voice](../../integrations/openai-voice/) or [ElevenLabs](../../integrations/elevenlabs/) in Integrations |
 | A door sensor shows late | See [BLU sensors](../../integrations/shelly/#blu-sensors-without-the-wait) |
-| No microphone button | It needs [OpenAI Voice](../../integrations/openai-voice/) or [ElevenLabs](../../integrations/elevenlabs/), and Claude or ChatGPT signed in |
+| No microphone button | It needs a [paid ChatGPT plan](../../integrations/openai/#conversations), or Claude or ChatGPT with [ElevenLabs](../../integrations/elevenlabs/) or [OpenAI Voice](../../integrations/openai-voice/) |
+| My words appear only when I stop talking | The live connection to ElevenLabs or OpenAI is blocked in your network. Everything else works |
+| A conversation says **Another voice goes on** | ChatGPT's voice couldn't be reached, or your plan's use is up: see OpenAI in Integrations |
 | The microphone doesn't start | Open Tiberius at its [HTTPS address](../../guides/https/), and allow the microphone when the browser asks |
 | A speaker doesn't answer | [Check these](../../integrations/esphome/#if-something-is-wrong) |
 | No notifications | [Check the steps](../../guides/notifications/) |

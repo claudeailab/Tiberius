@@ -24,8 +24,8 @@ export function VoiceSheet({ voice }: { voice: Voice }) {
           <DialogDescription className="sr-only">{live ? "Just talk. Close this window to end the conversation." : "Say what you want. It is sent when you stop talking."}</DialogDescription>
         </DialogHeader>
         <div aria-live="polite" className="flex min-h-24 flex-col justify-center gap-3">
-          {(listening || live && !now.lines?.length) && <p className="text-sm text-muted-foreground">{EXAMPLES}</p>}
-          {now.heard && <p className="text-muted-foreground wrap-anywhere">“{now.heard}”</p>}
+          {(listening && !now.heard || live && !now.lines?.length) && <p className="text-sm text-muted-foreground">{EXAMPLES}</p>}
+          {now.heard && <p className={cn("wrap-anywhere", listening ? "text-lg leading-snug" : "text-muted-foreground")}>{listening ? now.heard : `“${now.heard}”`}</p>}
           {live && now.lines?.slice(-2).map((l, n) => l.role === "user" ? <p key={n} className="text-muted-foreground wrap-anywhere">“{l.text.trim()}”</p> : <p key={n} className="text-lg leading-snug wrap-anywhere">{l.text.trim()}</p>)}
           {now.did?.done.map((d, n) => <p key={n} className="flex items-start gap-2 wrap-anywhere"><Check aria-hidden className="mt-1 h-4 w-4 shrink-0 text-success" />{d}</p>)}
           {now.did?.failed.map((d, n) => <p key={n} className="flex items-start gap-2 text-destructive wrap-anywhere"><TriangleAlert aria-hidden className="mt-1 h-4 w-4 shrink-0" />{d}</p>)}

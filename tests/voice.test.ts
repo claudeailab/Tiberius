@@ -1,4 +1,5 @@
 import { isEcho, nextPiece } from "@/components/voice/aloud";
+import { pcm } from "@/components/voice/writer";
 import { EVERYTHING } from "@/lib/permissions";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -187,4 +188,40 @@ test("what the microphone hears of the answer itself is nobody", () => {
   assert.ok(isEcho("The lights are on.", "Good evening! The lights are on, and it's warm."));
   assert.ok(!isEcho("Stop", "Say stop to end it"));
   assert.ok(!isEcho("Turn the lights off", "The lights are on"));
+});
+
+test("the plan's voice takes what was found in pieces of 500 bytes, in any language", () => {
+  const size = (s: string) => new TextEncoder().encode(s).length;
+  for (const text of ["The light is on. ".repeat(80), "Το φως είναι αναμμένο. ".repeat(80), "灯亮了。".repeat(200)]) {
+    const parts = pieces(text, true);
+    assert.ok(parts.length > 1 && parts.every(p => size(p) <= 500), String(parts.map(size)));
+  }
+  assert.ok(pieces("The light is on. ".repeat(80)).some(p => size(p) > 500));
+});
+
+test("while somebody still speaks, the answer's own words don't show as theirs", () => {
+  const read = "The kitchen light is on, and it is warm outside.";
+  assert.equal(isEcho("the kitchen lig", read, true), true);
+  assert.equal(isEcho("no wait", read, true), true);        // too few to know
+  assert.equal(isEcho("no turn it off", read, true), false);
+  assert.equal(isEcho("no wait", read), false);
+  assert.equal(isEcho("no wait", "", true), false);         // nothing was read yet
+});
+
+test("the microphone's sound is thinned to what is asked for", () => {
+  const loud = pcm(new Float32Array(4800).fill(0.5), 48_000, 16_000);
+  assert.equal(loud.length, 1600);
+  assert.ok(loud.every(v => Math.abs(v - 16383) < 2));
+  assert.equal(pcm(new Float32Array(2205), 44_100, 24_000).length, 1200);
+});
+
+test("how much silence ends it can change while somebody speaks", () => {
+  let quiet = 300;
+  const hears = listener({ quiet: () => quiet, nothing: 5000 });
+  let at = 0;
+  const hear = (level: number, n: number) => { let is = ""; for (; n--; at += 50) is = hears(level, at); return is; };
+  assert.equal(hear(0.2, 6), "speaking");
+  quiet = 2000;
+  assert.equal(hear(0.001, 20), "speaking");
+  assert.equal(hear(0.001, 30), "done");
 });

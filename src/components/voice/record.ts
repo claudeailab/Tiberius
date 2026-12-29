@@ -1,13 +1,7 @@
-// The microphone, in the browser: records until it is quiet again, and plays what comes back
-import { listener } from "@/lib/voice/listener";
-import { MAX_SECONDS } from "@/lib/voice/types";
-
-const FORMATS = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
+// Sounds in the browser: what the microphone needs, and what comes back
 
 // iPhone: recording and playing are two kinds of sound to it; as "playback" an answer is also heard with the ringer off
 export const soundFor = (type: "play-and-record" | "playback" | "auto") => { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) try { s.type = type; } catch { /* not this one */ } };
-
-export interface Recording { stop: () => void; cancel: () => void; sound: Promise<Blob | null> }   // sound: null: nobody said anything, or it was cancelled
 
 // Why the microphone can't be used, in words
 export function micProblem(err: unknown): string {
@@ -16,38 +10,6 @@ export function micProblem(err: unknown): string {
   if (name === "NotFoundError") return "No microphone was found";
   if (name === "NotReadableError") return "Another app is using the microphone";
   return "The microphone didn't start";
-}
-
-// longest: seconds of one recording. quiet, nothing: see listener()
-export async function record(context: AudioContext, onLevel: (level: number) => void, { longest = MAX_SECONDS, ...pauses }: { longest?: number; quiet?: number; nothing?: number } = {}): Promise<Recording> {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("The microphone works only at Tiberius's HTTPS address");
-  soundFor("play-and-record");
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const type = FORMATS.find(f => MediaRecorder.isTypeSupported(f)), recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48_000 } : undefined);
-  const parts: Blob[] = [], from = context.createMediaStreamSource(stream), meter = context.createAnalyser(), wave = new Float32Array(1024), hears = listener(pauses), began = performance.now();
-  meter.fftSize = 1024;
-  from.connect(meter);
-  let keep = true;
-  const end = (kept: boolean) => { if (recorder.state === "inactive") return; keep = kept; recorder.stop(); };
-  const look = setInterval(() => {
-    meter.getFloatTimeDomainData(wave);
-    const level = Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length), at = performance.now() - began, now = hears(level, at);
-    onLevel(Math.min(1, level * 8));
-    if (now === "nothing") end(false); else if (now === "done" || at > longest * 1000) end(true);
-  }, 50);
-  const sound = new Promise<Blob | null>(done => {
-    recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
-    recorder.onstop = () => {
-      clearInterval(look);
-      from.disconnect();
-      stream.getTracks().forEach(t => t.stop());   // the microphone's light goes off
-      onLevel(0);
-      done(keep && parts.length ? new Blob(parts, { type: recorder.mimeType }) : null);
-    };
-  });
-  stream.getAudioTracks()[0].addEventListener("ended", () => end(true));   // unplugged, or a call came in
-  recorder.start();
-  return { stop: () => end(true), cancel: () => end(false), sound };
 }
 
 // ---- What is heard back ----
@@ -69,7 +31,7 @@ export function chime(context: AudioContext, kind: keyof typeof NOTES, listens =
   }
 }
 
-// What was said in a chat, as words; it says why when there are none
+// A recording as words; it says why when there are none
 export async function writeDown(sound: Blob, signal?: AbortSignal): Promise<string> {
   const form = new FormData();
   form.set("sound", sound);

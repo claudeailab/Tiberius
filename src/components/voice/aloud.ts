@@ -62,5 +62,5 @@ export function reader(context: AudioContext, fetchIt: (text: string) => Promise
 }
 
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-// The microphone heard the answer itself, not somebody
-export const isEcho = (words: string, read: string) => { const w = plain(words); return w.split(" ").length >= 3 && ` ${plain(read)} `.includes(` ${w} `); };
+// The microphone heard the answer itself, not somebody. part: they may still be speaking, so too few words count as it as well
+export const isEcho = (words: string, read: string, part = false) => { const w = plain(words), few = w.split(" ").length < 3; return few ? part && !!read : ` ${plain(read)} `.includes(` ${w}${part ? "" : " "}`); };

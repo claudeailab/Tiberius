@@ -234,7 +234,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     key: "elevenlabs",
     label: "ElevenLabs",
-    description: "Say what you want and hear the answer, one after the other. Claude or ChatGPT does the thinking. A free account is enough.",
+    description: "See your words as you say them, and hear the answer. Claude or ChatGPT does the thinking. A free account is enough.",
     group: "AI",
     short: "Talk to Tiberius",
     methods: [
@@ -276,7 +276,7 @@ export const PATIENCES = [15, 30, 60, 120, 300, 600];
 export const patienceName = (s: number) => s < 60 ? `${s} seconds` : `${s / 60} minute${s === 60 ? "" : "s"}`;
 
 // What its page offers. ais: every model that can think, "4:opus"; thinks: the one that does now
-export interface Speech { voices: { value: string; label: string; sample: boolean }[]; usage: SpeechUsage | null; ais: { value: string; label: string }[]; thinks: string | null }
+export interface Speech { voices: { value: string; label: string; sample: boolean }[]; usage: SpeechUsage | null; ais: { value: string; label: string }[]; thinks: string | null; plan: number | null }   // plan: the OpenAI integration whose plan holds the conversations
 
 // Tuya data centres: the one the app account was created in
 export const TUYA_REGIONS = [
@@ -460,6 +460,7 @@ export interface IntegrationDevices {
   error?: string;
   models?: AiModel[];         // Anthropic, OpenAI: what the account can use
   usage?: AiUsage;            // and what of its plan is used
+  talks?: { on: boolean; patience: number | null };   // ChatGPT: whether conversations use its voice; patience: null: chosen in the voice integration
   twin?: string;              // the name of another integration signed in with the same account
   speech?: Speech;            // ElevenLabs, OpenAI Voice
   searching?: boolean;        // a search of the local network for its devices is running (Tuya)

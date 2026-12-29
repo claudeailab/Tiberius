@@ -22,7 +22,7 @@ With AI connected:
 - ✨ **Your home in 3D:** a floorplan drawn from a simple sketch
 - ✨ **Voice:** talk with Tiberius as with a person, or with an Echo Dot, and have anything done, from a light to a new flow
 
-✨ needs the [Anthropic](https://claudeailab.github.io/Tiberius/integrations/anthropic/) or [OpenAI](https://claudeailab.github.io/Tiberius/integrations/openai/) integration, with your own Claude or ChatGPT plan. Voice also needs [OpenAI Voice](https://claudeailab.github.io/Tiberius/integrations/openai-voice/), paid by use, or a free [ElevenLabs](https://claudeailab.github.io/Tiberius/integrations/elevenlabs/) account. Everything else works without them.
+✨ needs the [Anthropic](https://claudeailab.github.io/Tiberius/integrations/anthropic/) or [OpenAI](https://claudeailab.github.io/Tiberius/integrations/openai/) integration, with your own Claude or ChatGPT plan. Conversations work with a paid ChatGPT plan alone. Dictation and speakers also need a free [ElevenLabs](https://claudeailab.github.io/Tiberius/integrations/elevenlabs/) account, or [OpenAI Voice](https://claudeailab.github.io/Tiberius/integrations/openai-voice/), paid by use. Everything else works without them.
 
 ✨ Your home in 3D, drawn by AI from a simple sketch, then drag & drop your devices:
 

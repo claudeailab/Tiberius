@@ -103,7 +103,7 @@ export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
       {speech && !thinks.length && <p className="mb-3 text-sm text-warning">Something has to think too: connect <Link href="/integrations" className="font-medium underline">Anthropic or OpenAI</Link>. The microphone button comes then.</p>}
 
       <div className="ui-card flex max-w-xl flex-col gap-4 rounded-xl border border-edge bg-card p-4 shadow-xs">
-        <p className="text-sm text-muted-foreground">{openai ? "Press the microphone, or the conversation button in any chat, and talk as with a person. You can interrupt it." : "Press the microphone, in the bar at the bottom of a phone and beside the search on a computer, and say what you want. For a conversation, open any chat and press the button beside the microphone. Talk to interrupt it."}</p>
+        <p className="text-sm text-muted-foreground">Press the microphone, or the conversation button in any chat, and talk. Your words appear while you speak, and you can interrupt the answer.{speech?.plan ? <> Conversations use ChatGPT&apos;s own voice: change it on the page of <Link href={`/integrations/${speech.plan}`} className="font-medium text-brand hover:underline">OpenAI</Link>.</> : ""}</p>
         {thinks.length > 0 && (
           <Row label="Who thinks" hint={`${speech?.thinks && !thinks.some(a => a.value === i.answers) ? `Now ${speech.thinks}. ` : ""}A smaller model answers sooner.`}>
             <Choice label="Who thinks" value={thinks.some(a => a.value === i.answers) ? i.answers! : ""} onChange={answers => choose({ answers })} options={[{ value: "", label: "The first account" }, ...thinks]} />

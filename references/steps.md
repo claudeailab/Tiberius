@@ -1883,3 +1883,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ## The iPhone app is in the App Store (v0.1.308)
 
 - Guides, README, features and the notifications page point to it. The guide no longer explains Sideloadly.
+
+## Words while they are said, and ChatGPT's own voice from the plan (v0.1.309)
+
+- "A ChatGPT plan has no speech for other apps" was true of the API, not of Codex: its app-server has `thread/realtime/*`. Before writing that something is impossible, read the source of the maker's own program, and try it.
+- A recording that is sent when it is finished can never show words while they are said: that needs a connection that stays open, from the page to the maker, with a token for one use.
+- A page that writes into a box while someone may type: a redraw can come later than the next words and look like typing. `Dictate` keeps the last texts it wrote.
+- A program that stays open beside a page needs a way for the page to end it, also when the page was closed before it began. Count the processes after a test.
+- Test the fallback too: with the live connection refused, dictation and conversation must still work with the whole recording.

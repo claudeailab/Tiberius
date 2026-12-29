@@ -9,7 +9,7 @@ import { useMay } from "@/components/AccessProvider";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { failed } from "@/components/integrations/device-ui";
 import { ConversationBar, ConversationButton, useConversation, type Spoken } from "@/components/voice/Conversation";
-import { Dictate, LISTENING, added } from "@/components/voice/Dictate";
+import { Dictate, LISTENING } from "@/components/voice/Dictate";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -201,7 +201,7 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
           <textarea value={text} rows={1} maxLength={MAX_TYPED} onChange={e => setText(e.target.value)} aria-label={`Type to ${name}`} placeholder={listening ? LISTENING : "Type instead of speaking…"} enterKeyHint="send"
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
             className="block max-h-32 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground" />
-          <Dictate onListening={setListening} onWords={words => setText(t => added(t, words, MAX_TYPED))} className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8" />
+          <Dictate text={text} onText={setText} most={MAX_TYPED} onListening={setListening} className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8" />
           {!waiting && <ConversationButton talk={talking} className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8" />}
           {waiting ? <Button type="button" size="icon" variant="outline" onClick={stop} aria-label="Stop" className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8"><Square className="h-3.5 w-3.5" /></Button>
             : <Button type="submit" size="icon" disabled={!text.trim()} aria-label="Send" className="h-8 w-8 shrink-0 rounded-full max-md:h-8 max-md:w-8"><ArrowUp className="h-4 w-4" /></Button>}

@@ -1,4 +1,4 @@
-// A conversation held by a voice that hears and speaks at the same time (OpenAI Voice, integrations/openai-voice.ts). It only
+// A conversation held by a voice that hears and speaks at the same time (ChatGPT's on the plan, integrations/codex.ts, or OpenAI Voice, integrations/openai-voice.ts). It only
 // talks: whatever is asked for goes to the AI of the chat, which has all the tools, and it says what came of it. No server
 // imports: the page's part (components/voice/live.ts) uses it too
 
@@ -36,14 +36,17 @@ When it has a result, say it in your own words, shortly. Don't ask whether somet
 
 Names in this home, to understand what is said: ${names.join(", ")}.`;
 
-// What the backend found, for the voice: in pieces as large as it takes (500 tokens), cut where a sentence ends
+// What the backend found, for the voice: in pieces as large as it takes (500 tokens; plan: 500 bytes), cut where a sentence ends
 const PIECE = 600, PIECES = 6;
-export function pieces(text: string): string[] {
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+export function pieces(text: string, plan = false): string[] {
   let rest = text.replace(/```[^]*?```/g, " ").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*_`#|>]+/g, " ").replace(/\s+/g, " ").trim();
   const out: string[] = [];
   while (rest && out.length < PIECES) {
-    if (rest.length <= PIECE) { out.push(rest); break; }
-    const part = rest.slice(0, PIECE), end = Math.max(...[". ", "! ", "? ", "; "].map(s => part.lastIndexOf(s))), at = end > PIECE / 3 ? end + 1 : Math.max(part.lastIndexOf(" "), PIECE / 2);
+    let most = PIECE;
+    while (plan && bytes(rest.slice(0, most)) > 500) most -= 20;
+    if (rest.length <= most) { out.push(rest); break; }
+    const part = rest.slice(0, most), end = Math.max(...[". ", "! ", "? ", "; "].map(s => part.lastIndexOf(s))), at = end > most / 3 ? end + 1 : Math.max(part.lastIndexOf(" "), most / 2);
     out.push(rest.slice(0, at).trim());
     rest = rest.slice(at).trim();
   }

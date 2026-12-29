@@ -8,7 +8,7 @@ import type { SpeechUsage } from "./types";
 // integration (Anthropic or OpenAI), never ElevenLabs. Needs only an API key: its free plan is enough for a home
 
 const API = "https://api.elevenlabs.io";
-const HEARS = "scribe_v3", SPEAKS = "eleven_v4_turbo";   // turbo: speech starts sooner, and half the price
+const HEARS = "scribe_v3", WRITES = "scribe_v3_live", SPEAKS = "eleven_v4_turbo";   // turbo: speech starts sooner, and half the price
 
 export type ElevenLabs = Integration & { config: { provider: "elevenlabs" } & ElevenLabsSettings };
 export const isElevenLabs = (i: Integration): i is ElevenLabs => i.config.provider === "elevenlabs";
@@ -57,6 +57,15 @@ export async function hear(i: ElevenLabs, sound: Blob, names: string[], signal?:
   for (const name of hints(names)) form.append("keyterms", name);
   const { text } = await (await call(i.config.apiKey, "hear", "/v1/speech-to-text", { method: "POST", body: form }, signal)).json() as { text?: string };
   return (text ?? "").trim();
+}
+
+// Writes down what is said while it is said: a page sends the microphone's sound to this address and gets the words, without
+// the key (the token works once, for 15 minutes). turns: it says when somebody has finished, by what they say, not only by a pause
+export async function writer(i: ElevenLabs, turns: boolean): Promise<string> {
+  const { token } = await (await call(i.config.apiKey, "hear", "/v1/single-use-token/realtime_scribe", { method: "POST" })).json() as { token: string };
+  const q = new URLSearchParams({ model_id: WRITES, token, audio_format: "pcm_16000", no_verbatim: "true", commit_strategy: turns ? "turn_prediction" : "vad" });
+  if (i.config.language) q.set("language_code", i.config.language);
+  return `${API.replace("https", "wss")}/v1/speech-to-text/realtime?${q}`;
 }
 
 // An MP3; as: for a speaker that takes only plain sound. One without a chosen voice speaks with the first there is: whoever

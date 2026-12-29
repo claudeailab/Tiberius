@@ -10,7 +10,7 @@ import { restartHomepodSpotify } from "@/lib/integrations/homepod";
 import { aiEnded, aiModels, effortFor, isAiIntegration, isSignedIn, revokeAi, saveAi, savedAi, usedNow } from "@/lib/integrations/ai";
 import { readHearing } from "@/lib/integrations/esphome";
 import { chooseSpeech, isEars, savedSpeech } from "@/lib/integrations/speech";
-import { EFFORTS } from "@/lib/integrations/types";
+import { EFFORTS, PATIENCES, patienceName } from "@/lib/integrations/types";
 import { SignInEnded, describeError } from "@/lib/errors";
 import { loadDevices } from "@/lib/integrations";
 import { forget, restart, renumber } from "@/lib/integrations/hub";
@@ -64,7 +64,13 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     return NextResponse.json(await savedSpeech(i));
   }
   if (!i || !isAiIntegration(i)) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const { model: wanted = i.config.model, effort = i.config.effort } = (await req.json().catch(() => null) ?? {}) as { model?: string; effort?: string };
+  const input = (await req.json().catch(() => null) ?? {}) as { model?: string; effort?: string; talks?: unknown; patience?: unknown }, { model: wanted = i.config.model, effort = i.config.effort, talks, patience } = input;
+  if (talks !== undefined || patience !== undefined) {
+    if (i.config.provider !== "openai" || (talks !== undefined && typeof talks !== "boolean") || (patience !== undefined && !PATIENCES.includes(patience as number))) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+    await saveAi(i, { ...(talks !== undefined ? { talks } : {}), ...(patience !== undefined ? { patience: patience as number } : {}) } as { talks?: boolean; patience?: number });
+    await logAudit({ userEmail: user.email, action: "update", resource: "integration", detail: `${i.config.provider}: ${i.name}, ${talks !== undefined ? `conversations with its voice ${talks ? "on" : "off"}` : `listens for ${patienceName(patience as number)}`}`, ip: getClientIp(req) });
+    return NextResponse.json(await savedAi(i));
+  }
   try {
     const known = isSignedIn(i.config) ? i.config.models : undefined;
     const model = (known ?? (await aiModels(i)).models).find(m => m.value === wanted);

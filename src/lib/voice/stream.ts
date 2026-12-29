@@ -3,7 +3,7 @@ import { earsEnded, type Ears } from "@/lib/integrations/speech";
 import type { VoiceEvent } from "./types";
 
 // What comes of a question, as it happens: a JSON line each. Leaving the page stops it
-export function voiceStream(req: Request, ears: Ears, run: (send: (e: VoiceEvent) => void, signal: AbortSignal) => Promise<void>): Response {
+export function voiceStream(req: Request, ears: Ears | null, run: (send: (e: VoiceEvent) => void, signal: AbortSignal) => Promise<void>): Response {
   const encoder = new TextEncoder(), stopped = new AbortController(), { signal } = stopped;
   req.signal.addEventListener("abort", () => stopped.abort());
   const stream = new ReadableStream<Uint8Array>({
@@ -14,7 +14,7 @@ export function voiceStream(req: Request, ears: Ears, run: (send: (e: VoiceEvent
       try { await run(send, signal); } catch (err) {
         if (!signal.aborted) {
           console.error(`[voice] ${describeError(err)}`);
-          await earsEnded(ears, err);
+          if (ears) await earsEnded(ears, err);
           send({ type: "error", error: describeError(err) });
         }
       }

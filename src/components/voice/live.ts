@@ -1,5 +1,6 @@
 // A live conversation, in the browser: the microphone goes straight to OpenAI and its voice comes back, both at the same time
-// (WebRTC). What is asked for goes to the page's chat (ask), and the voice says what came of it
+// (WebRTC). What is asked for goes to the page's chat (ask), and the voice says what came of it. It is ChatGPT's voice on the
+// plan, or OpenAI Voice, which name their messages differently (by)
 import { pieces } from "@/lib/voice/live";
 import { keepAwake, soundFor, soundOver } from "./record";
 
@@ -17,7 +18,13 @@ interface On {
   level: (n: number) => void;                               // how loud the person is, 0 to 1
   over: (why: "silence" | "bye" | "lost" | "limit") => void;
 }
-type FromIt = { type: string; delta?: string; delegation?: { id: string }; reason?: string; error?: { message?: string } };
+type FromIt = { type: string; delta?: string; delegation?: { id: string }; item?: { id?: string; text?: string }; reason?: string; error?: { message?: string } };
+
+// It didn't start: for a while another voice is used at once, where there is one
+let failed = -Infinity;
+const REST = 10 * 60_000;
+export const liveFailed = () => { failed = performance.now(); };
+export const liveMay = () => performance.now() - failed > REST;
 
 // silence: ms without a word until it ends by itself
 export async function openLive(sound: AudioContext, ask: (text: string, before: string) => Promise<Spoken>, before: Line[], on: On, signal: AbortSignal, silence: number): Promise<Live> {
@@ -25,10 +32,11 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
   soundFor("play-and-record");
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const peer = new RTCPeerConnection(), voice = new Audio(), meters: (() => void)[] = [], wave = new Float32Array(1024);
-  let open = true, look: ReturnType<typeof setInterval> | undefined, sleep = () => {};
+  let open = true, id = "", look: ReturnType<typeof setInterval> | undefined, sleep = () => {};
   const shut = () => {
     open = false;
     clearInterval(look);
+    if (id) void fetch(`/api/voice/live?id=${id}`, { method: "DELETE", keepalive: true }).catch(() => {});
     mic.getTracks().forEach(t => t.stop());                 // the microphone's light goes off
     voice.pause();
     voice.srcObject = null;
@@ -52,7 +60,11 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
     peer.addEventListener("track", e => { const s = new MediaStream([e.track]); voice.srcObject = s; voice.play().catch(() => {}); spoken = loudness(s); });
     for (const t of mic.getAudioTracks()) peer.addTrack(t, mic);
     const events = peer.createDataChannel("oai-events");
-    const send = (e: object) => { if (events.readyState === "open") events.send(JSON.stringify({ event_id: crypto.randomUUID(), ...e })); };
+    let by: "plan" | "key" = "key";
+    const send = (e: object) => { if (events.readyState === "open") events.send(JSON.stringify(by === "plan" ? e : { event_id: crypto.randomUUID(), ...e })); };
+    // quiet: for it to know, not to say. id: what it answers; null: nothing it asked for
+    const say = (id: string | null, content: string, quiet = false) => send(by === "key" ? { type: `session.${quiet ? "thinking" : "commentary"}.append`, delegation_id: id, content }
+      : { ...(id ? { type: "delegation.context.append", delegation_item_id: id } : { type: "session.context.append" }), channel: quiet ? "commentary" : "speakable", content: [{ type: "input_text", text: content }] });
 
     // ---- What is said ----
     const lines: (Line & { at: number; sent: number })[] = [];   // sent: how many of its characters were passed on
@@ -87,7 +99,7 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
       while (open && performance.now() - from < WAITS && performance.now() - Math.max(wrote, from) < SETTLES) await new Promise(r => setTimeout(r, 50));
       if (!open) return;
       const { text, before } = unsent();
-      if (!text) { send({ type: "session.thinking.append", delegation_id: id, content: jobs ? "The backend already has this and works on it." : "The backend got no words. Ask the user briefly to say it again." }); return; }
+      if (!text) { say(id, jobs ? "The backend already has this and works on it." : "The backend got no words. Ask the user briefly to say it again.", true); return; }
       jobs++;
       const goesOn = (after: number): ReturnType<typeof setTimeout> => setTimeout(() => { say(id, "Still working on it, it takes a little longer."); still = goesOn(AGAIN); }, after);
       let still = goesOn(STILL);
@@ -98,12 +110,10 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
       jobs--;
       last = performance.now();
       if (!open || !did) return;
-      const words = pieces(did.say);
+      const words = pieces(did.say, by === "plan");
       for (const p of words.length ? words : did.bye ? [] : [did.failed ? "That didn't work." : "It is done."]) say(id, p);
       if (did.bye) { bye = true; last = performance.now(); }
     }
-    const say = (id: string, content: string) => send({ type: "session.commentary.append", delegation_id: id, content });
-
     const end = (why?: Parameters<On["over"]>[0]) => {
       if (!open) return;
       shut();
@@ -118,12 +128,16 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
     events.addEventListener("message", m => {
       const e = JSON.parse(String(m.data)) as FromIt;
       if (e.type === "session.started") started();
+      else if (e.type === "input_transcript.added" && e.item?.text) write("user", e.item.text);
+      else if (e.type === "output_transcript.added" && e.item?.text) { write("assistant", e.item.text); sounded = performance.now(); }
+      else if (e.type === "delegation.created" && e.item?.id) void pass(e.item.id);
       else if (e.type === "session.input_transcript.delta" && e.delta) write("user", e.delta);
       else if (e.type === "session.output_transcript.delta" && e.delta) { write("assistant", e.delta); sounded = performance.now(); }
       else if (e.type === "session.delegation.created" && e.delegation) void pass(e.delegation.id);
       else if (e.type === "session.closed") { peer.close(); end(e.reason === "expired" ? "limit" : "lost"); }
       else if (e.type === "error") { console.warn(`[voice] ${e.error?.message}`); refused(new Error(e.error?.message ?? "The conversation didn't start")); }
     });
+    events.addEventListener("open", () => { if (by === "plan") started(); });
     events.addEventListener("close", () => { refused(new Error("The connection was lost")); end("lost"); });
     peer.addEventListener("connectionstatechange", () => { if (peer.connectionState === "failed") { refused(new Error("OpenAI can't be reached from this device: its network may block calls")); end("lost"); } });
 
@@ -135,8 +149,10 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
     const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify({
       sdp: peer.localDescription!.sdp, before: before.map(l => ({ role: l.role, text: l.text.trim().slice(0, 1500) })).filter(l => l.text).slice(-8),
     }) });
-    const answer = await res.json().catch(() => null) as { sdp?: string; error?: string } | null;
+    const answer = await res.json().catch(() => null) as { sdp?: string; by?: typeof by; id?: string; error?: string } | null;
     if (!res.ok || !answer?.sdp) throw new Error(answer?.error ?? "The conversation didn't start");
+    by = answer.by ?? by;
+    id = answer.id ?? "";
     await peer.setRemoteDescription({ type: "answer", sdp: answer.sdp });
     const late = setTimeout(() => refused(new Error("OpenAI can't be reached from this device: its network may block calls")), 15_000);
     await ready.finally(() => clearTimeout(late));
@@ -154,6 +170,6 @@ export async function openLive(sound: AudioContext, ask: (text: string, before: 
       if (bye && now - last > 2500) end("bye");
       else if (!jobs && now - last > silence) end("silence");
     }, 100);
-    return { end: () => end(), tell: content => send({ type: "session.commentary.append", delegation_id: null, content }), mute: is => { muted = is; for (const t of mic.getAudioTracks()) t.enabled = !is; } };
+    return { end: () => end(), tell: content => say(null, content), mute: is => { muted = is; for (const t of mic.getAudioTracks()) t.enabled = !is; } };
   } catch (err) { shut(); peer.close(); throw err; }
 }

@@ -43,8 +43,9 @@ export type HomePodConfig = { method: "local"; discover: boolean; hosts: string[
 
 // Anthropic, OpenAI: the sign-in as Claude Code or Codex wrote it (ai-program.ts), whose it is and its end, and what is used.
 // models, usage: what the account could use, and had used, at the last check, so that its page has them at once.
+// talks: ChatGPT: false: conversations don't use its voice. patience: how long they listen, while no voice integration says so
 // backup: Claude's token for when the sign-in is over (claude-code.ts), and its end
-export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[]; usage?: AiUsage };
+export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[]; usage?: AiUsage; talks?: boolean; patience?: number };
 
 // ElevenLabs: the voice ("": none), the language ("": any) and who thinks ("": the first account). voices, usage: as of the last check
 export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string; language: string; patience?: number; answers?: string; voices?: { value: string; label: string; sample?: string }[]; usage?: SpeechUsage };

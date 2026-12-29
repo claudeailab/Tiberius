@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { saveMemory } from "@/components/ai/MemoryPage";
 import type { Line } from "@/components/voice/live";
 import { ConversationBar, ConversationButton, useConversation, type Spoken } from "@/components/voice/Conversation";
-import { Dictate, LISTENING, added } from "@/components/voice/Dictate";
+import { Dictate, LISTENING } from "@/components/voice/Dictate";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Markdown } from "@/components/ui/markdown";
@@ -198,7 +198,7 @@ function MessageBox({ ask, before, stop, busy, pictures, className, children }: 
       <div className="flex items-center gap-1">
         <Button type="button" size="icon" variant="ghost" onClick={() => picker.current?.click()} aria-label={pictures ? "Add a picture or a file" : "Add a file"} title={pictures ? "Add a picture or a file" : "Add a file"} className={round}><Paperclip className="h-4 w-4" /></Button>
         <div className="min-w-0 flex-1">{children}</div>
-        <Dictate onListening={setListening} onWords={words => setText(t => added(t, words, MAX_MESSAGE))} className={round} />
+        <Dictate text={text} onText={setText} most={MAX_MESSAGE} onListening={setListening} className={round} />
         {!busy && <ConversationButton talk={talk} className={round} />}
         {busy
           ? <Button type="button" size="icon" variant="outline" onClick={stop} aria-label="Stop" className={round}><Square className="h-3.5 w-3.5" /></Button>

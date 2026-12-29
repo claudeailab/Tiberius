@@ -10,7 +10,7 @@ OpenAI Voice holds the conversation, with OpenAI's voice model GPT-Live. What yo
 
 You need:
 
-- An [OpenAI API account](https://platform.openai.com/signup) with credit. It is paid by use, and is separate from a ChatGPT plan: OpenAI offers no speech for other apps in a plan.
+- An [OpenAI API account](https://platform.openai.com/signup) with credit. It is paid by use, and is separate from a ChatGPT plan. With a paid ChatGPT plan you don't need it for conversations: they can use [ChatGPT's own voice](../openai/#conversations).
 - [Claude](../anthropic/) or [ChatGPT](../openai/) connected.
 - The iPhone app, or Tiberius open at its [HTTPS address](../../guides/https/).
 
@@ -49,7 +49,7 @@ Then run `docker compose up -d`.
 </TabItem>
 </Tabs>
 
-If ElevenLabs is connected too, OpenAI Voice is used. You can remove ElevenLabs.
+If ElevenLabs is connected too, OpenAI Voice is used. You can remove ElevenLabs. Conversations use your ChatGPT plan first, if it can: turn off **Conversations** on OpenAI's page to use OpenAI Voice.
 
 ## Talk
 
@@ -76,14 +76,15 @@ OpenAI's prices, taken from your credit:
 | | |
 |:--|:--|
 | A conversation | about $0.05 a minute, also while nobody speaks |
-| Dictation, and what is said to a speaker | about $0.0045 a minute |
+| Dictation, with the words while you speak | about $0.017 a minute |
+| What is said to a speaker | about $0.0045 a minute |
 | Reading aloud on a speaker | $20 for a million sound tokens |
 
 [Usage](https://platform.openai.com/usage) shows what was used. You can set a limit under **Limits** there.
 
 ## What leaves your home
 
-In a conversation, your device sends the sound of your microphone directly to OpenAI, while the conversation lasts. The names of your devices go along, so that they are understood. What you said, what it remembers and how your home is now go to Claude or ChatGPT.
+In a conversation, and while you dictate, your device sends the sound of your microphone directly to OpenAI. The names of your devices go along, so that they are understood. What you said, what it remembers and how your home is now go to Claude or ChatGPT.
 
 ## If something is wrong
 

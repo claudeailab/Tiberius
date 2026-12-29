@@ -5,10 +5,10 @@ import type { Integration, OpenAiVoiceSettings } from "./store";
 
 // OpenAI's voices: ears and a voice (speech.ts), and a conversation as in ChatGPT (GPT-Live), which is heard and spoken at the
 // same time. It talks; what is asked for is done by the AI of the chat (voice/live.ts). It needs an API key, which is paid by
-// use: a ChatGPT plan (the OpenAI integration) has no speech for other apps
+// use. A ChatGPT plan has the same conversation, through Codex (codex.ts), but reads and writes nothing for other apps
 
 const API = "https://api.openai.com/v1";
-const HEARS = "gpt-transcribe", TALKS = "gpt-live-1.2";
+const HEARS = "gpt-transcribe", WRITES = "gpt-live-transcribe", TALKS = "gpt-live-1.2";
 const SPEAKS = "gpt-realtime-2.1-mini";   // reads aloud: OpenAI ends its models made for only that in January 2027
 const RATE = 24_000;                      // of the sound it gives
 
@@ -53,6 +53,16 @@ export async function hear(i: OpenAiVoice, sound: Blob, names: string[], signal?
   for (const name of hints(names)) form.append("keywords[]", name);
   const { text } = await (await call(i, "/audio/transcriptions", { method: "POST", body: form }, signal)).json() as { text?: string };
   return (text ?? "").trim();
+}
+
+// Writes down what is said while it is said: what a page needs to send the microphone's sound there itself, for a minute
+export async function writer(i: OpenAiVoice, names: string[]): Promise<{ url: string; protocols: string[] }> {
+  const { language } = i.config, res = await call(i, "/realtime/client_secrets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: { type: "transcription", audio: { input: {
+    format: { type: "audio/pcm", rate: RATE }, turn_detection: null,
+    transcription: { model: WRITES, ...(language ? { languages: [language === "fil" ? "tl" : language] } : {}), keywords: hints(names) },
+  } } } }) });
+  const { value } = await res.json() as { value: string };
+  return { url: `${API.replace("https", "wss")}/realtime?intent=transcription`, protocols: ["realtime", `openai-insecure-api-key.${value}`] };
 }
 
 // Plain sound, 24 kHz
