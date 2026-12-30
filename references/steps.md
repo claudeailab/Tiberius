@@ -1943,3 +1943,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - SMS.to added from the variables kept the status it was created with, `pending`, for ever: it has no devices, so the hub never reads it, and its page read the account without saving how that went. **An integration without devices needs its own check at the start**, and a page that reads a service passes the result on as the status.
 - Test an integration from the variables by its page and its status, not only by what it can do.
 - A service's account may be shared with other programs. Its list isn't Tiberius's: keep what Tiberius did itself, and ask the service only about that.
+
+### Country list, and checks of everything (v0.1.317)
+
+- `Intl.Locale.getTimeZones()` gives a country's timezones, so a timezone gives the country without a table. Compare canonical names too ("Asia/Kolkata" is "Asia/Calcutta"), and expect browsers without it.
+- `libphonenumber-js/min` knows prefixes, lengths and the 0 that is dropped (not in Italy): never write such rules by hand.
+- When one thing isn't checked, look at all of its kind: ElevenLabs and OpenAI Voice had the same gap as SMS.to.

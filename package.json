@@ -1,6 +1,6 @@
 {
   "name": "app",
-  "version": "0.1.316",
+  "version": "0.1.317",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -36,6 +36,7 @@
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.3",
     "leaflet": "^1.9.4",
+    "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.47.0",
     "marked": "^18.4.2",
     "mpegts.js": "^1.8.2",

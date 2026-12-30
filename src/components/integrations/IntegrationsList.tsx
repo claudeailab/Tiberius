@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Plus, PlugZap, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -33,6 +33,8 @@ async function checkOne(id: number): Promise<IntegrationDevices | null> {
   return res?.ok ? res.json() : null;
 }
 
+const RECENT = 5 * 60_000;   // checked in the last minutes: good enough
+
 // The state of several together: what is wrong shows first
 const together = (list: IntegrationSummary[]) => (["error", "pending"] as const).find(s => list.some(i => i.status === s)) ?? "connected";
 
@@ -53,14 +55,22 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
     setCheckingAll(false);
   }
 
+  // Opened: what isn't followed all the time (AI, voice, text messages) is checked, unless it just was. One after the other, without a word
+  const opened = useEffectEvent(async (gone: () => boolean) => {
+    for (const i of integrations.filter(i => isDeviceless(i.provider) && i.provider !== "companion" && !(isAi(i.provider) && !i.signedIn) && !(i.checkedAt && Date.now() - Date.parse(i.checkedAt) < RECENT))) if (!gone()) await read(i.id);
+  });
+  useEffect(() => { let gone = false; void opened(() => gone); return () => { gone = true; }; }, []);
+
+  async function read(id: number) {
+    setChecking(s => new Set([...s, id]));
+    const r = await checkOne(id);
+    if (r) setIntegrations(list => list.map(i => i.id === id ? { ...r.integration, ...(r.devices.length === 1 ? { onlyDevice: r.devices[0].id } : {}) } : i));
+    setChecking(s => { const n = new Set(s); n.delete(id); return n; });
+    return { id, r };
+  }
+
   async function check(ids: number[]) {
-    setChecking(s => new Set([...s, ...ids]));
-    const results = await Promise.all(ids.map(async id => {
-      const r = await checkOne(id);
-      if (r) setIntegrations(list => list.map(i => i.id === id ? { ...r.integration, ...(r.devices.length === 1 ? { onlyDevice: r.devices[0].id } : {}) } : i));
-      setChecking(s => { const n = new Set(s); n.delete(id); return n; });
-      return { id, r };
-    }));
+    const results = await Promise.all(ids.map(read));
     const name = (id: number) => integrations.find(i => i.id === id)?.name ?? "Integration";
     if (ids.length === 1) {
       const { id, r } = results[0];

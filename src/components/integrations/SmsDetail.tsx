@@ -10,7 +10,7 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { Pack } from "@/components/Pack";
 import { IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { Field } from "@/components/integrations/IntegrationForm";
-import { SmsCount, SmsTo } from "@/components/integrations/SmsTo";
+import { PhoneInput, SmsCount, SmsTo } from "@/components/integrations/SmsTo";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { newRequestId } from "@/lib/integrations/rest-types";
-import { PHONE, SMS_LONGEST, cleanPhone, smsState, type SmsInfo, type SmsPerson } from "@/lib/integrations/sms-types";
+import { SMS_LONGEST, smsState, type SmsInfo, type SmsPerson } from "@/lib/integrations/sms-types";
 import { ANY_AI, type IntegrationSummary } from "@/lib/integrations/types";
 import { pageTitle } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
@@ -28,11 +28,11 @@ const card = "ui-card flex min-w-0 flex-col gap-3 rounded-xl border border-edge 
 const TONES = { good: "text-success", wait: "text-muted-foreground", bad: "text-destructive" };
 
 function PersonDialog({ person, onSave, onClose }: { person?: SmsPerson; onSave: (p: SmsPerson) => Promise<boolean>; onClose: () => void }) {
-  const [name, setName] = useState(person?.name ?? ""), [number, setNumber] = useState(person?.number ?? ""), [busy, setBusy] = useState(false);
-  const good = PHONE.test(cleanPhone(number));
+  const [name, setName] = useState(person?.name ?? ""), [number, setNumber] = useState<string | null>(person?.number ?? null), [busy, setBusy] = useState(false);
   async function save() {
+    if (!number) return;
     setBusy(true);
-    const done = await onSave({ id: person?.id ?? newRequestId(), name: name.trim(), number: cleanPhone(number) });
+    const done = await onSave({ id: person?.id ?? newRequestId(), name: name.trim(), number });
     setBusy(false);
     if (done) onClose();
   }
@@ -42,8 +42,8 @@ function PersonDialog({ person, onSave, onClose }: { person?: SmsPerson; onSave:
         <DialogHeader><DialogTitle>{person ? `Edit ${person.name}` : "Add Person"}</DialogTitle><DialogDescription>Then flows, and the AI, know them by name.</DialogDescription></DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void save(); }}>
           <Field label="Name"><Input value={name} maxLength={100} onChange={e => setName(e.target.value)} autoComplete="off" /></Field>
-          <Field label="Mobile number" hint="With + and the country code."><Input type="tel" inputMode="tel" value={number} maxLength={30} onChange={e => setNumber(e.target.value)} autoComplete="off" placeholder="+44 7700 900123" /></Field>
-          <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy} disabled={!name.trim() || !good}>Save</Button></DialogFooter>
+          <div className="flex flex-col gap-1.5"><span className="text-sm font-medium">Mobile number</span><PhoneInput label="Mobile number" value={person?.number} onChange={setNumber} /></div>
+          <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy} disabled={!name.trim() || !number}>Save</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

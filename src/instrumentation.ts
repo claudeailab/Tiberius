@@ -696,10 +696,13 @@ export async function register() {
     const checkSpotify = () => { import("./lib/integrations/spotify-expiry").then(m => m.remindSpotify()).catch(err => console.error("[spotify] reminder:", err)); };
     setTimeout(checkSpotify, 60_000);
     setInterval(checkSpotify, MS_PER_DAY);
-    // Claude and ChatGPT: a sign-in that isn't renewed for a month ends
-    const keepAi = () => { import("./lib/integrations/ai").then(m => m.keepAiSignedIn()).catch(err => console.error("[ai] not renewed:", err)); };
-    setTimeout(keepAi, 60_000);
-    setInterval(keepAi, MS_PER_DAY);
+    // The integrations without devices: voice and text messages now and every hour, the AIs in a minute and every day (a
+    // sign-in of Claude or ChatGPT that isn't renewed for a month ends). The hub checks all others
+    const checkServices = (ais: boolean) => { import("./lib/integrations").then(m => m.checkServices(ais)).catch(err => console.error("[integrations] not checked:", err)); };
+    setTimeout(() => checkServices(false), 5000);
+    setInterval(() => checkServices(false), MS_PER_DAY / 24);
+    setTimeout(() => checkServices(true), 60_000);
+    setInterval(() => checkServices(true), MS_PER_DAY);
     // Entra ID groups: who is in them now
     const syncEntra = () => { import("./lib/entra-groups").then(m => m.syncEntraGroups()).catch(err => console.error("[entra] groups not read:", err instanceof Error ? err.message : err)); };
     setTimeout(syncEntra, 60_000);

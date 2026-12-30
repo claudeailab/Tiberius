@@ -83,11 +83,6 @@ async function check(i: Sms): Promise<{ balance: string | null; result: Integrat
   }
 }
 
-// At the start: added from the variables, nobody has checked it yet
-export async function checkSms() {
-  for (const i of (await listIntegrations()).filter(isSms)) await loadSms(i);
-}
-
 // Its page: who can be chosen, what is left, and the last messages Tiberius sent. Other programs may send with the same account
 // too: theirs are never shown or kept. Reading is a check too: what it says is how it is
 export async function smsInfo(i: Sms): Promise<SmsInfo> {

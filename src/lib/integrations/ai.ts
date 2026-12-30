@@ -140,11 +140,6 @@ export async function loadAi(i: AiIntegration): Promise<IntegrationDevices> {
   }
 }
 
-// Once a day: each program renews its sign-in when it is time, and one that is over is noticed
-export async function keepAiSignedIn() {
-  for (const i of await listIntegrations()) if (isAiIntegration(i) && isSignedIn(i.config)) await loadAi(i);
-}
-
 // ---- Which account answers where, for everyone ----
 
 // Chosen in the menu of each chat; the others have the account that was connected first

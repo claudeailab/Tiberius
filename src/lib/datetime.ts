@@ -27,6 +27,9 @@ function parts(value: Date | string, timezone: string) {
 
 // The browser's own timezone name (information about a phone, never used to show a time)
 export const browserTimezone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+// A timezone has several names ("Asia/Calcutta"): the one it is known by
+export const canonicalZone = (zone: string) => { try { return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone; } catch { return zone; } };
+
 export const isTimezone = (name: string) => { try { new Intl.DateTimeFormat("en-US", { timeZone: name }); return true; } catch { return false; } };
 
 const pad = (n: number) => String(n).padStart(2, "0");

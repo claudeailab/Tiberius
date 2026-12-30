@@ -21,9 +21,10 @@ const FEW = 5;                                     // so many are seen at once: 
 const AROUND = 3.5;                                // rem: the search
 const EDGE = 8, GAP = 4;                           // px to the window's edge, and to the field
 
-// Every list of a flow's card: from A to Z, with a search, under titles where it has groups. other: a last row for what isn't listed
-export function PickMenu<T extends string | number>({ label, items, value, onChange, placeholder, lastGroup, other, empty = "Nothing here" }: {
+// Every list of a flow's card, and of countries: from A to Z, with a search, under titles where it has groups. other: a last row for what isn't listed
+export function PickMenu<T extends string | number>({ label, items, value, onChange, placeholder, shown, lastGroup, other, empty = "Nothing here" }: {
   label: string; items: PickItem<T>[]; value: T | undefined; onChange: (v: T) => void; placeholder: string;
+  shown?: string;            // in the field, for the chosen one: where there is no room for its name
   lastGroup?: string; other?: { label: string; typed?: string; onChoose: (typed: string) => void }; empty?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -80,7 +81,7 @@ export function PickMenu<T extends string | number>({ label, items, value, onCha
     <Popover.Root open={open} onOpenChange={show} modal>
       <Popover.Trigger asChild>
         <button ref={trigger} type="button" role="combobox" aria-label={label} aria-expanded={open} aria-haspopup="listbox" aria-controls={id} className="ui-input flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-1 text-left text-sm shadow-xs transition-[color,box-shadow,border-color] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25">
-          <span className={cn("min-w-0 wrap-break-word", !now && "text-muted-foreground")}>{now ? `${now.label}${now.note ? ` · ${now.note}` : ""}` : placeholder}</span>
+          <span className={cn("min-w-0 wrap-break-word", !now && "text-muted-foreground")}>{now ? shown ?? `${now.label}${now.note ? ` · ${now.note}` : ""}` : placeholder}</span>
           <ChevronDown aria-hidden className="h-4 w-4 shrink-0 opacity-50" />
         </button>
       </Popover.Trigger>

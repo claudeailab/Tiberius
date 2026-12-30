@@ -23,7 +23,6 @@ import { watchUnifi } from "./unifi";
 import { watchWeather } from "./weather";
 import { keepCamerasReady } from "./camera-ready";
 import { startCompanion } from "@/lib/companion/server";
-import { checkSms } from "./smsto";
 import { isDeviceless } from "./types";
 
 // Started once from instrumentation: the device hub with each platform's push connections, and what listens to it
@@ -66,7 +65,6 @@ export async function startDeviceHub() {
   await dropYouTubeMusic();
   await joinCameras().catch(err => console.error(`[integration:rtsp] cameras not brought together: ${describeError(err)}`));
   await applyVariables().catch(err => console.error(`[variables] not applied: ${describeError(err)}`));
-  void checkSms().catch(err => console.error(`[integration:smsto] not checked: ${describeError(err)}`));   // it has no devices: the hub never reads it
   configureHub(read, sourcesFor);
   await keepLastStates().catch(err => console.error(`[hub] last states not read: ${describeError(err)}`));
   // Device history: each change, as it happens

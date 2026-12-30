@@ -15,7 +15,7 @@ import { listMqttDevices, mqttAction } from "./mqtt";
 import { listUnifiDevices, unifiAction } from "./unifi";
 import { isRest, listRest, restAction } from "./rest";
 import { isSms, loadSms } from "./smsto";
-import { isAiIntegration, loadAi } from "./ai";
+import { isAiIntegration, isSignedIn, loadAi } from "./ai";
 import { isEars, loadSpeech } from "./speech";
 import { keepReports, reportOf } from "./coverage";
 import { whileReading } from "./answers";
@@ -30,6 +30,12 @@ import { asCommand } from "./again";
 import { shared } from "@/lib/shared";
 
 // One entry point per job, whatever the platform
+
+// What has no devices is never read by the hub: these are checked here. The AIs by themselves, as each starts its maker's
+// program, which also renews a sign-in when it is time. Companion says itself when it is there
+export async function checkServices(ais: boolean) {
+  for (const i of await listIntegrations()) if (ais ? isAiIntegration(i) && isSignedIn(i.config) : isEars(i) || isSms(i)) await loadDevices(i);
+}
 
 // An integration that can't be checked yet (Shelly before its first sign-in) stays "Not connected", not "Error"
 class NotConnected extends Error {}
