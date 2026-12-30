@@ -450,7 +450,7 @@ export async function register() {
         KEY \`webapp_dashboard_images_dashboard\` (\`dashboard_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       // Everyone had one chat, kept by the person's id: it is the first of theirs (v0.1.310)
-      "INSERT INTO `webapp_chats` (`id`, `code`, `user_id`, `name`, `named`) SELECT t.`target_id`, LEFT(MD5(CONCAT(UUID(), RAND(), t.`target_id`)), 8), t.`target_id`, COALESCE(NULLIF(TRIM(LEFT(REPLACE(IF(JSON_VALID(t.`messages`), JSON_UNQUOTE(JSON_EXTRACT(t.`messages`, '$[0].text')), ''), CHAR(10), ' '), 60)), ''), 'Chat'), 0 FROM `webapp_ai_talks` t JOIN `webapp_users` u ON u.`id` = t.`target_id` WHERE t.`kind` = 'chat' AND NOT EXISTS (SELECT 1 FROM `webapp_chats`)",
+      "INSERT INTO `webapp_chats` (`id`, `code`, `user_id`, `name`, `named`) SELECT t.`target_id`, LEFT(SHA2(CONCAT(UUID(), RAND(), t.`target_id`), 256), 8), t.`target_id`, COALESCE(NULLIF(TRIM(LEFT(REPLACE(IF(JSON_VALID(t.`messages`), JSON_UNQUOTE(JSON_EXTRACT(t.`messages`, '$[0].text')), ''), CHAR(10), ' '), 60)), ''), 'Chat'), 0 FROM `webapp_ai_talks` t JOIN `webapp_users` u ON u.`id` = t.`target_id` WHERE t.`kind` = 'chat' AND NOT EXISTS (SELECT 1 FROM `webapp_chats`)",
       // The default groups' own descriptions only repeated what they open, which their rows show (v0.1.191)
       "UPDATE `webapp_permission_groups` SET `description` = NULL WHERE `description` IN ('Access to the admin area', 'Access to the user area')",
       // The AI settings of the System section, keys included (removed in v0.1.187)

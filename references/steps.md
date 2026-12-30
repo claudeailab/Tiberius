@@ -1927,3 +1927,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - **Instructions the user can read** stay true only if the page shows the constants themselves, and a test looks for texts to an AI in files the page doesn't know.
 - A test that imports `src/lib` can now reach `.tsx` (`tests/setup.mjs`).
 - A replacement over the docs ("Claude or ChatGPT") also hits sentences about plans and sign-ins, which aren't true for a maker with a key: read each line afterwards.
+
+## v0.1.313: it didn't start on MySQL 9.6 and later
+
+- "FUNCTION tiberius.MD5 does not exist": MySQL 9.6 moved `MD5()` and `SHA1()` out of the server, into a component nobody has installed. The statement that moved everyone's chat (v0.1.310) used it, so Tiberius restarted for ever. Now `SHA2()`, which MySQL and MariaDB both have; `tests/database.test.ts` refuses the other two.
+- The test database is MariaDB: **a new or changed statement in `src/instrumentation.ts` is also started on the newest MySQL** (`mysql:9`), on an empty database, on one with the older version's rows, and a second time. Without Docker, the image's layers can be unpacked and `mysqld` started with the image's own `ld-linux`.
