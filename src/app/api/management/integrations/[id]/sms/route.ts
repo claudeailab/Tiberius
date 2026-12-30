@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const find = async (ctx: Ctx) => { const i = await getIntegration(Number((await ctx.params).id) || 0); return i && isSms(i) ? i : null; };
 const none = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
-// SMS.to: the people a text message can go to, what is left of the credit, and the account's last messages with how far each is
+// SMS.to: the people a text message can go to, what is left of the credit, and the last messages Tiberius sent, with how far each is
 export async function GET(_req: NextRequest, ctx: Ctx) {
   await requireAccess("integrations:edit");
   const i = await find(ctx);

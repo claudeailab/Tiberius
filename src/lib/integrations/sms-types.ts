@@ -1,5 +1,6 @@
 // Shared by the server and the pages (no Node imports): text messages through SMS.to
 import { z } from "zod";
+import type { IntegrationSummary } from "./types";
 
 export const PHONE = /^\+[1-9]\d{6,14}$/;
 export const cleanPhone = (text: string) => text.replace(/[\s().-]/g, "").replace(/^00/, "+");
@@ -14,7 +15,7 @@ export const smsTo = z.array(z.string().regex(/^(p:[a-z0-9]{6,12}|\+[1-9]\d{6,14
 export const smsInput = z.object({ to: smsTo, message: z.string().trim().min(1, "Write the message").max(SMS_LONGEST) });
 
 export interface SmsSent { id: string; to: string; name?: string; message: string; status: string; at: string }
-export interface SmsInfo { people: SmsPerson[]; balance: string | null; sent: SmsSent[]; error?: string }
+export interface SmsInfo { people: SmsPerson[]; balance: string | null; sent: SmsSent[]; error?: string; integration: IntegrationSummary }
 
 // How many messages it is paid as: 160 characters, or 70 with letters outside the GSM alphabet; long ones are cut into smaller parts
 const GSM = /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[~\]|€]*$/, DOUBLE = /[\^{}\\[~\]|€]/g;
@@ -28,4 +29,6 @@ export const SMS_STATES: Record<string, { label: string; tone: "good" | "wait" |
   DELIVERED: { label: "Delivered", tone: "good" }, SENT: { label: "Sent", tone: "wait" }, SCHEDULED: { label: "Scheduled", tone: "wait" }, EXPIRED: { label: "Not confirmed", tone: "wait" },
   FAILED: { label: "Failed", tone: "bad" }, REJECTED: { label: "Refused: check the number", tone: "bad" }, NO_FUNDS: { label: "No credit", tone: "bad" }, UNSUBSCRIBED: { label: "They opted out", tone: "bad" },
 };
+// SMS.to may still say something else about it
+export const stillOnItsWay = (s: string) => !["DELIVERED", "FAILED", "REJECTED", "NO_FUNDS", "UNSUBSCRIBED", "EXPIRED"].includes(s.toUpperCase());
 export const smsState = (s: string) => SMS_STATES[s.toUpperCase()] ?? { label: "On its way", tone: "wait" as const };

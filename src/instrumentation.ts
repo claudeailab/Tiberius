@@ -300,6 +300,17 @@ export async function register() {
         PRIMARY KEY (\`id\`),
         KEY \`webapp_voice_talks_speaker\` (\`speaker\`, \`id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_sms_sent\` (
+        \`id\` int NOT NULL AUTO_INCREMENT,
+        \`integration_id\` int NOT NULL,
+        \`ref\` varchar(100) NOT NULL,
+        \`number\` varchar(20) NOT NULL,
+        \`message\` text NOT NULL,
+        \`status\` varchar(30) NOT NULL,
+        \`sent_at\` timestamp NOT NULL,
+        PRIMARY KEY (\`id\`),
+        KEY \`webapp_sms_sent_integration\` (\`integration_id\`, \`id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_user_homes\` (
         \`user_id\` int NOT NULL,
         \`dashboard_id\` int NOT NULL,
@@ -677,8 +688,8 @@ export async function register() {
     const cleanSessions = () => { import("./lib/auth").then(m => m.deleteEndedSessions()).catch(err => console.error("[auth] ended sessions not deleted:", err)); };
     setTimeout(cleanSessions, 60_000);
     setInterval(cleanSessions, MS_PER_DAY);
-    // The audit log: a year of it. The devices' history: 90 days
-    const cleanLogs = () => { Promise.all([import("./lib/audit").then(m => m.deleteOldAudit()), import("./lib/integrations/history").then(m => m.deleteOldEvents())]).catch(err => console.error("[db] old entries not deleted:", err)); };
+    // The audit log: a year of it. The devices' history and the text messages sent: 90 days
+    const cleanLogs = () => { Promise.all([import("./lib/audit").then(m => m.deleteOldAudit()), import("./lib/integrations/history").then(m => m.deleteOldEvents()), import("./lib/integrations/smsto").then(m => m.deleteOldSms())]).catch(err => console.error("[db] old entries not deleted:", err)); };
     setTimeout(cleanLogs, 90_000);
     setInterval(cleanLogs, MS_PER_DAY);
     // Spotify: its sign-ins end after 180 days

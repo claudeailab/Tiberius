@@ -1937,3 +1937,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - SMS.to's reference is a Postman page without text in its HTML: read it as JSON from `developers.sms.to/api/collections/<ownerId>/<publishedId>` (both are in the page's `meta`). `expires` is in minutes, not seconds.
 - A new variable changes the fingerprint in `from-env.ts`, which would apply everyone's variables again over what they changed in Tiberius: give the new fields only when they are set.
+
+### "Not connected" beside a balance (v0.1.316)
+
+- SMS.to added from the variables kept the status it was created with, `pending`, for ever: it has no devices, so the hub never reads it, and its page read the account without saving how that went. **An integration without devices needs its own check at the start**, and a page that reads a service passes the result on as the status.
+- Test an integration from the variables by its page and its status, not only by what it can do.
+- A service's account may be shared with other programs. Its list isn't Tiberius's: keep what Tiberius did itself, and ask the service only about that.

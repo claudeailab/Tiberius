@@ -251,6 +251,17 @@ export const voice_talks = mysqlTable("webapp_voice_talks", {
   at: timestamp("at").notNull(),
 }, t => [index("webapp_voice_talks_speaker").on(t.speaker, t.id)]);
 
+// The text messages Tiberius sent through SMS.to, one row for each number: its page shows these, never the account's others
+export const sms_sent = mysqlTable("webapp_sms_sent", {
+  id: int("id").autoincrement().primaryKey(),
+  integrationId: int("integration_id").notNull(),
+  ref: varchar("ref", { length: 100 }).notNull(),            // SMS.to's id of the message, or of the campaign it makes for several numbers
+  number: varchar("number", { length: 20 }).notNull(),
+  message: text("message").notNull(),
+  status: varchar("status", { length: 30 }).notNull(),       // SMS.to's word, as it was asked last ("": not yet)
+  sentAt: timestamp("sent_at").notNull(),
+}, t => [index("webapp_sms_sent_integration").on(t.integrationId, t.id)]);
+
 // A dashboard's number, for its address (/kiosk/1)
 export const dashboard_numbers = mysqlTable("webapp_dashboard_numbers", {
   dashboardId: int("dashboard_id").primaryKey(),

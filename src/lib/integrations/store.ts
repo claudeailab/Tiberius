@@ -194,6 +194,7 @@ export async function deleteIntegration(id: number) {
   await forgetIntegration(id);
   await (await import("@/lib/voice/memory")).forgetSpeakers(id);
   await forgetLinks(id);
+  if (gone?.config.provider === "smsto") await (await import("./smsto")).forgetSms(id);
   await (await import("./last-states")).forgetLastStates(id);
   await (await import("./camera-ready")).forgetReady(id);
   await forgetIntegrationAreas([id]);

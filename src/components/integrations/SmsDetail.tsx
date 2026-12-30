@@ -65,14 +65,13 @@ export function SmsDetail({ initial, saved }: { initial: IntegrationSummary; sav
   useEffect(() => {
     if (!edit) return;
     let gone = false;
-    void fetch(at).then(r => r.ok ? r.json() : null).then((x: SmsInfo | null) => { if (!gone && x) setInfo(x); }).catch(() => {});
+    void fetch(at).then(r => r.ok ? r.json() : null).then((x: SmsInfo | null) => { if (!gone && x) { setInfo(x); setI(x.integration); } }).catch(() => {});
     return () => { gone = true; };
   }, [at, edit]);
   async function read() {
     setBusy("read");
-    const [res, checked] = await Promise.all([fetch(at).catch(() => null), fetch(`/api/management/integrations/${i.id}/devices`).then(r => r.ok ? r.json() as Promise<{ integration: IntegrationSummary }> : null).catch(() => null)]);
-    if (res?.ok) setInfo(await res.json() as SmsInfo); else failed("Couldn't read the messages");
-    if (checked) setI(checked.integration);
+    const res = await fetch(at).catch(() => null), x = res?.ok ? await res.json() as SmsInfo : null;
+    if (x) { setInfo(x); setI(x.integration); } else failed("Couldn't read SMS.to");
     setBusy(null);
   }
 
@@ -119,9 +118,9 @@ export function SmsDetail({ initial, saved }: { initial: IntegrationSummary; sav
         ) : <p className="text-sm text-muted-foreground">Save a name and number once. Then choose them in flows, or say &ldquo;text Alex that dinner is ready&rdquo;, with {ANY_AI} connected.</p>}
       </div>
     ) },
-    ...(edit && info && !info.error ? [{ key: "sent", node: (
+    ...(edit && info ? [{ key: "sent", node: (
       <div className={card}>
-        <h2 className={heading}>Last messages</h2>
+        <h2 className={heading}>Sent by Tiberius</h2>
         {info.sent.length ? (
           <ul className="divide-y">
             {info.sent.map(m => { const s = smsState(m.status); return (
@@ -131,7 +130,7 @@ export function SmsDetail({ initial, saved }: { initial: IntegrationSummary; sav
               </li>
             ); })}
           </ul>
-        ) : <p className="text-sm text-muted-foreground">Nothing was sent yet</p>}
+        ) : <p className="text-sm text-muted-foreground">Nothing was sent yet. Messages your SMS.to account sends from elsewhere aren&apos;t shown.</p>}
       </div>
     ) }] : []),
   ];

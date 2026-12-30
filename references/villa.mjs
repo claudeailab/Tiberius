@@ -52,7 +52,7 @@ export const ON_VILLA = [
 export const answerServices = async page => {
   const ago = m => new Date(Date.now() - m * 6e4).toISOString(), people = [["alex0001", "Alex", "+447700900123"], ["avery001", "Avery", "+447700900456"], ["casey001", "Casey", "+447700900789"]].map(([id, name, number]) => ({ id, name, number }));
   const sent = [["Alex", "+447700900123", "The backup is 12 GB", "DELIVERED", 9], ["Avery", "+447700900456", "The garage door is still open", "DELIVERED", 95], ["Casey", "+447700900789", "Water leak in the Basement", "DELIVERED", 1500], ["", "+447700900321", "The parcel is at the back door", "SENT", 1700]].map(([name, to, message, status, m], n) => ({ id: `s${n}`, name: name || undefined, to, message, status, at: ago(m) }));
-  await page.route(/\/api\/management\/integrations\/\d+\/sms$/, r => r.fulfill({ json: { people, balance: "12.40 EUR", sent } }));
+  await page.route(/\/api\/management\/integrations\/\d+\/sms$/, async r => { const { integration } = await page.request.get(r.request().url().replace(/\/sms$/, "")).then(x => x.json()); r.fulfill({ json: { people, balance: "12.40 EUR", sent, integration: { ...integration, status: "connected" } } }); });
   const last = { start001: { at: ago(9), ok: true, says: "Answered 202" }, state001: { at: ago(2), ok: true, says: "Answered 200" }, clean001: { at: ago(2900), ok: true, says: "Answered 204" } };
   await page.route(/\/api\/management\/integrations\/\d+\/requests$/, async r => { const now = await r.fetch({ method: "GET" }).then(x => x.json()); r.fulfill({ json: r.request().method() === "POST" ? { ok: true, status: 200 } : { ...now, last } }); });
 };

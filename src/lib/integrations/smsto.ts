@@ -1,7 +1,10 @@
+import { desc, eq, lt } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { sms_sent } from "@/lib/db/schema";
 import { describeError } from "@/lib/errors";
 import { shared } from "@/lib/shared";
 import { logProblem } from "./log";
-import { PHONE, type SmsInfo, type SmsSent } from "./sms-types";
+import { PHONE, stillOnItsWay, type SmsInfo } from "./sms-types";
 import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type Integration, type SmsConfig } from "./store";
 import type { IntegrationDevices } from "./types";
 
@@ -65,33 +68,55 @@ const balanceOf = async (c: SmsConfig) => {
 };
 
 // The connection check
-export async function loadSms(i: Sms): Promise<IntegrationDevices> {
+export const loadSms = async (i: Sms): Promise<IntegrationDevices> => (await check(i)).result;
+async function check(i: Sms): Promise<{ balance: string | null; result: IntegrationDevices }> {
   try {
     const balance = await balanceOf(i.config), message = balance ? `${balance} left` : "Ready to send";
     logProblem(`${i.id}`, "", null);
     await setIntegrationStatus(i.id, "connected", message);
-    return { integration: summarize({ ...i, status: "connected", statusMessage: message, checkedAt: new Date() }), devices: [] };
+    return { balance, result: { integration: summarize({ ...i, status: "connected", statusMessage: message, checkedAt: new Date() }), devices: [] } };
   } catch (err) {
     const message = describeError(err);
     logProblem(`${i.id}`, `[integration:smsto] ${i.name}`, message);
     await setIntegrationStatus(i.id, "error", message);
-    return { integration: summarize({ ...i, status: "error", statusMessage: message, checkedAt: new Date() }), devices: [], error: message };
+    return { balance: null, result: { integration: summarize({ ...i, status: "error", statusMessage: message, checkedAt: new Date() }), devices: [], error: message } };
   }
 }
 
-// Its page: who can be chosen, what is left, and the account's last messages
-export async function smsInfo(i: Sms): Promise<SmsInfo> {
-  const { people } = i.config;
-  try {
-    const [balance, list] = await Promise.all([balanceOf(i.config), call(i.config, `${API}/v2/messages?limit=15&order_by=created_at&order_direction=desc`)]);
-    const text = (v: unknown) => typeof v === "string" ? v : "";
-    const sent = (Array.isArray(list.data) ? list.data as Json[] : []).filter(m => !m.type || m.type === "sms").map((m): SmsSent => {
-      const to = text(m.to), when = new Date(`${text(m.sent_at) || text(m.created_at)}`.replace(" ", "T").replace(/(\d)$/, "$1Z"));   // in UTC, without saying so
-      return { id: text(m.id), to, name: people.find(p => p.number === to)?.name, message: text(m.message), status: text(m.status), at: isNaN(when.getTime()) ? "" : when.toISOString() };
-    });
-    return { people, balance, sent };
-  } catch (err) { return { people, balance: null, sent: [], error: describeError(err) }; }
+// At the start: added from the variables, nobody has checked it yet
+export async function checkSms() {
+  for (const i of (await listIntegrations()).filter(isSms)) await loadSms(i);
 }
+
+// Its page: who can be chosen, what is left, and the last messages Tiberius sent. Other programs may send with the same account
+// too: theirs are never shown or kept. Reading is a check too: what it says is how it is
+export async function smsInfo(i: Sms): Promise<SmsInfo> {
+  const { people } = i.config, { balance, result: { integration, error } } = await check(i);
+  const rows = await db.select().from(sms_sent).where(eq(sms_sent.integrationId, i.id)).orderBy(desc(sms_sent.id)).limit(15);
+  if (!error) await howFar(i, rows).catch(err => console.error(`[integration:smsto] ${i.name}: ${describeError(err)}`));
+  return { people, balance, integration, ...(error ? { error } : {}), sent: rows.map(r => ({ id: String(r.id), to: r.number, name: people.find(p => p.number === r.number)?.name, message: r.message, status: r.status, at: r.sentAt.toISOString() })) };
+}
+
+// How far those are that may still move: looked for by their id among the account's newest, then among what went to that number
+async function howFar(i: Sms, rows: (typeof sms_sent.$inferSelect)[]) {
+  const open = rows.filter(r => stillOnItsWay(r.status) && r.sentAt.getTime() > Date.now() - 3 * 86_400_000);
+  const look = async (to?: string) => {
+    const { data } = await call(i.config, `${API}/v2/messages?limit=15&order_by=created_at&order_direction=desc${to ? `&to=${encodeURIComponent(to)}` : ""}`);
+    for (const r of open) {
+      const m = (Array.isArray(data) ? data as Json[] : []).find(x => x.id === r.ref || (x.campaign_id === r.ref && x.to === r.number));
+      if (typeof m?.status !== "string") continue;
+      found.add(r.id);
+      if (m.status === r.status) continue;
+      r.status = m.status.slice(0, 30);
+      await db.update(sms_sent).set({ status: r.status }).where(eq(sms_sent.id, r.id));
+    }
+  }, found = new Set<number>();
+  if (open.length) await look();
+  for (const to of new Set(open.filter(r => !found.has(r.id)).map(r => r.number))) await look(to);
+}
+
+export const forgetSms = (id: number) => db.delete(sms_sent).where(eq(sms_sent.integrationId, id));
+export const deleteOldSms = () => db.delete(sms_sent).where(lt(sms_sent.sentAt, new Date(Date.now() - 90 * 86_400_000)));
 
 export const savePeople = async (i: Sms, people: SmsConfig["people"]) => {
   const now = await getIntegration(i.id);
@@ -103,6 +128,9 @@ export async function sendSms(i: Sms, to: string[], message: string): Promise<st
   const who = to.map(x => { const p = i.config.people.find(y => `p:${y.id}` === x); return p ? { name: p.name, number: p.number } : PHONE.test(x) ? { name: x, number: x } : null; });
   if (who.some(x => !x)) throw new Error("Someone it goes to was removed from SMS.to in Integrations");
   const numbers = [...new Set(who.map(x => x!.number))];
-  await call(i.config, `${API}/sms/send`, { message, to: numbers.length === 1 ? numbers[0] : numbers, ...(i.config.sender ? { sender_id: i.config.sender } : {}) });
+  const { message_id, campaign_id } = await call(i.config, `${API}/sms/send`, { message, to: numbers.length === 1 ? numbers[0] : numbers, ...(i.config.sender ? { sender_id: i.config.sender } : {}) });
+  // It is sent: a list that can't be written doesn't make it fail, or it would be sent again
+  const ref = String(message_id ?? campaign_id ?? "").slice(0, 100), sentAt = new Date();
+  await db.insert(sms_sent).values(numbers.map(number => ({ integrationId: i.id, ref, number, message, status: "", sentAt }))).catch(err => console.error(`[integration:smsto] sent, but not in its list: ${describeError(err)}`));
   return [...new Set(who.map(x => x!.name))];
 }
