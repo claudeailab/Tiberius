@@ -4,12 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Map as MapIcon, Plus } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { readPage } from "@/lib/page-memory";
-import { cardGrid, pageTitle } from "@/lib/ui-conventions";
+import { cardGrid } from "@/lib/ui-conventions";
 import { DeleteFloorplan } from "./DeleteFloorplan";
 import { paged } from "@/components/paged";
 
@@ -34,13 +35,9 @@ function FloorplansList({ plans }: { plans: Item[] }) {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>Floorplans</h1>
-        {plans.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{plans.length} floorplan{plans.length === 1 ? "" : "s"}</span>}
-        {edit && <Button onClick={add} loading={adding} aria-label="Add Floorplan" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Floorplan</span>
-        </Button>}
-      </div>
+      <PageTop title="Floorplans" actions={edit && <TopButton icon={Plus} label="Add Floorplan" primary onClick={add} loading={adding} />}>
+        {plans.length > 0 && <>{plans.length} floorplan{plans.length === 1 ? "" : "s"}</>}
+      </PageTop>
       {plans.length ? (
         <div className={cardGrid}>
           {plans.map(p => (

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
+import { TopButton } from "@/components/ui/page-top";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,8 +22,8 @@ export const COMPACT = { button: "max-[112rem]:h-9 max-[112rem]:w-9 max-[112rem]
 
 const ACCOUNTS = ["shelly", "tuya", "roborock", "spotify"];   // reached through an account at their maker
 
-// Another account (server, broker…) of an integration. added: those there are, for its name
-export function AddAnother({ added }: { added: IntegrationSummary[] }) {
+// Another account (server, broker…) of an integration. top: on the page that lists them, whose main button it is. added: those there are, for its name
+export function AddAnother({ added, top }: { added: IntegrationSummary[]; top?: boolean }) {
   const edit = useMay()("integrations:edit");
   const [open, setOpen] = useState(false);
   const [forms, setForms] = useState(0);
@@ -30,7 +31,8 @@ export function AddAnother({ added }: { added: IntegrationSummary[] }) {
   if (!edit || !noun) return null;
   return (
     <>
-      <Button variant="outline" onClick={() => { setForms(n => n + 1); setOpen(true); }} aria-label={`Add ${noun}`} title={`Add ${noun}`} className={COMPACT.button}><Plus className={COMPACT.icon} /><span className={COMPACT.text}>Add {noun}</span></Button>
+      {top ? <TopButton icon={Plus} label={`Add ${noun}`} primary onClick={() => { setForms(n => n + 1); setOpen(true); }} />
+        : <Button variant="outline" onClick={() => { setForms(n => n + 1); setOpen(true); }} aria-label={`Add ${noun}`} title={`Add ${noun}`} className={COMPACT.button}><Plus className={COMPACT.icon} /><span className={COMPACT.text}>Add {noun}</span></Button>}
       <IntegrationForm key={forms} open={open} onOpenChange={setOpen} added={added} start={provider} />
     </>
   );

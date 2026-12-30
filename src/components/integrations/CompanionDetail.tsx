@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Copy, ExternalLink, KeyRound } from "lucide-react";
+import { Copy, ExternalLink, KeyRound } from "lucide-react";
+import { PageTop } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { StatusPill } from "@/components/integrations/StatusPill";
@@ -14,8 +13,6 @@ import { failed } from "@/components/integrations/device-ui";
 import type { IntegrationDevices, IntegrationSummary } from "@/lib/integrations/types";
 import { copyText } from "@/lib/copy";
 import { useLive } from "@/lib/live-client";
-import { cn } from "@/lib/utils";
-import { pageTitle } from "@/lib/ui-conventions";
 
 function ToCopy({ what, text }: { what: string; text: string }) {
   return (
@@ -58,12 +55,9 @@ export function CompanionDetail({ initial, address, fixed }: { initial: Integrat
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
-        <span className="text-sm text-muted-foreground max-xl:order-last max-xl:w-full"><span className="mr-1.5"><StatusPill status={i.status} /></span>{i.statusMessage ?? "Waiting for Companion"}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-2"><IntegrationActions integration={i} onSaved={g => setI(g.integration)} /></div>
-      </div>
+      <PageTop title={i.name} back="/integrations" long actions={<IntegrationActions integration={i} onSaved={g => setI(g.integration)} />}>
+        <span className="mr-1.5"><StatusPill status={i.status} /></span>{i.statusMessage ?? "Waiting for Companion"}
+      </PageTop>
 
       <div className="ui-card max-w-2xl rounded-xl border border-edge bg-card p-4 shadow-xs">
         <ol className="flex flex-col gap-5">

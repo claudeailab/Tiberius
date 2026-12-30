@@ -226,7 +226,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-30",
     title: "Notifications in one place",
-    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to see how often it happened and what you can do: check again, run the flow again, update every device at once, put it off, or let the Chat find out why, which needs Anthropic, OpenAI or DeepSeek. History keeps the last 30 days.",
+    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to see how often it happened and what you can do: mark it as read, check again, run the flow again, update every device at once, put it off, or let the Chat find out why, which needs Anthropic, OpenAI or DeepSeek. History keeps the last 30 days.",
     image: "notices",
   },
   {

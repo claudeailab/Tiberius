@@ -463,8 +463,8 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {ais.length > 0 && <Button variant="outline" onClick={() => { setChatOpen(o => !o); if (wide) refit(); }} aria-label="AI" aria-pressed={chatOpen} className={cn(headerIcon, chatOpen && "bg-accent")}><Sparkles className={cn("text-brand", beside)} /><span className={headerWord}>AI</span></Button>}
           <Button variant="outline" onClick={() => { setRunsShown(x => ({ ...x, page: 1 })); setRunsOpen(true); readRuns(); }} aria-label="Runs" className={headerIcon}><History className={beside} /><span className={headerWord}>Runs</span></Button>
-          <Button variant="outline" onClick={test} loading={testing} className="max-sm:px-3"><Play className="mr-1.5 h-4 w-4" />Test</Button>
-          <Button onClick={() => save()} loading={saving} disabled={!dirty} className="max-sm:px-3"><Save className="mr-1.5 h-4 w-4" />Save</Button>
+          <Button variant="outline" onClick={test} loading={testing} className="max-md:h-9 max-md:px-3"><Play className="mr-1.5 h-4 w-4" />Test</Button>
+          <Button onClick={() => save()} loading={saving} disabled={!dirty} className="max-md:h-9 max-md:px-3"><Save className="mr-1.5 h-4 w-4" />Save</Button>
           <MoreMenu of={name} loading={copying} items={[{ label: "Duplicate", icon: Copy, onSelect: duplicateThis }, { label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
         </div>
       </div>

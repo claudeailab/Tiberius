@@ -1,27 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, Pencil, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
+import { PageTop } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { Pack } from "@/components/Pack";
-import { IntegrationActions } from "@/components/integrations/IntegrationActions";
+import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { Field } from "@/components/integrations/IntegrationForm";
 import { PhoneInput, SmsCount, SmsTo } from "@/components/integrations/SmsTo";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { newRequestId } from "@/lib/integrations/rest-types";
 import { SMS_LONGEST, smsState, type SmsInfo, type SmsPerson } from "@/lib/integrations/sms-types";
 import { ANY_AI, type IntegrationSummary } from "@/lib/integrations/types";
-import { pageTitle } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
 const card = "ui-card flex min-w-0 flex-col gap-3 rounded-xl border border-edge bg-card p-4 shadow-xs", heading = "text-base font-semibold";
@@ -137,15 +135,12 @@ export function SmsDetail({ initial, saved }: { initial: IntegrationSummary; sav
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Link>
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
-        <span className="text-sm text-muted-foreground max-xl:order-last max-xl:w-full"><span className="mr-1.5"><StatusPill status={i.status} /></span>{info?.balance ? `${info.balance} left` : i.status === "connected" ? i.statusMessage : ""}{i.sender ? ` · from ${i.sender}` : ""} · <a href="https://sms.to/app#/add-funds" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Add credit <ExternalLink className="h-3 w-3" /></a></span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {edit && <Button variant="outline" onClick={read} loading={busy === "read"}><RefreshCw className="mr-1.5 h-4 w-4" />Check</Button>}
-          <IntegrationActions integration={i} onSaved={g => { setI(g.integration); router.refresh(); void read(); }} />
-        </div>
-      </div>
+      <PageTop title={i.name} back="/integrations" long actions={<>
+        {edit && <Button variant="outline" onClick={read} loading={busy === "read"} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>}
+        <IntegrationActions integration={i} onSaved={g => { setI(g.integration); router.refresh(); void read(); }} />
+      </>}>
+        <span className="mr-1.5"><StatusPill status={i.status} /></span>{info?.balance ? `${info.balance} left` : i.status === "connected" ? i.statusMessage : ""}{i.sender ? ` · from ${i.sender}` : ""} · <a href="https://sms.to/app#/add-funds" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Add credit <ExternalLink className="h-3 w-3" /></a>
+      </PageTop>
       {(info?.error ?? (i.status === "error" && i.statusMessage)) && <p className="mb-3 text-sm text-destructive">{info?.error ?? i.statusMessage}</p>}
       <Pack cards={cards} />
       {person && <PersonDialog person={person === "new" ? undefined : person} onClose={() => setPerson(null)} onSave={p => savePeople(people.some(x => x.id === p.id) ? people.map(x => x.id === p.id ? p : x) : [...people, p])} />}

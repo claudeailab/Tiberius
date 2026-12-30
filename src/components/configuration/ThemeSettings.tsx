@@ -188,9 +188,10 @@ function ModePicture({ mode }: { mode: Theme }) {
 function Choice({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={active} onClick={onClick}
-      className={cn("min-w-0 overflow-hidden rounded-xl border text-left outline-2 outline-offset-2 outline-transparent transition-colors focus-visible:outline-ring", active ? "border-brand ring-2 ring-brand/40" : "border-border hover:border-brand/50")}>
+      className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-xl border text-left outline-2 outline-offset-2 outline-transparent transition-colors focus-visible:outline-ring", active ? "border-brand ring-2 ring-brand/40" : "border-border hover:border-brand/50")}>
       {children}
-      <span className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold">{label}{active && <Check className="h-4 w-4 shrink-0 text-brand" />}</span>
+      <span className="px-3 py-2 text-sm font-semibold max-sm:px-2.5">{label}</span>
+      {active && <span className="absolute top-1.5 right-1.5 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="h-3.5 w-3.5" /></span>}
     </button>
   );
 }
@@ -325,7 +326,7 @@ export function ThemeSettings({ initial, admin }: { initial: ThemeSettingsData; 
       </Group>
 
       <Group title="Style" whose="for you">
-        <div className="grid gap-3 @sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-3">
           {DESIGN_THEMES.map(t => (
             <Choice key={t.value} label={t.label} active={theme === t.value} onClick={() => setTheme(t.value)}>
               <Miniature theme={t.value} style={glass.styles[t.value]} dark={pageDark || glass.styles[t.value].dark} />

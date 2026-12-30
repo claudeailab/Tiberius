@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { ChevronDown, Trash2, UserRound, UsersRound } from "lucide-react";
+import { PageTop } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { ListTile } from "@/components/ui/inset-list";
 import { useDateTime } from "@/components/DateTimeProvider";
 import type { Person } from "@/lib/location/people-types";
 import { distance, metres, type Zone } from "@/lib/location/zone-types";
-import { listBox, pageTitle } from "@/lib/ui-conventions";
+import { listBox } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import type { Placed } from "./ZoneMap";
@@ -60,12 +61,7 @@ function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>People</h1>
-        <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
-          {people.length} {people.length === 1 ? "person" : "people"}{home && people.length ? ` · ${atHome || "Nobody"} at ${home.name}` : ""}
-        </span>
-      </div>
+      <PageTop title="People">{people.length > 0 && <>{people.length} {people.length === 1 ? "person" : "people"}{home ? ` · ${atHome || "Nobody"} at ${home.name}` : ""}</>}</PageTop>
 
       {!people.length ? (
         <EmptyState icon={UsersRound} title="Nobody yet" description="Sign in to Tiberius on a phone and allow the location when it asks: its person appears here." />

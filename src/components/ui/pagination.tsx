@@ -20,7 +20,7 @@ export function Pagination({ page, pages, pageSize, onPage, onPageSize, disabled
   return (
     <div className="@container/pager mt-4 w-full"><nav aria-label="Pagination" className="flex items-center justify-end gap-2 @max-[20.75rem]/pager:gap-1">
       <Select value={String(pageSize)} onValueChange={v => onPageSize(Number(v))}>
-        <SelectTrigger aria-label="Entries per page" className="h-8 w-auto shrink-0 gap-2 @max-[20.75rem]/pager:gap-1 @max-[20.75rem]/pager:px-2"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label="Entries per page" className="h-8 w-auto shrink-0 @max-[20.75rem]/pager:gap-1 @max-[20.75rem]/pager:px-2"><SelectValue /></SelectTrigger>
         <SelectContent>
           {sizes.map(n => <SelectItem key={n} value={String(n)}>{n} per page</SelectItem>)}
         </SelectContent>

@@ -48,7 +48,7 @@ export function ClientsTable({ integration, clients }: { integration: Integratio
           <Input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Search" title="Name, maker, address or where it is connected" aria-label="Search clients" className="pl-9" />
         </label>
         <Select value={order} onValueChange={v => { setOrder(v as Order); setPage(1); }}>
-          <SelectTrigger aria-label="Order" className="w-auto shrink-0 gap-2"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Order" className="w-auto shrink-0"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(ORDERS).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}</SelectContent>
         </Select>
         <p className="text-sm text-muted-foreground max-md:w-full md:order-first">{on} connected · {clients.length - on} not connected</p>

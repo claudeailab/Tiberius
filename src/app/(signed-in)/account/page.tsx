@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { pageWrapper } from "@/lib/ui-conventions";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageTop } from "@/components/ui/page-top";
 import { Avatar } from "@/components/BrandMark";
 import { ListSection, ListRow, ListTile } from "@/components/ui/inset-list";
 import { AppSettingsRow } from "@/components/iphone/AppSettingsRow";
@@ -13,7 +13,7 @@ export default async function Page() {
   const name = user.displayName || user.email;
   return (
     <div className={pageWrapper}>
-      <PageHeader oneLine title="Account" />
+      <PageTop title="Account" />
       <ListSection>
         <ListRow
           label={<span className="text-lg font-semibold">{name}</span>}

@@ -182,8 +182,8 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {ais.length > 0 && <Button variant="outline" onClick={() => setChatOpen(o => !o)} aria-label="AI" aria-pressed={chatOpen} className={cn(iconBtn, chatOpen && "bg-accent")}><Sparkles className={cn(lead, "text-brand")} /><span className={words}>AI</span></Button>}
-          <Button variant="outline" onClick={run} loading={busy === "run"} disabled={!actions.length || !!busy} ><Play className="mr-1.5 h-4 w-4" />Run</Button>
-          <Button onClick={save} loading={busy === "save"} disabled={!dirty || !!busy}><Save className="mr-1.5 h-4 w-4" />Save</Button>
+          <Button variant="outline" onClick={run} loading={busy === "run"} disabled={!actions.length || !!busy} className="max-md:h-9 max-md:px-3"><Play className="mr-1.5 h-4 w-4" />Run</Button>
+          <Button onClick={save} loading={busy === "save"} disabled={!dirty || !!busy} className="max-md:h-9 max-md:px-3"><Save className="mr-1.5 h-4 w-4" />Save</Button>
           <MoreMenu of={title} items={[{ label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
         </div>
       </div>

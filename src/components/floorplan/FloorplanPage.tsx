@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ImageUp, Map as MapIcon, Pencil, Plus, Sparkles, Undo2 } from "lucide-react";
+import { Check, ArrowLeft, ImageUp, Map as MapIcon, Pencil, Plus, Sparkles, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
@@ -204,15 +204,15 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
         <input ref={picker} type="file" accept={PICTURES} hidden aria-label="Your floorplan" onChange={e => { void newPicture(e.target.files?.[0]); e.target.value = ""; }} />
         {/* One line: back, the name (edited in place), what is on or saved, what to show, Edit; while editing Undo, Picture, Delete and Done */}
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Button asChild variant="outline" size="icon" className="h-9 w-9 shrink-0 max-md:hidden"><Link href="/floorplans" aria-label="Back to Floorplans"><ChevronLeft className="h-4 w-4" /></Link></Button>
+          <Button asChild variant="outline" className="max-md:hidden"><Link href="/floorplans"><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Link></Button>
           {editing || edit && !plan.imageId ? (
             <input value={name} maxLength={100} onChange={e => setName(e.target.value)} aria-label="Floorplan name"
               className="ui-page-title min-w-0 max-w-full flex-1 basis-40 rounded-md bg-transparent text-xl font-semibold tracking-tight outline-none hover:bg-accent/50 focus:bg-accent/50 md:flex-none md:text-2xl [field-sizing:content]" />
-          ) : <h1 className={pageTitle}>{name}</h1>}
+          ) : <h1 className={cn(pageTitle, "min-w-0 wrap-break-word max-sm:flex-1")}>{name}</h1>}
           {(plan.imageId || saved.state !== "saved" || saved.at) && (editing || edit && !plan.imageId
             ? <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", saved.state === "error" ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success")}>{saving}</span>
             : lit > 0 && <span className="text-sm text-muted-foreground max-sm:hidden">{lit} light{lit === 1 ? "" : "s"} on</span>)}
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               {edit && ais.length > 0 && <Button variant="outline" onClick={openChat} aria-label="AI" aria-pressed={chatOpen} title="AI" className={cn(plan.imageId && short, chatOpen && "lg:bg-accent")}><Sparkles className={cn(plan.imageId ? icon : "mr-1.5 h-4 w-4", "text-brand")} /><span className={cn(plan.imageId && "max-sm:hidden")}>AI</span></Button>}
               {!edit ? null : !plan.imageId ? bin : editing ? (
                 <>
@@ -220,7 +220,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
                   <Button variant="outline" className={short} loading={sending === "plan"} onClick={() => picker.current?.click()} aria-label="Replace picture"><ImageUp className={icon} /><span className="max-sm:hidden">Replace picture</span></Button>
                   <Button variant="outline" className={cn(short, !chatOpen && "lg:hidden")} disabled={full} onClick={() => { setOpen(null); setAdding(true); }} aria-label="Add devices"><Plus className={icon} /><span className="max-sm:hidden">Add devices</span></Button>
                   {bin}
-                  <Button className="max-sm:px-3" onClick={() => { setEditing(false); setOpen(null); setBefore([]); }}><Check className="mr-1.5 h-4 w-4" />Done</Button>
+                  <Button className="max-md:h-9 max-md:px-3" onClick={() => { setEditing(false); setOpen(null); setBefore([]); }}><Check className="mr-1.5 h-4 w-4" />Done</Button>
                 </>
               ) : <Button variant="outline" className={short} aria-label="Edit" onClick={() => { setEditing(true); setOpen(null); setHidden(new Set()); }}><Pencil className={icon} /><span className="max-sm:hidden">Edit</span></Button>}
             </div>

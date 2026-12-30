@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { MonitorSmartphone, Plus } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { useMay } from "@/components/AccessProvider";
 import { MemoryButton } from "@/components/ai/MemoryPage";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { ListTile } from "@/components/ui/inset-list";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DeleteDashboard } from "@/components/dashboards/DeleteDashboard";
 import { readPage } from "@/lib/page-memory";
-import { pageTitle, cardGrid } from "@/lib/ui-conventions";
+import { cardGrid } from "@/lib/ui-conventions";
 import type { Addresses } from "@/lib/dashboards/access";
 import { DashboardLinks } from "./DashboardLinks";
 import { paged } from "@/components/paged";
@@ -42,17 +43,12 @@ function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[];
 
   return (
     <>
-      {/* One line: title, total, Memory, Add Dashboard (phones: icons) */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>Dashboards</h1>
-        {dashboards.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</span>}
-        {edit && <div className="ml-auto flex shrink-0 gap-2">
-          <MemoryButton place="dashboard" count={memory} />
-          <Button className="max-sm:h-9 max-sm:w-9 max-sm:px-0" onClick={() => setAdding(true)} aria-label="Add Dashboard">
-            <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Dashboard</span>
-          </Button>
-        </div>}
-      </div>
+      <PageTop title="Dashboards" actions={edit && <>
+        <MemoryButton place="dashboard" count={memory} />
+        <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />
+      </>}>
+        {dashboards.length > 0 && <>{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</>}
+      </PageTop>
       {dashboards.length ? (
         <div className={cardGrid}>
           {dashboards.map(d => (

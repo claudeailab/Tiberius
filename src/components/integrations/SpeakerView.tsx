@@ -58,7 +58,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
     <div key={label} className={row}>
       <span className="min-w-0 text-sm font-medium">{label}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</span>
       <Select value={value} onValueChange={onChange} disabled={off}>
-        <SelectTrigger aria-label={label} className="w-auto min-w-28 max-w-[55%] shrink-0 gap-2"><SelectValue placeholder="Choose">{shownAs}</SelectValue></SelectTrigger>
+        <SelectTrigger aria-label={label} className="w-auto min-w-28 max-w-[55%] shrink-0"><SelectValue placeholder="Choose">{shownAs}</SelectValue></SelectTrigger>
         <SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
       </Select>
     </div>

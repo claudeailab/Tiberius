@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { House, LocateFixed, MapPin, Plus, Trash2 } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ListTile } from "@/components/ui/inset-list";
-import { listBox, pageTitle } from "@/lib/ui-conventions";
+import { listBox } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import { AddressSearch } from "./AddressSearch";
@@ -106,15 +107,9 @@ function ZonesPage({ zones: initial }: { zones: Zone[] }) {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>Zones</h1>
-        <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
-          {zones.length} zone{zones.length === 1 ? "" : "s"}{home ? ` · Home: ${home.latitude.toFixed(4)}, ${home.longitude.toFixed(4)}` : " · Home not set"}
-        </span>
-        {edit && home && <Button onClick={() => start(null)} disabled={!!draft} aria-label="Add Zone" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Zone</span>
-        </Button>}
-      </div>
+      <PageTop title="Zones" actions={edit && home && <TopButton icon={Plus} label="Add Zone" primary onClick={() => start(null)} disabled={!!draft} />}>
+        {zones.length} zone{zones.length === 1 ? "" : "s"}{home ? ` · Home: ${home.latitude.toFixed(4)}, ${home.longitude.toFixed(4)}` : " · Home not set"}
+      </PageTop>
 
       <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Delete ${zones.find(z => z.id === draft?.id)?.name ?? "this zone"}?`} description="Flows that wait for someone to arrive there or leave stop working." action="Delete Zone" busy={busy === "delete"} onConfirm={remove} />
 

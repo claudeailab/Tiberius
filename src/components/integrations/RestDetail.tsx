@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Globe, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Globe, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { ListTile } from "@/components/ui/inset-list";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { useDateTime } from "@/components/DateTimeProvider";
@@ -12,13 +13,12 @@ import { RequestDialog } from "@/components/integrations/RequestDialog";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { RestInfo, RestRequest } from "@/lib/integrations/rest-types";
 import type { IntegrationSummary } from "@/lib/integrations/types";
 import { useLive } from "@/lib/live-client";
-import { cardGrid, pageTitle } from "@/lib/ui-conventions";
+import { cardGrid } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
 // A REST service: its requests, each with a button that sends it, and how it went the last time
@@ -62,15 +62,12 @@ export function RestDetail({ initial, info, alone }: { initial: IntegrationSumma
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Link>
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
-        <span className="min-w-0 text-sm text-muted-foreground wrap-anywhere max-xl:order-last max-xl:w-full"><span className="mr-1.5"><StatusPill status={i.status} /></span>{i.address}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {edit && requests.length > 0 && <Button onClick={() => setOpen("new")} aria-label="Add Request" className="max-sm:h-9 max-sm:w-9 max-sm:px-0"><Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Request</span></Button>}
-          <IntegrationActions integration={i} alone={alone} onSaved={g => { setI(g.integration); router.refresh(); }} />
-        </div>
-      </div>
+      <PageTop title={i.name} back="/integrations" long actions={<>
+        {edit && requests.length > 0 && <TopButton icon={Plus} label="Add Request" primary onClick={() => setOpen("new")} />}
+        <IntegrationActions integration={i} alone={alone} onSaved={g => { setI(g.integration); router.refresh(); }} />
+      </>}>
+        <span className="mr-1.5"><StatusPill status={i.status} /></span>{i.address}
+      </PageTop>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
 
       {requests.length ? (
@@ -78,7 +75,7 @@ export function RestDetail({ initial, info, alone }: { initial: IntegrationSumma
           {requests.map(r => (
             <li key={r.id} className="ui-card relative flex min-w-0 flex-col gap-2 rounded-xl border border-edge bg-card px-3 py-2.5 shadow-xs transition-colors hover:bg-accent/40">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-brand"><Globe className="h-4 w-4" /></span>
+                <ListTile icon={Globe} />
                 <span className="min-w-0 flex-1">
                   {edit ? <button type="button" onClick={() => setOpen(r)} title="Change" className="block w-full text-left font-medium wrap-break-word after:absolute after:inset-0 after:rounded-xl">{r.name}</button> : <span className="block font-medium wrap-break-word">{r.name}</span>}
                   <span className="block text-xs text-muted-foreground wrap-anywhere">{r.method} {r.path || "/"}</span>

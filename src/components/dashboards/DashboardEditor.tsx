@@ -7,7 +7,7 @@ import Link from "next/link";
 import { GridLayout, useContainerWidth, type Layout as GridItems } from "react-grid-layout";
 import { createScaledStrategy } from "react-grid-layout/core";
 import { toast } from "sonner";
-import { ChevronLeft, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { readPage } from "@/lib/page-memory";
@@ -201,7 +201,7 @@ export function DashboardEditor({ initial, said, ais }: { initial: { id: number;
       {/* One line: back, the name (edit in place), saved, totals; Local, Public, Open, Delete and Add cards on the right */}
       <div className="@container mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button asChild variant="outline" size="icon" className="h-9 w-9 shrink-0 max-md:hidden"><Link href="/dashboards" aria-label="Back to Dashboards"><ChevronLeft className="h-4 w-4" /></Link></Button>
+        <Button asChild variant="outline" className="max-md:hidden"><Link href="/dashboards"><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Link></Button>
         <input value={name} maxLength={100} onChange={e => setName(e.target.value)} aria-label="Dashboard name"
           className="ui-page-title min-w-0 max-w-full flex-1 basis-40 rounded-md bg-transparent text-xl font-semibold tracking-tight outline-none hover:bg-accent/50 focus:bg-accent/50 md:flex-none md:text-2xl [field-sizing:content]" />
         <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", saved.state === "error" ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success")}>{status}</span>

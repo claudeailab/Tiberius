@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BatteryWarning, CloudDownload, History, MessagesSquare, ShieldAlert, Sparkles, SquarePen, Workflow } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { useMay } from "@/components/AccessProvider";
 import { AiChat, useAiChat } from "@/components/ai/AiChat";
 import { isAsked, takeQuestion } from "@/components/chat/ask";
@@ -16,7 +17,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { CHAT_NAME, type ChatCard, type ChatTalk } from "@/lib/chat/types";
 import { ANY_AI, type AiChoice } from "@/lib/integrations/types";
 import { readPage } from "@/lib/page-memory";
-import { pageTitle } from "@/lib/ui-conventions";
 
 const ASK = [
   { icon: ShieldAlert, text: "Check the whole system and tell me what needs attention" },
@@ -72,13 +72,10 @@ function Chat({ chats, ais }: { chats: ChatCard[]; ais: AiChoice[] }) {
 
   return (
     <>
-      <div className="mb-3 flex shrink-0 items-center gap-2">
-        <h1 className={`${pageTitle} min-w-0 flex-1`}>Chat</h1>
-        {ais.length > 0 && <>
-          {all.length > 0 && <Button type="button" variant="outline" size="icon" onClick={() => setListed(true)} aria-label="Your chats" title="Your chats" className="lg:hidden"><History className="h-4 w-4" /></Button>}
-          {!!param && <Button type="button" variant="outline" size="icon" onClick={() => go(null)} aria-label="New chat" title="New chat" className="lg:hidden"><SquarePen className="h-4 w-4" /></Button>}
-        </>}
-      </div>
+      <PageTop title="Chat" actions={ais.length > 0 && <>
+        {all.length > 0 && <TopButton icon={History} label="Your chats" onClick={() => setListed(true)} className="lg:hidden" />}
+        {!!param && <TopButton icon={SquarePen} label="New chat" onClick={() => go(null)} className="lg:hidden" />}
+      </>} />
       {ais.length ? (
         <div className="flex min-h-0 flex-1 gap-5">
           <div className="flex w-60 shrink-0 flex-col gap-2 border-r pr-4 max-lg:hidden 2xl:w-72">{list}</div>

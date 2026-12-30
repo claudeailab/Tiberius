@@ -579,17 +579,43 @@ async function channelResults(c: ReolinkConfig, a: Ability, ch: number, doorbell
 // Whether there is newer firmware: the camera asks Reolink itself, which can take it long and holds up
 // everything else asked of it. So once a day, on its own, a while after the read that found it due
 const DAY = 86_400_000;
-const newer = shared("reolink newer firmware", () => new Map<string, { at: number; firmware?: string; found?: number }>());
-function newerFirmware(c: ReolinkConfig, a: Ability, firmware?: string): Device["readings"] {
-  if (hostVer(a, "upgrade") < 2) return [];
+interface Newer { at: number; firmware?: string; found?: number; installing?: { progress?: number } }
+const newer = shared("reolink newer firmware", () => new Map<string, Newer>());
+function newerFirmware(c: ReolinkConfig, a: Ability, firmware?: string): { readings: Device["readings"]; install: Device["controls"] } {
+  const nothing = { readings: [], install: [] };
+  if (hostVer(a, "upgrade") < 2) return nothing;
   const key = deviceKey(c), kept = newer.get(key);
   if (!kept || Date.now() - kept.at > DAY || kept.firmware !== firmware) {
-    const asked: { at: number; firmware?: string; found?: number } = { at: Date.now(), firmware, found: undefined };
+    const asked: Newer = { at: Date.now(), firmware, found: undefined };
     newer.set(key, asked);
     setTimeout(() => ask(c, [{ cmd: "CheckFirmware" }], "firmware").then(r => { asked.found = num(pick(r, "CheckFirmware")?.newFirmware); }, () => {}), 30_000).unref();   // no answer: asked again tomorrow
   }
-  const found = newer.get(key)!.found;
-  return found === undefined ? [] : [{ key: "firmware", label: "Firmware", value: found ? "Update available" : "Up to date", group: "diagnostic", track: true }];
+  const { found, installing } = newer.get(key)!, row = { key: "firmware", label: "Firmware", group: "diagnostic" as const, track: true };
+  if (installing) return { readings: [{ ...row, value: "Updating…", progress: installing.progress }], install: [] };
+  return found === undefined ? nothing : { readings: [{ ...row, value: found ? "Update available" : "Up to date" }], install: found ? [{ type: "button", key: "sys:update", label: "Update firmware" }] : [] };
+}
+
+// The camera downloads it from Reolink and installs it (UpgradeOnline), says how far it is (UpgradeStatus, "Persent" is
+// Reolink's own spelling), then restarts: from there on its silence and its new version tell the rest (firmware.ts)
+const EVERY = 5000, LONGEST = 15 * 60_000;
+async function installFirmware(c: ReolinkConfig) {
+  const [r] = await authed(c, [{ cmd: "UpgradeOnline" }]);
+  if (r.error?.rspCode === -30) throw new Error("Reolink offers this camera nothing newer to install by itself. Its firmware is at reolink.com/download-center");
+  check(r);
+  const now = newer.get(deviceKey(c));
+  if (!now) return;
+  const mine = now.installing = {} as { progress?: number }, until = Date.now() + LONGEST;
+  void (async () => {
+    for (let silent = 0; silent < 3 && Date.now() < until;) {
+      await new Promise(done => setTimeout(done, EVERY).unref());
+      const [s] = await authed(c, [{ cmd: "UpgradeStatus" }]).catch(() => []);
+      const at = num((s?.value?.Status as Value | undefined)?.Persent);
+      if (at === undefined) { silent++; continue; }
+      silent = 0;
+      mine.progress = Math.max(0, Math.min(100, at));
+      if (at >= 100) return;
+    }
+  })().finally(() => { delete now.installing; dropKept(c); });
 }
 
 // The answers, read through tracked(): what no control or reading used is listed on the device's page. Left out: email
@@ -700,7 +726,8 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
     ...(dev.hardVer ? [{ label: "Hardware", value: dev.hardVer }] : []),
     { label: "Address", value: c.host },
   ];
-  const readings = [...hostReadings(a, host), ...newerFirmware(c, a, dev.firmVer)];
+  const firmware = newerFirmware(c, a, dev.firmVer), sys = [...(canRestart ? [restart] : []), ...firmware.install];
+  const readings = [...hostReadings(a, host), ...firmware.readings];
   const channels = dev.channelNum ?? 1;
   if (channels <= 1 || /ipc/i.test(dev.type ?? "")) {
     const results = await channelResults(c, a, 0, isDoorbell(a, 0, dev.model));
@@ -708,7 +735,7 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
     const e = channelEntities(a, 0, got.results);
     return [{
       id: "0", name: dev.name || dev.model || "Camera", model: dev.model, kind: "camera", online: true, ip: c.host.replace(/:\d+$/, ""),
-      controls: [...e.controls, ...(canRestart ? [restart] : [])], readings: [...e.readings, ...readings], details, live: true, ...sharper(got.results),
+      controls: [...e.controls, ...sys], readings: [...e.readings, ...readings], details, live: true, ...sharper(got.results),
       report: {
         more: [...own.left(), ...got.left()],
         missed: [...missedOf(c, hostRead), ...missedOf(c, results, unusedAbilities(ability, seenAbilities, 0), 0), ...leftOut(a, 0, results)],
@@ -748,7 +775,7 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
   }));
   const recorder: Device = {
     id: "nvr", name: dev.name || dev.model || "Recorder", model: dev.model, kind: "other", online: true, ip: c.host.replace(/:\d+$/, ""),
-    controls: canRestart ? [restart] : [], readings, details: [...details, { label: "Channels", value: String(channels) }],
+    controls: sys, readings, details: [...details, { label: "Channels", value: String(channels) }],
     report: { more: own.left(), missed: missedOf(c, hostRead, unusedAbilities(ability, seenAbilities)) },
   };
   return [recorder, ...cameras];
@@ -758,6 +785,7 @@ async function readDevices(c: ReolinkConfig, seen: (firmware?: string) => Promis
 export async function reolinkAction(c: ReolinkConfig, deviceId: string, key: string, value: unknown) {
   const send = async (cmds: Cmd[]) => { dropKept(c); try { for (const r of await authed(c, cmds)) check(r); } finally { dropKept(c); } };
   if (key === "sys:restart") return send([{ cmd: "Reboot", action: 0 }]);
+  if (key === "sys:update") return installFirmware(c);
   const ch = Number(deviceId);
   if (!Number.isInteger(ch) || ch < 0 || ch > 255) throw new Error("Unsupported action");
   const p = { channel: ch };

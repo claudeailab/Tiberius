@@ -2,15 +2,15 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus, PlugZap, RefreshCw } from "lucide-react";
+import { Plus, PlugZap, RefreshCw } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { pageTitle, smallCardGrid } from "@/lib/ui-conventions";
+import { smallCardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import { AddAnother } from "@/components/integrations/IntegrationActions";
@@ -34,6 +34,7 @@ async function checkOne(id: number): Promise<IntegrationDevices | null> {
 }
 
 const RECENT = 5 * 60_000;   // checked in the last minutes: good enough
+const QUICK = new Set<ProviderKey>(["deepseek", "openai-voice", "elevenlabs", "smsto"]);   // one small request each
 
 // The state of several together: what is wrong shows first
 const together = (list: IntegrationSummary[]) => (["error", "pending"] as const).find(s => list.some(i => i.status === s)) ?? "connected";
@@ -55,11 +56,13 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
     setCheckingAll(false);
   }
 
-  // Opened: what isn't followed all the time (AI, voice, text messages) is checked, unless it just was. One after the other, without a word
+  // Open for a moment: what isn't followed all the time is asked how it is, one after the other, without a word. Not at once, so
+  // that opening the page and going on to another costs nothing; and not Claude and ChatGPT, as that starts their programs on
+  // the server, which slows every page (checkServices does it once a day, and using them tells too)
   const opened = useEffectEvent(async (gone: () => boolean) => {
-    for (const i of integrations.filter(i => isDeviceless(i.provider) && i.provider !== "companion" && !(isAi(i.provider) && !i.signedIn) && !(i.checkedAt && Date.now() - Date.parse(i.checkedAt) < RECENT))) if (!gone()) await read(i.id);
+    for (const i of integrations.filter(i => QUICK.has(i.provider) && !(i.checkedAt && Date.now() - Date.parse(i.checkedAt) < RECENT))) if (!gone()) await read(i.id);
   });
-  useEffect(() => { let gone = false; void opened(() => gone); return () => { gone = true; }; }, []);
+  useEffect(() => { let gone = false; const t = setTimeout(() => void opened(() => gone), 1500); return () => { gone = true; clearTimeout(t); }; }, []);
 
   async function read(id: number) {
     setChecking(s => new Set([...s, id]));
@@ -90,26 +93,12 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
   const errors = cards.filter(c => together(c) === "error").length;
   return (
     <>
-      {/* One line: title, totals, Check All and Add Integration (phones: icons) */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        {platform && <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>}
-        <h1 className={pageTitle}>{platform ? providerInfo(platform)?.label : "Integrations"}</h1>
-        {integrations.length > 0 && (
-          <>
-            <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
-              {platform ? countOfThem(platform, cards.length) : `${cards.length} integration${cards.length === 1 ? "" : "s"}`} · {connected} connected{errors ? <> · <span className="text-destructive">{errors} error{errors === 1 ? "" : "s"}</span></> : null}
-            </span>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              <Button variant="outline" onClick={checkAll} loading={checkingAll} aria-label="Check All" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
-                <RefreshCw className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Check All</span>
-              </Button>
-              {platform ? <AddAnother added={integrations} /> : edit && <Button onClick={() => setAdding(true)} aria-label="Add Integration" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
-                <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Integration</span>
-              </Button>}
-            </div>
-          </>
-        )}
-      </div>
+      <PageTop title={platform ? providerInfo(platform)?.label : "Integrations"} back={platform && "/integrations"} actions={integrations.length > 0 && <>
+        <TopButton icon={RefreshCw} label="Check All" onClick={checkAll} loading={checkingAll} />
+        {platform ? <AddAnother added={integrations} top /> : edit && <TopButton icon={Plus} label="Add Integration" primary onClick={() => setAdding(true)} />}
+      </>}>
+        {integrations.length > 0 && <>{platform ? countOfThem(platform, cards.length) : `${cards.length} integration${cards.length === 1 ? "" : "s"}`} · {connected} connected{errors ? <> · <span className="text-destructive">{errors} error{errors === 1 ? "" : "s"}</span></> : null}</>}
+      </PageTop>
       {integrations.length ? (
         <div className={smallCardGrid}>
           {cards.map(list => {

@@ -60,7 +60,7 @@ export function MobileShell({ notices, onTalk }: { notices: boolean; onTalk?: ()
   // What's New is below Account, Notifications below Home, every other page below Management
   const isTab = tabs.some(t => t.href === path);
   const tab = isTab ? tabs.find(t => t.href === path)!
-    : path === "/whats-new" ? tabs[2] : path === NOTICES.href ? tabs[0] : tabs[1];
+    : path === "/whats-new" ? tabs[2] : path.startsWith(NOTICES.href) ? tabs[0] : tabs[1];
   // The back button goes one level up: to the page above when it has a title (Security → a person), else to the tab. A device
   // opened from the Integrations page or from an integration goes back there
   const [trail, setTrail] = useState({ path, from: "" });
@@ -237,7 +237,7 @@ export function MobileShell({ notices, onTalk }: { notices: boolean; onTalk?: ()
           >
             {title}
           </p>
-          {notices && path !== NOTICES.href && (
+          {notices && !path.startsWith(NOTICES.href) && (
             <Link href={NOTICES.href} prefetch={fetchWhole(NOTICES.href)} aria-label={NOTICES.label} className="press relative ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/80">
               <NOTICES.icon className="h-6 w-6" strokeWidth={1.75} />
               <NoticeCount className="absolute top-0.5 right-0" />

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ListChecks, Pencil, Trash2 } from "lucide-react";
+import { ListChecks, Pencil, Trash2 } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -14,14 +15,12 @@ import { DeviceCards } from "@/components/integrations/DeviceGrid";
 import { DevicePicker } from "@/components/integrations/DevicePicker";
 import { DevicesUnread, type DeviceItem } from "@/components/integrations/device-ui";
 import { readPage } from "@/lib/page-memory";
-import { pageTitle } from "@/lib/ui-conventions";
 import { isNetworkClient, isOn } from "@/lib/integrations/state";
 import type { IntegrationDevices } from "@/lib/integrations/types";
 import { AREA_ICONS, areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 import { useServerState } from "@/lib/use-server-state";
 import { MoreMenu } from "@/components/ui/more-menu";
-import { cn } from "@/lib/utils";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
@@ -65,19 +64,12 @@ export function AreaPage({ initial, areas, devices }: { initial: Area; areas: Ar
 
   return (
     <>
-      {/* One line: Back, icon and name, totals, Devices, Edit, Delete (phones: icon buttons) */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Button>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-brand max-sm:hidden"><AreaIcon icon={area.icon} className="h-5 w-5" /></span>
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word max-sm:flex-1")}>{area.name}</h1>
-        <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
-          {count} device{count === 1 ? "" : "s"}{on ? ` · ${on} on` : ""}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}{groups && missing.length ? <> · <span className="text-destructive">{missing.length} not answering</span></> : null}
-        </span>
-        {edit && <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="outline" onClick={choose} loading={opening} aria-label="Choose Devices" title="Choose Devices" className="max-sm:h-9 max-sm:w-9 max-sm:px-0"><ListChecks className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Choose Devices</span></Button>
-          <MoreMenu of={area.name} items={[{ label: "Edit", icon: Pencil, onSelect: () => { setForms(n => n + 1); setEditing(true); } }, { label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
-        </div>}
-      </div>
+      <PageTop title={area.name} back={back} leading={<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-brand max-sm:hidden"><AreaIcon icon={area.icon} className="h-5 w-5" /></span>} actions={edit && <>
+        <TopButton icon={ListChecks} label="Choose Devices" onClick={choose} loading={opening} />
+        <MoreMenu of={area.name} items={[{ label: "Edit", icon: Pencil, onSelect: () => { setForms(n => n + 1); setEditing(true); } }, { label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
+      </>}>
+        {count} device{count === 1 ? "" : "s"}{on ? ` · ${on} on` : ""}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}{groups && missing.length ? <> · <span className="text-destructive">{missing.length} not answering</span></> : null}
+      </PageTop>
 
       {unread ? <DevicesUnread onRetry={read} />
         : !groups ? <RowsSkeleton rows={4} boxed />

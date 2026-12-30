@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Boxes, Copy, Play, Plus, Workflow } from "lucide-react";
+import { ListTile } from "@/components/ui/inset-list";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { MemoryButton } from "@/components/ai/MemoryPage";
@@ -11,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useDateTime } from "@/components/DateTimeProvider";
-import { pageTitle, cardGrid } from "@/lib/ui-conventions";
+import { cardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 import type { FlowSaid } from "@/lib/automations/flows-said";
@@ -68,22 +70,20 @@ function FlowsList({ flows: initial, memory }: { flows: FlowSaid[]; memory: numb
   const on = flows.filter(f => f.enabled).length;
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className={pageTitle}>Flows</h1>
-        {flows.length > 0 && <span className="text-sm text-muted-foreground">{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</span>}
-        {edit && <div className="ml-auto flex shrink-0 gap-2"><MemoryButton place="flow" count={memory} />
-          <Button asChild variant="outline" className="max-sm:h-9 max-sm:w-9 max-sm:px-0"><Link href="/flows/groups" aria-label="Groups" title="Your devices together, for any flow"><Boxes className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Groups</span></Link></Button>
-          <Button onClick={add} loading={adding} aria-label="Add Flow" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Flow</span>
-        </Button></div>}
-      </div>
+      <PageTop title="Flows" actions={edit && <>
+        <MemoryButton place="flow" count={memory} />
+        <TopButton icon={Boxes} label="Groups" title="Your devices together, for any flow" href="/flows/groups" />
+        <TopButton icon={Plus} label="Add Flow" primary onClick={add} loading={adding} />
+      </>}>
+        {flows.length > 0 && <>{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</>}
+      </PageTop>
       {flows.length ? (
         <div className={cardGrid}>
           {flows.map(f => {
             return (
               <div key={f.id} className={cn("ui-card relative flex min-w-0 flex-col gap-2 rounded-xl border border-edge bg-card px-3 py-2.5 shadow-xs transition-colors", edit && "hover:bg-accent/40", !f.enabled && "opacity-75")}>
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-brand"><Workflow className="h-4 w-4" /></span>
+                  <ListTile icon={Workflow} />
                   <span className="min-w-0 flex-1">
                     {edit ? <Link href={`/flows/${f.number}`} className="block wrap-break-word font-medium after:absolute after:inset-0 after:rounded-xl">{f.name}</Link> : <span className="block wrap-break-word font-medium">{f.name}</span>}
                     <span className="block wrap-break-word text-xs text-muted-foreground">

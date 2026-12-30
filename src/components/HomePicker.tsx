@@ -40,7 +40,7 @@ export function HomePicker({ current, dashboards, automatic, rooms, ask, classNa
   );
   return (
     <Select value={current ? String(current.id) : AUTOMATIC} onValueChange={choose} disabled={busy}>
-      <SelectTrigger aria-label="What Home shows" title="What Home shows" className={cn("w-auto min-w-0 max-w-60 gap-2", className)}><span>{ask ?? current?.name ?? "Automatic"}</span></SelectTrigger>
+      <SelectTrigger aria-label="What Home shows" title="What Home shows" className={cn("w-auto min-w-0 max-w-60", className)}><span>{ask ?? current?.name ?? "Automatic"}</span></SelectTrigger>
       <SelectContent align="end">
         {automatic && item(AUTOMATIC, "Automatic", "Your areas, by themselves")}
         {dashboards.map(d => item(String(d.id), d.name, "Dashboard"))}

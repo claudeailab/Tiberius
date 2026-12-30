@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Boxes, Pencil, Plus, Trash2 } from "lucide-react";
+import { Boxes, Pencil, Plus, Trash2 } from "lucide-react";
+import { ListTile } from "@/components/ui/inset-list";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { GroupDialog } from "@/components/automations/GroupDialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { notThere, type DeviceGroup } from "@/lib/automations/device-groups";
-import { cardGrid, pageTitle } from "@/lib/ui-conventions";
+import { cardGrid } from "@/lib/ui-conventions";
 
 export type GroupShown = DeviceGroup & { devices: string[]; gone: number; flows: string[] };
 
@@ -33,18 +35,13 @@ export function GroupsPage({ groups }: { groups: GroupShown[] }) {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Button>
-        <h1 className={pageTitle}>Groups</h1>
-        <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">Your devices together, for any flow</span>
-        {groups.length > 0 && <Button onClick={() => setOpen("new")} aria-label="Add Group" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0"><Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Group</span></Button>}
-      </div>
+      <PageTop title="Groups" back={back} actions={groups.length > 0 && <TopButton icon={Plus} label="Add Group" primary onClick={() => setOpen("new")} />}>Your devices together, for any flow</PageTop>
       {groups.length ? (
         <ul className={cardGrid}>
           {groups.map(g => (
             <li key={g.id} className="ui-card relative flex min-w-0 flex-col gap-2 rounded-xl border border-edge bg-card px-3 py-2.5 shadow-xs transition-colors hover:bg-accent/40">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-brand"><Boxes className="h-4 w-4" /></span>
+                <ListTile icon={Boxes} />
                 <span className="min-w-0 flex-1">
                   <button type="button" onClick={() => setOpen(g)} title="Change" className="block w-full text-left font-medium wrap-break-word after:absolute after:inset-0 after:rounded-xl">{g.name}</button>
                   <span className="block text-xs text-muted-foreground">{g.members.length} device{g.members.length === 1 ? "" : "s"}</span>

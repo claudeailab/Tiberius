@@ -23,6 +23,9 @@ export function firmwareOf(d: Device): Firmware | null {
 // The button that installs it, on the devices that let Tiberius do it
 export const updateButton = (d: Device) => d.controls.find(c => c.type === "button" && /^update firmware$/i.test(c.label));
 
+// New firmware that Tiberius can't install: why, and who can. The same words wherever it is shown
+export const updateNote = (d: Device) => updateButton(d) ? undefined : d.updateNote ?? "Tiberius can't install it on this device. Its maker's app can";
+
 // What the hub keeps of an installation. known: the device itself said that it is under way, or went away to restart, last at `last`
 export interface Installing extends FirmwareUpdate { known: "" | "busy" | "away"; last: number; ended?: number }
 export const DONE_SHOWN = 10 * MINUTE, FAILED_SHOWN = 30 * MINUTE;

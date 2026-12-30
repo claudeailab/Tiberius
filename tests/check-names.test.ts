@@ -3,16 +3,17 @@ import { after, before, test } from "node:test";
 import { db } from "@/lib/db";
 import type { LinkData } from "@/lib/integrations/links";
 import { listRoborockDevices } from "@/lib/integrations/roborock";
-import { listShellyDevices } from "@/lib/integrations/shelly";
+import { updateButton, updateNote } from "@/lib/integrations/firmware";
+import { listShellyDevices, toDevice } from "@/lib/integrations/shelly";
 import type { Integration } from "@/lib/integrations/store";
 import { listTuyaDevices } from "@/lib/integrations/tuya";
 import type { Device } from "@/lib/integrations/types";
 
 // Made-up accounts whose device is renamed in the maker's app: the integration's Check reads the new name at once, any other
 // reading leaves it to the list that is read now and then
-const account = { name: "", channel: "", down: false }, asked: string[] = [];
+const account = { name: "", channel: "", down: false, silent: false }, asked: string[] = [];
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
-const status = () => ({ id: "aa0000000003", mac: "AA0000000003", "switch:0": { id: 0, output: true, apower: 5 }, "switch:1": { id: 1, output: false }, sys: { mac: "AA0000000003" } });
+const status = () => ({ id: "aa0000000003", mac: "AA0000000003", "switch:0": { id: 0, output: true, apower: 5 }, "switch:1": { id: 1, output: false }, sys: { mac: "AA0000000003", available_updates: { stable: { version: "2.2.2" } } } });
 const real = globalThis.fetch;
 const integration = (id: number, config: unknown) => ({ id, name: "Account", config, status: "connected" }) as unknown as Integration;
 const links = () => (globalThis as { __tiberiusLinks?: Map<number, LinkData> }).__tiberiusLinks ??= new Map();
@@ -25,6 +26,7 @@ before(() => {
     const { hostname, pathname } = new URL(String(to));
     asked.push(pathname);
     if (hostname === "192.0.2.3") {
+      if (account.silent) throw new Error("no answer");
       if (pathname === "/rpc/Shelly.GetStatus") return json(status());
       const { method } = JSON.parse(String(init?.body)) as { method: string };
       return json({ id: 1, result: method === "Shelly.GetConfig" ? { "switch:0": { name: account.channel } } : method === "Shelly.GetComponents" ? { components: [], total: 0 } : { ver: "1.7.1" } });
@@ -67,4 +69,18 @@ test("Shelly: a Check without the cloud still reads what is on the local network
   const [device] = await listShellyDevices(accounts[0].i, true);
   assert.deepEqual([device.name, device.via, device.online], ["Living Room Display", "local", true]);
   assert.ok(asked.includes("/interface/device/list") || asked.includes("/device/all_status"));
+});
+
+test("Shelly: an answer missed once doesn't take its Update button away", async () => {
+  Object.assign(account, { down: false, silent: true });
+  const [device] = await listShellyDevices(accounts[0].i);
+  assert.equal(device.via, "cloud");
+  assert.equal(updateButton(device)?.key, "sys:update");
+  assert.equal(updateNote(device), undefined);
+});
+
+test("Shelly: one never reached on the local network says who can update it", () => {
+  const far = toDevice({ id: "bb0000000004", name: "Garage", gen: "G2" }, { ...status(), _dev_info: { id: "bb0000000004", gen: "G2", code: "X", online: true } }, "cloud");
+  assert.equal(updateButton(far), undefined);
+  assert.match(updateNote(far)!, /Shelly app/);
 });

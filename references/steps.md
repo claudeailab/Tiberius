@@ -1949,3 +1949,15 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - `Intl.Locale.getTimeZones()` gives a country's timezones, so a timezone gives the country without a table. Compare canonical names too ("Asia/Kolkata" is "Asia/Calcutta"), and expect browsers without it.
 - `libphonenumber-js/min` knows prefixes, lengths and the 0 that is dropped (not in Italy): never write such rules by hand.
 - When one thing isn't checked, look at all of its kind: ElevenLabs and OpenAI Voice had the same gap as SMS.to.
+
+### Checks that cost nothing (v0.1.318)
+
+- **Measure a page with and without what is added to it**: open it from the menu a few times, and go on to others while the work runs. Work that starts when a page opens competes with the page itself, also when the page doesn't wait for it.
+
+### Update buttons, mark as read, one header everywhere (v0.1.318)
+
+- **Shelly's Update button came and went**: one missed local answer made the list use the cloud's copy for 5 minutes, and with it no button. What a device can do must not depend on the last single answer: remember that it answered, and ask twice before saying it can't.
+- **Reolink installs firmware itself** (`UpgradeOnline`, then `UpgradeStatus`, as reolink_aio does); error -30 means only a file from the download center. Drop what is kept about the device when it ends, or the old version stays on the page.
+- "Done" was not understood as "mark as read": use the word people look for, and put it where they look (on the line, not only in the detail).
+- Twenty pages had twenty headers, each a little different. Shared components keep them equal, a rule in a document doesn't: `PageTop`, `TopButton`, and the scan's `ALIGN` check.
+- A picture taken right after switching the theme shows the other theme's colours: take pictures before the theme checks.

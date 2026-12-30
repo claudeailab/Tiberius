@@ -113,14 +113,14 @@ function addAis() {
 const NOTICES = () => {
   const ago = m => new Date(Date.now() - m * 6e4).toISOString(), days = (...at) => Array.from({ length: 30 }, (_, n) => at.includes(29 - n));
   const of = (area, integration, more = []) => [["Area", area], ["Integration", integration], ...more].map(([label, value]) => ({ label, value }));
-  const row = (n, [kind, area, title, body, since, more = {}]) => ({ id: n + 1, kind, area, title, body, href: "/devices", since: ago(since), ended: null, dismissed: false, later: null, of: 1, about: [], ...more });
+  const row = (n, [kind, area, title, body, since, more = {}]) => ({ id: n + 1, kind, area, title, body, href: "/devices", since: ago(since), ended: null, read: false, later: null, of: 1, about: [], ...more });
   const now = [
     ["danger", "alert", "Basement leak sensor: Water leak", "Leak", 4, { device: { id: "a", name: "Basement leak sensor", kind: "sensor" }, about: of("Basement", "Zigbee", [["Battery", "82 %"]]), days: days(0), times: 1 }],
     ["offline", "problem", "Garden camera is offline", "It doesn't answer. It may have no power, or no connection", 42, { device: { id: "b", name: "Garden camera", kind: "camera" }, about: of("Garden", "Cameras", [["Model", "Outdoor 4K"], ["Firmware", "3.0.4"], ["Address", "192.0.2.41"]]), days: days(0, 7, 16, 23), times: 4 }],
     ["flow", "problem", "Flow Morning coffee failed", "Its last run didn't finish. Runs says why", 190, { days: days(0, 1), times: 2 }],
     ["fault", "alert", "Bedroom window sensor", "Battery: 9 %", 1500, { device: { id: "c", name: "Bedroom window sensor", kind: "sensor" }, about: of("Bedroom", "Zigbee", [["Battery", "9 %"]]), days: days(0, 1), times: 1 }],
     ["sign_in", "problem", "Smart Life: sign in again", "The sign-in ends in 6 days", 2900, { about: of(undefined, "Smart Life").slice(1) }],
-    ...[["Hallway light", "Hallway", "1.7.1"], ["Front door camera", "Entrance", "3.1.0"], ["Kitchen display", "Kitchen", "2.4.3"]].map(([name, area, v], n) => ["firmware", "update", name, `Firmware ${v} is available`, 4300 + n, { device: { id: `u${n}`, name, kind: "light" }, update: n < 2 ? "sys:update" : undefined, about: of(area, "Home") }]),
+    ...[["Hallway light", "Hallway", "1.7.1"], ["Front door camera", "Entrance", "3.1.0"], ["Kitchen display", "Kitchen", "2.4.3"]].map(([name, area, v], n) => ["firmware", "update", name, `Firmware ${v} is available`, 4300 + n, { device: { id: `u${n}`, name, kind: "light" }, ...(n < 2 ? { update: "sys:update" } : { note: "Tiberius can't reach it on the local network, so only the Shelly app can install it" }), about: of(area, "Home") }]),
   ].map((x, n) => row(n, x));
   const earlier = [["danger", "alert", "Kitchen smoke alarm: Smoke", "Detected", 3000, { ended: ago(2980), about: of("Kitchen", "Zigbee") }], ["integrations", "problem", "Music needs attention", "It isn't answering", 6100, { ended: ago(5900) }], ["offline", "problem", "Office plug is offline", "It doesn't answer. It may have no power, or no connection", 8800, { ended: ago(8700), device: { id: "p", name: "Office plug", kind: "plug" }, about: of("Office", "Home") }]].map((x, n) => row(n + 50, x));
   return { now, later: [], earlier, asks: true };
@@ -131,7 +131,8 @@ const showNotices = async p => {
   await p.locator('a[href="/notifications"]').filter({ visible: true }).first().click(); await p.waitForURL("**/notifications"); await p.getByText("Garden camera is offline").first().waitFor();
   if (await p.evaluate(() => innerWidth >= 1024)) await p.getByRole("button", { name: "Garden camera is offline" }).click();
   await p.waitForTimeout(500);
-};// Some chats, and what was said in them
+};
+// Some chats, and what was said in them
 const TALK = [{ role: "user", text: "Look through my flows for conflicts" }, { role: "assistant", text: "I read all 14. One pair works against each other:\n\n- **Hall light at night** turns the hall light on at 23:00, and **Everything off** turns it off in the same minute. I suggest 22:55 for Everything off.\n\nThe other 12 are in order, and their last runs were done." }, { role: "user", text: "Do that, and update the firmware" }, { role: "assistant", text: "Everything off now runs at 22:55. Three devices had an update:\n\n| Device | Area | Now |\n|---|---|---|\n| Kitchen Lights | Kitchen | Updating |\n| Garden Lights | Garden | Updating |\n| Boiler | Utility room | Updating |\n\nEach is back in a few minutes." }];
 const CHATS = [["shot0001", "Flow conflicts and firmware"], ["shot0002", "Kitchen dashboard"], ["shot0003", "Why the hall light stayed on"], ["shot0004", "Holiday mode"], ["shot0005", "Heating for the winter"]];   // of the administrator who signs in; the first is the one with TALK
 const addTalk = () => {

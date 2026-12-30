@@ -3,18 +3,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, RefreshCw, Square, Volume2 } from "lucide-react";
+import { ExternalLink, RefreshCw, Square, Volume2 } from "lucide-react";
+import { PageTop } from "@/components/ui/page-top";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { ANY_AI, PATIENCE, PATIENCES, SPOKEN, patienceName, type IntegrationDevices } from "@/lib/integrations/types";
-import { cn } from "@/lib/utils";
-import { pageTitle } from "@/lib/ui-conventions";
 
 const count = new Intl.NumberFormat("en");
 const NONE = "none";   // a list can't have an empty value
@@ -90,15 +88,12 @@ export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
   const usage = speech?.usage, thinks = speech?.ais ?? [], openai = i.provider === "openai-voice", voice = i.voice || (openai && speech?.voices[0]?.value) || "";
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href="/integrations" className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Link>
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
-        <span className="text-sm text-muted-foreground max-xl:order-last max-xl:w-full"><span className="mr-1.5"><StatusPill status={i.status} /></span>API key{i.checkedAt ? ` · checked ${formatRecent(i.checkedAt)}` : ""}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-          <IntegrationActions integration={i} onSaved={g => { changes.current++; setGroup(g); router.refresh(); }} />
-        </div>
-      </div>
+      <PageTop title={i.name} back="/integrations" long actions={<>
+        <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
+        <IntegrationActions integration={i} onSaved={g => { changes.current++; setGroup(g); router.refresh(); }} />
+      </>}>
+        <span className="mr-1.5"><StatusPill status={i.status} /></span>API key{i.checkedAt ? ` · checked ${formatRecent(i.checkedAt)}` : ""}
+      </PageTop>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
       {speech && !thinks.length && <p className="mb-3 text-sm text-warning">Something has to think too: connect <Link href="/integrations" className="font-medium underline">{ANY_AI}</Link>. The microphone button comes then.</p>}
 

@@ -7,11 +7,12 @@ export const HISTORY_DAYS = 30;
 const DAY = 86_400_000;
 
 export interface Notice {
-  id: number; kind: FactKind; area: Area; title: string; body: string; href: string; since: string; ended: string | null; dismissed: boolean;
+  id: number; kind: FactKind; area: Area; title: string; body: string; href: string; since: string; ended: string | null; read: boolean;
   later: string | null;                         // put off until then
   of: number;                                   // the integration's or the flow's id
   device?: { id: string; name: string; kind: DeviceKind };
   update?: string;                              // the key of the device's button that installs its firmware
+  note?: string;                                // its firmware can't be installed from here: why, and who can
   updating?: FirmwareUpdate;                    // it is being installed, or just was
   about: { label: string; value: string }[];
   days?: (boolean | null)[]; times?: number;    // on which of the last 30 days it was so, today last; null: nothing was kept then. How many times

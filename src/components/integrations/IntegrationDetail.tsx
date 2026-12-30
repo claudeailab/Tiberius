@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LogIn, RefreshCw, ScanSearch } from "lucide-react";
+import { PageTop } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,6 @@ import { DevicesUnread, countOf } from "@/components/integrations/device-ui";
 import { TabCard } from "@/components/ui/tab-card";
 import { isNetworkClient } from "@/lib/integrations/state";
 import { cn } from "@/lib/utils";
-import { pageTitle } from "@/lib/ui-conventions";
 import { AddAddressDevice } from "@/components/integrations/AddressDevice";
 import { TUYA_REGIONS, addsDevices, providerInfo, spotifyRedirect, type IntegrationDevices } from "@/lib/integrations/types";
 import { useDeviceGroups } from "@/lib/use-device-groups";
@@ -89,30 +89,22 @@ export function IntegrationDetail({ devices: known, alone, signin }: { devices: 
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <BackFrom integration={i} alone={alone} />
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
-        {/* The state and the Local / Cloud chips are part of the details line, which stands under the name until all of it fits in one line */}
-        <span className={"text-sm text-muted-foreground max-xl:order-last max-xl:w-full"}>
-          <span className="mr-1.5"><StatusPill status={i.status} /></span>
-          <span className="mr-1.5 empty:hidden"><LinkChips of={[i]} /></span>
-          {meta}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-          {edit && i.provider === "tuya" && (
-            <Button variant="outline" onClick={findDevices} loading={finding || searching} aria-label="Search for Devices" title="Search for Devices" className={COMPACT.button}><ScanSearch className={COMPACT.icon} /><span className={COMPACT.text}>Search for Devices</span></Button>
-          )}
-          {(i.provider === "rtsp" || i.provider === "esphome") && <AddAddressDevice provider={i.provider} first={!!group && !group.error && !devices.length} onAdded={async () => { await read(); }} />}
-          {i.provider === "matter" && <AddMatterDevice integration={i} first={!!group && !group.error && !devices.length} onAdded={async () => { await read(); }} />}
-          {edit && signInHref && (
-            <a href={signInHref} aria-label={i.status === "pending" ? "Sign In" : "Sign In Again"} title={i.status === "pending" ? "Sign In" : "Sign In Again"} className={cn(buttonVariants({ variant: i.status === "connected" ? "outline" : "default" }), COMPACT.button)}>
-              <LogIn className={COMPACT.icon} /><span className={COMPACT.text}>{i.status === "pending" ? "Sign In" : "Sign In Again"}</span>
-            </a>
-          )}
-          <IntegrationActions integration={i} alone={alone} onSaved={g => change(() => g)} />
-        </div>
-      </div>
+      <PageTop title={i.name} back={<BackFrom integration={i} alone={alone} />} long actions={<>
+        <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
+        {edit && i.provider === "tuya" && (
+          <Button variant="outline" onClick={findDevices} loading={finding || searching} aria-label="Search for Devices" title="Search for Devices" className={COMPACT.button}><ScanSearch className={COMPACT.icon} /><span className={COMPACT.text}>Search for Devices</span></Button>
+        )}
+        {(i.provider === "rtsp" || i.provider === "esphome") && <AddAddressDevice provider={i.provider} first={!!group && !group.error && !devices.length} onAdded={async () => { await read(); }} />}
+        {i.provider === "matter" && <AddMatterDevice integration={i} first={!!group && !group.error && !devices.length} onAdded={async () => { await read(); }} />}
+        {edit && signInHref && (
+          <a href={signInHref} aria-label={i.status === "pending" ? "Sign In" : "Sign In Again"} title={i.status === "pending" ? "Sign In" : "Sign In Again"} className={cn(buttonVariants({ variant: i.status === "connected" ? "outline" : "default" }), COMPACT.button)}>
+            <LogIn className={COMPACT.icon} /><span className={COMPACT.text}>{i.status === "pending" ? "Sign In" : "Sign In Again"}</span>
+          </a>
+        )}
+        <IntegrationActions integration={i} alone={alone} onSaved={g => change(() => g)} />
+      </>}>
+        <span className="mr-1.5"><StatusPill status={i.status} /></span><span className="mr-1.5 empty:hidden"><LinkChips of={[i]} /></span>{meta}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}
+      </PageTop>
       {i.status === "error" && i.statusMessage && !group?.error && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
 
       {i.provider === "spotify" && i.status === "connected" && <ConnectCard url={`/api/management/integrations/${i.id}/connect`} onChanged={read} />}

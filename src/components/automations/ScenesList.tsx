@@ -4,13 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Palette, Play, Plus } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { MemoryButton } from "@/components/ai/MemoryPage";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
-import { pageTitle, smallCardGrid } from "@/lib/ui-conventions";
+import { smallCardGrid } from "@/lib/ui-conventions";
 import { sceneIcon } from "@/lib/automations/scene-icons";
 import { cn } from "@/lib/utils";
 import type { Scene } from "@/lib/automations/scene-types";
@@ -45,13 +46,12 @@ function ScenesList({ scenes, memory }: { scenes: Scene[]; memory: number | null
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>Scenes</h1>
-        {scenes.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{scenes.length} scene{scenes.length === 1 ? "" : "s"}</span>}
-        {edit && <div className="ml-auto flex shrink-0 gap-2"><MemoryButton place="scene" count={memory} /><Button onClick={add} loading={adding} aria-label="Add Scene" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Scene</span>
-        </Button></div>}
-      </div>
+      <PageTop title="Scenes" actions={edit && <>
+        <MemoryButton place="scene" count={memory} />
+        <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />
+      </>}>
+        {scenes.length > 0 && <>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</>}
+      </PageTop>
       {scenes.length ? (
         <div className={smallCardGrid}>
           {scenes.map(s => {

@@ -25,7 +25,7 @@ export function useGroupBy(): [GroupBy, (g: GroupBy) => void] {
 export function GroupBySelect({ value, onChange, className }: { value: GroupBy; onChange: (g: GroupBy) => void; className?: string }) {
   return (
     <Select value={value} onValueChange={v => onChange(v as GroupBy)}>
-      <SelectTrigger aria-label="Group by" className={cn("w-auto shrink-0 gap-2", className)}><span className="text-muted-foreground">Group by <span className="font-medium text-foreground">{GROUPINGS[value]}</span></span></SelectTrigger>
+      <SelectTrigger aria-label="Group by" className={cn("w-auto shrink-0", className)}><span className="text-muted-foreground">Group by <span className="font-medium text-foreground">{GROUPINGS[value]}</span></span></SelectTrigger>
       <SelectContent>{Object.entries(GROUPINGS).map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}</SelectContent>
     </Select>
   );

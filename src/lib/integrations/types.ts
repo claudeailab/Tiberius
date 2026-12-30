@@ -456,6 +456,7 @@ export interface Device {
   weather?: Weather;      // the Weather integration: now and the next days, for the forecast cards
   person?: { state: string; where: "home" | "zone" | "away" | null };   // on dashboards: someone, "Home · 17:10"; null: not known
   updating?: FirmwareUpdate;   // added by the hub
+  updateNote?: string;    // new firmware that Tiberius can't install: why, and who can
   report?: DeviceReport;  // only on the device's own page
 }
 

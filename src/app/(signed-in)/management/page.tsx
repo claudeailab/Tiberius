@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { sectionsFor } from "@/lib/nav";
 import { pageWrapper } from "@/lib/ui-conventions";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageTop } from "@/components/ui/page-top";
 import { ListSection, ListRow, ListTile } from "@/components/ui/inset-list";
 
 // The Management tab on a phone: the Management, Automations, Location and Configuration pages as grouped lists (the desktop sidebar
@@ -10,7 +10,7 @@ export default async function ManagementPage() {
   const { access } = await requireUser();
   return (
     <div className={pageWrapper}>
-      <PageHeader oneLine title="Management" />
+      <PageTop title="Management" />
       <div className="gap-x-4 md:grid md:grid-cols-2 xl:grid-cols-4 md:items-start">
       {sectionsFor(access).map(s => (
         <ListSection key={s.title} header={s.title}>

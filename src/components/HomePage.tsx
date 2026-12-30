@@ -92,7 +92,7 @@ export function HomePage({ devices, areas, scenes, choice }: { devices: Integrat
     <>
       {/* The picker keeps its place at the end of the title's line; what stands between them takes more lines when it needs to */}
       <div className="mb-4 flex items-start gap-2 max-sm:flex-wrap">
-        <h1 className={cn(pageTitle, "mr-2 max-sm:flex-1")}>Home</h1>
+        <h1 className={cn(pageTitle, "mr-2 flex h-9 items-center max-md:h-11 max-sm:flex-1")}>Home</h1>
         <HomePicker {...choice} className="shrink-0 sm:order-last" />
         <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-2 max-sm:basis-full">
           {weather && <Pill href={hrefOf(outside!)} icon={<WeatherIcon code={weather.now.code} day={weather.now.day} className="h-3.5 w-3.5" />}>{Math.round(weather.now.temperature)}° outside</Pill>}
@@ -103,7 +103,7 @@ export function HomePage({ devices, areas, scenes, choice }: { devices: Integrat
             <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
               {scenes.map(s => {
                 const Icon = sceneIcon(s.icon);
-                return <Button key={s.id} size="sm" variant="outline" onClick={() => run(s)} loading={running === s.id} disabled={running !== null}><Icon className="mr-1.5 h-4 w-4 text-brand" />{s.name}</Button>;
+                return <Button key={s.id} size="sm" variant="outline" className="h-9" onClick={() => run(s)} loading={running === s.id} disabled={running !== null}><Icon className="mr-1.5 h-4 w-4 text-brand" />{s.name}</Button>;
               })}
             </div>
           )}

@@ -2,7 +2,7 @@ import { cva } from "class-variance-authority";
 
 // Plain module (no "use client") so server components can style links as buttons
 export const buttonVariants = cva(
-  "ui-button inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:shadow-none",
+  "ui-button inline-flex items-center justify-center whitespace-nowrap [&_svg]:shrink-0 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:shadow-none",
   {
     variants: {
       variant: {

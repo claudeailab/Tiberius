@@ -151,7 +151,7 @@ function Lists({ lists, ticked, onChange, marks }: { lists: Lists; ticked: Set<s
   const flip = (keys: string[], on: boolean) => { const next = new Set(ticked); for (const k of keys) if (on) next.add(k); else next.delete(k); onChange(next); };
   return (
     <div className="@container md:overflow-hidden">
-      <div className="grid gap-3 md:grid-cols-2 md:gap-0 @md:md:grid-cols-3 @4xl:md:grid-cols-6">{KINDS.map(k => {
+      <div className="grid gap-3 md:grid-cols-2 md:gap-0 @md:md:grid-cols-3 @4xl:md:grid-cols-4">{KINDS.filter(k => lists[k].length || KINDS.every(x => !lists[x].length)).map(k => {
         const Icon = ICONS[k], keys = lists[k].map(r => keyOf(k, r.id)), on = keys.filter(x => ticked.has(x)).length;
         return (
           <div key={k} className={cn("min-w-0 md:-ml-px md:-mt-px md:border-l md:border-t", !keys.length && "max-md:hidden")}>

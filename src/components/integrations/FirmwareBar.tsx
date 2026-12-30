@@ -3,7 +3,7 @@
 import { CircleAlert, CircleArrowUp, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { firmwareOf, updateButton, updateWords } from "@/lib/integrations/firmware";
+import { firmwareOf, updateButton, updateNote, updateWords } from "@/lib/integrations/firmware";
 import type { Device, DeviceControl, FirmwareUpdate } from "@/lib/integrations/types";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +26,8 @@ export function UpdateIcon({ update: u, className }: { update: FirmwareUpdate; c
 // Above a device's page: new firmware with its button, then how far it is, then that it is done. Everything arrives by itself
 export function FirmwareBar({ device, press, busyKey, className }: { device: Device; press: (c: DeviceControl) => void; busyKey: string | null; className?: string }) {
   const u = device.updating, button = updateButton(device), offered = firmwareOf(device);
-  if (!u && !(button && device.online)) return null;
-  const words = u ? updateWords(u) : { title: "New firmware", text: offered?.version ? `${offered.version} is ready to install` : "It is ready to install" };
+  if (!u && !(offered?.state === "newer" && device.online)) return null;
+  const words = u ? updateWords(u) : { title: offered?.version ? `New firmware ${offered.version}` : "New firmware", text: updateNote(device) ?? "It is ready to install" };
   return (
     <section aria-label="Firmware" aria-live="polite" className={cn("rounded-xl border px-4 py-3", TONES[!u ? "offer" : u.state === "done" || u.state === "failed" ? u.state : "busy"], className)}>
       <div className="flex items-center gap-3">

@@ -502,6 +502,10 @@ async function refreshInventory(i: Integration) {
 }
 
 const LOCKED = "What it says on the local network";
+// Devices that answered on the local network since Tiberius started: one missed answer takes none of their buttons away
+const reached = shared("shelly reached", () => new Set<string>());
+// What each device's own connection says now, by "integration:device"
+const connectedNow = shared("shelly connected now", () => new Map<string, () => Status | null>());
 // A device's own HTTP API: Gen1 /status, Gen2+ RPC Shelly.GetStatus (the same shapes the cloud relays). Not answering,
 // asking for a password (local authentication on), or another device at that address (its MAC doesn't match): null
 async function localStatus(d: ShellyLink): Promise<Status | null> {
@@ -514,6 +518,7 @@ async function localStatus(d: ShellyLink): Promise<Status | null> {
     const s = await res.json() as Status;
     if (!sameDevice(d, s)) return null;
     if (isDisplay(d.code)) await readDisplay(d);
+    reached.add(d.id);
     return { ...s, _dev_info: { id: d.id, gen: d.gen, code: d.code, online: true } };
   } catch { return null; }
 }
@@ -561,14 +566,18 @@ export function toDevice(d: ShellyLink, status: Status | undefined, via: "local"
   const { readings, details: more } = describe(s, power, energy, { ...known, added, ...(via === "local" ? { button: displayOf(d.id)?.button, pressed: input => pressedAt(`${d.id}/${input}`) ?? NOT_PRESSED } : {}) });
   const ip = ipOf(s) ?? d.ip;
   const g1 = d.gen === "G1";
-  // Restart and firmware update exist only on the device's own API, so they are offered when it answers locally
+  // Restart and firmware update exist only on the device's own API, so they are offered when it answers locally, or did
   const display = isDisplay(d.code), screen = display && via === "local" && !!displayOf(d.id)?.methods.has("Ui.Tap");
   if (via === "local") {
     if (display) controls.push(...displayControls(d.id, s));
+  }
+  const update = g1 ? (s.update as { has_update?: boolean } | undefined)?.has_update : !!(s.sys as { available_updates?: { stable?: unknown } } | undefined)?.available_updates?.stable;
+  const here = via === "local" || reached.has(d.id);
+  if (here) {
     controls.push({ type: "button", key: "sys:restart", label: "Restart" });
-    const update = g1 ? (s.update as { has_update?: boolean } | undefined)?.has_update : !!(s.sys as { available_updates?: { stable?: unknown } } | undefined)?.available_updates?.stable;
     if (update) controls.push({ type: "button", key: "sys:update", label: "Update firmware" });
   }
+  const updateNote = here || !update ? undefined : problemsOf(d.id).some(p => p.what === LOCKED) ? "It has a password of its own, so only the Shelly app can install it" : "Tiberius can't reach it on the local network, so only the Shelly app can install it";
   const kind = display ? "display" as const : kindOf(s, controls.filter(x => !/^sys:/.test(x.key)), readings);
   const virtual = virtualsOf(status, added, via === "local");
   controls.push(...virtual.controls);
@@ -593,7 +602,7 @@ export function toDevice(d: ShellyLink, status: Status | undefined, via: "local"
   // A button's empty state: its presses are shown
   const buttons = new Set(readings.filter(r => /^input:\d+:press$/.test(r.key)).map(r => labelOf("", [r.key.slice(0, -6), "state"])));
   const adds = IR_CODE.test(d.code ?? "") ? { adds: "Add a remote to it in the Shelly app or on its own web page: it shows here by itself, as a device with its buttons. An air conditioner needs one button only: Tiberius knows its signals from that." } : {};
-  return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, ...adds, power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: {
+  return { id: d.id, name: d.name, model: shellyModel(d.code), kind, online: s._dev_info?.online !== false, ip, via, ...radio, ...adds, ...(updateNote ? { updateNote } : {}), power, energy, controls, readings, details, ...(screen ? { live: true, screen: true } : {}), report: {
     more: [...all.left().filter(r => !buttons.has(r.label)), ...virtual.more, ...(display && via === "local" ? displayOf(d.id)?.more ?? [] : []), ...(via === "cloud" ? heardRow(status?._updated) : [])],
     missed: problemsOf(d.id),
   } };
@@ -621,8 +630,10 @@ export async function listShellyDevices(i: Integration, check = false): Promise<
   };
   if (inventory.some(d => !d.ip || triedRecently(i.id, d.id))) viaCloud();
   const local = await Promise.all(inventory.map(async d => {
-    if (!d.ip || triedRecently(i.id, d.id)) return null;
-    const s = await localStatus(d);
+    // A busy device can leave a question unanswered while its own connection is fine: then that one counts
+    const connected = () => connectedNow.get(`${i.id}:${d.id}`)?.() ?? null;
+    if (!d.ip || (triedRecently(i.id, d.id) && !connected())) return null;
+    const s = await localStatus(d) ?? connected();
     localResult(i.id, d.id, !!s);
     if (s) {
       await readAdded(i.id, d, s, check);
@@ -726,7 +737,7 @@ export function watchShelly(i: Integration, emit: PushEmit) {
     if (sensors().join() !== before) local.forEach(listen);
     const wanted = new Map(inventory.filter(d => d.ip && d.gen && d.gen !== "G1").map(d => [d.id, d]));
     for (const [id, l] of local) {
-      if (wanted.get(id)?.ip !== l.ip) { l.socket.close(); local.delete(id); }
+      if (wanted.get(id)?.ip !== l.ip) { l.socket.close(); local.delete(id); connectedNow.delete(`${i.id}:${id}`); }
     }
     for (const [id, d] of wanted) {
       const connected = local.get(id);
@@ -744,6 +755,7 @@ export function watchShelly(i: Integration, emit: PushEmit) {
         readAdded(i.id, linkOf(id) ?? d, entry.status, always).then(changed => { if (changed) { ask(entry.socket); emit.changed(); } }, () => {});
       };
       if (isDisplay(d.code)) showDisplay.set(id, show);
+      connectedNow.set(`${i.id}:${id}`, () => entry.status);
       askAgain.set(`${i.id}:${id}`, () => { if (entry.status) ask(entry.socket); });
       entry.socket = keepSocket({
         name: `Shelly ${d.ip}`,
@@ -760,6 +772,7 @@ export function watchShelly(i: Integration, emit: PushEmit) {
             entry.status = { ...m.result, _dev_info: { id, gen: link.gen, code: link.code, online: true } };
             if (!first) { show(); return; }
             localResult(i.id, id, true);
+            reached.add(id);
             report();
             listen(entry);
             emit.changed();   // connected: read once (the integration's status)
@@ -858,7 +871,7 @@ export function watchShelly(i: Integration, emit: PushEmit) {
     cloud?.close();
     clearInterval(hourly);
     for (const t of settle.values()) clearTimeout(t);
-    for (const l of local.values()) l.socket.close();
+    for (const [id, l] of local) { l.socket.close(); connectedNow.delete(`${i.id}:${id}`); }
     local.clear();
   };
 }
@@ -936,11 +949,11 @@ export async function shellyAction(i: Integration, deviceId: string, key: string
   // Locally first
   const d = (await linkData(i.id)).shelly?.find(x => x.id === deviceId);
   const path = d?.ip ? localCommand(d, kind, channel, action, value) : null;
-  if (d?.ip && path && await isThere(d)) {
+  if (d?.ip && path && (await isThere(d) || (kind === "sys" && await isThere(d)))) {
     const res = await fetch(`http://${d.ip}${path}`, { signal: AbortSignal.timeout(4000), cache: "no-store" }).catch(() => null);
     if (res?.ok) return;
   }
-  if (kind === "sys") throw new Error("Restart and firmware update work only when the device answers on the local network");
+  if (kind === "sys") throw new Error("It doesn't answer on the local network now, which this needs. Try again in a moment");
   // Then through the cloud
   const c = await credentials(i);
   const percent = typeof value === "number" && value >= 0 && value <= 100 ? Math.round(value) : undefined;

@@ -1,15 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Brain, Pencil, Plus, Trash2 } from "lucide-react";
+import { Brain, Pencil, Plus, Trash2 } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/switch";
 import { MEMORY_LENGTH, type MemoryEntry, type MemoryPlace } from "@/lib/ai-chat/types";
-import { pageTitle } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 
@@ -22,15 +21,8 @@ const PLACES: Record<MemoryPlace, { href: string; every: string; others: string 
 // Beside the Add button of Flows, Scenes and Dashboards. count null: no AI is connected and nothing is remembered
 export function MemoryButton({ place, count }: { place: MemoryPlace; count: number | null }) {
   if (count === null) return null;
-  return (
-    <Button asChild variant="outline" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
-      <Link href={`${PLACES[place].href}/memory`} aria-label={`Memory: ${count}`} title={`What the AI follows in every ${PLACES[place].every}`}>
-        <Brain className="h-4 w-4 text-brand sm:mr-1.5" /><span className="max-sm:hidden">Memory{count > 0 && <span className="ml-1.5 font-semibold text-brand">{count}</span>}</span>
-      </Link>
-    </Button>
-  );
+  return <TopButton icon={Brain} brand label="Memory" title={`What the AI follows in every ${PLACES[place].every}`} href={`${PLACES[place].href}/memory`} more={count > 0 && <span className="ml-1.5 font-semibold text-brand">{count}</span>} />;
 }
-
 export async function saveMemory(place: MemoryPlace, id: number | null, to: { text: string; everywhere: boolean } | null): Promise<{ id: number } | null> {
   const res = await fetch(`/api/management/ai-memory${id ? `/${id}` : ""}`, { method: to ? id ? "PUT" : "POST" : "DELETE", ...(to && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place, ...to }) }) }).catch(() => null);
   const json = await res?.json().catch(() => null) as { id?: number; error?: string } | null;
@@ -59,16 +51,10 @@ export function MemoryPage({ place, initial }: { place: MemoryPlace; initial: Me
     if (await saveMemory(place, e.id, null)) setEntries(list => list.filter(x => x.id !== e.id));
     setRemoving(null);
   }
-  const add = <Button onClick={() => setOpen(0)} disabled={open === 0} aria-label="Add to Memory" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0"><Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add to Memory</span></Button>;
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Button>
-        <h1 className={pageTitle}>Memory</h1>
-        <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">What the AI follows in every {every}</span>
-        {add}
-      </div>
+      <PageTop title="Memory" back={back} actions={<TopButton icon={Plus} label="Add to Memory" primary onClick={() => setOpen(0)} disabled={open === 0} />}>What the AI follows in every {every}</PageTop>
       {entries.length || open === 0 ? (
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {open === 0 && <li className={cn(card, "items-stretch")}><Entry every={every} others={others} text="" everywhere={false} onSave={to => save(0, to)} onCancel={() => setOpen(null)} /></li>}

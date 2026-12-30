@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, ExternalLink, LogIn, RefreshCw } from "lucide-react";
+import { PageTop } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,6 @@ import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
 import { copyText } from "@/lib/copy";
 import { cn } from "@/lib/utils";
-import { pageTitle } from "@/lib/ui-conventions";
 import { AI_MAKERS, EFFORTS, PATIENCES, patienceName, providerInfo, type AiProvider, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
 const CHATGPT_SECURITY = "https://chatgpt.com/#settings/Security";
@@ -156,20 +156,17 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <BackFrom integration={i} alone={alone} />
-        <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{i.name}</h1>
-        <span className="text-sm text-muted-foreground max-xl:order-last max-xl:w-full"><span className="mr-1.5"><StatusPill status={i.status} /></span>{meta}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {i.signedIn && (
-            <>
-              <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-              {edit && !keyed && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
-            </>
-          )}
-          <IntegrationActions integration={i} alone={alone} onSaved={g => { changes.current++; setGroup(g); }} />
-        </div>
-      </div>
+      <PageTop title={i.name} back={<BackFrom integration={i} alone={alone} />} long actions={<>
+        {i.signedIn && (
+          <>
+            <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
+            {edit && !keyed && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
+          </>
+        )}
+        <IntegrationActions integration={i} alone={alone} onSaved={g => { changes.current++; setGroup(g); }} />
+      </>}>
+        <span className="mr-1.5"><StatusPill status={i.status} /></span>{meta}
+      </PageTop>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
       {group.twin && !signing && <p className="mb-3 text-sm text-warning">{group.twin} uses the same account. For another one, sign out at {openai ? "chatgpt.com" : "claude.ai"}, then press Sign In Again.</p>}
       {i.backup?.used && !again && <p className="mb-3 text-sm text-warning">Claude runs on its backup token, which can&apos;t show how much of your plan is used: press Sign In Again.</p>}

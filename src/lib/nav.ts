@@ -67,6 +67,7 @@ const SETTINGS: NavItem[] = [
 
 // Pages below a page (not a tab) on a phone: their back button goes one level up and shows that page's title
 export const PAGE_TITLES: Record<string, string> = {
+  "/notifications": "Notifications",
   "/devices": "Devices",
   "/integrations": "Integrations",
   "/dashboards": "Dashboards",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { House, Plus } from "lucide-react";
+import { PageTop, TopButton } from "@/components/ui/page-top";
 import { useMay } from "@/components/AccessProvider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import type { IntegrationDevices } from "@/lib/integrations/types";
 import { AreaForm } from "@/components/location/AreaForm";
-import { pageTitle, smallCardGrid } from "@/lib/ui-conventions";
+import { smallCardGrid } from "@/lib/ui-conventions";
 import { attentionText, isOn, powerSwitchesOf } from "@/lib/integrations/state";
 import { areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { isNetworkClient } from "@/lib/integrations/state";
@@ -30,20 +31,9 @@ function AreasList({ areas, devices }: { areas: Area[]; devices: IntegrationDevi
   const unplaced = (groups ?? []).flatMap(g => g.devices.filter(d => !isNetworkClient(d)).map(d => deviceKey(g.integration.id, d.id))).filter(k => !placed.has(k)).length;
   return (
     <>
-      {/* One line: title, totals, Add Area (phones: icon) */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className={pageTitle}>Areas</h1>
-        {areas.length > 0 && (
-          <>
-            <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
-              {areas.length} area{areas.length === 1 ? "" : "s"}{unplaced ? ` · ${unplaced} device${unplaced === 1 ? "" : "s"} not in an area` : ""}
-            </span>
-            {edit && <Button onClick={() => setAdding(true)} aria-label="Add Area" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
-              <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Area</span>
-            </Button>}
-          </>
-        )}
-      </div>
+      <PageTop title="Areas" actions={edit && areas.length > 0 && <TopButton icon={Plus} label="Add Area" primary onClick={() => setAdding(true)} />}>
+        {areas.length > 0 && <>{areas.length} area{areas.length === 1 ? "" : "s"}{unplaced ? ` · ${unplaced} device${unplaced === 1 ? "" : "s"} not in an area` : ""}</>}
+      </PageTop>
       {areas.length ? (
         <div className={smallCardGrid}>
           {areas.map(a => {

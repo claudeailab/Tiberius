@@ -6,12 +6,12 @@ import { listIntegrations } from "@/lib/integrations/store";
 import { listAreas } from "@/lib/location/areas";
 import { sendToSignedIn } from "@/lib/live";
 import { may, type Access, type Section } from "@/lib/permissions";
-import { updateButton } from "@/lib/integrations/firmware";
+import { updateButton, updateNote } from "@/lib/integrations/firmware";
 import { aboutOf, areaOf, type Fact } from "./facts";
 import { HISTORY_DAYS, daysOf, type Notice } from "./rows";
 
 // The Notifications page: every fact (facts.ts) that lasted long enough is a row for as long as it is so, then for 30 days
-// under History. Done, it is out of the way for everyone until it happens anew; Later, until then
+// under History. Marked as read, it is there too, for everyone, until it happens anew; Later, it is put off until then
 
 const DAY = 86_400_000, KEPT = HISTORY_DAYS * DAY;
 const AGAIN = 30 * 60_000;   // over for less than this: still the same one (a device that comes and goes)
@@ -43,14 +43,14 @@ const mine = (access: Access) => NOTICES_NEED.filter(n => may(access, n));
 type Stored = typeof notices.$inferSelect;
 
 // What is known about what a notice is about, and what can be done from here
-async function describe(all: Stored[]): Promise<(n: Stored) => Pick<Notice, "about" | "device" | "update" | "updating" | "of">> {
+async function describe(all: Stored[]): Promise<(n: Stored) => Pick<Notice, "about" | "device" | "update" | "note" | "updating" | "of">> {
   if (!all.length) return () => ({ about: [], of: 0 });
   const [integrations, areas] = await Promise.all([listIntegrations(), listAreas()]);
   return n => {
     const { id, device } = aboutOf(n.fact), i = n.need === "flows" ? undefined : integrations.find(x => x.id === id), d = device !== undefined && hubDevices(id)?.devices.find(x => x.id === device);
     const area = device !== undefined && areas.find(a => a.devices.includes(`${id}:${device}`))?.name, of = (label: RegExp) => d && [...d.details, ...d.readings].find(r => label.test(r.label))?.value;
     const about = [["Area", area], ["Integration", i?.name], ["Model", d && d.model], ["Battery", of(/^battery( level)?$/i)], ["Firmware", of(/^(firmware|version|firmware version)$/i)], ["Address", d && d.ip]];
-    return { of: id, about: about.flatMap(([label, value]) => label && value ? [{ label, value }] : []), ...(d && { device: { id: d.id, name: d.name, kind: d.kind }, update: updateButton(d)?.key, updating: d.updating }) };
+    return { of: id, about: about.flatMap(([label, value]) => label && value ? [{ label, value }] : []), ...(d && { device: { id: d.id, name: d.name, kind: d.kind }, update: updateButton(d)?.key, note: updateNote(d), updating: d.updating }) };
   };
 }
 
@@ -68,7 +68,7 @@ export async function listNotices(access: Access): Promise<{ now: Notice[]; late
   const before = so.length ? await db.select({ fact: notices.fact, since: notices.since, ended: notices.ended }).from(notices).where(inArray(notices.fact, so.map(n => n.fact))) : [];
   const tell = await describe([...so, ...rest]), now = Date.now();
   const shown = (r: Stored): Notice => ({
-    id: r.id, kind: aboutOf(r.fact).kind, area: r.area as Notice["area"], title: r.title, body: r.body, href: r.href, since: r.since.toISOString(), ended: r.ended?.toISOString() ?? null, dismissed: r.dismissed,
+    id: r.id, kind: aboutOf(r.fact).kind, area: r.area as Notice["area"], title: r.title, body: r.body, href: r.href, since: r.since.toISOString(), ended: r.ended?.toISOString() ?? null, read: r.dismissed,
     later: off.find(l => l.noticeId === r.id)?.until.toISOString() ?? null, ...tell(r),
   });
   const all = so.map(r => ({ ...shown(r), ...(r.area !== "update" && { days: daysOf(before.filter(b => b.fact === r.fact), first?.at ?? r.since, now), times: before.filter(b => b.fact === r.fact).length }) }));
@@ -77,8 +77,8 @@ export async function listNotices(access: Access): Promise<{ now: Notice[]; late
 
 const theirs = (access: Access, ids: number[]) => and(inArray(notices.id, ids), inArray(notices.need, mine(access)));
 
-export async function dismissNotices(access: Access, ids: number[], dismissed: boolean) {
-  if (mine(access).length) await db.update(notices).set({ dismissed }).where(theirs(access, ids));
+export async function markNotices(access: Access, ids: number[], read: boolean) {
+  if (mine(access).length) await db.update(notices).set({ dismissed: read }).where(theirs(access, ids));
   sendToSignedIn("notices", {}, NOTICES_NEED);
 }
 

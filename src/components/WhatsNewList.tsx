@@ -5,7 +5,7 @@ import { Search, SearchX } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageTop } from "@/components/ui/page-top";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { WHATS_NEW_SIZE_COOKIE, type WhatsNewEntry } from "@/lib/whats-new";
@@ -36,12 +36,7 @@ export function WhatsNewList({ entries, initialPageSize }: {
 
   return (
     <div ref={top} className="scroll-mt-4">
-      <PageHeader
-        oneLine
-        title="What's New"
-        description="New features, newest first."
-        actions={<span className="text-sm text-muted-foreground">{q ? `${matches.length} of ${entries.length} updates` : `${entries.length} updates`}</span>}
-      />
+      <PageTop title="What's New">{q ? `${matches.length} of ${entries.length} updates` : `${entries.length} updates`}, newest first</PageTop>
       <div className="relative mb-6">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
