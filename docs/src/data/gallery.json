@@ -195,7 +195,7 @@
    {
     "name": "gallery/integration-ai",
     "title": "AI",
-    "text": "Claude or ChatGPT, with your own plan"
+    "text": "Claude, ChatGPT or DeepSeek"
    },
    {
     "name": "integration-smsto",
@@ -227,6 +227,11 @@
     "name": "gallery/settings-notifications",
     "title": "Notifications",
     "text": "In the iPhone app"
+   },
+   {
+    "name": "gallery/settings-ai-instructions",
+    "title": "AI Instructions",
+    "text": "Everything Tiberius tells the AI"
    },
    {
     "name": "gallery/settings-backup",

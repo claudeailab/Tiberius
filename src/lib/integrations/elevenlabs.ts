@@ -5,7 +5,7 @@ import type { SpeechUsage } from "./types";
 
 // ElevenLabs: ears and a voice (speech.ts). It has no devices. What was said goes there as a
 // recording and comes back as words; what the AI answers goes there as words and comes back as sound. Who thinks is an AI
-// integration (Anthropic or OpenAI), never ElevenLabs. Needs only an API key: its free plan is enough for a home
+// integration (ai.ts), never ElevenLabs. Needs only an API key: its free plan is enough for a home
 
 const API = "https://api.elevenlabs.io";
 const HEARS = "scribe_v3", WRITES = "scribe_v3_live", SPEAKS = "eleven_v4_turbo";   // turbo: speech starts sooner, and half the price

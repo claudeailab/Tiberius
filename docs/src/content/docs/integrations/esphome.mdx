@@ -57,7 +57,7 @@ Changing the software wipes the Dot, and can break it for good. Use one you can 
 
 1. Follow TECHO5's guide for the [Echo Dot 2nd generation](https://github.com/HuskerMinion/techo5-dot/blob/main/docs/install-biscuit.md), up to and including **Install TECHO5**. Leave out its last step, Home Assistant.
 2. Keep the encryption key the installer prints.
-3. In Tiberius, connect [OpenAI Voice](../openai-voice/) or [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/).
+3. In Tiberius, connect [OpenAI Voice](../openai-voice/) or [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/), [ChatGPT](../openai/) or [DeepSeek](../deepseek/).
 4. Add the Dot as above. On its page, choose the **Wake word** to say.
 
 </Steps>
@@ -88,7 +88,7 @@ What you use most is always there: the player, **Wake word**, **Who thinks**, **
 
 **Chat** shows everything you said to the speaker and what it answered, with the time and the AI that answered.
 
-- **Type instead of speaking:** the answer appears in the chat, and the speaker stays silent. It needs [OpenAI Voice](../openai-voice/) or [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/) or [ChatGPT](../openai/), as speaking does.
+- **Type instead of speaking:** the answer appears in the chat, and the speaker stays silent. It needs [OpenAI Voice](../openai-voice/) or [ElevenLabs](../elevenlabs/), and [Claude](../anthropic/), [ChatGPT](../openai/) or [DeepSeek](../deepseek/), as speaking does.
 - **Search:** find what was said before.
 - **Remembers:** your [wishes](../../guides/voice/#what-it-remembers). Forget one, or keep them all.
 - **Forget:** deletes the chat and everything the speaker remembers.
@@ -109,7 +109,7 @@ A speaker listens and speaks one after the other: wait for its answer to end. In
 
 ### Which AI answers
 
-Choose it with **Who thinks** on the speaker's page: any model of Claude or ChatGPT you have connected. It counts for all your speakers and the microphone button, as on the page of [OpenAI Voice](../openai-voice/#choose) or [ElevenLabs](../elevenlabs/#choose).
+Choose it with **Who thinks** on the speaker's page: any model of Claude, ChatGPT or DeepSeek you have connected. It counts for all your speakers and the microphone button, as on the page of [OpenAI Voice](../openai-voice/#choose) or [ElevenLabs](../elevenlabs/#choose).
 
 Every answer in the chat names the AI behind it. **Last answer**, under **Device info**, also says how long it took.
 
@@ -121,7 +121,7 @@ Tick the HomePod and the Echo Dot in the list of players of [Spotify](../spotify
 
 1. In the old Tiberius, open the speaker's page, press **Edit**, then **Remove**. Voice goes to one program at a time.
 2. If it moves to another home, give it the Wi-Fi there: hold its mute button for 5 seconds, until the ring pulses teal, then open [improv-wifi.com](https://www.improv-wifi.com) in Chrome or Edge on a computer or Android phone with Bluetooth.
-3. In the new Tiberius, connect OpenAI Voice or ElevenLabs, and Claude or ChatGPT.
+3. In the new Tiberius, connect OpenAI Voice or ElevenLabs, and Claude, ChatGPT or DeepSeek.
 4. Add the speaker there with its address and the **same encryption key**: it is in `backups/<serial>/home-assistant.key`, on the computer you installed TECHO5 from.
 
 Its name in Tiberius, area, history, chat and Conversation switch don't move along. If you added it with `TIBERIUS_ESPHOME_1_…` variables, move those lines to the new compose file.

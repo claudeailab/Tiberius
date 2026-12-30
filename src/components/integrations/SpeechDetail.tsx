@@ -12,7 +12,7 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { COMPACT, IntegrationActions } from "@/components/integrations/IntegrationActions";
 import { StatusPill } from "@/components/integrations/StatusPill";
 import { failed } from "@/components/integrations/device-ui";
-import { PATIENCE, PATIENCES, SPOKEN, patienceName, type IntegrationDevices } from "@/lib/integrations/types";
+import { ANY_AI, PATIENCE, PATIENCES, SPOKEN, patienceName, type IntegrationDevices } from "@/lib/integrations/types";
 import { cn } from "@/lib/utils";
 import { pageTitle } from "@/lib/ui-conventions";
 
@@ -100,7 +100,7 @@ export function SpeechDetail({ initial }: { initial: IntegrationDevices }) {
         </div>
       </div>
       {i.status === "error" && i.statusMessage && <p className="mb-3 text-sm text-destructive">{i.statusMessage}</p>}
-      {speech && !thinks.length && <p className="mb-3 text-sm text-warning">Something has to think too: connect <Link href="/integrations" className="font-medium underline">Anthropic or OpenAI</Link>. The microphone button comes then.</p>}
+      {speech && !thinks.length && <p className="mb-3 text-sm text-warning">Something has to think too: connect <Link href="/integrations" className="font-medium underline">{ANY_AI}</Link>. The microphone button comes then.</p>}
 
       <div className="ui-card flex max-w-xl flex-col gap-4 rounded-xl border border-edge bg-card p-4 shadow-xs">
         <p className="text-sm text-muted-foreground">Press the microphone, or the conversation button in any chat, and talk. Your words appear while you speak, and you can interrupt the answer.{speech?.plan ? <> Conversations use ChatGPT&apos;s own voice: change it on the page of <Link href={`/integrations/${speech.plan}`} className="font-medium text-brand hover:underline">OpenAI</Link>.</> : ""}</p>

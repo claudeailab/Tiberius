@@ -1,9 +1,11 @@
-// One question to a connected AI integration (Anthropic or OpenAI), with what was said before and what is being talked
+// One question to a connected AI integration (integrations/ai.ts), with what was said before and what is being talked
 // about as it is now. What the AI can do is only the tools it is given.
 import { aiEnded, isAiIntegration, keeper } from "@/lib/integrations/ai";
 import type { AiQuestion } from "@/lib/integrations/ai-program";
 import { askClaude } from "@/lib/integrations/claude-code";
 import { askCodex } from "@/lib/integrations/codex";
+import { askDeepseek } from "@/lib/integrations/deepseek";
+import { AI_MAKERS } from "@/lib/integrations/types";
 import { SignInEnded } from "@/lib/errors";
 import { getIntegration } from "@/lib/integrations/store";
 import { withMemory } from "./memory";
@@ -33,6 +35,8 @@ function recent(before: Said[], text: string) {
 // In the conversation mode of a chat (components/voice/Conversation.tsx)
 const ALOUD = `<spoken>The user is having a conversation with you, about anything they like, as with a good friend who knows a lot and also runs their home: not only about the home, and never bring it up when they talk about something else. Be warm and at ease, have opinions and humour, and react to what they say. For what is recent, or that you aren't sure of, search the internet. Before something that takes a while, say so in a few words first, such as "Let me look". How it works: speech recognition wrote this down, so a word may be wrong, and your answer is read aloud. Then the user is listened to again. Answer as people talk, usually in one to three short sentences, longer when a story or an explanation is wanted: no lists, tables, headings, formatting or symbols. Do the work as completely as ever; of a long result say the most important. Don't end with an offer or a question. What is heard may not be meant for you, such as a television. When that is clear, or the user is finished ("thanks, that's all", "stop", "goodbye"), call end.</spoken>`;
 const END = { name: "end", description: "Ends the spoken conversation.", schema: { type: "object" as const, properties: {} } };
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const talkTold = { aloud: ALOUD, tools: [END] };
 
 export async function converse<T>({ ai: id, about, who, aloud, before, text, send, signal, ...other }: Question<T>, prepare: () => Promise<Subject>) {
   const ai = await getIntegration(id);
@@ -48,14 +52,15 @@ export async function converse<T>({ ai: id, about, who, aloud, before, text, sen
   const rest = { ...subject, tools: [...subject.tools, ...more.flatMap(x => x.tools), ...(aloud ? [END] : [])], rounds: subject.rounds + (all ? 12 : 0), run: (async (name, given) => aloud && name === "end" ? (send({ type: "bye" }), { text: "It ends after your answer" }) : (more.find(x => x.tools.some(t => t.name === name)) ?? subject).run(name, given)) as typeof subject.run };
   // The program takes one question: what was said before goes with it
   const said = recent(before, text).map(m => `<${m.role}>\n${m.text}\n</${m.role}>`).join("\n");
-  const openai = ai.config.provider === "openai";
+  const { provider } = ai.config;
   let begun = false;   // it said or did something: asking again would do it twice
   const ask = async () => {
-    const ended = await (openai ? askCodex : askClaude)(keeper(ai), {
+    const asked: AiQuestion = {
       ...rest, run: (...call) => { begun = true; return rest.run(...call); }, signal, system, model, effort: other.model ? other.effort : ai.config.effort,
       prompt: `${said ? `<conversation_so_far>\n${said}\n</conversation_so_far>\n\n` : ""}${current}${all?.current && `\n${all.current}`}${aloud ? `\n${ALOUD}${justSaid(aloud)}` : ""}\n\n${text}`,
-      text: words => { begun = true; send({ type: "text", text: words }); }, busy: () => send({ type: "status", text: `${openai ? "ChatGPT" : "Claude"} is busy, trying again…` }),
-    });
+      text: words => { begun = true; send({ type: "text", text: words }); }, busy: () => send({ type: "status", text: `${AI_MAKERS[provider].name} is busy, trying again…` }),
+    };
+    const ended = await (provider === "deepseek" ? askDeepseek(ai, asked) : (provider === "openai" ? askCodex : askClaude)(keeper(ai), asked));
     if (ended !== "done") send({ type: "error", error: ended === "declined" ? "The AI declined to answer this. Try to say it differently" : endings[ended] });
   };
   try { await ask(); }

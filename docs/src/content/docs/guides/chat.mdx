@@ -4,7 +4,7 @@ description: One chat that knows your whole system and does what you ask, from a
 ---
 import Shot from '../../../components/Shot.astro';
 
-**Automations → Chat** is the AI that manages all of Tiberius. Ask it, or tell it what you want done. It needs [Anthropic](../../integrations/anthropic/) or [OpenAI](../../integrations/openai/).
+**Automations → Chat** is the AI that manages all of Tiberius. Ask it, or tell it what you want done. It needs [Anthropic](../../integrations/anthropic/), [OpenAI](../../integrations/openai/) or [DeepSeek](../../integrations/deepseek/).
 
 <Shot name="chat" alt="The Chat: a check of every flow, and the firmware of three devices updated" />
 
@@ -56,6 +56,14 @@ Administrators have it. For others, turn on **Chat** in their [access](../../set
 - **A firmware update** is started by the Chat and done by the device, which is away for a few minutes.
 - **The other AI chats**, in flows, scenes, dashboards and floorplans, can do the same.
 
+## What the AI is told
+
+**Settings → AI Instructions** shows every instruction written into Tiberius for the AI, word for word: for the chats, flows, scenes, dashboards, floorplans, notifications, voice and memory. Everyone who signs in can read them.
+
+- **It is what the AI really gets:** the page shows the same text Tiberius sends, not a description of it.
+- **What goes with it** says what is added each time, such as the names of your devices.
+- **Not on it:** the short replies an action gives the AI, such as "Turned on", and the instructions Anthropic, OpenAI and DeepSeek give their own models. Tiberius doesn't see those.
+
 ## Talk instead of typing
 
 Every chat has a microphone beside **Send**. Press it and talk: your words appear in the box while you say them. Press it again to stop, or send at once.
@@ -74,7 +82,7 @@ With [ElevenLabs](../../integrations/elevenlabs/) your words appear while you sa
 - **Interrupt it** by talking: it goes quiet and listens. The work it is doing goes on, and what you said comes next.
 - **The round button** sends at once what you said, or stops its answer.
 
-You can talk about anything, not only your home: it knows what Claude or ChatGPT knows, and searches the internet for what is new.
+You can talk about anything, not only your home: it knows what Claude, ChatGPT or DeepSeek knows, and searches the internet for what is new.
 
 It ends when you say goodbye, press **End**, leave the page, or say nothing for 15 seconds. Choose another time with **Listens for**, on the page of ElevenLabs or OpenAI Voice, or on OpenAI's if you have neither: up to 10 minutes. What the Chat is doing then goes on.
 

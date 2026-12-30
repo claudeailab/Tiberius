@@ -61,6 +61,9 @@ const TOOLS = [
   },
 ];
 
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const sceneTold = { rules: RULES, tools: TOOLS };
+
 export const assistScene = (q: Question<SceneNow>, now: SceneNow) => converse(q, async () => {
   const { send } = q, [groups, areas] = await Promise.all([loadAllDevices(), listAreas()]);
   const devices = sceneDevices(groups);

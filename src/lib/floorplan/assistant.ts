@@ -83,6 +83,9 @@ const TOOLS = [{
   },
 }];
 
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const floorplanTold = { rules: RULES, tools: TOOLS };
+
 type Fields = Record<string, unknown>;
 export interface Changes { light?: string; wallColor?: string; changes?: { in: string; number?: number; value?: Fields; remove?: boolean }[] }
 // The home with the changes in it, not checked yet; or what is wrong with them

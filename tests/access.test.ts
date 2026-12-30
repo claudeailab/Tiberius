@@ -7,7 +7,7 @@ import { ACCESS_SECTIONS, EVERYTHING, FORMER_USER, USER_TYPES, accessOf, accessT
 
 const files = (dir: string, name: string) => (readdirSync(dir, { recursive: true }) as string[]).filter(f => f === name || f.endsWith(`/${name}`)).map(f => `${dir}/${f}`);
 const everyone = (access: Access) => [...sectionsFor(access).flatMap(s => s.items), ...settingsFor(access, true)];
-const own = ["/settings", "/settings/visual", "/settings/notifications"];   // everyone has these
+const own = ["/settings", "/settings/visual", "/settings/notifications", "/settings/ai-instructions"];   // everyone has these
 const type = (key: string) => USER_TYPES.find(t => t.key === key)!.access;
 
 test("the menu shows what someone has access to, and a heading only with something under it", () => {

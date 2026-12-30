@@ -2,23 +2,24 @@ import { SignInEnded, describeError } from "@/lib/errors";
 import { getRawSetting, setRawSetting } from "@/lib/encryption";
 import type { Keeper } from "./ai-program";
 import { BACKUP_ENDED, CLAUDE_ENDED, claudeAccount, claudeCode, claudeModels, endClaudeSignIn } from "./claude-code";
+import { deepseekModels } from "./deepseek";
 import { codex, codexAccount, endCodexSignIn, openCodexVoice } from "./codex";
-import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type AiSettings, type Integration, type IntegrationConfig } from "./store";
-import { PATIENCE, aiName, isAi, isVoice, type AiChoice, type AiModel, type AiPlace, type AiUsage, type AiProvider, type IntegrationDevices } from "./types";
+import { getIntegration, listIntegrations, isAiConfig, setIntegrationStatus, summarize, updateIntegration, type AiConfig, type AiSettings, type Integration, type IntegrationConfig } from "./store";
+import { PATIENCE, aiName, isVoice, type AiChoice, type AiModel, type AiPlace, type AiUsage, type AiProvider, type IntegrationDevices } from "./types";
 
-// The AI integrations (Claude, ChatGPT): no devices, only a sign-in, a model and its effort. What uses AI (the flow chat)
+// The AI integrations (Claude, ChatGPT, DeepSeek): no devices, only a sign-in or a key, a model and its effort. What uses AI (the flow chat)
 // asks here for the connected ones; with none connected it isn't shown at all.
 
-export type AiConfig = { provider: AiProvider } & AiSettings;
 export type AiIntegration = Integration & { config: AiConfig };
 
-export const isAiIntegration = (i: Integration): i is AiIntegration => isAi(i.config.provider);
+export const isAiIntegration = (i: Integration): i is AiIntegration => isAiConfig(i.config);
 
-export const isSignedIn = (c: AiConfig) => !!(c.signIn || c.backup);
+export const isSignedIn = (c: AiConfig) => !!(c.signIn || c.backup || c.apiKey);
 
 export const NOT_SIGNED_IN: Record<AiProvider, string> = {
   anthropic: "Not signed in to Claude yet",
   openai: "Not signed in to ChatGPT yet",
+  deepseek: "Its API key is missing",
 };
 
 // Shared by the server's bundles: one save at a time per integration
@@ -49,6 +50,7 @@ export const keeper = (i: Integration): Keeper => ({
 // Asks the maker's program, which takes seconds to start: only for a check. What it said last is in the settings (models)
 export async function aiModels(i: AiIntegration): Promise<{ models: AiModel[]; usage: AiUsage }> {
   if (!isSignedIn(i.config)) throw new SignInEnded(NOT_SIGNED_IN[i.config.provider]);
+  if (i.config.provider === "deepseek") return deepseekModels(i.config.apiKey!);
   const k = keeper(i);
   if (i.config.provider === "openai") {
     const { account, ...rest } = await codexAccount(k);
@@ -83,7 +85,7 @@ export async function aiEnded(i: AiIntegration, ended: SignInEnded): Promise<boo
 }
 
 // What a connected AI says on its card
-export const usedNow = (i: AiIntegration, model: AiModel) => i.config.signIn ? model.label : `${model.label}, on the backup token`;
+export const usedNow = (i: AiIntegration, model: AiModel) => i.config.signIn || !i.config.backup ? model.label : `${model.label}, on the backup token`;
 
 // Another integration signed in with the same account: the browser was still signed in to it
 const twinOf = async (i: AiIntegration) => i.config.account ? (await listIntegrations()).find(o => o.id !== i.id && isAiIntegration(o) && o.config.provider === i.config.provider && isSignedIn(o.config) && o.config.account === i.config.account)?.name : undefined;
@@ -105,12 +107,12 @@ export const savedAi = async (i: AiIntegration): Promise<IntegrationDevices> =>
 const FIRST_CHOICE = "opus";
 
 // Reads the models: this is the integration's connection check. The first time, and when the chosen model is gone,
-// a model is chosen: Claude's Opus, or the first one ChatGPT lists
+// a model is chosen: Claude's Opus, or the first one the others list
 export async function loadAi(i: AiIntegration): Promise<IntegrationDevices> {
   const result = async (status: "connected" | "pending" | "error", message: string): Promise<IntegrationDevices> =>
     ({ ...await savedAi({ ...i, status, statusMessage: message, checkedAt: new Date() }), ...(status === "error" ? { error: message } : {}) });
   if (!isSignedIn(i.config)) {
-    (i.config.provider === "anthropic" ? claudeCode() : codex()).catch(err => console.error(`[ai] ${describeError(err)}`));   // ready when the button is pressed
+    if (i.config.provider !== "deepseek") (i.config.provider === "anthropic" ? claudeCode() : codex()).catch(err => console.error(`[ai] ${describeError(err)}`));   // ready when the button is pressed
     // Never signed in: not connected. Ended: the reason stays
     const ended = i.status === "error" && i.statusMessage;
     if (!ended) await setIntegrationStatus(i.id, "pending", NOT_SIGNED_IN[i.config.provider]);
@@ -182,6 +184,7 @@ export async function chooseAi(place: AiPlace, id: number): Promise<AiChoice | u
 
 // Removed: the provider ends the sign-in. Never in the way: it says so in the log if it couldn't
 export async function revokeAi(i: AiIntegration) {
+  if (i.config.provider === "deepseek") return;       // a key ends only on its maker's page
   try {
     await (i.config.provider === "anthropic" ? endClaudeSignIn : endCodexSignIn)(keeper(i));
   } catch (err) { console.error(`[integration:${i.config.provider}] ${i.name}: the sign-in wasn't ended there: ${describeError(err)}`); }

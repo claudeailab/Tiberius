@@ -57,7 +57,7 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
     case "unifi": return listUnifiDevices(i, c);
     case "weather": return listWeather(i, search);
     case "rest": return isRest(i) ? listRest(i) : [];
-    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": case "smsto": return [];   // loadAi, loadSpeech, loadCompanion, loadSms
+    case "anthropic": case "openai": case "deepseek": case "openai-voice": case "elevenlabs": case "companion": case "smsto": return [];   // loadAi, loadSpeech, loadCompanion, loadSms
   }
 }
 
@@ -192,6 +192,6 @@ async function sendAction(i: Integration, deviceId: string, key: string, value: 
     case "rest": return isRest(i) ? restAction(i, key) : undefined;
     case "rtsp": throw new Error("This camera has nothing to control");
     case "weather": throw new Error("The weather can't be controlled");
-    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": case "smsto": throw new Error("It has no devices");
+    case "anthropic": case "openai": case "deepseek": case "openai-voice": case "elevenlabs": case "companion": case "smsto": throw new Error("It has no devices");
   }
 }

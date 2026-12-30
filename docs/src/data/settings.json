@@ -703,6 +703,37 @@
       }
     ]
   },
+  "deepseek": {
+    "title": "DeepSeek",
+    "page": "integrations/deepseek",
+    "rows": [
+      {
+        "name": "TIBERIUS_DEEPSEEK_ENABLED",
+        "what": "Adds the integration when Tiberius starts.",
+        "enter": "`true`"
+      },
+      {
+        "name": "TIBERIUS_DEEPSEEK_NAME",
+        "what": "What it is called in Tiberius.",
+        "enter": "Your choice. Optional."
+      },
+      {
+        "name": "TIBERIUS_DEEPSEEK_API_KEY",
+        "what": "Lets Tiberius use your DeepSeek account.",
+        "enter": "The key from [API keys](https://platform.deepseek.com/api_keys). It begins with `sk-`."
+      },
+      {
+        "name": "TIBERIUS_DEEPSEEK_MODEL",
+        "what": "Which model answers.",
+        "enter": "`deepseek-flash` or `deepseek-v4-pro`. Empty: `deepseek-flash`."
+      },
+      {
+        "name": "TIBERIUS_DEEPSEEK_EFFORT",
+        "what": "How long it thinks. More costs more.",
+        "enter": "`none`, `low`, `high` or `max`. Empty: the model's own default."
+      }
+    ]
+  },
   "companion": {
     "title": "Bitfocus Companion",
     "page": "integrations/companion",

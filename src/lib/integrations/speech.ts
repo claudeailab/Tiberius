@@ -7,16 +7,16 @@ import { isElevenLabs, type ElevenLabs } from "./elevenlabs";
 import { logProblem } from "./log";
 import * as openai from "./openai-voice";
 import { OPENAI_VOICES, isOpenAiVoice, type OpenAiVoice } from "./openai-voice";
-import { getIntegration, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration, type IntegrationConfig } from "./store";
-import { PATIENCE, PATIENCES, SPOKEN, aiName, patienceName, providerInfo, type AiChoice, type IntegrationDevices } from "./types";
+import { getIntegration, isAiConfig, listIntegrations, setIntegrationStatus, summarize, updateIntegration, type ElevenLabsSettings, type Integration, type IntegrationConfig } from "./store";
+import { ANY_AI, PATIENCE, PATIENCES, SPOKEN, aiName, patienceName, providerInfo, type AiChoice, type IntegrationDevices } from "./types";
 
 // What hears and speaks: OpenAI Voice or ElevenLabs. Everything that talks or listens (lib/voice, the chats, the speakers) asks
-// here and doesn't know which one it is. Who thinks is an AI integration (Anthropic or OpenAI)
+// here and doesn't know which one it is. Who thinks is an AI integration (ai.ts)
 
 export type Ears = OpenAiVoice | ElevenLabs;
 export const isEars = (i: Integration): i is Ears => isOpenAiVoice(i) || isElevenLabs(i);
 export const NO_EARS = "Add OpenAI Voice or ElevenLabs in Integrations first";
-export const NO_AI = "Connect Anthropic or OpenAI in Integrations first";
+export const NO_AI = `Connect ${ANY_AI} in Integrations first`;
 
 // OpenAI's while it is there: it can also hold a conversation
 export async function findEars(): Promise<Ears | null> {
@@ -109,9 +109,9 @@ export async function earsEnded(i: Ears, err: unknown) {
 export async function thinker(i: Ears | null): Promise<{ ai: AiChoice; label: string; model?: string; effort?: string } | null> {
   const ais = await connectedAis(), [id, ...rest] = (i?.config.answers ?? "").split(":"), chosen = ais.find(a => String(a.id) === id), ai = chosen ?? ais[0];
   if (!ai) return null;
-  const c = (await getIntegration(ai.id))?.config, models = c && (c.provider === "anthropic" || c.provider === "openai") ? c.models ?? [] : [];
+  const c = (await getIntegration(ai.id))?.config, models = c && isAiConfig(c) ? c.models ?? [] : [];
   const model = models.find(m => m.value === (chosen ? rest.join(":") : undefined)) ?? models.find(m => c && "model" in c && m.value === c.model);
-  return { ai, label: `${aiName(ai, ais)} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["minimal", "low"].find(e => model?.efforts?.includes(e)) };
+  return { ai, label: `${aiName(ai, ais)} · ${model?.label ?? ai.model}`, model: model?.value, effort: ["none", "minimal", "low"].find(e => model?.efforts?.includes(e)) };
 }
 
 // What the pages can do. writes: put down what is said. talks: hold a conversation, with a voice that hears and speaks at the

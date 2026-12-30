@@ -146,7 +146,7 @@
 			},
 			{
 				"name": "Ask for it",
-				"text": "Describe a flow, scene, dashboard or your home and Claude or ChatGPT builds it from your own devices. Changes can be undone.",
+				"text": "Describe a flow, scene, dashboard or your home and Claude, ChatGPT or DeepSeek builds it from your own devices. Changes can be undone.",
 				"needs": "ai"
 			},
 			{
@@ -160,8 +160,12 @@
 				"needs": "ai"
 			},
 			{
-				"name": "Your own plan",
-				"text": "It uses the Claude or ChatGPT plan you already have. You sign in; there is no API key."
+				"name": "The AI you choose",
+				"text": "Your own Claude or ChatGPT plan, without a key, or DeepSeek, paid by use. Each can be used everywhere, and you choose who answers where."
+			},
+			{
+				"name": "Nothing hidden",
+				"text": "Read every instruction Tiberius gives the AI, word for word, in Settings."
 			},
 			{
 				"name": "Talk with every chat",

@@ -331,7 +331,7 @@ function deviceOf(l: Link) {
     built.controls.push({ type: "select", key: "wake", label: "Wake word", value: active?.id ?? "", options: l.wake.words.map(w => ({ value: w.id, label: w.name })) });
   }
   if (hears && over) built.controls.push({ type: "switch", key: "talks", label: "Conversation", on: !!l.device.talks });
-  const voice = !hears ? "" : !over ? "Its software is too old to talk to Tiberius" : !hearing.who ? "Needs OpenAI Voice or ElevenLabs, and Anthropic or OpenAI, in Integrations" : l.voiceProblem ? `The last question failed: ${l.voiceProblem}` : active ? `Ready: say “${active.name}”${l.device.talks ? ", then keep talking" : ""}` : "Ready";
+  const voice = !hears ? "" : !over ? "Its software is too old to talk to Tiberius" : !hearing.who ? "Needs OpenAI Voice or ElevenLabs, and an AI, in Integrations" : l.voiceProblem ? `The last question failed: ${l.voiceProblem}` : active ? `Ready: say “${active.name}”${l.device.talks ? ", then keep talking" : ""}` : "Ready";
   const details = [["Address", l.device.host], ["Maker", i?.text(12)], ["Model", i?.text(6)], ["Software", [i?.text(8), i?.text(9)].filter(Boolean).join(" ")], ["ESPHome", i?.text(4)], ["Network name", nameOf(l) && `${nameOf(l)}${renaming.has(l.key) ? " (restarting…)" : ""}`], ["MAC address", i?.text(3)], ["Sleeps", i?.bool(7) ? "Between readings, so it is often offline" : ""],
     ["Voice", voice], ["Who thinks", hears && over ? hearing.who : ""], ["Last answer", l.answered], ["Connection", l.problem && !l.ready ? l.problem : i ? `ESPHome, ${l.device.key ? "encrypted" : "not encrypted"}` : ""]] as const;
   const device: Device = {

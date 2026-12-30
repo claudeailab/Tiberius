@@ -88,6 +88,9 @@ const TOOLS = [
   },
 ];
 
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const dashboardTold = { rules: RULES, tools: TOOLS };
+
 export const assist = (q: Question<DashboardNow>, asked: DashboardNow) => converse(q, async () => {
   const [groups, areas, scenes, integrations, people, plans] = await Promise.all([loadAllDevices(), listAreas(), listScenes(), listIntegrations(), readPeople(), listFloorplans()]);
   const devices: DeviceMap = Object.fromEntries(groups.flatMap(g => g.devices.map(device => [`${g.integration.id}:${device.id}`, { integration: g.integration, device }])));

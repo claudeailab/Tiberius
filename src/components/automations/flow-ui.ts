@@ -3,6 +3,7 @@ import {
   Activity, Bell, Boxes, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Layers, Hourglass, House, Link2, MailOpen, MapPin, Merge, MessageSquareText, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
   ToggleRight, TriangleAlert, UserRound, Variable,
 } from "lucide-react";
+import { ANY_AI } from "@/lib/integrations/types";
 import { formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
 import { expandedCard } from "@/lib/automations/device-groups";
 import { DAY_NAMES, PARAMS, newKey, numberOf, partName, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard, type Other, type Part } from "@/lib/automations/flow-types";
@@ -243,7 +244,7 @@ export function describe(card: Pick<FlowCard, "type" | "params">, catalog: Catal
 }
 
 // What a card with an AI says without one
-export const AI_NEEDED = "No AI is connected yet: add Anthropic or OpenAI in Integrations.";
+export const AI_NEEDED = `No AI is connected yet: add ${ANY_AI} in Integrations.`;
 
 // What the chat on the Flows page and in a flow is for (read out by screen readers)
 export const FLOW_HINT = "Say what the flow should do";

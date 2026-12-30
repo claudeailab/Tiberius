@@ -1,4 +1,4 @@
-import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, MessagesSquare, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
+import { Bell, Cable, ClipboardList, Clock, DatabaseBackup, ScrollText, Cpu, House, LayoutDashboard, Map, MonitorSmartphone, MapPin, MessagesSquare, Palette, PlugZap, Settings, ShieldCheck, SunMoon, UsersRound, Workflow } from "lucide-react";
 
 import type { PageName } from "@/lib/pages";
 import { may, type Access, type Section } from "@/lib/permissions";
@@ -60,6 +60,7 @@ export const settingsFor = (access: Access, app: boolean) => SETTINGS.filter(sho
 const SETTINGS: NavItem[] = [
   { href: "/settings/visual", label: "Visual", icon: SunMoon },
   { href: "/settings/notifications", label: "Notifications", icon: Bell, app: true },
+  { href: "/settings/ai-instructions", label: "AI Instructions", icon: ScrollText },
   { href: "/settings/backup", label: "Backup", icon: DatabaseBackup, section: "backup" },
   { href: "/settings/timezone", label: "Timezone", icon: Clock, section: "timezone" },
 ];

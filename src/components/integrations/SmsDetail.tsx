@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { newRequestId } from "@/lib/integrations/rest-types";
 import { PHONE, SMS_LONGEST, cleanPhone, smsState, type SmsInfo, type SmsPerson } from "@/lib/integrations/sms-types";
-import type { IntegrationSummary } from "@/lib/integrations/types";
+import { ANY_AI, type IntegrationSummary } from "@/lib/integrations/types";
 import { pageTitle } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
@@ -116,7 +116,7 @@ export function SmsDetail({ initial, saved }: { initial: IntegrationSummary; sav
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-muted-foreground">Save a name and number once. Then choose them in flows, or say &ldquo;text Alex that dinner is ready&rdquo;, with Anthropic or OpenAI connected.</p>}
+        ) : <p className="text-sm text-muted-foreground">Save a name and number once. Then choose them in flows, or say &ldquo;text Alex that dinner is ready&rdquo;, with {ANY_AI} connected.</p>}
       </div>
     ) },
     ...(edit && info && !info.error ? [{ key: "sent", node: (

@@ -139,7 +139,7 @@ export function IntegrationsList({ integrations: initial, platform }: { integrat
           })}
         </div>
       ) : (
-        <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic or OpenAI to build flows, scenes and dashboards by asking, OpenAI Voice or ElevenLabs to talk to Tiberius, and Bitfocus Companion for Stream Deck buttons." action={edit && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
+        <EmptyState icon={PlugZap} title="No integrations yet" description="Connect Shelly, Tuya, Reolink, Frigate, any camera with an address, Roborock, Broadlink, Apple HomePod or Spotify to manage their devices here, Weather for the forecast, Anthropic, OpenAI or DeepSeek to build flows, scenes and dashboards by asking, OpenAI Voice or ElevenLabs to talk to Tiberius, and Bitfocus Companion for Stream Deck buttons." action={edit && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4 mr-1.5" />Add Integration</Button>} />
       )}
       {!platform && <IntegrationForm open={adding} onOpenChange={setAdding} added={integrations} />}
     </>

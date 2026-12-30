@@ -8,7 +8,7 @@ import { AI_PLACES, aiName, type AiPlace } from "@/lib/integrations/types";
 
 const choice = z.object({ place: z.enum(Object.keys(AI_PLACES) as [AiPlace, ...AiPlace[]]), id: z.number().int().positive() });
 
-// Which account of Claude or ChatGPT answers in a chat, for everyone
+// Which AI answers in a chat, for everyone
 export async function PUT(req: NextRequest) {
   const user = await requireAccess("integrations:edit");
   const parsed = choice.safeParse(await req.json().catch(() => null));

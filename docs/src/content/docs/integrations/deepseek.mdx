@@ -1,0 +1,88 @@
+---
+title: DeepSeek
+description: Ask DeepSeek to build flows, scenes, dashboards and floorplans, and to write your notifications. Paid by use.
+---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Settings from '../../../components/Settings.astro';
+import Example from '../../../components/Example.astro';
+import Shot from '../../../components/Shot.astro';
+
+DeepSeek works everywhere an AI is used in Tiberius, as Claude and ChatGPT do. It has no plan to sign in with: you create a key and pay for what you use.
+
+<Shot name="integration-deepseek" alt="DeepSeek's page with its model, effort and balance" />
+
+## Get the key
+
+<Steps>
+
+1. Create an account at [platform.deepseek.com](https://platform.deepseek.com/) and add credit under [Top up](https://platform.deepseek.com/top_up).
+2. Open [API keys](https://platform.deepseek.com/api_keys), create a key, and copy it. It begins with `sk-`.
+
+</Steps>
+
+## Add it
+
+<Tabs syncKey="way">
+<TabItem label="In Tiberius">
+
+<Steps>
+
+1. Open **Management → Integrations** and press **Add Integration**.
+2. Choose **DeepSeek**, paste the key, and press **Add**.
+
+</Steps>
+
+</TabItem>
+<TabItem label="In Docker">
+
+Add to `.env`:
+
+<Example of="deepseek" />
+
+<Settings of="deepseek" />
+
+Then run `docker compose up -d`.
+
+</TabItem>
+</Tabs>
+
+## Where it answers
+
+With several AIs connected, choose who answers in each place:
+
+- **Chat, flows, scenes, dashboards and floorplans:** press the name at the bottom of the AI chat.
+- **Notifications:** **Who writes it**, on the card in the flow.
+- **Voice and speakers:** **Who thinks**, on the page of [OpenAI Voice](../openai-voice/#choose) or [ElevenLabs](../elevenlabs/#choose). DeepSeek answers these without thinking first, so that nobody waits. It has no voice of its own.
+
+## Choose
+
+On its page:
+
+- **Model:** **V4.1 Flash** is quick, costs least and sees pictures. **V4 Pro** can't see pictures: Flash answers when there is one, such as a drawing of your home or a camera's picture. Flash also does every internet search.
+- **Effort:** how long it thinks before it answers. **No thinking** is the quickest.
+
+## What it costs
+
+DeepSeek's prices for a million tokens, a token being about four letters. The higher price is for its busy hours, 01:00 to 04:00 and 06:00 to 10:00 UTC from Monday to Friday.
+
+| | V4.1 Flash | V4 Pro |
+|:--|:--|:--|
+| What it reads | $0.15 to $0.30 | $0.66 to $1.32 |
+| What it read just before | $0.003 to $0.006 | $0.022 to $0.044 |
+| What it writes, thinking included | $0.60 to $1.20 | $1.98 to $3.96 |
+
+The page shows the balance that is left. When it is used up, DeepSeek stops answering until you top it up.
+
+## What leaves your home
+
+What you ask, the names of your devices, and how your home is when the answer needs it. It goes to DeepSeek in China, whose [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) applies. You can read [what Tiberius tells it](../../guides/chat/#what-the-ai-is-told).
+
+## If something is wrong
+
+| What you see | What to do |
+|:--|:--|
+| DeepSeek doesn't accept the API key | Create a new key, then **Edit** on its page |
+| The balance at DeepSeek is used up | [Top it up](https://platform.deepseek.com/top_up), then press **Check** |
+| DeepSeek is busy, trying again | Nothing: it asks up to three more times |
+
+<p class="checked">Checked December 2026 with DeepSeek's guides, not yet with a real account: <a href="https://api-docs.deepseek.com/quick_start/pricing">models and prices</a>, <a href="https://api-docs.deepseek.com/guides/thinking_mode">thinking</a>, <a href="https://api-docs.deepseek.com/guides/vision">pictures</a>, <a href="https://api-docs.deepseek.com/guides/web_tools">internet search</a></p>

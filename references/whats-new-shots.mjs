@@ -100,10 +100,11 @@ const encrypt = config => {
   const data = Buffer.concat([c.update(JSON.stringify(config), "utf8"), c.final()]);
   return [iv, c.getAuthTag(), data].map(x => x.toString("hex")).join(":");
 };
-// Anthropic and OpenAI as signed in, without signing in
+// Anthropic and OpenAI as signed in, without signing in, and DeepSeek with a key
 function addAis() {
   const rows = [["anthropic", "Anthropic", { method: "oauth", signIn: { ".credentials.json": "{}" }, account: "alex@example.com", model: "opus", modelLabel: "Opus 5.6" }],
-    ["openai", "OpenAI", { method: "oauth", signIn: { "auth.json": "{}" }, account: "alex@example.com", model: "gpt-6.3-astra", modelLabel: "GPT-6.3 Astra" }]];
+    ["openai", "OpenAI", { method: "oauth", signIn: { "auth.json": "{}" }, account: "alex@example.com", model: "gpt-6.3-astra", modelLabel: "GPT-6.3 Astra" }],
+    ["deepseek", "DeepSeek", { provider: "deepseek", method: "key", apiKey: "shot", model: "deepseek-flash", modelLabel: "V4.1 Flash" }]];
   for (const [provider, name, config] of rows) sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('${provider}', '${name}', '${encrypt(config)}', 'connected')`);
   return Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t")));
 }
@@ -144,7 +145,7 @@ const addServices = () => {
   add("smsto", "SMS.to", { apiKey: "shot", sender: "Home", people: [["alex0001", "Alex", "+447700900123"], ["avery001", "Avery", "+447700900456"], ["casey001", "Casey", "+447700900789"]].map(([id, name, number]) => ({ id, name, number })) }, "12.40 EUR left");
   add("rest", "Backup server", { url: "https://192.0.2.80/api", method: "token", username: "", header: "", secret: "shot", requests: [["start001", "Start the backup", "POST", "/start"], ["state001", "Backup status", "GET", "/status"], ["stop0001", "Stop the backup", "POST", "/stop"], ["clean001", "Remove old backups", "DELETE", "/backups?older=90"]].map(([id, name, method, path]) => ({ id, name, method, path })) }, "4 requests");
 };
-const removeAis = () => sql("DELETE FROM webapp_integrations WHERE provider IN ('anthropic', 'openai')");
+const removeAis = () => sql("DELETE FROM webapp_integrations WHERE provider IN ('anthropic', 'openai', 'deepseek')");
 
 function sampleRows() {
   sql("INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('shelly', 'Home', 'x', 'connected'), ('tuya', 'Smart Life', 'x', 'connected'), ('reolink', 'Front Door Camera', 'x', 'connected'), ('broadlink', 'Living Room Remote', 'x', 'connected')");
@@ -751,12 +752,12 @@ const scenes = [
     after: () => { sql("DELETE FROM webapp_flows"); removeAis(); },
     run(p) {
       const page = (provider, more) => ({ path: `/integrations/${num("integrations", this.ids[provider])}`, run: async q => {
-        await q.route("**/devices", r => r.fulfill({ json: { integration: { id: Number(this.ids[provider]), provider, name: provider === "openai" ? "OpenAI" : "Anthropic", method: "oauth", status: "connected", statusMessage: null, checkedAt: new Date().toISOString(), signedIn: true, ...more.integration }, devices: [], models: more.models } }));
+        await q.route("**/devices", r => r.fulfill({ json: { integration: { id: Number(this.ids[provider]), provider, name: provider === "openai" ? "OpenAI" : "DeepSeek", method: "oauth", status: "connected", statusMessage: null, checkedAt: new Date().toISOString(), signedIn: true, ...more.integration }, devices: [], models: more.models, usage: more.usage } }));
         await q.reload({ waitUntil: "networkidle" });
       } });
       return phones(p, [
         page("openai", { integration: { account: "alex@example.com", model: "gpt-6.3-astra" }, models: [{ value: "gpt-6.3-astra", label: "GPT-6.3 Astra", efforts: ["low", "medium", "high", "xhigh"] }] }),
-        page("anthropic", { integration: { account: "alex@example.com", model: "opus", effort: "high" }, models: [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "high", "xhigh", "max"] }] }),
+        page("deepseek", { integration: { method: "key", model: "deepseek-flash", effort: "high" }, models: [{ value: "deepseek-flash", label: "V4.1 Flash", efforts: ["none", "low", "high", "max"] }], usage: { limits: [], credits: "$8.42" } }),
         { path: "/flows", run: async q => {
           removeAis(); this.ids = addAis();   // opening its page found that nobody is signed in
           const { id } = await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Evening lights", enabled: true, graph: { cards: [], wires: [] } } })).json();
@@ -766,6 +767,12 @@ const scenes = [
           await q.getByRole("button", { name: /^Who answers/ }).click();
         } },
       ]);
+    } },
+  // What Tiberius tells the AI: the page itself, nothing is given to it
+  { image: "ai-instructions", path: "/api/health", admin: true,
+    async run(p) {
+      await p.setViewportSize({ width: 1280, height: 800 });
+      await p.goto(`${base}/settings/ai-instructions`, { waitUntil: "networkidle" });
     } },
   // Small cards beside large ones, with one card's size and alignment open
   { image: "dashboard-grid", path: "/api/health", admin: true,

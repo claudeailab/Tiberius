@@ -6,12 +6,12 @@ import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Settings from '../../../components/Settings.astro';
 import Example from '../../../components/Example.astro';
 
-ElevenLabs hears what you say and reads the answer aloud. Your words appear while you say them. Claude or ChatGPT does the thinking. With a paid ChatGPT plan connected, conversations use [ChatGPT's own voice](../openai/#conversations), and ElevenLabs does the rest: dictation, and the speakers in your rooms.
+ElevenLabs hears what you say and reads the answer aloud. Your words appear while you say them. Claude, ChatGPT or DeepSeek does the thinking. With a paid ChatGPT plan connected, conversations use [ChatGPT's own voice](../openai/#conversations), and ElevenLabs does the rest: dictation, and the speakers in your rooms.
 
 You need:
 
 - A free [ElevenLabs account](https://elevenlabs.io/app/sign-up).
-- [Claude](../anthropic/) or [ChatGPT](../openai/) connected.
+- [Claude](../anthropic/), [ChatGPT](../openai/) or [DeepSeek](../deepseek/) connected.
 - Tiberius open at its [HTTPS address](../../guides/https/). Browsers allow the microphone only there.
 
 ## Get the key
@@ -57,13 +57,13 @@ Start a [conversation](../../guides/chat/#conversation) in any chat, or press th
 
 On the integration's page:
 
-- **Who thinks:** any model of Claude or ChatGPT you have connected. A smaller one answers sooner. **The first account** is the one you added first.
+- **Who thinks:** any model of Claude, ChatGPT or DeepSeek you have connected. A smaller one answers sooner. **The first account** is the one you added first.
 - **Voice:** press the speaker beside it to hear it, or choose none and read the answers.
 - **Language:** what you speak.
 - **Listens for:** a conversation ends when nobody speaks for this long. 15 seconds, or up to 10 minutes. It counts for the chats and for your speakers.
 
 ## What it uses
 
-Your ElevenLabs plan's monthly credits, for hearing and for speaking. The free plan speaks for about 20 minutes a month, the $6 plan for about 150. Hearing costs little: $0.22 for an hour of it. When they are used up, voice waits until they start again; everything else in Tiberius goes on. Your device sends the sound of your microphone directly to ElevenLabs while it listens, with the names of your devices; what you said, what it remembers and how your home is now go to Claude or ChatGPT. To search the internet, Claude or ChatGPT gets only the question.
+Your ElevenLabs plan's monthly credits, for hearing and for speaking. The free plan speaks for about 20 minutes a month, the $6 plan for about 150. Hearing costs little: $0.22 for an hour of it. When they are used up, voice waits until they start again; everything else in Tiberius goes on. Your device sends the sound of your microphone directly to ElevenLabs while it listens, with the names of your devices; what you said, what it remembers and how your home is now go to Claude, ChatGPT or DeepSeek. To search the internet, Claude, ChatGPT or DeepSeek gets only the question.
 
 <p class="checked">Checked December 2026: <a href="https://elevenlabs.io/docs/api-reference/authentication">ElevenLabs: API keys</a>, <a href="https://elevenlabs.io/pricing/api">ElevenLabs: prices</a></p>

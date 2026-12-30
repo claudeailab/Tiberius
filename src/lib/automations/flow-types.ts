@@ -51,7 +51,7 @@ export const CARD_TYPES = {
   flow_stop: { kind: "then", label: "Stop a flow", hint: "Ends what it is doing. It stays on", words: "reset cancel" },
   flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one", words: "enable disable" },
   notify: { kind: "then", label: "Send a notification", hint: "To everyone, or to who you choose", words: "message push alert" },
-  ai_notify: { kind: "then", label: "AI writes a notification", hint: "New words each time. Needs Anthropic or OpenAI", words: "claude chatgpt message push" },
+  ai_notify: { kind: "then", label: "AI writes a notification", hint: "New words each time. Needs a connected AI", words: "claude chatgpt deepseek message push" },
   sms: { kind: "then", label: "Send a text message", hint: "An SMS to any phone. Needs SMS.to", words: "sms text message phone number send" },
   web_request: { kind: "then", label: "Send a web request", hint: "To a REST service, or any address", words: "http https rest request webhook url api get post put" },
   mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker", words: "mqtt out publish" },
@@ -234,7 +234,7 @@ export interface Catalog {
   brokers: { id: number; name: string }[];   // MQTT integrations
   services: { id: number; name: string; url: string; requests: { id: string; name: string }[] }[];   // REST integrations
   sms: { id: string; name: string }[] | null;   // who a text message can go to; null: no SMS.to
-  ais: { id: number; name: string }[];       // Anthropic and OpenAI, the first account first
+  ais: { id: number; name: string }[];       // the connected AIs, the first account first
   variables: { name: string; value: string; words: string[] }[];   // words: what the flows set them to and look for. value "": never set
   home: boolean;
   unread: number[];   // integrations that don't answer now: their devices may be missing here

@@ -144,6 +144,9 @@ const RULES = (kind: TalkAbout) => `${kind === "chat" ? "The home:" : `Beyond th
 const HOME = { name: "home", description: "The whole home as it is now, with every device's state.", schema: { type: "object" as const, properties: {} } };
 const YES = { name: "yes", description: "The user agreed to what waited for it: it is done now.", schema: { type: "object" as const, properties: {} } };
 
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const handsTold = { rules: RULES, tools: [HOME, ...hands(), YES] };
+
 // about: what the chat is about. ai: who answers it, also when it builds something else
 export async function withHands(who: Who, about: { kind: TalkAbout; id: number }, ai: Pick<Asker, "ai" | "model" | "effort">, signal: AbortSignal, status: (text: string) => void): Promise<Pick<Subject, "system" | "tools" | "current"> & { run: (name: string, input: unknown) => Promise<Reply> }> {
   const asker = `chat ${about.kind} ${about.id} ${who.id}`, agreed = answered(asker);

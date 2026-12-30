@@ -49,6 +49,9 @@ const TOOLS = [
 ];
 const END = { name: "end", description: "Ends the conversation: the speaker stops listening until its wake word.", schema: { type: "object" as const, properties: {} } };
 const YES = { name: "yes", description: "The user agreed to what waited for it: it is done now.", schema: { type: "object" as const, properties: {} } };
+const LATER = "A smart speaker was asked for something that took a while. Say the outcome aloud in one or two short sentences, in the language the user asked in, starting with what it is about. If it says to ask for the user's yes, end with that question. No formatting, no numbers of things.";
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const voiceTold = { rules: RULES, aloud: ALOUD.trim(), on: ON.trim(), later: LATER, tools: [...TOOLS, END, YES] };
 const noting = z.object({ remember: z.string().max(500).nullish(), forget: z.array(z.number()).nullish(), everything: z.boolean().nullish() });
 const PATIENCE = 35_000, LONGEST = 10 * 60_000;   // ms a speaker waits for something to be built, before it goes on by itself; and how long that may take
 
@@ -143,7 +146,7 @@ export async function answerVoice({ said, home, who, email, ip, user, access, sy
 export async function sayLater(asker: string, who: Asked["who"], said: string, text: string): Promise<string> {
   let words = "";
   await converse<never>({ ai: who.ai.id, model: who.model, effort: who.effort, before: [], text: `<user_asked>${said}</user_asked>\n<outcome>${text}</outcome>`, signal: AbortSignal.timeout(60_000), send: e => { if (e.type === "text") words += e.text; } }, async () => ({
-    system: "A smart speaker was asked for something that took a while. Say the outcome aloud in one or two short sentences, in the language the user asked in, starting with what it is about. If it says to ask for the user's yes, end with that question. No formatting, no numbers of things.",
+    system: LATER,
     current: "", tools: [], run: () => ({ text: "No such tool", failed: true }), rounds: 1, endings: { unfinished: "", long: "" },
   }));
   words = words.trim() || text;

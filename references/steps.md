@@ -1919,3 +1919,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - What sends something needs a way to try it where it is written (**Send It Now**), with the answer beside it: the values to choose from come from there, nobody types a path.
 - A redirect carries headers along unless it is stopped: the token goes only to the origin it was given for (test with two servers).
 - To test a cloud service without an account, start the built app with `--import` of a file that answers `fetch` for its hosts.
+
+## v0.1.312: DeepSeek, and what the AI is told
+
+- **An AI maker is added once, and used everywhere**: only sign-in, the plan's voice and Claude's backup token know a maker. A stand-in that answers `fetch` for `api.deepseek.com` (a question with `call:<tool>{…}:end` makes it use that tool) checks every place without an account.
+- DeepSeek refuses a tool's second round without the `reasoning_content` of the first, and answers "busy" (429, 503) at its rush hours: wait 2, 5 and 10 seconds before saying so.
+- **Instructions the user can read** stay true only if the page shows the constants themselves, and a test looks for texts to an AI in files the page doesn't know.
+- A test that imports `src/lib` can now reach `.tsx` (`tests/setup.mjs`).
+- A replacement over the docs ("Claude or ChatGPT") also hits sentences about plans and sign-ins, which aren't true for a maker with a key: read each line afterwards.

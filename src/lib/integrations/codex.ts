@@ -180,12 +180,13 @@ export function codexAccount(k: Keeper): Promise<{ account?: string; models: AiM
         account: who.account.email ?? undefined,
         usage: { ...codexUsage(limits, who.account.planType), ...(who.account.workspaceName ? { workspace: who.account.workspaceName } : {}) },
         // Its "ultra" and "persistent" hand work to other agents, which a question here doesn't have
-        models: data.map(m => ({ value: m.model, label: m.displayName, efforts: m.supportedReasoningEfforts?.map(e => e.reasoningEffort).filter(e => e in EFFORTS) })),
+        models: data.map(m => ({ value: m.model, label: m.displayName, efforts: m.supportedReasoningEfforts?.map(e => e.reasoningEffort).filter(e => e !== "none" && e in EFFORTS) })),
       };
     } finally { s.close(); }
   });
 }
 
+export const ONLY = { web: "Use only web search.", tools: "Use only the tools you are given." };
 export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
   return withSignIn(k, FILES, async dir => {
     let finish!: (end: AiEnd) => void, fail!: (err: Error) => void, calls = 0;
@@ -218,7 +219,7 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
       // A thread of its own with nothing but these instructions and tools
       const { thread } = await s.ask<{ thread: { id: string } }>("thread/start", {
         model: q.model, cwd: dir, ephemeral: true, approvalPolicy: "never", sandbox: "read-only", environments: [], ...(q.web ? {} : { isolatedDynamicTools: true }),
-        baseInstructions: q.system, developerInstructions: q.web ? "Use only web search." : "Use only the tools you are given.",
+        baseInstructions: q.system, developerInstructions: q.web ? ONLY.web : ONLY.tools,
         dynamicTools: q.tools.map(t => ({ type: "function", name: t.name, description: t.description, inputSchema: t.schema })),
       });
       await s.ask("turn/start", { threadId: thread.id, input: [...(q.pictures ?? []).map(p => ({ type: "image", url: `data:${p.type};base64,${p.data.toString("base64")}` })), { type: "text", text: q.prompt }], ...(q.effort ? { effort: q.effort } : {}) });
@@ -234,7 +235,8 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
 
 const ANSWERS = 25_000, LONGEST_TALK = 2 * 3_600_000;   // ms until OpenAI answers a call; of one conversation
 // Codex starts to work on every request the voice passes on too, whoever does it: that is stopped at once, and told to do nothing
-const IDLE = "Another program does everything that is asked for here. Whatever you get, reply with only: ok";
+// Both are shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const IDLE = "Another program does everything that is asked for here. Whatever you get, reply with only: ok";
 
 const open = shared("codexTalks", () => new Map<string, () => void>());
 export const hangUp = (id: string) => open.get(id)?.();

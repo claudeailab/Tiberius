@@ -6,8 +6,15 @@ import type { AirSetup } from "./infrared/types";
 
 export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "smsto" | "rest" | VoiceProvider | "companion" | AiProvider;
 // AI services: a sign-in and a model, no devices (ai.ts)
-export type AiProvider = "anthropic" | "openai";
-export const isAi = (p: ProviderKey): p is AiProvider => p === "anthropic" || p === "openai";
+export type AiProvider = "anthropic" | "openai" | "deepseek";
+// What each one is called once it answers, and where what it uses is shown
+export const AI_MAKERS: Record<AiProvider, { name: string; usage: string }> = {
+  anthropic: { name: "Claude", usage: "https://claude.ai/settings/usage" },
+  openai: { name: "ChatGPT", usage: "https://chatgpt.com/settings/usage" },
+  deepseek: { name: "DeepSeek", usage: "https://platform.deepseek.com/usage" },
+};
+export const ANY_AI = "Anthropic, OpenAI or DeepSeek";   // what to connect, wherever an AI is needed
+export const isAi = (p: ProviderKey): p is AiProvider => p in AI_MAKERS;
 // Ears and a voice for them (speech.ts)
 export type VoiceProvider = "openai-voice" | "elevenlabs";
 export const isVoice = (p: ProviderKey): p is VoiceProvider => p === "openai-voice" || p === "elevenlabs";
@@ -16,9 +23,9 @@ export type Deviceless = AiProvider | VoiceProvider | "companion" | "smsto";
 export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || isVoice(p) || p === "companion" || p === "smsto";
 // How a service without devices is reached: the AIs, voices and text messages are their makers' clouds; Companion runs at home
 export const viaOf = (p: Deviceless): "local" | "cloud" => p === "companion" ? "local" : "cloud";
-export interface AiModel { value: string; label: string; efforts?: string[] }   // efforts: how much it may think, of EFFORTS
-export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
-// Anthropic, OpenAI: the plan, and how much of each of its limits is used (0-100) until when
+export interface AiModel { value: string; label: string; efforts?: string[]; blind?: boolean }   // efforts: how much it may think, of EFFORTS. blind: it can't see pictures
+export const EFFORTS: Record<string, string> = { none: "No thinking", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
+// The plan, and how much of each of its limits is used (0-100) until when. credits: what is left to pay with (DeepSeek: all there is)
 export interface AiUsage { plan?: string; workspace?: string; credits?: string; limits: { label: string; used: number; resets?: string }[] }
 export interface AiChoice { id: number; provider: AiProvider; name: string; account?: string; model: string }   // one that can be used now
 // Where an account can be chosen for itself; without a choice the default one is used. Voice is chosen with its model (Speech.ais)
@@ -31,7 +38,7 @@ export type IntegrationStatus = "pending" | "connected" | "error";
 // What another one of an integration is. With one, its card opens it; with several they are listed on /integrations/<provider>.
 // Those not here hold everything themselves: their devices are added one by one, or there is only one
 export const ANOTHER: Partial<Record<ProviderKey, string>> = {
-  anthropic: "Account", openai: "Account", shelly: "Account", tuya: "Account", roborock: "Account", spotify: "Account",
+  anthropic: "Account", openai: "Account", deepseek: "Account", shelly: "Account", tuya: "Account", roborock: "Account", spotify: "Account",
   reolink: "Device", frigate: "Server", unifi: "Console", mqtt: "Broker", rest: "Service",
 };
 export const countOfThem = (p: ProviderKey, n: number) => `${n} ${(ANOTHER[p] ?? "Account").toLowerCase()}${n === 1 ? "" : "s"}`;
@@ -245,9 +252,19 @@ export const PROVIDERS: ProviderInfo[] = [
     ],
   },
   {
+    key: "deepseek",
+    label: "DeepSeek",
+    description: "DeepSeek, with a key of your own. Builds flows, scenes, dashboards and floorplans by asking. Paid by use, at a low price.",
+    group: "AI",
+    short: "DeepSeek",
+    methods: [
+      { key: "key", label: "API key" },
+    ],
+  },
+  {
     key: "openai-voice",
     label: "OpenAI Voice",
-    description: "Talk with Tiberius as with ChatGPT: it answers at once, and you can interrupt it. Claude or ChatGPT does the thinking. Paid by use.",
+    description: "Talk with Tiberius as with ChatGPT: it answers at once, and you can interrupt it. A connected AI does the thinking. Paid by use.",
     group: "AI",
     short: "Talk to Tiberius",
     methods: [
@@ -257,7 +274,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     key: "elevenlabs",
     label: "ElevenLabs",
-    description: "See your words as you say them, and hear the answer. Claude or ChatGPT does the thinking. A free account is enough.",
+    description: "See your words as you say them, and hear the answer. A connected AI does the thinking. A free account is enough.",
     group: "AI",
     short: "Talk to Tiberius",
     methods: [
@@ -468,10 +485,10 @@ export interface IntegrationSummary {
   discover?: boolean;         // HomePod: speakers are also found on the network
   clientId?: string;          // Spotify: the app's Client ID (public in OAuth, not a secret)
   soloist?: boolean;          // Spotify: a Soloist key is saved (Spotify on HomePods)
-  signedIn?: boolean;         // Anthropic, OpenAI: the account is signed in
+  signedIn?: boolean;         // Anthropic, OpenAI: the account is signed in. DeepSeek: it has a key
   backup?: { ends: string; used: boolean };   // Anthropic: a backup token is kept, until when, and if it is in use
-  model?: string;             // Anthropic, OpenAI: the model in use
-  effort?: string;            // Anthropic, OpenAI: how much it thinks; none: as its maker sets it
+  model?: string;             // An AI: the model in use
+  effort?: string;            // An AI: how much it thinks; left out: as its maker sets it
   voice?: string;             // ElevenLabs, OpenAI Voice; "": answers on the screen only (ElevenLabs)
   language?: string;          // the same: one of SPOKEN, or ""
   patience?: number;          // the same: seconds a conversation listens while nobody speaks, one of PATIENCES
@@ -488,7 +505,7 @@ export interface IntegrationDevices {
   integration: IntegrationSummary;
   devices: Device[];
   error?: string;
-  models?: AiModel[];         // Anthropic, OpenAI: what the account can use
+  models?: AiModel[];         // An AI: what the account can use
   usage?: AiUsage;            // and what of its plan is used
   talks?: { on: boolean; patience: number | null };   // ChatGPT: whether conversations use its voice; patience: null: chosen in the voice integration
   twin?: string;              // the name of another integration signed in with the same account

@@ -19,16 +19,15 @@ import { failed } from "@/components/integrations/device-ui";
 import { copyText } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 import { pageTitle } from "@/lib/ui-conventions";
-import { EFFORTS, PATIENCES, patienceName, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
+import { AI_MAKERS, EFFORTS, PATIENCES, patienceName, providerInfo, type AiProvider, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 
-const CHATGPT_USAGE = "https://chatgpt.com/settings/usage";
 const CHATGPT_SECURITY = "https://chatgpt.com/#settings/Security";
-const CLAUDE_USAGE = "https://claude.ai/settings/usage";
 const link = "inline-flex items-center gap-1 font-medium text-brand hover:underline";
 
-// An AI integration (Claude, ChatGPT): the header line of every integration, over one card with the sign-in or, once
+// An AI integration (Claude, ChatGPT, DeepSeek): the header line of every integration, over one card with the sign-in or, once
 // signed in, the model, its effort and who pays. It opens as of the last check (initial) while a new one runs, which takes
-// seconds. Claude gives a code to paste here; ChatGPT takes a code shown here
+// seconds. Claude gives a code to paste here; ChatGPT takes a code shown here;
+// DeepSeek has a key, which its form asks for
 export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alone: boolean }) {
   const edit = useMay()("integrations:edit");
   const { formatRecent, formatDate, formatDateTime } = useDateTime();
@@ -44,7 +43,7 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
   const [busy, setBusy] = useState(false);
 
   const i = group.integration, id = initial.integration.id;
-  const openai = i.provider === "openai";
+  const openai = i.provider === "openai", keyed = i.provider === "deepseek", maker = AI_MAKERS[i.provider as AiProvider];
   const models = group.models;
 
   const load = async () => {
@@ -72,7 +71,7 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
     setDevice(null);
     setAgain(false);
     router.refresh();   // the microphone button needs an AI
-    toast.success(backup ? "Backup token added" : `Signed in to ${openai ? "ChatGPT" : "Claude"}`);
+    toast.success(backup ? "Backup token added" : `Signed in to ${maker.name}`);
   }
 
   async function removeBackup() {
@@ -141,8 +140,8 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
 
   const meta = [providerInfo(i.provider)?.methods[0].label, i.account, i.checkedAt && `checked ${formatRecent(i.checkedAt)}`].filter(Boolean).join(" · ");
   const usage = group.usage, plan = usage?.plan ? ` ${usage.plan}` : "", extra = `${usage?.workspace ? ` · ${usage.workspace}` : ""}${usage?.credits ? ` · credits: ${usage.credits}` : ""}`;
-  const signing = edit && (!i.signedIn || again);
-  const efforts = models?.find(m => m.value === i.model)?.efforts;
+  const signing = edit && !keyed && (!i.signedIn || again);
+  const model = models?.find(m => m.value === i.model), efforts = model?.efforts, eyes = model?.blind && models?.find(m => !m.blind);
 
   const codeForm = (
     <form onSubmit={e => { e.preventDefault(); if (answer.trim()) finish(); }} className="flex flex-col gap-1.5">
@@ -165,7 +164,7 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
           {i.signedIn && (
             <>
               <Button variant="outline" onClick={check} loading={checking} aria-label="Check" title="Check" className={COMPACT.button}><RefreshCw className={COMPACT.icon} /><span className={COMPACT.text}>Check</span></Button>
-              {edit && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
+              {edit && !keyed && <Button variant="outline" onClick={() => { setAgain(a => !a); setOpened(null); setAnswer(""); }} aria-label="Sign In Again" aria-pressed={again} title="Sign In Again" className={cn(COMPACT.button, again && "bg-accent")}><LogIn className={COMPACT.icon} /><span className={COMPACT.text}>Sign In Again</span></Button>}
             </>
           )}
           <IntegrationActions integration={i} alone={alone} onSaved={g => { changes.current++; setGroup(g); }} />
@@ -199,7 +198,7 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
         ) : (
           <>
             <div className="flex items-center justify-between gap-4">
-              <span className="text-sm font-medium">Model</span>
+              <span className="text-sm font-medium">Model{eyes && <span className="block text-xs font-normal text-muted-foreground">Can&apos;t see pictures: {eyes.label} answers when there is one.</span>}</span>
               {models ? (
                 <Select disabled={!edit} value={i.model} onValueChange={model => choose({ model })}>
                   <SelectTrigger className="w-auto min-w-0" aria-label="Model"><SelectValue /></SelectTrigger>
@@ -209,7 +208,7 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
             </div>
             {!!efforts?.length && (
               <div className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">Effort<span className="block text-xs font-normal text-muted-foreground">More effort thinks longer and uses more of your plan.</span></span>
+                <span className="text-sm font-medium">Effort<span className="block text-xs font-normal text-muted-foreground">More effort thinks longer and {keyed ? "costs more" : "uses more of your plan"}.</span></span>
                 <Select disabled={!edit} value={i.effort || "default"} onValueChange={e => choose({ effort: e === "default" ? "" : e })}>
                   <SelectTrigger className="w-auto shrink-0" aria-label="Effort"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -245,10 +244,10 @@ export function AiDetail({ initial, alone }: { initial: IntegrationDevices; alon
               </ul>
             )}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span>{openai ? `Using your ChatGPT${plan} plan${extra}` : `Using your Claude${plan} plan${extra}${i.signInEnds ? ` · signed in until ${formatDate(i.signInEnds)}` : ""}`}</span>
-              <a href={openai ? CHATGPT_USAGE : CLAUDE_USAGE} target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
+              <span>{keyed ? `Paid by use${usage?.credits ? ` · balance ${usage.credits}` : ""}` : openai ? `Using your ChatGPT${plan} plan${extra}` : `Using your Claude${plan} plan${extra}${i.signInEnds ? ` · signed in until ${formatDate(i.signInEnds)}` : ""}`}</span>
+              <a href={maker.usage} target="_blank" rel="noopener noreferrer" className={link}>Manage usage <ExternalLink className="h-3 w-3" /></a>
             </div>
-            {!openai && (edit || i.backup) && (
+            {i.provider === "anthropic" && (edit || i.backup) && (
               <div className="flex items-center justify-between gap-4">
                 <span className="text-sm font-medium">Backup token<span className="block text-xs font-normal text-muted-foreground">
                   {i.backup ? `${i.backup.used ? "In use" : "Takes over when the sign-in ends"} · good until ${formatDate(i.backup.ends)}` : "Good for a year. Keeps Claude working when the sign-in ends."}

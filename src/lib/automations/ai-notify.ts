@@ -1,9 +1,10 @@
-// "AI writes a notification": a connected AI (Anthropic or OpenAI) writes the text of a flow's notification, from what the
+// "AI writes a notification": a connected AI (integrations/ai.ts) writes the text of a flow's notification, from what the
 // flow's maker asked for and the home as it is at that moment. It can look at devices and their history, and change nothing
 import { EVERYTHING } from "@/lib/permissions";
 import { z } from "zod";
 import { describeError } from "@/lib/errors";
 import { connectedAis } from "@/lib/integrations/ai";
+import { ANY_AI } from "@/lib/integrations/types";
 
 const LONGEST = 400;             // what an iPhone shows of a notification, about
 const PATIENCE = 150_000;         // then the plain notification goes instead
@@ -25,6 +26,9 @@ const TOOLS = [
   { name: "history", description: "The last 25 changes of each device, with their times.", schema: REFS },
 ];
 
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const notifyTold = { rules: RULES, tools: TOOLS };
+
 export interface ToWrite { ai: number; instructions: string; flow: string; trigger: string; steps: string[] }   // ai 0: the first account
 
 // Words as a notification shows them: no Markdown, no quotes around it, cut at a word
@@ -35,7 +39,7 @@ export function asNotification(text: string): string {
 
 export async function writeNotification({ ai, instructions, flow, trigger, steps }: ToWrite): Promise<string> {
   const ais = await connectedAis(), chosen = ai ? ais.find(a => a.id === ai) : ais[0];
-  if (!chosen) throw new Error(ai ? "its AI isn't connected any more" : "no AI is connected (Anthropic or OpenAI, in Integrations)");
+  if (!chosen) throw new Error(ai ? "its AI isn't connected any more" : `no AI is connected (${ANY_AI}, in Integrations)`);
   // Loaded only now: they run flows themselves, so they need this file's own users to be loaded first
   const [{ converse }, { described, everything, readHome }, { history, lookUp }, { hands, runsOf }] = await Promise.all([import("@/lib/ai-chat/converse"), import("@/lib/voice/home"), import("@/lib/voice/abilities"), import("@/lib/voice/hands")]);
   const home = await readHome(), signal = AbortSignal.timeout(PATIENCE);

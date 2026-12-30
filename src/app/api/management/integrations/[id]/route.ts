@@ -49,7 +49,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   const updated = (await getIntegration(i.id))!;
   const signIn = signInPath(i.id, config);
   if (signIn) return NextResponse.json({ integration: summarize(updated), signIn });
-  return NextResponse.json(isAiIntegration(updated) ? await savedAi(updated) : await loadDevices(updated));   // an AI's form has only its name
+  return NextResponse.json(isAiIntegration(updated) && !updated.config.apiKey ? await savedAi(updated) : await loadDevices(updated));   // the form of an AI with a sign-in has only its name
 }
 
 // ElevenLabs, OpenAI Voice: the voice, the language and who thinks. An AI integration's model, one of those its account can use, and how much it thinks ("": as its maker sets it)

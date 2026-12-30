@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { CHAT_NAME, type ChatCard, type ChatTalk } from "@/lib/chat/types";
-import type { AiChoice } from "@/lib/integrations/types";
+import { ANY_AI, type AiChoice } from "@/lib/integrations/types";
 import { readPage } from "@/lib/page-memory";
 import { pageTitle } from "@/lib/ui-conventions";
 
@@ -90,7 +90,7 @@ function Chat({ chats, ais }: { chats: ChatCard[]; ais: AiChoice[] }) {
             </DialogContent>
           </Dialog>
         </div>
-      ) : <EmptyState icon={MessagesSquare} title="It needs an AI" description="Connect Anthropic (Claude) or OpenAI (ChatGPT) in Integrations. Then ask here for anything in Tiberius."
+      ) : <EmptyState icon={MessagesSquare} title="It needs an AI" description={`Connect ${ANY_AI} in Integrations. Then ask here for anything in Tiberius.`}
         action={connects && <Button asChild><Link href="/integrations"><Sparkles className="mr-1.5 h-4 w-4" />Integrations</Link></Button>} />}
     </>
   );

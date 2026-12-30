@@ -106,25 +106,25 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-27",
     title: "Your home in 3D, by asking",
-    description: "Give a floorplan a sketch of your home, or describe it, and the AI turns it into a furnished home in 3D. Ask for anything different, from a spiral staircase to a rug with your own pattern. It needs Anthropic or OpenAI in Integrations.",
+    description: "Give a floorplan a sketch of your home, or describe it, and the AI turns it into a furnished home in 3D. Ask for anything different, from a spiral staircase to a rug with your own pattern. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "floorplan-3d",
   },
   {
     date: "2026-12-28",
     title: "Build by asking",
-    description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices. Ask for changes, attach a file, undo, or edit by hand. It needs Anthropic or OpenAI in Integrations.",
+    description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices. Ask for changes, attach a file, undo, or edit by hand. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "flow-ai",
   },
   {
     date: "2026-12-28",
     title: "Talk to your home",
-    description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks only before something critical, such as opening a door. It needs a paid ChatGPT plan, or Anthropic or OpenAI with ElevenLabs or OpenAI Voice.",
+    description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks only before something critical, such as opening a door. It needs a paid ChatGPT plan, or Anthropic, OpenAI or DeepSeek with ElevenLabs or OpenAI Voice.",
     image: "voice-anything",
   },
   {
     date: "2026-12-28",
     title: "Talk to a speaker in the room",
-    description: "A speaker with a microphone in ESPHome, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. With Conversation on, you just keep talking. Its page keeps all that was said, and you can type there too. It needs OpenAI Voice or ElevenLabs, and Anthropic or OpenAI.",
+    description: "A speaker with a microphone in ESPHome, such as an Echo Dot with other software, listens for its wake word, does what you ask and answers aloud. With Conversation on, you just keep talking. Its page keeps all that was said, and you can type there too. It needs OpenAI Voice or ElevenLabs, and Anthropic, OpenAI or DeepSeek.",
     image: "speaker-chat",
   },
   {
@@ -171,12 +171,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-29",
-    title: "Claude and ChatGPT",
-    description: "Sign in to Anthropic or OpenAI with your own plan, without a key. Choose the model and how much effort it puts in, and who answers wherever you use it. A backup token for Claude takes over when its sign-in ends.",
-    image: "ai-integrations",
-  },
-  {
-    date: "2026-12-29",
     title: "Choose what each person may do",
     description: "For everyone you add, choose section by section: off, use or edit. Start from a type such as Family, Guest or Installer. Groups can give access too, also those from Entra ID. Under Configuration, Security.",
     image: "access",
@@ -208,19 +202,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "The AI remembers how you like it",
-    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, on each of their pages, lists what it remembers: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic or OpenAI in Integrations.",
+    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, on each of their pages, lists what it remembers: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "memory",
   },
   {
     date: "2026-12-29",
     title: "The iPhone app notifies you",
-    description: "At home or away, without an HTTPS address, and encrypted for your iPhone alone. Choose what you are told in the app, or let a flow send it, to everyone or only to who you choose: AI can write the message from what happened, which needs Anthropic or OpenAI in Integrations. A second home with Tiberius fits in the same app.",
+    description: "At home or away, without an HTTPS address, and encrypted for your iPhone alone. Choose what you are told in the app, or let a flow send it, to everyone or only to who you choose: AI can write the message from what happened, which needs Anthropic, OpenAI or DeepSeek in Integrations. A second home with Tiberius fits in the same app.",
     image: "notifications-app",
   },
   {
     date: "2026-12-29",
     title: "Chat: ask for anything",
-    description: "Automations has a Chat that manages the whole system, with as many chats as you like, side by side: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate, and see your words as you say them, or have a spoken conversation about anything, with ChatGPT's own voice if you have a paid ChatGPT plan. It asks only before something critical. It needs Anthropic or OpenAI in Integrations. Dictation needs ElevenLabs or OpenAI Voice, a conversation one of these or the ChatGPT plan.",
+    description: "Automations has a Chat that manages the whole system, with as many chats as you like, side by side: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate, and see your words as you say them, or have a spoken conversation about anything, with ChatGPT's own voice if you have a paid ChatGPT plan. It asks only before something critical. It needs Anthropic, OpenAI or DeepSeek in Integrations. Dictation needs ElevenLabs or OpenAI Voice, a conversation one of these or the ChatGPT plan.",
     image: "chat",
   },
   {
@@ -232,13 +226,25 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-30",
     title: "Notifications in one place",
-    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to see how often it happened and what you can do: check again, run the flow again, update every device at once, put it off, or let the Chat find out why, which needs Anthropic or OpenAI. History keeps the last 30 days.",
+    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to see how often it happened and what you can do: check again, run the flow again, update every device at once, put it off, or let the Chat find out why, which needs Anthropic, OpenAI or DeepSeek. History keeps the last 30 days.",
     image: "notices",
   },
   {
     date: "2026-12-30",
     title: "Text messages and web requests",
-    description: "Two new integrations. SMS.to sends a text message to any phone: from a flow, by hand, or when you ask the AI, which needs Anthropic or OpenAI in Integrations. SMS.to charges for each message. REST sends HTTP and HTTPS requests to any service or device with an API: each request becomes a button for scenes, dashboards and voice, and a flow can use what it answers.",
+    description: "Two new integrations. SMS.to sends a text message to any phone: from a flow, by hand, or when you ask the AI, which needs Anthropic, OpenAI or DeepSeek in Integrations. SMS.to charges for each message. REST sends HTTP and HTTPS requests to any service or device with an API: each request becomes a button for scenes, dashboards and voice, and a flow can use what it answers.",
     image: "messages",
+  },
+  {
+    date: "2026-12-30",
+    title: "Claude, ChatGPT and DeepSeek",
+    description: "Use your own Claude or ChatGPT plan, without a key, or DeepSeek with a key, paid by use. Each works everywhere Tiberius uses AI: the chats, flows, scenes, dashboards, floorplans, notifications, voice and speakers. Choose the model, how much effort it puts in, and who answers where.",
+    image: "ai-integrations",
+  },
+  {
+    date: "2026-12-30",
+    title: "See what the AI is told",
+    description: "AI Instructions, in Settings, shows every instruction Tiberius gives the AI, word for word: for the chats, flows, scenes, dashboards, floorplans, notifications, voice and memory.",
+    image: "ai-instructions",
   },
 ];

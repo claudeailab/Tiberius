@@ -8,8 +8,8 @@ import { zoneInput } from "@/lib/location/zone-types";
 import { addCamera, addEsphome, changeCamera, changeEsphome } from "./cameras";
 import { accountOf, buildCamera, buildConfig, buildEsphome, cameraInput, esphomeInput, integrationInput } from "./input";
 import { forgetLinks } from "./links";
-import { createIntegration, getIntegration, listIntegrations, updateIntegration, type Integration, type IntegrationConfig } from "./store";
-import { EFFORTS, isVoice, providerInfo, type ProviderKey } from "./types";
+import { createIntegration, getIntegration, isAiConfig, listIntegrations, updateIntegration, type Integration, type IntegrationConfig } from "./store";
+import { EFFORTS, isAi, isVoice, providerInfo, type ProviderKey } from "./types";
 
 // Integrations set in docker-compose.yml, so that a new installation starts with them: TIBERIUS_<NAME>_ENABLED=true and
 // the settings of its form (.env.example has them all). Applied at startup, when they are new or have changed: what is
@@ -43,6 +43,7 @@ const KINDS: Kind[] = [
   { provider: "rest", prefix: "REST", fields: v => ({ url: v("URL"), username: v("USERNAME"), header: v("HEADER"), secret: v("TOKEN") || v("PASSWORD"), method: v("HEADER") ? "header" : v("USERNAME") ? "login" : v("TOKEN") ? "token" : "none" }), names: { secret: "TOKEN" } },
   { provider: "anthropic", prefix: "ANTHROPIC", fields: () => ({}) },
   { provider: "openai", prefix: "OPENAI", fields: () => ({}) },
+  { provider: "deepseek", prefix: "DEEPSEEK", fields: v => ({ apiKey: v("API_KEY") }), names: { apiKey: "API_KEY" } },
   { provider: "openai-voice", prefix: "OPENAI_VOICE", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
   { provider: "elevenlabs", prefix: "ELEVENLABS", one: true, fields: v => ({ apiKey: v("API_KEY"), language: v("LANGUAGE") ? v("LANGUAGE").toLowerCase().replace(/^any$/, "") : undefined }), names: { apiKey: "API_KEY" } },
   { provider: "companion", prefix: "COMPANION", one: true, fields: v => ({ token: v("TOKEN") }) },
@@ -67,10 +68,11 @@ function numbersOf(prefix: string): number[] {
 
 // The settings only a sign-in gives otherwise: Claude's token (claude setup-token), and which model answers
 function aiSettings(config: IntegrationConfig, v: Read): string | IntegrationConfig {
-  if (config.provider !== "anthropic" && config.provider !== "openai") return config;
+  if (!isAiConfig(config)) return config;
   const token = config.provider === "anthropic" ? v("TOKEN") : "", model = v("MODEL"), effort = v("EFFORT").toLowerCase();
   if (token && !/^sk-ant-oat\d*-[\w-]{20,}$/.test(token)) return "TOKEN isn't a token from claude setup-token (it starts with sk-ant-oat)";
-  if (effort && !EFFORTS[effort]) return `EFFORT is one of ${Object.keys(EFFORTS).join(", ")}`;
+  const efforts = Object.keys(EFFORTS).filter(e => e !== "none" || config.provider === "deepseek");
+  if (effort && !efforts.includes(effort)) return `EFFORT is one of ${efforts.join(", ")}`;
   return { ...config, ...(token && config.backup?.token !== token ? { backup: { token, ends: Date.now() + YEAR } } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
 }
 
@@ -96,8 +98,8 @@ async function applyOne(kind: Kind, slot: string, applied: Applied): Promise<boo
   const before = applied[slot] && all.find(i => i.id === applied[slot].id);
   const found = await buildConfig(parsed.data);
   // An account of Claude or ChatGPT isn't in the variables: the first ones are those of what is there already, numbered ones make their own
-  const ai = kind.provider === "anthropic" || kind.provider === "openai", free = all.filter(i => !Object.values(applied).some(a => a.id === i.id));
-  const was: Integration | undefined = before ?? (kind.one ? all[0] : ai ? (slot === kind.prefix ? free[0] : undefined) : typeof found === "string" ? undefined : all.find(i => accountOf(i.config) === accountOf(found)));
+  const ai = isAi(kind.provider), plan = ai && kind.provider !== "deepseek", free = all.filter(i => !Object.values(applied).some(a => a.id === i.id));
+  const was: Integration | undefined = before ?? (kind.one ? all[0] : plan ? (slot === kind.prefix ? free[0] : undefined) : typeof found === "string" ? undefined : all.find(i => accountOf(i.config) === accountOf(found)));
   const built = was ? await buildConfig(parsed.data, was.config) : found;
   const config = typeof built === "string" ? built : aiSettings(built, v);
   if (typeof config === "string") { say(`TIBERIUS_${slot}`, config); return false; }
@@ -113,7 +115,7 @@ async function applyOne(kind: Kind, slot: string, applied: Applied): Promise<boo
   await logAudit({ action: was ? "update" : "create", resource: "integration", detail: `${kind.provider}: ${name}, from the environment variables` });
   console.log(`[variables] ${name}: ${was ? "updated" : "added"}`);
   if (isVoice(config.provider)) void import("./speech").then(async m => { const i = await getIntegration(id); if (i && m.isEars(i)) await m.loadSpeech(i); }).catch(err => say(name, describeError(err)));   // its voices
-  if (config.provider === "anthropic" || config.provider === "openai") {
+  if (isAiConfig(config)) {
     // Asks its maker which models there are: in the background, it takes seconds
     void import("./ai").then(async m => { const i = await getIntegration(id); if (i && m.isAiIntegration(i) && m.isSignedIn(i.config)) await m.loadAi(i); }).catch(err => say(name, describeError(err)));
   }

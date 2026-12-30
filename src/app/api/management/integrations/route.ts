@@ -13,7 +13,7 @@ import { createIntegration, getIntegration, listIntegrations, signInPath, summar
 import { restartHomepodSpotify } from "@/lib/integrations/homepod";
 import { loadDevices } from "@/lib/integrations";
 import { restart } from "@/lib/integrations/hub";
-import { isAi } from "@/lib/integrations/types";
+import { isAiIntegration, isSignedIn } from "@/lib/integrations/ai";
 
 export async function GET() {
   await requireAccess(...DEVICES_SHOWN);
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   if (config.provider === "spotify" && config.soloistKey) await restartHomepodSpotify();
   restart(id);   // its push connections and polling start
   const made = (await getIntegration(id))!, { number } = made;
-  if (isAi(config.provider)) return NextResponse.json({ id, number });   // signed in on its page
+  if (isAiIntegration(made) && !isSignedIn(made.config)) return NextResponse.json({ id, number });   // signed in on its page
   const signIn = signInPath(id, config);
   if (signIn) return NextResponse.json({ id, number, signIn });
   const { integration, error } = await loadDevices(made);

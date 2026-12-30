@@ -1,4 +1,4 @@
 {
- "ai": "Needs Claude or ChatGPT",
- "voice": "Needs a paid ChatGPT plan, or Claude or ChatGPT with ElevenLabs or OpenAI Voice"
+ "ai": "Needs Claude, ChatGPT or DeepSeek",
+ "voice": "Needs a paid ChatGPT plan, or Claude, ChatGPT or DeepSeek with ElevenLabs or OpenAI Voice"
 }

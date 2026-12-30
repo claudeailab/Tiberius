@@ -1,6 +1,7 @@
 // The AI on the Flows pages: it turns what is asked into cards on the canvas. It only proposes: the flow is saved by
-// the person, with the editor's Save. It runs on a connected AI integration (Anthropic or OpenAI).
+// the person, with the editor's Save. It runs on a connected AI integration (integrations/ai.ts).
 import { z } from "zod";
+import type { AiTool } from "@/lib/integrations/ai-program";
 import { converse, type Question } from "@/lib/ai-chat/converse";
 import { CARD_TYPES, DAY_NAMES, PARAMS, wordsOf, type CardType, type Catalog, type FlowGraph } from "./flow-types";
 import { groupInput } from "./device-groups";
@@ -91,7 +92,7 @@ AIs (for ai_notify): ${c.ais.map(a => `${a.id} ${a.name}`).join("; ") || "none"}
 Variables: ${c.variables.map(v => v.name).join("; ") || "none yet"}
 Home's location: ${c.home ? "set" : "not set (sunrise and sunset can't be used)"}`;
 
-const TOOLS = [
+const TOOLS: AiTool[] = [
   {
     name: "read_devices",
     description: "The values of devices: each one's key, kind, what it is now, its options or range, and whether it can be set. Call it before using a device in a flow.",
@@ -134,6 +135,9 @@ const TOOLS = [
     },
   },
 ];
+
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const flowTold = { rules: RULES, tools: TOOLS };
 
 // ── The conversation ──────────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ import { SIGN_INS } from "@/lib/integrations/rest-types";
 import { SecretInput } from "@/components/ui/SecretInput";
 import { MethodChoice } from "@/components/integrations/MethodChoice";
 import { ProviderTiles } from "@/components/integrations/ProviderTiles";
-import { TUYA_REGIONS, isVoice, providerInfo, splitStream, spotifyRedirect, type IntegrationDevices, type IntegrationSummary, type ProviderKey } from "@/lib/integrations/types";
+import { TUYA_REGIONS, isAi, isVoice, providerInfo, splitStream, spotifyRedirect, type IntegrationDevices, type IntegrationSummary, type ProviderKey } from "@/lib/integrations/types";
 
 interface Form {
   name: string; method: string; host: string; authKey: string;
@@ -29,7 +29,7 @@ interface Form {
   clientId: string;                                           // Spotify: the Client ID of the owner's Spotify app
   tls: boolean; prefix: string;                               // MQTT
   site: string;                                               // UniFi
-  apiKey: string;                                             // OpenAI Voice, ElevenLabs, SMS.to
+  apiKey: string;                                             // OpenAI Voice, ElevenLabs, SMS.to, DeepSeek
   sender: string;                                             // SMS.to
   header: string; secret: string;                             // REST: its sign-in header, and the token, password or value
   discover: boolean;                                          // HomePod: find speakers on the network
@@ -172,7 +172,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     : provider === "homepod" ? form.discover || !!form.host.trim()
     : provider === "mqtt" ? !!form.host.trim() && !!form.prefix.trim()
     : provider === "unifi" ? !!form.host.trim() && (form.username.trim() ? form.password !== "" || (editingSame && !!editing?.account) : editingSame && !editing?.account)
-    : provider && (isVoice(provider) || provider === "smsto") ? needs(form.apiKey.trim())
+    : provider && (isVoice(provider) || provider === "smsto" || provider === "deepseek") ? needs(form.apiKey.trim())
     : provider === "rest" ? !!form.host.trim() && (method === "none" || (form.secret.trim() !== "" || (editingSame && editing?.method === method && form.host.trim() === editing.address)) && (method !== "login" || !!form.username.trim()) && (method !== "header" || !!form.header.trim()))
     : provider === "openai" || provider === "anthropic" || provider === "weather" || provider === "matter" || provider === "companion" ? true
     : false);
@@ -206,7 +206,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
       ...(provider === "unifi" ? { host: form.host, username: form.username.trim(), password: form.password, site: form.site } : {}),
       ...(provider === "smsto" ? { apiKey: form.apiKey.trim(), sender: form.sender.trim() } : {}),
       ...(provider === "rest" ? { method, url: form.host.trim(), username: form.username.trim(), header: form.header.trim(), secret: form.secret.trim() } : {}),
-      ...(isVoice(provider) ? { apiKey: form.apiKey.trim() } : {}),
+      ...(isVoice(provider) || provider === "deepseek" ? { apiKey: form.apiKey.trim() } : {}),
       ...(provider === "homepod" ? { discover: form.discover, hosts: form.host } : {}),
     };
     const res = await fetch(editing ? `/api/management/integrations/${editing.id}` : "/api/management/integrations", {
@@ -230,7 +230,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     else if (provider === "matter") toast.success(editing ? "Saved" : "Added. Now add its devices.");
     else toast.success(editing ? "Saved and connected" : "Integration added and connected");
     close(false);
-    if (isVoice(provider)) router.refresh();   // the microphone button, and conversations
+    if (isVoice(provider) || isAi(provider)) router.refresh();   // the microphone button, and conversations
     if (editing && json.integration) onSaved?.({ ...json, integration: json.integration, devices: json.devices ?? [] });
     else router.push(`/integrations/${json.number}`);
   }
@@ -458,6 +458,18 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
                   {" "}<a href={provider === "openai-voice" ? "https://platform.openai.com/api-keys" : "https://elevenlabs.io/app/developers/api-keys"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Open API keys <ExternalLink className="h-3 w-3" /></a>
                 </p>
                 <Field label="API key">
+                  <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
+                </Field>
+              </>
+            )}
+
+            {provider === "deepseek" && (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Create an account at DeepSeek and add credit: it is paid by use, and a few dollars last long. Then create a key.
+                  {" "}<a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Open API keys <ExternalLink className="h-3 w-3" /></a>
+                </p>
+                <Field label="API key" hint="What you ask, and what the answer needs of your home, goes to DeepSeek in China.">
                   <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
                 </Field>
               </>

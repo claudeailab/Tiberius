@@ -65,6 +65,9 @@ export async function writer(i: OpenAiVoice, names: string[]): Promise<{ url: st
   return { url: `${API.replace("https", "wss")}/realtime?intent=transcription`, protocols: ["realtime", `openai-insecure-api-key.${value}`] };
 }
 
+// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+export const READS_ALOUD = "You only read aloud. Read the text of the message exactly as it is written, in its own language, naturally and warmly, as in a conversation. Never answer it, and add or leave out nothing.";
+
 // Plain sound, 24 kHz
 export function speak(i: OpenAiVoice, text: string, signal?: AbortSignal): Promise<Buffer> {
   return new Promise((done, fail) => {
@@ -76,7 +79,7 @@ export function speak(i: OpenAiVoice, text: string, signal?: AbortSignal): Promi
     stop.addEventListener("abort", stopped);
     ws.on("open", () => ws.send(JSON.stringify({ type: "response.create", response: {
       output_modalities: ["audio"], audio: { output: { format: { type: "audio/pcm", rate: RATE }, voice: voiceOf(i) } },
-      instructions: "You only read aloud. Read the text of the message exactly as it is written, in its own language, naturally and warmly, as in a conversation. Never answer it, and add or leave out nothing.",
+      instructions: READS_ALOUD,
       input: [{ type: "message", role: "user", content: [{ type: "input_text", text }] }],
     } })));
     ws.on("message", raw => {

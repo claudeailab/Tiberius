@@ -41,6 +41,7 @@ export const integrationInput = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("companion"), name, token: z.string().trim().max(200).refine(t => !t || /^[!-~]{24,}$/.test(t), "The token needs at least 24 letters, digits or signs").optional() }),
   // Signed in on their own page afterwards
   z.object({ provider: z.enum(["anthropic", "openai"]), name }),
+  z.object({ provider: z.literal("deepseek"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^sk-[!-~]{16,300}$/.test(k), "That isn't a DeepSeek API key: it begins with sk-").optional() }),
 ]);
 export type IntegrationInput = z.infer<typeof integrationInput>;
 
@@ -77,7 +78,7 @@ export function parseHosts(text: string): string[] | string {
 // Whose devices an integration has: with another account (or another way into it), what was learned about them is another's
 export const accountOf = (c: IntegrationConfig) =>
   c.provider === "shelly" ? `${c.method}:${c.method === "key" ? c.authKey : ""}:${c.host}` : c.provider === "tuya" ? `${c.region}:${c.accessId}` : c.provider === "roborock" ? c.email : c.provider === "spotify" ? c.clientId
-  : c.provider === "reolink" || c.provider === "frigate" || c.provider === "mqtt" ? c.host : c.provider === "unifi" ? `${c.host}/${c.site}` : c.provider === "rest" ? c.url : "";
+  : c.provider === "reolink" || c.provider === "frigate" || c.provider === "mqtt" ? c.host : c.provider === "unifi" ? `${c.host}/${c.site}` : c.provider === "rest" ? c.url : c.provider === "deepseek" ? c.apiKey ?? "" : "";
 
 // Turns the form into the stored config; `prev` is the saved config when editing
 export async function buildConfig(input: IntegrationInput, prev?: IntegrationConfig): Promise<IntegrationConfig | string> {
@@ -180,6 +181,11 @@ export async function buildConfig(input: IntegrationInput, prev?: IntegrationCon
       return { provider: "companion", method: "token", hash: input.token ? hashOf(input.token) : same?.provider === "companion" ? same.hash : "" };
     case "anthropic": case "openai":
       return same?.provider === input.provider ? same : { provider: input.provider, method: "oauth" };
+    case "deepseek": {
+      const p = same?.provider === "deepseek" ? same : undefined, apiKey = input.apiKey || p?.apiKey;
+      if (!apiKey) return "Enter the API key";
+      return { ...p, provider: "deepseek", method: "key", apiKey };
+    }
     case "broadlink": {
       const hosts = parseHosts(input.hosts);
       if (typeof hosts === "string") return hosts;

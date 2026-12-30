@@ -1,4 +1,4 @@
-import { PATIENCE } from "@/lib/integrations/types";
+import { PATIENCE, isAi } from "@/lib/integrations/types";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { integrations } from "@/lib/db/schema";
@@ -10,7 +10,7 @@ import { forgetHomePods, restartHomepodSpotify } from "./homepod";
 import { forgetHomePodStore } from "./homepod-store";
 import { forgetIntegrationAreas } from "@/lib/location/areas";
 import { SECURITY_CONVENTIONS } from "@/lib/security-conventions";
-import type { AiModel, AiUsage, IntegrationStatus, IntegrationSummary, LinkCount, ProviderKey, SpeechUsage } from "./types";
+import type { AiModel, AiProvider, AiUsage, IntegrationStatus, IntegrationSummary, LinkCount, ProviderKey, SpeechUsage } from "./types";
 import type { RestRequest } from "./rest-types";
 import type { RoborockConfig } from "./roborock";
 import type { SmsPerson } from "./sms-types";
@@ -43,11 +43,12 @@ export type UnifiConfig = { method: "key" | "local"; host: string; username: str
 // speakers follow, when it can't be seen from inside (Docker); soloistKey: from v0.1.182, moved to Spotify (homepod-store.ts)
 export type HomePodConfig = { method: "local"; discover: boolean; hosts: string[]; soloistKey?: string };
 
+// DeepSeek: only the key (deepseek.ts), the model and what is left to pay with.
 // Anthropic, OpenAI: the sign-in as Claude Code or Codex wrote it (ai-program.ts), whose it is and its end, and what is used.
 // models, usage: what the account could use, and had used, at the last check, so that its page has them at once.
 // talks: ChatGPT: false: conversations don't use its voice. patience: how long they listen, while no voice integration says so
 // backup: Claude's token for when the sign-in is over (claude-code.ts), and its end
-export type AiSettings = { method: "oauth"; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[]; usage?: AiUsage; talks?: boolean; patience?: number };
+export type AiSettings = { method: "oauth" | "key"; apiKey?: string; signIn?: Record<string, string>; account?: string; signInEnds?: number; signedInAt?: number; backup?: { token: string; ends: number }; model?: string; modelLabel?: string; effort?: string; models?: AiModel[]; usage?: AiUsage; talks?: boolean; patience?: number };
 
 // ElevenLabs: the voice ("": none), the language ("": any) and who thinks ("": the first account). voices, usage: as of the last check
 export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string; language: string; patience?: number; answers?: string; voices?: { value: string; label: string; sample?: string }[]; usage?: SpeechUsage };
@@ -80,7 +81,10 @@ export type IntegrationConfig =
   | ({ provider: "elevenlabs" } & ElevenLabsSettings)
   | ({ provider: "openai-voice" } & OpenAiVoiceSettings)
   | { provider: "companion"; method: "token"; hash: string }   // of the access token; "": none yet
-  | ({ provider: "anthropic" | "openai" } & AiSettings);
+  | ({ provider: AiProvider } & AiSettings);
+
+export type AiConfig = { provider: AiProvider } & AiSettings;
+export const isAiConfig = (c: IntegrationConfig): c is AiConfig => isAi(c.provider);
 
 export type Integration = {
   id: number;
@@ -234,7 +238,7 @@ export function summarize(i: Integration): IntegrationSummary {
     ...(c.provider === "roborock" ? { account: c.email } : {}),
     ...(c.provider === "spotify" ? { clientId: c.clientId, soloist: !!c.soloistKey, signInEnds: spotifySignInEnds(i) ?? undefined, reminderEmail: c.reminderEmail ?? "", reminderDays: c.reminderDays ?? 14, ...(c.account ? { account: c.account } : {}) } : {}),
     ...(c.provider === "homepod" ? { address: c.hosts.length ? `${c.discover ? "Network and " : ""}${c.hosts.length === 1 ? c.hosts[0] : `${c.hosts.length} addresses`}` : c.discover ? "Found on the network" : "No address", hosts: c.hosts, discover: c.discover } : {}),
-    ...(c.provider === "anthropic" || c.provider === "openai" ? { account: c.account, signedIn: !!(c.signIn || c.backup), model: c.model, effort: c.effort, ...(c.signIn && c.signInEnds ? { signInEnds: new Date(c.signInEnds).toISOString() } : {}), ...(c.backup ? { backup: { ends: new Date(c.backup.ends).toISOString(), used: !c.signIn } } : {}) } : {}),
+    ...(isAiConfig(c) ? { account: c.account, signedIn: !!(c.signIn || c.backup || c.apiKey), model: c.model, effort: c.effort, ...(c.signIn && c.signInEnds ? { signInEnds: new Date(c.signInEnds).toISOString() } : {}), ...(c.backup ? { backup: { ends: new Date(c.backup.ends).toISOString(), used: !c.signIn } } : {}) } : {}),
     ...(c.provider === "elevenlabs" || c.provider === "openai-voice" ? { voice: c.voice, language: c.language ?? "", answers: c.answers ?? "", patience: c.patience ?? PATIENCE } : {}),
     ...(c.provider === "smsto" ? { sender: c.sender } : {}),
     ...(c.provider === "rest" ? { address: c.url, account: c.username, header: c.header } : {}),

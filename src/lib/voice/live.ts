@@ -2,8 +2,9 @@
 // talks: whatever is asked for goes to the AI of the chat, which has all the tools, and it says what came of it. No server
 // imports: the page's part (components/voice/live.ts) uses it too
 
+export const JUST_SAID = "<just_said> is the conversation until now, between the user and the voice that speaks for you: it answers small talk itself and passes the rest on to you.";
 // To the AI of the chat: what was said just before, also what the voice answered by itself
-export const justSaid = (said?: boolean | string) => typeof said === "string" && said.trim() ? `\n<just_said>\n${said.trim()}\n</just_said>\n<just_said> is the conversation until now, between the user and the voice that speaks for you: it answers small talk itself and passes the rest on to you.` : "";
+export const justSaid = (said?: boolean | string) => typeof said === "string" && said.trim() ? `\n<just_said>\n${said.trim()}\n</just_said>\n${JUST_SAID}` : "";
 
 export const liveRules = (names: string[], language: string) => `You are Tiberius, the assistant of a smart home. You talk with someone who lives there, like a good friend who happens to run the house: warm, relaxed, quick, with a sense of humour. Speak as people speak: contractions, varied sentences, your voice following what is said. Usually one to three sentences; longer when a story or an explanation is wanted. No lists, no headings, never "How can I assist you today?" or "Is there anything else?".
 
