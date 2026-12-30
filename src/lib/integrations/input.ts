@@ -35,7 +35,7 @@ export const integrationInput = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("weather"), name }),
   z.object({ provider: z.literal("elevenlabs"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,300}$/.test(k), "That isn't an ElevenLabs API key: copy it again when you create it").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
   z.object({ provider: z.literal("openai-voice"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^sk-[!-~]{16,300}$/.test(k), "That isn't an OpenAI API key: it begins with sk-").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
-  z.object({ provider: z.literal("smsto"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,2000}$/.test(k), "That isn't an SMS.to API key: copy it again").optional(), sender: z.string().trim().max(15).refine(s => !s || /^(?=.*[A-Za-z])[A-Za-z0-9 ]{1,11}$|^\+?\d{3,15}$/.test(s), "The sender is up to 11 letters and digits, or a phone number").optional() }),
+  z.object({ provider: z.literal("smsto"), name, method: z.enum(["key", "client"]).default("key"), clientId: z.string().transform(cleanKey).refine(k => /^[!-~]{0,300}$/.test(k), "That isn't a Client ID of SMS.to: copy it again").optional(), secret: z.string().transform(cleanKey).refine(k => /^[!-~]{0,2000}$/.test(k), "That isn't a secret of SMS.to: copy it again").optional(), apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,2000}$/.test(k), "That isn't an SMS.to API key: copy it again").optional(), sender: z.string().trim().max(15).refine(s => !s || /^(?=.*[A-Za-z])[A-Za-z0-9 ]{1,11}$|^\+?\d{3,15}$/.test(s), "The sender is up to 11 letters and digits, or a phone number").optional() }),
   z.object({ provider: z.literal("rest"), name, method: z.enum(["none", "token", "login", "header"]), url: z.string().trim().max(1000), username: z.string().trim().max(200).optional(), header: z.string().trim().max(100).optional(), secret: z.string().trim().max(5000).optional() }),
   // Bitfocus Companion: its token is made on its page, or given as a variable
   z.object({ provider: z.literal("companion"), name, token: z.string().trim().max(200).refine(t => !t || /^[!-~]{24,}$/.test(t), "The token needs at least 24 letters, digits or signs").optional() }),
@@ -162,9 +162,16 @@ export async function buildConfig(input: IntegrationInput, prev?: IntegrationCon
       return { ...p, provider: "elevenlabs", method: "key", apiKey, language: input.language ?? p?.language ?? "en" };
     }
     case "smsto": {
-      const p = same?.provider === "smsto" ? same : undefined, apiKey = input.apiKey || p?.apiKey;
+      const p = same?.provider === "smsto" ? same : undefined, kept = { sender: input.sender ?? p?.sender ?? "", people: p?.people ?? [] };
+      if (input.method === "client") {
+        const { clientId } = input, secret = input.secret || (p?.clientId === clientId ? p?.secret : "");   // a secret belongs to its ID
+        if (!clientId) return "Enter the Client ID";
+        if (!secret) return "Enter the secret";
+        return { provider: "smsto", method: "client", apiKey: "", clientId, secret, ...kept };
+      }
+      const apiKey = input.apiKey || p?.apiKey;
       if (!apiKey) return "Enter the API key";
-      return { provider: "smsto", method: "key", apiKey, sender: input.sender ?? p?.sender ?? "", people: p?.people ?? [] };
+      return { provider: "smsto", method: "key", apiKey, ...kept };
     }
     case "rest": {
       const p = same?.provider === "rest" ? same : undefined, { method } = input, url = (/^https?:\/\//i.test(input.url) ? input.url : `http://${input.url}`).replace(/\/+$/, ""), at = restUrl(url, "");

@@ -160,6 +160,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
   const signedIn = !!editing && editing.status !== "pending";
   const keepsSignIn = editingSame && signedIn && !!editing.account && form.clientId.trim() === editing.clientId;   // Spotify: no trip to Spotify
   const needs = (secret: string) => secret !== "" || editingSame;
+  const sameClient = editingSame && form.clientId.trim() === editing?.clientId;   // SMS.to: its secret is kept
   const valid = !!form.name.trim() && (
     provider === "shelly" ? method === "oauth" || (!!form.host.trim() && needs(form.authKey))
     : provider === "tuya" ? !!form.accessId.trim() && needs(form.accessSecret)
@@ -172,7 +173,8 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     : provider === "homepod" ? form.discover || !!form.host.trim()
     : provider === "mqtt" ? !!form.host.trim() && !!form.prefix.trim()
     : provider === "unifi" ? !!form.host.trim() && (form.username.trim() ? form.password !== "" || (editingSame && !!editing?.account) : editingSame && !editing?.account)
-    : provider && (isVoice(provider) || provider === "smsto" || provider === "deepseek") ? needs(form.apiKey.trim())
+    : provider && (isVoice(provider) || provider === "deepseek" || (provider === "smsto" && method !== "client")) ? needs(form.apiKey.trim())
+    : provider === "smsto" ? !!form.clientId.trim() && (form.secret.trim() !== "" || sameClient)
     : provider === "rest" ? !!form.host.trim() && (method === "none" || (form.secret.trim() !== "" || (editingSame && editing?.method === method && form.host.trim() === editing.address)) && (method !== "login" || !!form.username.trim()) && (method !== "header" || !!form.header.trim()))
     : provider === "openai" || provider === "anthropic" || provider === "weather" || provider === "matter" || provider === "companion" ? true
     : false);
@@ -204,7 +206,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
       ...(provider === "spotify" ? { clientId: form.clientId.trim(), soloistKey: form.soloistKey.trim(), ...(editing ? { reminderEmail: form.reminderEmail.trim(), reminderDays: Number(form.reminderDays) } : {}) } : {}),
       ...(provider === "mqtt" ? { host: form.host, tls: form.tls, username: form.username.trim(), password: form.password, prefix: form.prefix } : {}),
       ...(provider === "unifi" ? { host: form.host, username: form.username.trim(), password: form.password, site: form.site } : {}),
-      ...(provider === "smsto" ? { apiKey: form.apiKey.trim(), sender: form.sender.trim() } : {}),
+      ...(provider === "smsto" ? { method, ...(method === "client" ? { clientId: form.clientId.trim(), secret: form.secret.trim() } : { apiKey: form.apiKey.trim() }), sender: form.sender.trim() } : {}),
       ...(provider === "rest" ? { method, url: form.host.trim(), username: form.username.trim(), header: form.header.trim(), secret: form.secret.trim() } : {}),
       ...(isVoice(provider) || provider === "deepseek" ? { apiKey: form.apiKey.trim() } : {}),
       ...(provider === "homepod" ? { discover: form.discover, hosts: form.host } : {}),
@@ -478,12 +480,25 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
             {provider === "smsto" && (
               <>
                 <p className="text-sm text-muted-foreground">
-                  Create an account at SMS.to and add credit: each message is paid for. Then create a key for its API.
+                  Create an account at SMS.to and add credit: each message is paid for. Then create a key for its API, or a Client ID and secret.
                   {" "}<a href="https://sms.to/app#/api/client" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Open API keys <ExternalLink className="h-3 w-3" /></a>
                 </p>
-                <Field label="API key">
-                  <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
-                </Field>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-sm font-medium">Sign-in</span>
+                  <Segmented full value={method} options={info!.methods.map(m => ({ value: m.key, label: m.label }))} onChange={v => set("method", v)} />
+                </div>
+                {method === "client" ? (
+                  <>
+                    <Field label="Client ID"><Input {...off} value={form.clientId} maxLength={300} onChange={e => set("clientId", e.target.value)} /></Field>
+                    <Field label="Secret">
+                      <SecretInput value={form.secret} onChange={v => set("secret", v)} isSet={sameClient} placeholder={sameClient ? secretPlaceholder : ""} />
+                    </Field>
+                  </>
+                ) : (
+                  <Field label="API key">
+                    <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
+                  </Field>
+                )}
                 <Field label="Sender" hint="Who the message is from: up to 11 letters and digits, or a number. Some countries accept only a registered one. Empty: as your SMS.to account has it.">
                   <Input {...off} value={form.sender} maxLength={16} placeholder="Optional" onChange={e => set("sender", e.target.value)} />
                 </Field>

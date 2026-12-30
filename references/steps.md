@@ -1932,3 +1932,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - "FUNCTION tiberius.MD5 does not exist": MySQL 9.6 moved `MD5()` and `SHA1()` out of the server, into a component nobody has installed. The statement that moved everyone's chat (v0.1.310) used it, so Tiberius restarted for ever. Now `SHA2()`, which MySQL and MariaDB both have; `tests/database.test.ts` refuses the other two.
 - The test database is MariaDB: **a new or changed statement in `src/instrumentation.ts` is also started on the newest MySQL** (`mysql:9`), on an empty database, on one with the older version's rows, and a second time. Without Docker, the image's layers can be unpacked and `mysqld` started with the image's own `ld-linux`.
+
+### SMS.to with a Client ID and secret (v0.1.314)
+
+- SMS.to's reference is a Postman page without text in its HTML: read it as JSON from `developers.sms.to/api/collections/<ownerId>/<publishedId>` (both are in the page's `meta`). `expires` is in minutes, not seconds.
+- A new variable changes the fingerprint in `from-env.ts`, which would apply everyone's variables again over what they changed in Tiberius: give the new fields only when they are set.

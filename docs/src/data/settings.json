@@ -596,7 +596,17 @@
       {
         "name": "TIBERIUS_SMSTO_API_KEY",
         "what": "Lets Tiberius send with your SMS.to account.",
-        "enter": "The key from step 2 above."
+        "enter": "The key from step 2 above. Leave it empty with a Client ID."
+      },
+      {
+        "name": "TIBERIUS_SMSTO_CLIENT_ID",
+        "what": "Signs in with a Client ID and secret instead of the key.",
+        "enter": "The Client ID from step 2 above. Empty with an API key."
+      },
+      {
+        "name": "TIBERIUS_SMSTO_CLIENT_SECRET",
+        "what": "The secret of that Client ID.",
+        "enter": "The secret from step 2 above. Empty with an API key."
       },
       {
         "name": "TIBERIUS_SMSTO_SENDER",

@@ -216,6 +216,7 @@ export const PROVIDERS: ProviderInfo[] = [
     short: "Text messages",
     methods: [
       { key: "key", label: "API key" },
+      { key: "client", label: "Client ID and secret" },
     ],
   },
   {
@@ -483,7 +484,7 @@ export interface IntegrationSummary {
   header?: string;            // REST: the name of its sign-in header
   hosts?: string[];           // Broadlink: every device's address; HomePod: the speakers' typed addresses
   discover?: boolean;         // HomePod: speakers are also found on the network
-  clientId?: string;          // Spotify: the app's Client ID (public in OAuth, not a secret)
+  clientId?: string;          // Spotify: the app's Client ID (public in OAuth, not a secret); SMS.to: the one it signs in with
   soloist?: boolean;          // Spotify: a Soloist key is saved (Spotify on HomePods)
   signedIn?: boolean;         // Anthropic, OpenAI: the account is signed in. DeepSeek: it has a key
   backup?: { ends: string; used: boolean };   // Anthropic: a backup token is kept, until when, and if it is in use

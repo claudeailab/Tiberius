@@ -126,7 +126,7 @@ export function SmsDetail({ initial, saved }: { initial: IntegrationSummary; sav
           <ul className="divide-y">
             {info.sent.map(m => { const s = smsState(m.status); return (
               <li key={m.id} className="flex flex-col gap-0.5 py-2">
-                <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 font-medium wrap-anywhere">{m.name ?? m.to}</span><span className={cn("shrink-0 text-xs", TONES[s.tone])}>{s.label}{m.at && ` · ${formatRecent(m.at)}`}</span></span>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className={cn("min-w-0 font-medium", m.name ? "wrap-anywhere" : "whitespace-nowrap")}>{m.name ?? m.to}</span><span className={cn("shrink-0 text-xs", TONES[s.tone])}>{s.label}{m.at && ` · ${formatRecent(m.at)}`}</span></span>
                 <span className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{m.message}</span>
               </li>
             ); })}

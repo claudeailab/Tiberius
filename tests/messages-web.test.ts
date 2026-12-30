@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { headerOf, headersOf, newRequestId, pickFrom, restRequest, restUrl, valuesIn } from "@/lib/integrations/rest-types";
 import { secretOf } from "@/lib/integrations/rest";
 import { cleanPhone, smsInput, smsParts, smsPeople, smsState } from "@/lib/integrations/sms-types";
-import { smsProblem } from "@/lib/integrations/smsto";
+import { buildConfig, integrationInput } from "@/lib/integrations/input";
+import { sendSms, smsProblem, type Sms } from "@/lib/integrations/smsto";
 import { REWRITE, type Item, type To } from "@/lib/transfer/file";
 import { atHome, webRequest } from "@/lib/web-request";
 
@@ -85,4 +86,36 @@ test("in another home a request is found by its name, wherever its button is use
   assert.deepEqual(card({ parts: [{ device: "2:requests", key: "answer:start001" }, { device: "2:lamp", key: "on" }] }), { parts: [{ device: "9:requests", key: "answer:new-start001" }, { device: "9:lamp", key: "on" }] });
   const page = REWRITE.dashboards({ id: 1, name: "x", grid: 24, pages: [{ id: "p", name: "p", cards: [{ entity: { integrationId: 2, deviceId: "requests", control: "request:start001" } }] }] } as unknown as Item["dashboards"], to);
   assert.deepEqual(page.pages[0].cards[0].entity, { integrationId: 9, deviceId: "requests", control: "request:new-start001" });
+});
+
+test("SMS.to with a Client ID and secret: one token for all, a new one when it ends, and plain words when refused", async t => {
+  const asked: string[] = [];
+  let made = 0, good = "";
+  t.mock.method(globalThis, "fetch", async (url: string, o: RequestInit) => {
+    const b = JSON.parse(String(o.body)), J = (x: object, status = 200) => new Response(JSON.stringify(x), { status });
+    asked.push(new URL(url).pathname);
+    if (url === "https://auth.sms.to/oauth/token") return b.secret === "right" ? J({ jwt: good = `t${++made}`, token_type: "bearer", expires: b.expires_in }) : J({ success: false, message: "Unauthorized", data: [] }, 401);
+    return new Headers(o.headers).get("authorization") === `Bearer ${good}` ? J({ success: true }) : J({ success: false }, 401);
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const sms = (secret: string) => ({ id: 1, name: "SMS.to", config: { provider: "smsto", method: "client", apiKey: "", clientId: "id", secret, sender: "", people: [] } }) as unknown as Sms;
+  const send = (secret = "right") => sendSms(sms(secret), ["+447700900123"], "Hello");
+  await Promise.all([send(), send()]);
+  assert.deepEqual(asked, ["/oauth/token", "/sms/send", "/sms/send"]);
+  t.mock.timers.tick(56 * 60_000); await send();
+  assert.equal(made, 2);
+  good = "ended early"; await send();
+  assert.equal(made, 3);
+  await assert.rejects(send("wrong"), /doesn't accept this Client ID and secret/);
+});
+
+test("SMS.to: how it signs in can be changed, its people stay, and a secret is kept only for its own ID", async () => {
+  const read = (o: object) => integrationInput.parse({ provider: "smsto", name: "SMS.to", ...o }), people = [{ id: "alex0001", name: "Alex", number: "+447700900123" }];
+  const key = { provider: "smsto", method: "key", apiKey: "a".repeat(20), sender: "Home", people } as const;
+  assert.deepEqual(await buildConfig(read({}), key), key);
+  const client = await buildConfig(read({ method: "client", clientId: "one", secret: "s1" }), key);
+  assert.deepEqual(client, { provider: "smsto", method: "client", apiKey: "", clientId: "one", secret: "s1", sender: "Home", people });
+  assert.deepEqual(await buildConfig(read({ method: "client", clientId: "one", secret: "" }), client as typeof key), client);
+  assert.equal(await buildConfig(read({ method: "client", clientId: "two", secret: "" }), client as typeof key), "Enter the secret");
+  assert.equal(await buildConfig(read({ method: "key" }), client as typeof key), "Enter the API key");
 });

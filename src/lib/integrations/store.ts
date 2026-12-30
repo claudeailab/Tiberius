@@ -57,7 +57,7 @@ export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string
 export type OpenAiVoiceSettings = Pick<ElevenLabsSettings, "method" | "apiKey" | "voice" | "language" | "patience" | "answers">;
 
 // SMS.to: sender: who the message says it is from ("": as the account has it); people: who can be chosen, by name
-export type SmsConfig = { method: "key"; apiKey: string; sender: string; people: SmsPerson[] };
+export type SmsConfig = { method: "key" | "client"; apiKey: string; clientId?: string; secret?: string; sender: string; people: SmsPerson[] };
 // REST: a service's address, how it knows who asks (secret: the token, the password or the header's value), and its requests
 export type RestConfig = { method: "none" | "token" | "login" | "header"; url: string; username: string; header: string; secret: string; requests: RestRequest[] };
 
@@ -240,7 +240,7 @@ export function summarize(i: Integration): IntegrationSummary {
     ...(c.provider === "homepod" ? { address: c.hosts.length ? `${c.discover ? "Network and " : ""}${c.hosts.length === 1 ? c.hosts[0] : `${c.hosts.length} addresses`}` : c.discover ? "Found on the network" : "No address", hosts: c.hosts, discover: c.discover } : {}),
     ...(isAiConfig(c) ? { account: c.account, signedIn: !!(c.signIn || c.backup || c.apiKey), model: c.model, effort: c.effort, ...(c.signIn && c.signInEnds ? { signInEnds: new Date(c.signInEnds).toISOString() } : {}), ...(c.backup ? { backup: { ends: new Date(c.backup.ends).toISOString(), used: !c.signIn } } : {}) } : {}),
     ...(c.provider === "elevenlabs" || c.provider === "openai-voice" ? { voice: c.voice, language: c.language ?? "", answers: c.answers ?? "", patience: c.patience ?? PATIENCE } : {}),
-    ...(c.provider === "smsto" ? { sender: c.sender } : {}),
+    ...(c.provider === "smsto" ? { sender: c.sender, clientId: c.clientId } : {}),
     ...(c.provider === "rest" ? { address: c.url, account: c.username, header: c.header } : {}),
     ...(c.provider === "companion" ? { token: !!c.hash } : {}),
     ...(i.link && i.link.total ? { link: i.link } : {}),
