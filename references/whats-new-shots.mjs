@@ -115,9 +115,14 @@ const addNotices = () => {
   sql("DELETE FROM webapp_notices");
   rows.forEach(([area, title, body, since, ended], n) => sql(`INSERT INTO webapp_notices (fact,area,need,title,body,href,since,ended) VALUES ('shot|${n}|','${area}','devices','${title.replace(/'/g, "''")}','${body.replace(/'/g, "''")}','/devices',NOW() - INTERVAL ${since} MINUTE,${ended ? `NOW() - INTERVAL ${ended} MINUTE` : "NULL"})`));
 };
-// What everyone said in the Chat and was answered
+// Some chats, and what was said in them
 const TALK = [{ role: "user", text: "Look through my flows for conflicts" }, { role: "assistant", text: "I read all 14. One pair works against each other:\n\n- **Hall light at night** turns the hall light on at 23:00, and **Everything off** turns it off in the same minute. I suggest 22:55 for Everything off.\n\nThe other 12 are in order, and their last runs were done." }, { role: "user", text: "Do that, and update the firmware" }, { role: "assistant", text: "Everything off now runs at 22:55. Three devices had an update:\n\n| Device | Area | Now |\n|---|---|---|\n| Kitchen Lights | Kitchen | Updating |\n| Garden Lights | Garden | Updating |\n| Boiler | Utility room | Updating |\n\nEach is back in a few minutes." }];
-const addTalk = () => sql(`REPLACE INTO webapp_ai_talks (kind, target_id, messages) SELECT 'chat', id, CONVERT(UNHEX('${Buffer.from(JSON.stringify(TALK)).toString("hex")}') USING utf8mb4) FROM webapp_users`);
+const CHATS = [["shot0001", "Flow conflicts and firmware"], ["shot0002", "Kitchen dashboard"], ["shot0003", "Why the hall light stayed on"], ["shot0004", "Holiday mode"], ["shot0005", "Heating for the winter"]];   // of the administrator who signs in; the first is the one with TALK
+const addTalk = () => {
+  sql("DELETE FROM webapp_ai_talks WHERE kind = 'chat'; DELETE FROM webapp_chats");
+  CHATS.forEach(([code, name], n) => sql(`INSERT INTO webapp_chats (code, user_id, name, named, used_at) SELECT '${code}', MIN(id), '${name}', 1, NOW() - INTERVAL ${n * 9} HOUR FROM webapp_users`));
+  sql(`INSERT INTO webapp_ai_talks (kind, target_id, messages) SELECT 'chat', id, CONVERT(UNHEX('${Buffer.from(JSON.stringify(TALK)).toString("hex")}') USING utf8mb4) FROM webapp_chats`);
+};
 const removeAis = () => sql("DELETE FROM webapp_integrations WHERE provider IN ('anthropic', 'openai')");
 
 function sampleRows() {
@@ -682,10 +687,10 @@ const scenes = [
   // The Chat, with a talk that is given here
   { image: "chat", path: "/api/health", admin: true,
     before() { addAis(); addTalk(); },
-    after: () => { sql("DELETE FROM webapp_ai_talks WHERE kind = 'chat'"); removeAis(); },
+    after: () => { sql("DELETE FROM webapp_ai_talks WHERE kind = 'chat'; DELETE FROM webapp_chats"); removeAis(); },
     async run(p) {
       await p.setViewportSize({ width: 1100, height: 688 });
-      await p.goto(`${base}/chat`, { waitUntil: "networkidle" });
+      await p.goto(`${base}/chat?id=shot0001`, { waitUntil: "networkidle" });
       await p.getByText("back in a few minutes").waitFor();
     } },
   // What the AI remembers for every flow

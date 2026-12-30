@@ -1,11 +1,10 @@
 import { cookies, headers } from "next/headers";
-import { goingOn } from "./ai-chat/answer";
 import { memoryCount } from "./ai-chat/memory";
-import { getTalk } from "./ai-chat/talks";
 import { requireAccess, requireUser, type User } from "./auth";
 import { listFlows } from "./automations/flows";
 import { listScenes } from "./automations/scenes";
 import { getAddresses } from "./dashboards/access";
+import { listChats } from "./chat/chats";
 import { homeChoices, homeOf } from "./dashboards/home";
 import { kioskState } from "./dashboards/kiosk";
 import { getDashboard, linkNumbers, listDashboards } from "./dashboards/store";
@@ -63,7 +62,7 @@ const PAGES = {
   integrations: { needs: ["integrations"], load: () => together({ integrations: listed() }) },
   dashboards: { needs: ["dashboards"], load: dashboards },
   floorplans: { needs: ["floorplans"], load: async () => ({ plans: (await listFloorplans()).map(({ id, number, name, imageId, items }) => ({ id, number, name, imageId, placed: items.length })) }) },
-  chat: { needs: ["chat"], load: (user: User) => together({ said: getTalk("chat", user.id), ais: connectedAis("chat"), working: Promise.resolve(goingOn(user.id)) }) },
+  chat: { needs: ["chat"], load: (user: User) => together({ chats: listChats(user.id), ais: connectedAis("chat") }) },
   flows: { needs: ["flows"], load: () => together({ flows: listFlows(), memory: memoryCount("flow") }) },
   scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes(), memory: memoryCount("scene") }) },
   areas: { needs: ["areas"], load: () => together({ areas: listAreas(), devices: devicesAsKnown() }) },

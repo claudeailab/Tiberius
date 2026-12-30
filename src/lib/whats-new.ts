@@ -232,7 +232,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "Chat: ask for anything",
-    description: "Automations has a Chat that manages the whole system: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate, and see your words as you say them, or have a spoken conversation about anything, with ChatGPT's own voice if you have a paid ChatGPT plan. It asks only before something critical. It needs Anthropic or OpenAI in Integrations. Dictation needs ElevenLabs or OpenAI Voice, a conversation one of these or the ChatGPT plan.",
+    description: "Automations has a Chat that manages the whole system, with as many chats as you like, side by side: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate, and see your words as you say them, or have a spoken conversation about anything, with ChatGPT's own voice if you have a paid ChatGPT plan. It asks only before something critical. It needs Anthropic or OpenAI in Integrations. Dictation needs ElevenLabs or OpenAI Voice, a conversation one of these or the ChatGPT plan.",
     image: "chat",
   },
 ];

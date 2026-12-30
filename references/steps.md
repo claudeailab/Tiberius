@@ -1891,3 +1891,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - A page that writes into a box while someone may type: a redraw can come later than the next words and look like typing. `Dictate` keeps the last texts it wrote.
 - A program that stays open beside a page needs a way for the page to end it, also when the page was closed before it began. Count the processes after a test.
 - Test the fallback too: with the live connection refused, dictation and conversation must still work with the whole recording.
+
+## Many chats, as in Claude and ChatGPT (v0.1.310)
+
+- One chat per person was kept under the person's id. With `webapp_chats` it became the first of theirs, with the same id, so nothing was moved. The statement does nothing once there is a chat.
+- A new chat needs its address before the server knows it, else the page is built anew in the middle of the first answer: the page makes the code up (`getRandomValues`: `randomUUID` is missing on an http address).
+- What is asked in one chat must not answer another: what waits for a yes, what is being answered and Stop go by the chat, not by the person.

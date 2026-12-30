@@ -244,6 +244,17 @@ export async function register() {
         \`messages\` mediumtext NOT NULL,
         PRIMARY KEY (\`kind\`, \`target_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_chats\` (
+        \`id\` int NOT NULL AUTO_INCREMENT,
+        \`code\` varchar(8) NOT NULL,
+        \`user_id\` int NOT NULL,
+        \`name\` varchar(100) NOT NULL,
+        \`named\` tinyint(1) NOT NULL,
+        \`used_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`webapp_chats_code\` (\`code\`),
+        KEY \`webapp_chats_user\` (\`user_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_ai_memory\` (
         \`id\` int NOT NULL AUTO_INCREMENT,
         \`place\` varchar(20) NOT NULL,
@@ -426,6 +437,8 @@ export async function register() {
         PRIMARY KEY (\`id\`),
         KEY \`webapp_dashboard_images_dashboard\` (\`dashboard_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      // Everyone had one chat, kept by the person's id: it is the first of theirs (v0.1.310)
+      "INSERT INTO `webapp_chats` (`id`, `code`, `user_id`, `name`, `named`) SELECT t.`target_id`, LEFT(MD5(CONCAT(UUID(), RAND(), t.`target_id`)), 8), t.`target_id`, COALESCE(NULLIF(TRIM(LEFT(REPLACE(IF(JSON_VALID(t.`messages`), JSON_UNQUOTE(JSON_EXTRACT(t.`messages`, '$[0].text')), ''), CHAR(10), ' '), 60)), ''), 'Chat'), 0 FROM `webapp_ai_talks` t JOIN `webapp_users` u ON u.`id` = t.`target_id` WHERE t.`kind` = 'chat' AND NOT EXISTS (SELECT 1 FROM `webapp_chats`)",
       // The default groups' own descriptions only repeated what they open, which their rows show (v0.1.191)
       "UPDATE `webapp_permission_groups` SET `description` = NULL WHERE `description` IN ('Access to the admin area', 'Access to the user area')",
       // The AI settings of the System section, keys included (removed in v0.1.187)
@@ -648,7 +661,7 @@ export async function register() {
 
     // Once: what was said to the AI about flows, scenes and dashboards before it had a memory
     setTimeout(() => { import("./lib/ai-chat/memory").then(m => m.learnFromTalks()).catch(err => console.error("[ai] older chats not read for its memory:", err)); }, 90_000);
-    import("./lib/ai-chat/talks").then(m => m.dropLeftTalks()).catch(err => console.error("[ai] talks of people who are gone not deleted:", err));
+    import("./lib/chat/chats").then(m => m.dropLeftChats()).catch(err => console.error("[ai] chats of people who are gone not deleted:", err));
     const cleanSessions = () => { import("./lib/auth").then(m => m.deleteEndedSessions()).catch(err => console.error("[auth] ended sessions not deleted:", err)); };
     setTimeout(cleanSessions, 60_000);
     setInterval(cleanSessions, MS_PER_DAY);

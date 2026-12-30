@@ -115,9 +115,9 @@ export function useAiChat<T extends object>({ place, url, said, ais, now, onResu
     const res = await fetch(`${url}/assistant`, { method: "DELETE" }).catch(() => null);
     if (res?.ok) setMessages([]); else toast.error("Couldn't clear the chat");
   };
-  return { messages, status, ask, undo, unnote, clear, stop: () => { if (goesOn) void fetch(`${url}/assistant?stop=1`, { method: "DELETE" }).catch(() => {}).finally(goesOn); running.current?.abort(); }, answering };
+  return { messages, status, ask, undo, unnote, clear: goesOn ? undefined : clear, stop: () => { if (goesOn) void fetch(`${url}/assistant?stop=1`, { method: "DELETE" }).catch(() => {}).finally(goesOn); running.current?.abort(); }, answering };
 }
-export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File, aloud?: true | string, soFar?: (text: string) => void) => Promise<Spoken>; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear: () => void; stop: () => void; answering: Answering }
+export interface Chat { messages: Message<unknown>[]; status: string | null; ask: (text: string, picture?: File, aloud?: true | string, soFar?: (text: string) => void) => Promise<Spoken>; undo: (n: number) => void; unnote: (n: number, note: Noted) => Promise<void>; clear?: () => void; stop: () => void; answering: Answering }
 
 const kb = (characters: number) => `${Math.ceil(characters / 1000)} KB`;
 

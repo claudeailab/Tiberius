@@ -190,10 +190,20 @@ export const dashboards = mysqlTable("webapp_dashboards", {
 
 // What was said to the AI about a flow, a scene or a dashboard (messages JSON), to go on from there; removed with it
 export const ai_talks = mysqlTable("webapp_ai_talks", {
-  kind: varchar("kind", { length: 20 }).notNull(),   // flow, scene, dashboard, floorplan, chat (a person's own)
+  kind: varchar("kind", { length: 20 }).notNull(),   // flow, scene, dashboard, floorplan, chat (one of webapp_chats)
   targetId: int("target_id").notNull(),
   messages: mediumtext("messages").notNull(),
 }, t => [primaryKey({ columns: [t.kind, t.targetId] })]);
+
+// The chats of each person (lib/chat/chats.ts); what was said in them is in webapp_ai_talks
+export const chats = mysqlTable("webapp_chats", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 8 }).notNull(),   // in the address of its page
+  userId: int("user_id").notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  named: boolean("named").notNull(),   // by the AI or the person; until then it is what was asked first
+  usedAt: timestamp("used_at").notNull(),
+}, t => [uniqueIndex("webapp_chats_code").on(t.code), index("webapp_chats_user").on(t.userId)]);
 
 // What the AI remembers for every flow, scene or dashboard (place: one of them, or all): see ai-chat/memory.ts
 export const ai_memory = mysqlTable("webapp_ai_memory", {

@@ -17,12 +17,12 @@ export const question = z.object({
   aloud: spoken.optional(),     // it was said, in a conversation: the answer is read aloud
 });
 
-// The Chat goes on when its page is closed or the phone sleeps: some of what it is asked takes a while. By the person: what
+// The Chat goes on when its page is closed or the phone sleeps: some of what it is asked takes a while, and several can answer at once. By the chat: what
 // they asked and what is being done, for the page when it is opened again
 interface Going { text: string; status: string; stop: () => void }
 const going = shared("chat answers", () => new Map<number, Going>());
-export const goingOn = (user: number) => { const g = going.get(user); return g ? { text: g.text, status: g.status } : null; };
-export const stopGoing = (user: number) => going.get(user)?.stop();
+export const goingOn = (chat: number) => { const g = going.get(chat); return g ? { text: g.text, status: g.status } : null; };
+export const stopGoing = (chat: number) => going.get(chat)?.stop();
 const LONGEST = 60 * 60_000;
 
 // One question in, the answer as it is made (a JSON line per event), then both are kept in the talk. An empty line every
