@@ -245,9 +245,9 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     key: "openai",
     label: "OpenAI",
-    description: "ChatGPT, with the usage included in your ChatGPT plan. Builds flows, scenes, dashboards and floorplans by asking.",
+    description: "ChatGPT, with the usage included in your ChatGPT plan. Builds flows, scenes, dashboards and floorplans by asking. With a paid plan you can also talk with it.",
     group: "AI",
-    short: "ChatGPT",
+    short: "ChatGPT and its voice",
     methods: [
       { key: "oauth", label: "ChatGPT plan" },
     ],
@@ -257,7 +257,7 @@ export const PROVIDERS: ProviderInfo[] = [
     label: "DeepSeek",
     description: "DeepSeek, with a key of your own. Builds flows, scenes, dashboards and floorplans by asking. Paid by use, at a low price.",
     group: "AI",
-    short: "DeepSeek",
+    short: "AI, paid by use",
     methods: [
       { key: "key", label: "API key" },
     ],
@@ -265,9 +265,9 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     key: "openai-voice",
     label: "OpenAI Voice",
-    description: "Talk with Tiberius as with ChatGPT: it answers at once, and you can interrupt it. A connected AI does the thinking. Paid by use.",
+    description: "Talk with Tiberius as with ChatGPT: it answers at once, and you can interrupt it. A connected AI does the thinking. Paid by use. You can also talk with a paid ChatGPT plan (OpenAI) or ElevenLabs.",
     group: "AI",
-    short: "Talk to Tiberius",
+    short: "Voice, paid by use",
     methods: [
       { key: "key", label: "API key" },
     ],
@@ -275,9 +275,9 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     key: "elevenlabs",
     label: "ElevenLabs",
-    description: "See your words as you say them, and hear the answer. A connected AI does the thinking. A free account is enough.",
+    description: "See your words as you say them, and hear the answer. A connected AI does the thinking. A free account is enough. You can also talk with a paid ChatGPT plan (OpenAI) or OpenAI Voice.",
     group: "AI",
-    short: "Talk to Tiberius",
+    short: "Voice, free to start",
     methods: [
       { key: "key", label: "API key" },
     ],
