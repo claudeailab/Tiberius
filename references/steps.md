@@ -1897,3 +1897,25 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - One chat per person was kept under the person's id. With `webapp_chats` it became the first of theirs, with the same id, so nothing was moved. The statement does nothing once there is a chat.
 - A new chat needs its address before the server knows it, else the page is built anew in the middle of the first answer: the page makes the code up (`getRandomValues`: `randomUUID` is missing on an http address).
 - What is asked in one chat must not answer another: what waits for a yes, what is being answered and Stop go by the chat, not by the person.
+
+## Notifications as an inbox (v0.1.311)
+
+- Three mockups were drawn inside the running app (its shell, colours and icons, only the page's content replaced): the user chose at once.
+- A list of what is wrong needs what to do about it. Before drawing a button, look whether each kind can really do it: firmware installs from Tiberius only on devices with an "Update firmware" button.
+- A chart of 30 days must not call the days good on which nothing was kept yet.
+- Sample rows in the database are ended by the next round: the pictures answer `/api/pages/notifications` themselves and open the page from another one.
+
+### The four faults and the UI review of the same version
+
+- **Spotify's chosen speakers were lost** because every read saved the active player as the choice. What a platform reports is a state; what a person chose is a setting. Never write one into the other.
+- **"Hasn't answered for 10 minutes" at a sleeping door sensor**: look at how a device is powered before judging its silence, and never put a length of time in a text that stays.
+- **The finished update showed only after a refresh**: the page took a device message without the Update button as incomplete and kept its old copy. Check every action by staying on the page until its end (a sample device that goes 0, 20, 45, 80 %, restarts and comes back).
+- **Groups began with a kind ("All lights")**: a feature starts with what the person wants to do, in their order. Say the steps aloud before drawing.
+- For a review, photograph every page (`scan-pages.mjs … shots`) on a desktop and a phone and look at all of them: rows of bare icons, words used twice, model numbers in headers and system error codes are seen there, not in the code.
+
+### SMS.to and REST (the same version)
+
+- An API's reference doesn't always say what it answers: call it with a wrong key and read the real error before writing the text for it. SMS.to's balance is on another host (`auth.sms.to`) than its messages (`api.sms.to`).
+- What sends something needs a way to try it where it is written (**Send It Now**), with the answer beside it: the values to choose from come from there, nobody types a path.
+- A redirect carries headers along unless it is stopped: the token goes only to the origin it was given for (test with two servers).
+- To test a cloud service without an account, start the built app with `--import` of a file that answers `fetch` for its hosts.

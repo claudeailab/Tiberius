@@ -24,13 +24,6 @@ export function mostUsed(d: Device): MostUsed {
   return { selects: d.controls.filter(c => c.type === "select" && c.key === "wake") as MostUsed["selects"], toggles: find("switch", TOGGLES), buttons: find("button", BUTTONS) };
 }
 
-// New software for it: the button that installs it, and what it says ("v1.0.118")
-export function updateOf(d: Device): { control: DeviceControl; version: string } | null {
-  const control = d.controls.find(c => c.type === "button" && c.key.startsWith("sys:update:"));
-  const value = control && d.readings.find(r => r.key === `update:${control.key.slice("sys:update:".length)}`)?.value;
-  return control ? { control, version: value?.match(/: (.+)$/)?.[1] ?? "" } : null;
-}
-
 // Its other controls by what they are for; "Speaker": about the device itself
 export function grouped(controls: DeviceControl[]): { title: string; controls: DeviceControl[] }[] {
   const of = (c: DeviceControl) => GROUPS.find(([, about]) => about.test(shortLabel(c.label)))?.[0] ?? "Speaker";

@@ -579,6 +579,73 @@
       }
     ]
   },
+  "smsto": {
+    "title": "SMS.to",
+    "page": "integrations/smsto",
+    "rows": [
+      {
+        "name": "TIBERIUS_SMSTO_ENABLED",
+        "what": "Adds the integration when Tiberius starts.",
+        "enter": "`true`"
+      },
+      {
+        "name": "TIBERIUS_SMSTO_NAME",
+        "what": "What it is called in Tiberius.",
+        "enter": "Your choice. Optional."
+      },
+      {
+        "name": "TIBERIUS_SMSTO_API_KEY",
+        "what": "Lets Tiberius send with your SMS.to account.",
+        "enter": "The key from step 2 above."
+      },
+      {
+        "name": "TIBERIUS_SMSTO_SENDER",
+        "what": "Who the messages are from.",
+        "enter": "Up to 11 letters and digits, or a number. Empty: your account's."
+      }
+    ]
+  },
+  "rest": {
+    "title": "REST",
+    "page": "integrations/rest",
+    "rows": [
+      {
+        "name": "TIBERIUS_REST_ENABLED",
+        "what": "Adds the integration when Tiberius starts.",
+        "enter": "`true`"
+      },
+      {
+        "name": "TIBERIUS_REST_NAME",
+        "what": "What it is called in Tiberius.",
+        "enter": "The service's name."
+      },
+      {
+        "name": "TIBERIUS_REST_URL",
+        "what": "What all its requests begin with.",
+        "enter": "Its web address."
+      },
+      {
+        "name": "TIBERIUS_REST_TOKEN",
+        "what": "Its token, or the value of the header below.",
+        "enter": "Empty if it has none."
+      },
+      {
+        "name": "TIBERIUS_REST_HEADER",
+        "what": "The header the token goes in.",
+        "enter": "Such as `X-API-Key`. Empty: `Authorization: Bearer`."
+      },
+      {
+        "name": "TIBERIUS_REST_USERNAME",
+        "what": "For a service with a username and password.",
+        "enter": "Empty if it has none."
+      },
+      {
+        "name": "TIBERIUS_REST_PASSWORD",
+        "what": "Their password.",
+        "enter": "Empty if it has none."
+      }
+    ]
+  },
   "anthropic": {
     "title": "Anthropic",
     "page": "integrations/anthropic",

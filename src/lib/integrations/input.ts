@@ -6,6 +6,7 @@ import { NO_HOME } from "./weather";
 import { getHome } from "@/lib/location/zones";
 import { keyOf } from "./esphome-wire";
 import { hashOf } from "@/lib/companion/token";
+import { headerName, restUrl } from "./rest-types";
 import type { EsphomeDevice, IntegrationConfig, RtspCamera } from "./store";
 import { SOLOIST_KEY, SPOKEN, TUYA_REGIONS, cleanKey, normalizeHost, splitStream } from "./types";
 
@@ -34,6 +35,8 @@ export const integrationInput = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("weather"), name }),
   z.object({ provider: z.literal("elevenlabs"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,300}$/.test(k), "That isn't an ElevenLabs API key: copy it again when you create it").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
   z.object({ provider: z.literal("openai-voice"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^sk-[!-~]{16,300}$/.test(k), "That isn't an OpenAI API key: it begins with sk-").optional(), language: z.enum(["", ...SPOKEN]).optional() }),
+  z.object({ provider: z.literal("smsto"), name, apiKey: z.string().transform(cleanKey).refine(k => !k || /^[!-~]{16,2000}$/.test(k), "That isn't an SMS.to API key: copy it again").optional(), sender: z.string().trim().max(15).refine(s => !s || /^(?=.*[A-Za-z])[A-Za-z0-9 ]{1,11}$|^\+?\d{3,15}$/.test(s), "The sender is up to 11 letters and digits, or a phone number").optional() }),
+  z.object({ provider: z.literal("rest"), name, method: z.enum(["none", "token", "login", "header"]), url: z.string().trim().max(1000), username: z.string().trim().max(200).optional(), header: z.string().trim().max(100).optional(), secret: z.string().trim().max(5000).optional() }),
   // Bitfocus Companion: its token is made on its page, or given as a variable
   z.object({ provider: z.literal("companion"), name, token: z.string().trim().max(200).refine(t => !t || /^[!-~]{24,}$/.test(t), "The token needs at least 24 letters, digits or signs").optional() }),
   // Signed in on their own page afterwards
@@ -74,7 +77,7 @@ export function parseHosts(text: string): string[] | string {
 // Whose devices an integration has: with another account (or another way into it), what was learned about them is another's
 export const accountOf = (c: IntegrationConfig) =>
   c.provider === "shelly" ? `${c.method}:${c.method === "key" ? c.authKey : ""}:${c.host}` : c.provider === "tuya" ? `${c.region}:${c.accessId}` : c.provider === "roborock" ? c.email : c.provider === "spotify" ? c.clientId
-  : c.provider === "reolink" || c.provider === "frigate" || c.provider === "mqtt" ? c.host : c.provider === "unifi" ? `${c.host}/${c.site}` : "";
+  : c.provider === "reolink" || c.provider === "frigate" || c.provider === "mqtt" ? c.host : c.provider === "unifi" ? `${c.host}/${c.site}` : c.provider === "rest" ? c.url : "";
 
 // Turns the form into the stored config; `prev` is the saved config when editing
 export async function buildConfig(input: IntegrationInput, prev?: IntegrationConfig): Promise<IntegrationConfig | string> {
@@ -156,6 +159,22 @@ export async function buildConfig(input: IntegrationInput, prev?: IntegrationCon
       const p = same?.provider === "elevenlabs" ? same : undefined, apiKey = input.apiKey || p?.apiKey;
       if (!apiKey) return "Enter the API key";
       return { ...p, provider: "elevenlabs", method: "key", apiKey, language: input.language ?? p?.language ?? "en" };
+    }
+    case "smsto": {
+      const p = same?.provider === "smsto" ? same : undefined, apiKey = input.apiKey || p?.apiKey;
+      if (!apiKey) return "Enter the API key";
+      return { provider: "smsto", method: "key", apiKey, sender: input.sender ?? p?.sender ?? "", people: p?.people ?? [] };
+    }
+    case "rest": {
+      const p = same?.provider === "rest" ? same : undefined, { method } = input, url = (/^https?:\/\//i.test(input.url) ? input.url : `http://${input.url}`).replace(/\/+$/, ""), at = restUrl(url, "");
+      if (!input.url || !at || at.username || at.search || at.hash) return "Enter the service's address, such as https://api.example.com";
+      // Its secret goes only where it was entered for
+      const secret = method === "none" ? "" : input.secret || (p?.method === method && restUrl(p.url, "")?.origin === at.origin ? p.secret : "");
+      if (method !== "none" && !secret) return method === "login" ? "Enter the password" : method === "token" ? "Enter the token" : "Enter the header's value";
+      if (/[^\x20-\x7e\x80-\xff]/.test(secret) && method !== "login") return "The token has a sign that can't be sent: copy it again";
+      if (method === "login" && !input.username) return "Enter the username";
+      if (method === "header" && !headerName(input.header ?? "")) return "Enter the header's name, such as X-API-Key";
+      return { provider: "rest", method, url, username: method === "login" ? input.username! : "", header: method === "header" ? input.header! : "", secret, requests: p?.requests ?? [] };
     }
     case "companion":
       return { provider: "companion", method: "token", hash: input.token ? hashOf(input.token) : same?.provider === "companion" ? same.hash : "" };

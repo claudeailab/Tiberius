@@ -42,14 +42,14 @@ function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[];
 
   return (
     <>
-      {/* One line: title, total, Memory, New Dashboard (phones: icons) */}
+      {/* One line: title, total, Memory, Add Dashboard (phones: icons) */}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className={pageTitle}>Dashboards</h1>
         {dashboards.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</span>}
         {edit && <div className="ml-auto flex shrink-0 gap-2">
           <MemoryButton place="dashboard" count={memory} />
-          <Button className="max-sm:h-9 max-sm:w-9 max-sm:px-0" onClick={() => setAdding(true)} aria-label="New Dashboard">
-            <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">New Dashboard</span>
+          <Button className="max-sm:h-9 max-sm:w-9 max-sm:px-0" onClick={() => setAdding(true)} aria-label="Add Dashboard">
+            <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Dashboard</span>
           </Button>
         </div>}
       </div>
@@ -74,11 +74,11 @@ function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[];
         </div>
       ) : (
         <EmptyState icon={MonitorSmartphone} title="No dashboards yet" description="Build pages of cards from your devices, then open them on a wall screen."
-          action={edit && <Button onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" />New Dashboard</Button>} />
+          action={edit && <Button onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" />Add Dashboard</Button>} />
       )}
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent>
-          <DialogHeader><DialogTitle>New Dashboard</DialogTitle><DialogDescription>Its pages and cards are set up next.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Add Dashboard</DialogTitle><DialogDescription>Its pages and cards are set up next.</DialogDescription></DialogHeader>
           <form onSubmit={e => { e.preventDefault(); if (name.trim()) create(); }} className="flex flex-col gap-4">
             <Input autoFocus value={name} maxLength={100} placeholder="Hallway Panel" onChange={e => setName(e.target.value)} aria-label="Name" />
             <label className="flex items-center justify-between gap-3 text-sm font-medium">

@@ -149,8 +149,8 @@ export function ValueFrom({ catalog, other, number, onChange, children }: { cata
   const device = catalog?.devices.find(d => d.ref === other?.device);
   return (
     <>
-      <Field label="Value from"><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }, { value: "variable", label: "A variable" }]} onChange={x => { setFrom(x); onChange(x === "value" ? undefined : x === "variable" ? { variable: "" } : { device: "" }); }} /></Field>
       {from === "value" && children}
+      {from === "value" ? <button type="button" onClick={() => { setFrom("device"); onChange({ device: "" }); }} className="-mt-2 self-start text-xs text-brand underline-offset-4 hover:underline max-md:py-1.5">Use the value of a device or a variable</button> : <Field label="Value from"><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }, { value: "variable", label: "A variable" }]} onChange={x => { setFrom(x); onChange(x === "value" ? undefined : x === "variable" ? { variable: "" } : { device: "" }); }} /></Field>}
       {from === "variable" && <Field label="Variable"><VariablePick catalog={catalog} value={other?.variable} onChange={variable => onChange({ variable, plus: other?.plus })} /></Field>}
       {from === "device" && (
         <Field label="Device">

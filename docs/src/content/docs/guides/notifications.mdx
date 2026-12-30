@@ -9,14 +9,26 @@ import Shot from '../../../components/Shot.astro';
 
 **Notifications**, below **Home**, or the bell at the top on a phone, lists what is so now. The number says how many.
 
-<Shot name="notices" alt="The Notifications page, with alerts, problems and updates" />
+<Shot name="notices" alt="The Notifications page: the list, and what is known about a camera that is offline" />
 
 - **Alerts:** a leak, smoke or gas, a device that reports a fault, a low battery.
-- **Problems:** a device that has been offline for 10 minutes, an integration that stopped answering or whose sign-in ends within two weeks, a flow whose last run failed.
+- **Problems:** a device that has been offline for 10 minutes (one that sleeps on a battery: that wasn't heard for a day), an integration that stopped answering or whose sign-in ends within two weeks, a flow whose last run failed.
 - **Updates:** new firmware for a device that tells about it, and a new version of Tiberius.
-- **Earlier:** what is over or dismissed, for 30 days.
 
-Press one to open what it is about. **✕** dismisses it for everyone, until it happens again. Everyone sees only what they have [access](../../setup/users/) to: devices, integrations or flows.
+What is over leaves the list by itself. Press one to see what is known about it, on which of the last 30 days it happened, and what you can do:
+
+| Button | What it does |
+|:--|:--|
+| **Check again** | Asks the device or the integration at once, instead of within a minute |
+| **Run again** | Runs the flow that failed |
+| **Update** | Installs new firmware, where the device lets Tiberius do it: Shelly, UniFi, ESPHome and MQTT devices that offer it. It shows how far it is, and says when it is installed. Devices with new firmware are one entry, with **Update all**. For the others, **Open** shows the device |
+| **Later** | Puts it off for an hour, 8 hours, a day or a week. Until then it is under **Later** |
+| **Done** | Takes it off the list, until it happens again |
+| **Ask** | The [Chat](../chat/) finds out why. It needs Anthropic or OpenAI |
+
+**History** keeps what is over or done for 30 days.
+
+**Later** and **Done** count for everyone. Everyone sees only what they have [access](../../setup/users/) to: devices, integrations or flows.
 
 ## On your iPhone
 

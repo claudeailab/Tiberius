@@ -201,8 +201,11 @@ const REPEAT = { off: "off", context: "all", track: "one" } as const;
 type Player = NonNullable<SpotifyConfig["player"]>;
 // The saved player among the ones Spotify lists: by its id, or by its name (Spotify may give a device a new id)
 const findPlayer = (devices: ConnectDevice[], player?: Player) => player && (devices.find(d => d.id === player.id) ?? devices.find(d => d.id && d.name === player.name));
+// Whether what Spotify plays is on the chosen player. Elsewhere (a phone, a car) it is none of Tiberius's business: it isn't shown,
+// not commanded, and never becomes the choice. Before anything was chosen, whatever plays is shown
+export const playsHere = (p: Playback | null, player?: Player) => !!p?.device && (!player || p.device.id === player.id || p.device.name === player.name);
 
-function mediaOf(p: Playback | null, devices: ConnectDevice[], premium: boolean, player?: Player): MediaState {
+export function mediaOf(p: Playback | null, devices: ConnectDevice[], premium: boolean, player?: Player): MediaState {
   const usable = devices.filter(d => d.id && !d.is_restricted);
   const sources = usable.map(d => ({ value: d.id!, label: d.name }));
   // Nothing active (after a restart, or a long pause): the saved player stays chosen, also while Spotify doesn't list it yet
@@ -215,7 +218,7 @@ function mediaOf(p: Playback | null, devices: ConnectDevice[], premium: boolean,
     const all: MediaKey[] = ["play", "pause", "previous", "next", ...canVolume(chosen) ? ["volume" as const] : [], "shuffle", "repeat", "source"];
     return {
       state: usable.length ? "idle" : "off", source: kept?.value, sources, volume: chosen?.volume_percent ?? undefined,
-      supports: !premium || !sources.length ? [] : kept ? all : ["play", "source"],
+      supports: !premium || !sources.length ? [] : kept ? all : usable.length === 1 ? ["play", "source"] : ["source"],
     };
   }
   const device = p.device.is_active ? p.device : chosen ?? p.device;
@@ -289,17 +292,18 @@ export async function listSpotifyDevices(i: Integration): Promise<Device[]> {
     call(i, "GET", "/me/player?additional_types=episode") as Promise<Playback | null>,
     call(i, "GET", "/me/player/devices") as Promise<{ devices?: ConnectDevice[] } | null>,
   ]);
-  const said = tracked(player, { ignore: NOISE }), playback = said.value, devices = others?.devices ?? [];
+  await ledBy(i);
+  // The choice is only ever made in Tiberius: music elsewhere leaves it as it is
+  const choice = (i.config as SpotifyConfig).player, here = playsHere(player, choice);
+  const said = tracked(here ? player : null, { ignore: NOISE }), playback = said.value, devices = others?.devices ?? [];
   const premium = c.product !== "free" && c.product !== "open";
   const output = playback?.device;
-  // Moved in Spotify itself: that is the player from now on, unless it was taken out of the list (a phone)
-  if (output?.id && output.is_active && !c.removed?.includes(output.name) && (output.id !== c.player?.id || output.name !== c.player.name)) await saveSpotify(i, { player: { id: output.id, name: output.name } });
-  const media = mediaOf(playback, devices, premium, (i.config as SpotifyConfig).player);
+  const media = mediaOf(playback, devices, premium, choice);
   const speaker = media.supports.includes("volume") ? homepodVolume(nameOf(media)) : null;
   if (speaker) media.volume = speaker.volume;
   await arrange(i, media);
   void playback?.context?.type;   // "Playing from" says it
-  const near = player?.item ? await readAround(i, player) : null;
+  const near = here && player?.item ? await readAround(i, player) : null;
   const device: Device = {
     id: "player",
     name: c.account ? `Spotify · ${c.account}` : "Spotify",
@@ -328,8 +332,13 @@ export async function listSpotifyDevices(i: Integration): Promise<Device[]> {
   return [device];
 }
 
-// The players as they are shown: with the speakers that play along, and without the ones removed here. What plays on a removed one
-// (Spotify opened on a phone) is still shown, with its name
+// Speakers that play together are led by their HomePod: that is the chosen player (older versions let a phone take its place)
+async function ledBy(i: Integration) {
+  const c = i.config as SpotifyConfig, pod = c.together && spotifyPods().find(p => p.id === c.together!.pod);
+  if (pod && c.player?.name !== pod.name) await saveSpotify(i, { player: { id: "", name: pod.name } });
+}
+
+// The players as they are shown: with the speakers that play along, and without the ones removed here
 async function arrange(i: Integration, media: MediaState) {
   const c = i.config as SpotifyConfig, kept = await keepTogether(c), gone = (name: string) => !!c.removed?.includes(name);
   if (JSON.stringify(kept ?? undefined) !== JSON.stringify(c.together)) await saveSpotify(i, { together: kept ?? undefined });
@@ -347,8 +356,9 @@ export function playersOf(i: Integration): PlayersInfo {
 
 // Players removed, or brought back; and how much later one of the other speakers is heard
 export async function setPlayers(i: Integration, patch: Pick<SpotifyConfig, "removed" | "later">) {
-  const { player } = i.config as SpotifyConfig;
-  await saveSpotify(i, { ...patch, ...player && patch.removed?.includes(player.name) ? { player: undefined } : {} });
+  const { player, together } = i.config as SpotifyConfig, unchosen = !!player && !!patch.removed?.includes(player.name);
+  if (unchosen) leaveTogether(together);
+  await saveSpotify(i, { ...patch, ...unchosen ? { player: undefined, together: undefined } : {} });
   await keepTogether(i.config as SpotifyConfig);
 }
 
@@ -371,25 +381,34 @@ export function watchSpotify(i: Integration, emit: PushEmit) {
   return () => { for (const off of offs) off(); shown.delete(i.id); around.delete(i.id); };
 }
 
-// The player a command is for when nothing is active: the chosen one, never another speaker; without a choice, the
-// first Spotify lists
+// The player a command is for when it isn't active: the chosen one, never another speaker; without a choice, the only one there is
 async function idlePlayer(i: Integration): Promise<string> {
   const list = await call(i, "GET", "/me/player/devices") as { devices?: ConnectDevice[] } | null;
   const { player, removed } = i.config as SpotifyConfig, usable = list?.devices?.filter(d => d.id && !d.is_restricted && !removed?.includes(d.name)) ?? [];
-  const target = player ? findPlayer(usable, player) : usable[0];
+  const target = player ? findPlayer(usable, player) : usable.length === 1 ? usable[0] : undefined;
   if (!target && player) throw new Error(`${player.name} isn't available in Spotify now. Try again shortly, or choose another player.`);
+  if (!target && usable.length) throw new Error("Choose where Spotify plays first.");
   if (!target) throw new Error("No Spotify device is available: open Spotify on a phone, computer or speaker first.");
   return target.id!;
 }
 
-// A command for the active player; with none active, the chosen player is made active first (`start`: and plays), and
-// the command repeated for the moment Spotify needs to do that
+// What Spotify plays now, and whether that is on the chosen player
+async function playingNow(i: Integration) {
+  const p = await call(i, "GET", "/me/player?additional_types=episode") as Playback | null;
+  return { p, active: !!p?.device?.id && p.device.is_active, here: playsHere(p, (i.config as SpotifyConfig).player) };
+}
+
+// A command for the chosen player. While it isn't the active one it is made active first (`start`: and plays), and the command
+// repeated for the moment Spotify needs to do that. A setting (volume, shuffle) never takes the music from a phone that plays
 async function onPlayer(i: Integration, method: "PUT" | "POST", path: string, params: Record<string, string | number | boolean> = {}, start = false, body?: unknown) {
   const send = (extra: Record<string, string> = {}) =>
     call(i, method, `${path}?${new URLSearchParams(Object.entries({ ...params, ...extra }).map(([k, v]) => [k, String(v)]))}`, body);
   const inactive = (e: unknown) => e instanceof Error && e.message.startsWith(NO_DEVICE);
-  try { return await send(); } catch (e) { if (!inactive(e)) throw e; }
+  const { p, active, here } = await playingNow(i);
+  if (active && here) try { return await send(); } catch (e) { if (!inactive(e)) throw e; }
   const id = await idlePlayer(i);
+  if (body) try { return await send({ device_id: id }); } catch (e) { if (!inactive(e)) throw e; }
+  else if (active && p?.is_playing && !start) return send({ device_id: id });
   await call(i, "PUT", "/me/player", { device_ids: [id], play: start });
   for (let n = 1; ; n++) {
     await new Promise(r => setTimeout(r, 500));
@@ -496,15 +515,17 @@ export async function spotifyAction(i: Integration, deviceId: string, key: strin
   const k = parseMediaKey(key);
   switch (k) {
     case "play": {
-      const playback = await call(i, "GET", "/me/player") as Playback | null;
-      if (playback?.device?.id && playback.device.is_active) return call(i, "PUT", "/me/player/play", {});
+      const { active, here } = await playingNow(i);
+      if (active && here) return call(i, "PUT", "/me/player/play", {});
       return call(i, "PUT", "/me/player", { device_ids: [await idlePlayer(i)], play: true });
     }
-    case "pause": return call(i, "PUT", "/me/player/pause");
+    // Music on somebody's phone goes on
+    case "pause": return (await playingNow(i)).here ? call(i, "PUT", "/me/player/pause") : undefined;
     case "next": return onPlayer(i, "POST", "/me/player/next", {}, true);
     case "previous": return onPlayer(i, "POST", "/me/player/previous", {}, true);
     case "seek":
       if (typeof value !== "number" || value < 0) throw new Error("Choose a position");
+      if (!(await playingNow(i)).here) throw new Error("Nothing plays there now");
       return call(i, "PUT", `/me/player/seek?position_ms=${Math.round(value * 1000)}`);
     case "volume": {
       if (typeof value !== "number" || value < 0 || value > 100) throw new Error("Choose a volume from 0 to 100");
@@ -522,14 +543,15 @@ export async function spotifyAction(i: Integration, deviceId: string, key: strin
     }
     case "source": {
       if (typeof value !== "string" || !value) throw new Error("Choose where it plays");
-      const playback = await call(i, "GET", "/me/player") as Playback | null;
+      const { p: playback, here } = await playingNow(i);
       const list = await call(i, "GET", "/me/player/devices") as { devices?: ConnectDevice[] } | null;
       const with_ = togetherOf(value), pod = with_ && spotifyPods().find(p => p.id === with_.pod), before = (i.config as SpotifyConfig).together;
       if (with_ && !pod) throw new Error("That HomePod isn't connected to Spotify now. Try again shortly");
       const target = pod ? list?.devices?.find(d => d.id && !d.is_restricted && d.name === pod.name) : list?.devices?.find(d => d.id === value);
       if (!target) throw new Error("That player isn't available in Spotify now. Try again shortly, or choose another one.");
-      // Already there: only the others come or go, without a break in the music
-      if (!playback?.device?.is_active || playback.device.id !== target.id) await call(i, "PUT", "/me/player", { device_ids: [target.id], play: !!playback?.is_playing });
+      // Already there: only the others come or go, without a break in the music. Music elsewhere (a phone) stays there until Play
+      const elsewhere = !!playback?.device?.is_active && playback.is_playing && !here;
+      if (!elsewhere && (!playback?.device?.is_active || playback.device.id !== target.id)) await call(i, "PUT", "/me/player", { device_ids: [target.id], play: !!playback?.is_playing });
       leaveTogether(before, with_?.refs);
       const together = with_ ? { pod: with_.pod, with: with_.refs.map(ref => before?.with.find(w => w.ref === ref) ?? { ref }) } : undefined;
       await saveSpotify(i, { together, player: { id: target.id!, name: target.name } });

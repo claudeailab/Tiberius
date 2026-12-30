@@ -1,0 +1,64 @@
+---
+title: REST (web requests)
+description: Send HTTP and HTTPS requests to any service or device with an API, and use its answers.
+---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Settings from '../../../components/Settings.astro';
+import Example from '../../../components/Example.astro';
+import Shot from '../../../components/Shot.astro';
+
+For everything that has an API but no integration of its own: a server, a device at home or a service on the internet. Save its address and sign-in once, then give each request a name. Every request becomes a button.
+
+## Add it
+
+<Tabs syncKey="way">
+<TabItem label="In Tiberius">
+
+<Steps>
+
+1. Open **Management → Integrations** and press **Add Integration**.
+2. Choose **REST**.
+3. **Address:** what all its requests begin with, such as `https://api.example.com/v1`.
+4. **Sign-in:** none, a token, a username and password, or a header of its own such as `X-API-Key`. The service's guide says which.
+5. Press **Add**.
+
+</Steps>
+
+</TabItem>
+<TabItem label="In Docker">
+
+Add to `.env`:
+
+<Example of="rest" />
+
+<Settings of="rest" />
+
+Then run `docker compose up -d`.
+
+</TabItem>
+</Tabs>
+
+## Add a request
+
+<Shot name="integration-rest" alt="The page of a service with its requests" />
+
+<Steps>
+
+1. On its page, press **Add Request** and give it a name, such as *Start the backup*.
+2. Choose the method: GET reads something, POST, PUT and PATCH send something, DELETE removes something.
+3. Write the path, which follows the address, and what to send. The sign-in is added by itself.
+4. Press **Send It Now** to see the answer, then **Save**.
+
+</Steps>
+
+## Use it
+
+- **In a scene, on a dashboard or a Stream Deck:** add it like any other button. The device has the name of the service.
+- **In a flow:** the card [Send a web request](../../guides/flows/#other-systems) sends one, or any other address. The next cards can use the answer, or one value of it.
+- **By asking**, with Claude or ChatGPT connected: "start the backup".
+
+## Good to know
+
+- The token or password is stored encrypted and sent only to the service's own address, never to one it leads to.
+- A device at home may have a certificate of its own. On the internet the certificate must be valid.
+- Tiberius waits 15 seconds for an answer. An answer that isn't a success counts as failed.

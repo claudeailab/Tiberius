@@ -1,6 +1,7 @@
 // A flow written by the AI, checked against what this Tiberius really has, and laid out on the canvas
 import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
+import { commonOf, expandGroup, lookIn } from "./device-groups";
 import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, newKey, numberOf, outputsOf, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
 
 const written = z.object({
@@ -47,6 +48,18 @@ export function buildFlow(input: unknown, catalog: Catalog): Built {
 
 // Whether the device, value, scene, area or flow a card names is there and takes what the card asks; null: fine
 function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): string | null {
+  if (p.group !== undefined) {
+    const g = catalog.groups.find(x => x.id === p.group), full = expandGroup(p, catalog.groups, lookIn(catalog)), act = p.do as string | undefined;
+    if (!g) return `there is no group ${String(p.group)}`;
+    if (p.name || p.parts || p.devices || p.lights !== undefined) return "a card with a group has no name, parts, devices or lights";
+    if (!(full.parts as Part[] | undefined)?.length && !(full.devices as string[] | undefined)?.length) {
+      const has = commonOf(g.members, lookIn(catalog), v => act ? v.kind !== "text" && v.kind !== "online" : v.kind !== "button").map(x => `"${x.about}" (${x.count} of ${g.members.length})`).join(", ");
+      return `nothing in ${g.name} ${act && act !== "set" ? `can be told "${act}"` : `has of "${String(p.of)}"`}; of can be: ${has}`;
+    }
+    // As the devices would be written; what doesn't answer now stays
+    const there = (x: Part) => catalog.devices.some(d => d.ref === x.device), parts = (full.parts as Part[] | undefined)?.filter(there);
+    return usable(type === "wait_until" ? "group_is" : type, { ...full, ...(parts ? { parts } : {}) }, catalog);
+  }
   for (const v of (p.values as TextValue[] | undefined) ?? []) {
     const problem = v.device ? usable("device_changes", { ...v, op: "changes" }, catalog) : null;
     if (problem) return `values: ${problem}`;
@@ -66,11 +79,16 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     const ids = catalog.recipients.flatMap(r => [r.id, ...r.phones.map(x => x.id)]), lost = (p.to as string[] | undefined)?.find(x => !ids.includes(x));
     if (lost) return `to: there is no ${lost}`;
   }
+  if (type === "sms") {
+    if (!catalog.sms) return "there is no SMS.to integration: the user adds one in Integrations";
+    const lost = (p.to as string[]).find(x => x.startsWith("p:") && !catalog.sms!.some(s => s.id === x));
+    if (lost) return `to: there is no ${lost}`;
+  }
   switch (type) {
     // {Kitchen: Temperature} in what a person reads, or a variable keeps, must be one of its values
-    case "notify": case "variable_set": {
+    case "notify": case "sms": case "variable_set": {
       const known = new Set<string>([...TEXT_FACTS, ...((p.values as TextValue[] | undefined) ?? []).map(v => v.name)]);
-      const lost = [...(type === "notify" ? `${String(p.title)} ${String(p.message)}` : String(p.value ?? "")).matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
+      const lost = [...(type !== "variable_set" ? `${String(p.title ?? "")} ${String(p.message)}` : String(p.value ?? "")).matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
       return lost ? `{${lost[1]}} isn't in values` : null;
     }
     case "choose": return p.name ? null : (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
@@ -134,6 +152,10 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       return !p.person || catalog.people.some(x => x.id === p.person) ? null : `there is no person ${String(p.person)}`;
     case "mqtt_message": case "mqtt_send":
       return catalog.brokers.some(b => b.id === p.broker) ? null : catalog.brokers.length ? `there is no MQTT broker ${String(p.broker)}` : "there is no MQTT integration: the user adds one in Integrations";
+    case "web_request": {
+      const s = catalog.services.find(x => x.id === p.service);
+      return p.service && !s ? `there is no REST service ${String(p.service)}` : p.request && !s?.requests.some(r => r.id === p.request) ? `${s?.name ?? "it"} has no request ${String(p.request)}` : null;
+    }
     case "ai_notify": return !p.ai || catalog.ais.some(a => a.id === p.ai) ? null : `there is no AI ${String(p.ai)}; 0 is the first account`;
     case "sun": case "sun_is": return catalog.home ? null : "Home isn't set, so sunrise and sunset aren't known: ask the user to set it in Location → Zones, or use a time";
     default: return null;

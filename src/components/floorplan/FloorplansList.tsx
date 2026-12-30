@@ -37,8 +37,8 @@ function FloorplansList({ plans }: { plans: Item[] }) {
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className={pageTitle}>Floorplans</h1>
         {plans.length > 0 && <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">{plans.length} floorplan{plans.length === 1 ? "" : "s"}</span>}
-        {edit && <Button onClick={add} loading={adding} aria-label="New Floorplan" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">New Floorplan</span>
+        {edit && <Button onClick={add} loading={adding} aria-label="Add Floorplan" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
+          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Floorplan</span>
         </Button>}
       </div>
       {plans.length ? (
@@ -63,7 +63,7 @@ function FloorplansList({ plans }: { plans: Item[] }) {
         </div>
       ) : (
         <EmptyState icon={MapIcon} title="No floorplans yet" description="Put your devices on a picture of your home. Make one for each floor if you like."
-          action={edit && <Button onClick={add} loading={adding}><Plus className="mr-1.5 h-4 w-4" />New Floorplan</Button>} />
+          action={edit && <Button onClick={add} loading={adding}><Plus className="mr-1.5 h-4 w-4" />Add Floorplan</Button>} />
       )}
     </>
   );

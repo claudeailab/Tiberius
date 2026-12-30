@@ -233,9 +233,9 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
       case "update": {
         if (!m || m.bool(2)) return none("Firmware");
         const has = m.text(6), latest = m.text(7), newer = !!latest && latest !== has;
-        readings.push({ key: `update:${id}`, label: label("Firmware"), value: m.bool(3) ? "Updating…" : newer ? `Update available: ${latest}` : "Up to date", group: "diagnostic", track: true });
+        readings.push({ key: `update:${id}`, label: label("Firmware"), value: m.bool(3) ? "Updating…" : newer ? `Update available: ${latest}` : "Up to date", ...(m.bool(3) && m.bool(4) ? { progress: Math.round(m.float(5)) } : {}), group: "diagnostic", track: true });
         if (has) say("version", `${label("Firmware")} version`, has, { group: "diagnostic" });
-        for (const [name, v] of [["progress", m.bool(3) && m.bool(4) ? `${Math.round(m.float(5))} %` : ""], ["title", m.text(8)], ["notes", m.text(9)], ["address", m.text(10)]]) if (v) more.push({ label: `${label("Firmware")}: ${name}`, value: v.slice(0, 200) });
+        for (const [name, v] of [["title", m.text(8)], ["notes", m.text(9)], ["address", m.text(10)]]) if (v) more.push({ label: `${label("Firmware")}: ${name}`, value: v.slice(0, 200) });
         if (newer && !m.bool(3)) press(`sys:update:${id}`, "Update firmware", () => to(118, 3, { 2: 1 }));
         return;
       }

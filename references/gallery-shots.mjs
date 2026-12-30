@@ -3,7 +3,8 @@
 // Usage: node gallery-shots.mjs <folder> [page name regex]. What is in it: docs/src/data/gallery.json (a new page of the app goes in both).
 // One invented home for all of them: no real people, places or addresses.
 import { writeFileSync } from "fs";
-import { b, adminState, auth, sql, base, addAis, addTalk, encrypt, sampleDevices, mediaGroups, unifiDevices, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, addNotices } from "./lib.mjs";
+import { b, adminState, auth, sql, base, addAis, addTalk, addServices, encrypt, sampleDevices, mediaGroups, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, showNotices } from "./lib.mjs";
+import { answerServices, unifiDevices } from "./villa.mjs";
 
 const [folder, pick] = process.argv.slice(2), wanted = new RegExp(pick ?? "");
 const place = (table, id) => sql(`SELECT COUNT(*) FROM webapp_${table} WHERE id<=${id}`), ago = m => new Date(Date.now() - m * 6e4).toISOString();
@@ -11,11 +12,11 @@ const post = async (path, data) => { const r = await auth.request.post(base + pa
 const put = async (path, data) => { const r = await auth.request.put(base + path, { data }); if (!r.ok()) console.error(path, await r.text()); };
 
 // ---- The home ----
-const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "ai_memory", "ai_talks", "chats", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
+const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flows", "device_groups", "ai_memory", "ai_talks", "chats", "scenes", "device_areas", "areas", "zones", "integration_links", "integrations", "floorplans", "iphones", "audit_logs"].map(t => `DELETE FROM webapp_${t}`).join(";") + ";DELETE FROM webapp_users WHERE email LIKE '%@example.com';DELETE FROM webapp_permission_groups WHERE name IN ('Operations','Support','Household','IT Admins')");
 empty();
 for (const [p, n, of] of [["shelly", "Home", "4 devices"], ["tuya", "Smart Life", "3 devices"], ["reolink", "Front Door Camera", "1 device"], ["broadlink", "Living Room Remote", "2 devices"], ["roborock", "Roborock", "1 device"], ["unifi", "UniFi", "13 devices"], ["spotify", "Spotify", "1 device"], ["homepod", "Apple HomePod", "1 device"], ["matter", "Matter", "2 devices"], ["weather", "Weather", "Forecast up to date"]])
   sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${p}', '${n}', 'x', 'connected', '${of}', NOW())`);
-addAis();
+addAis(); addServices();
 sql(`INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "v1", language: "en", voices: [] })}', 'connected', NOW())`);
 const ids = Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t"))), G = [...sampleDevices(ids).groups, ...mediaGroups(ids)];
 const about = (provider, name, n) => ({ ...G[0].integration, id: Number(ids[provider]), provider, name, method: "local", address: "192.0.2.40", link: undefined, statusMessage: `${n} devices` }), dev = o => ({ online: true, via: "local", controls: [], readings: [], details: [], changedAt: ago(9), ...o });
@@ -36,6 +37,7 @@ const c = (id, type, x, y, params) => ({ id, type, x, y, params }), lights = `${
 const graph = { cards: [c("w", "sun", 0, 0, { event: "sunset", offset: -15 }), c("a", "days", 300, 0, { days: [0, 1, 2, 3, 4] }), c("t1", "device_set", 600, -90, { device: lights, key: "light:0", value: true }), c("t2", "delay", 600, 90, { seconds: 1800 }), c("t3", "notify", 900, 90, { title: "Garden", message: "The lights are on for the evening" })],
   wires: [{ from: "w", to: "a" }, { from: "a", to: "t1", branch: "yes" }, { from: "a", to: "t2", branch: "no" }, { from: "t2", to: "t3" }] };
 const flow = (await post("/api/automations/flows", { name: "Evening lights", enabled: true, graph })).id;
+for (const [name, list] of [["Night lights", [["shelly", "s1"], ["tuya", "t1"], ["tuya", "t3"]]], ["Doors and blinds", [["matter", "door"], ["shelly", "s4"]]], ["Music", [["spotify", "sp"], ["homepod", "0a1b2c3d4e5f"]]]]) await post("/api/automations/groups", { name, members: list.map(([p, d]) => ({ device: `${ids[p]}:${d}` })) });
 for (const [name, enabled, type, params] of [["Good morning", true, "time", { at: 420, days: [0, 1, 2, 3, 4] }], ["Check the pump", true, "interval", { minutes: 30 }], ["Water the garden", false, "sun", { event: "sunrise", offset: 30 }]])
   await post("/api/automations/flows", { name, enabled, graph: { ...graph, cards: graph.cards.map(x => x.id === "w" ? { ...x, type, params } : x) } });
 for (const [place, text, from] of [["flow", "Lights that go off by themselves count from the last movement.", flow], ["flow", "No notifications between 23:00 and 07:00.", flow], ["all", "Never switch the fridge off.", flow], ["scene", "Evening scenes are never brighter than 40 percent.", 0], ["flow", "Start the name with the room.", 0]])
@@ -58,7 +60,7 @@ const models = [{ value: "opus", label: "Opus 5.6", efforts: ["low", "medium", "
 async function answer(p) {
   await p.route("**/api/location/here", r => r.abort());   // the browser taking the pictures is nobody here
   sql("UPDATE webapp_integrations SET status='connected', checked_at=NOW() - INTERVAL 1 MINUTE, status_message=IF(status_message LIKE '%device%', status_message, NULL)");   // a page opened before may have asked the platforms
-  await answerVacuumMap(p); await answerArtwork(p); await answerWeather(p);
+  await answerVacuumMap(p); await answerArtwork(p); await answerWeather(p); await answerServices(p);
   await p.route("**/api/live", r => r.abort());
   await p.route("**/snapshot**", r => r.fulfill(svg(GARDEN)));
   await p.route("**/api/management/devices", r => r.fulfill({ json: { groups: [...G, ...(p.url().includes("/floorplans") ? [planGroup()] : [])] } }));
@@ -73,10 +75,13 @@ async function answer(p) {
 // ---- The pages ----
 const press = name => async p => { await p.getByRole("button", { name }).first().click(); };
 const user = sql("SELECT id FROM webapp_users WHERE username='alex.morgan'"), group = sql("SELECT id FROM webapp_permission_groups WHERE name='Household'"), at = (p, tab = "") => `/integrations/${place("integrations", ids[p])}${tab}`;
+// The server doesn't know the home's devices: the flows and groups name them here
+const SAID = { "A removed device": "Kitchen Lights: turn on Light", "Its integration isn't answering now": "Kitchen Lights: turn on Light", "2 devices that aren't there now": ["Front Door, Living Room Blinds", "Apple HomePod, Spotify"], "3 devices that aren't there now": "Hallway Light, Kitchen Lights, Living Room Lamp" };
+const nameDevices = p => p.evaluate(said => { const w = document.createTreeWalker(document.querySelector(".ui-page"), 4), n = {}; while (w.nextNode()) for (const [k, v] of Object.entries(said)) if (w.currentNode.data.includes(k)) { n[k] ??= 0; w.currentNode.data = w.currentNode.data.replace(k, Array.isArray(v) ? v[n[k]++] : v); } }, SAID);
 const pages = [
-  ["areas-home", "/", async p => { await p.waitForTimeout(500); }], ["devices", "/devices"], ["device-blinds", of("s4")], ["device-music", of("sp")], ["device-vacuum", of("vac")], ["device-camera", of("0")], ["integrations", "/integrations"], ["integration-network", at("unifi")], ["integration-ai", at("anthropic")],
-  ["floorplans", "/floorplans"], ["chat", "/chat", async p => { addTalk(); await p.goto(base + "/chat?id=shot0001"); await p.waitForTimeout(900); }], ["flows", "/flows"], ["flow", `/flows/${place("flows", flow)}`], ["memory", "/flows/memory"], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
-  ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)], ["notifications", "/notifications", async p => { addNotices(); await p.reload(); await p.waitForTimeout(900); }],
+  ["areas-home", "/", async p => { await p.waitForTimeout(500); }], ["devices", "/devices"], ["device-blinds", of("s4")], ["device-music", of("sp")], ["device-vacuum", of("vac")], ["device-camera", of("0")], ["integrations", "/integrations"], ["integration-network", at("unifi")], ["integration-ai", at("anthropic")], ["integration-smsto", at("smsto")], ["integration-rest", at("rest"), async p => { await p.getByRole("button", { name: "Send", exact: true }).first().click(); await p.addStyleTag({ content: "[data-sonner-toaster]{display:none}" }); await p.mouse.move(5, 5); }],
+  ["floorplans", "/floorplans"], ["chat", "/chat", async p => { addTalk(); await p.goto(base + "/chat?id=shot0001"); await p.waitForTimeout(900); }], ["flows", "/flows", nameDevices], ["flow", `/flows/${place("flows", flow)}`], ["flow-groups", "/flows/groups", nameDevices], ["memory", "/flows/memory"], ["scenes", "/scenes"], ["scene", `/scenes/${place("scenes", movie)}`],
+  ["areas", "/areas"], ["area", `/areas/${place("areas", areas["Living Room"])}`], ["zones", "/zones"], ["people", "/people", press(/^Avery/)], ["notifications", "/notifications", showNotices],
   ["audit", "/audit"], ["microsoft-365", "/connect"], ["email", "/connect?tab=email"], ["users", "/security"], ["groups", "/security?tab=groups"], ["user", `/security/users/${place("users", user)}`], ["group", `/security/groups/${place("permission_groups", group)}`],
   ...["visual", "backup", "timezone"].map(t => [`settings-${t}`, `/settings/${t}`]), ["whats-new", "/whats-new"], ["sign-in", "/login"],
 ];

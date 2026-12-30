@@ -39,7 +39,7 @@ test("dates, a fan's direction, a climate that is only read, an update", () => {
   ], { day: "2026-02-01", at: "2026-02-01T10:00:00+02:00", d: "reverse", m: "heat", t: "21", u: JSON.stringify({ installed_version: "1", latest_version: "2", update_percentage: 30 }) });
   assert.deepEqual(d.said, ["Filter day: 01/02/2026", "Next: 01/02/2026 08:00", "Set to: 21 °C", "Mode: Heat", "Firmware: Updating…", "Firmware version: 1"]);
   assert.equal((d.controls.find(c => c.label === "Direction") as { value: string }).value, "reverse");
-  assert.deepEqual(d.more, [{ label: "Firmware: progress", value: "30 %" }]);
+  assert.equal(d.readings.find(r => r.label === "Firmware")?.progress, 30);
 });
 
 test("times and defaults in templates", () => {

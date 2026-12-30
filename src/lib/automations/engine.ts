@@ -5,6 +5,11 @@ import { describeError } from "@/lib/errors";
 import { calendarDateIn, clockIn, formatCalendarDate, formatTimeOfDay } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { getIntegration } from "@/lib/integrations/store";
+import { isRest, refusal, sendRest } from "@/lib/integrations/rest";
+import { pickFrom, type RestRequest } from "@/lib/integrations/rest-types";
+import { SMS_LONGEST } from "@/lib/integrations/sms-types";
+import { NO_SMS, findSms, sendSms } from "@/lib/integrations/smsto";
+import { webRequest, type Answered } from "@/lib/web-request";
 import { loadAllDevices, loadDevices } from "@/lib/integrations";
 import { devices as hubDevices, subscribe, watch } from "@/lib/integrations/hub";
 import { onMqttMessage, sendMqtt, topicMatches, wantMqttTopics } from "@/lib/integrations/mqtt";
@@ -17,6 +22,8 @@ import { isIn, onMoved } from "@/lib/location/people";
 import { flowPhones, notifyFlow } from "@/lib/notifications/push";
 import { writeNotification } from "./ai-notify";
 import { isDue } from "./due";
+import { expandGroup, type DeviceGroup } from "./device-groups";
+import { listDeviceGroups } from "./device-groups-store";
 import { areaSends, groupSends, lightsOf, sendOf, type GroupDo, type Send } from "./group";
 import { homeSun } from "@/lib/integrations/weather";
 import { getFlow, listFlows, recordRun, setFlowEnabled } from "./flows";
@@ -32,7 +39,6 @@ const MAX_DEPTH = 5;   // flows starting flows
 const ECHO = 10_000, ECHOES = 20;
 const MAX_WAITS = 50;              // runs waiting at one card
 const SETTLED = 15_000;            // after the start, until the integrations have connected
-const WEB_PATIENCE = 15_000;
 export const HOOK = "/api/automations/hook/";
 
 // A run that is held up at a card. look: something it may wait for has changed. minute: a minute has begun
@@ -51,19 +57,21 @@ interface EngineState {
   runs: Set<Run>;                                        // under way
   waits: Set<Wait>;
   steady: Map<string, NodeJS.Timeout>;                   // a card's change that must stay so for a while
+  groups: DeviceGroup[];                                 // Flows → Groups
   lamps: Map<number, string[]>;                          // the devices of the areas whose lights a card looks at (0: the whole home)
   moved: Map<string, number>;                            // "changes by at least": the number it last started at, by card
 }
 // Shared by every server chunk (instrumentation, route handlers): one engine per process
 const g: EngineState = ((globalThis as { __tiberiusFlows?: EngineState }).__tiberiusFlows ??= {
   started: false, flows: [], seen: new Map(), unwatch: () => {}, ticking: false, touched: new Map(), echoes: new Map(),
-  begun: false, runs: new Set(), waits: new Set(), steady: new Map(), lamps: new Map(), moved: new Map(),
+  begun: false, runs: new Set(), waits: new Set(), steady: new Map(), groups: [], lamps: new Map(), moved: new Map(),
 });
 
 const splitRef = (ref: string) => { const i = ref.indexOf(":"); return { integrationId: Number(ref.slice(0, i)), deviceId: ref.slice(i + 1) }; };
 
 export async function reloadFlows() {
-  const all = await listFlows();
+  const [all, groups] = await Promise.all([listFlows(), listDeviceGroups()]);
+  g.groups = groups;
   g.flows = all.filter(f => f.enabled);
   // Turned off or removed: what it was doing ends. Not a Test, and not one that turned itself off (it may turn itself on again)
   endRuns(r => !r.test && !r.turnedOff && !g.flows.some(f => f.id === r.flow.id), "Stopped: the flow was turned off or removed");
@@ -150,8 +158,12 @@ function watchedRefs() {
   return refs;
 }
 
+// A card's settings with the devices of its group, as they are now
+const heldAt = (ref: string) => { const { integrationId, deviceId } = splitRef(ref), d = hubDevices(integrationId)?.devices.find(x => x.id === deviceId); return d && { kind: d.kind, values: deviceValues(d) }; };
+const withDevices = (p: Record<string, unknown>) => expandGroup(p, g.groups, heldAt);
+
 // The devices a card's group is made of
-const refsOf = (p: Record<string, unknown>): string[] => p.lights === undefined ? [...new Set((p.parts as Part[] | undefined)?.map(x => x.device))] : g.lamps.get(Number(p.lights)) ?? [];
+const refsOf = (p: Record<string, unknown>): string[] => p.group !== undefined ? [...new Set(g.groups.find(x => x.id === p.group)?.members.map(m => m.device))] : p.lights === undefined ? [...new Set((p.parts as Part[] | undefined)?.map(x => x.device))] : g.lamps.get(Number(p.lights)) ?? [];
 
 // Which devices are in the areas whose lights a flow looks at: someone can add one, or move it to another room
 async function lampsIn(area: number): Promise<string[]> {
@@ -225,9 +237,9 @@ function lasting(f: FlowSummary, c: FlowCard, id: string, fired: boolean, so: bo
 // A device of a card's group changed. any: each one that becomes so counts by itself; all, none: when the group as a whole
 // becomes so. before: how this device was
 function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, before: Map<string, DeviceValue>) {
-  const p = c.params, refs = refsOf(p);
-  if (!refs.includes(ref)) return;
-  const op = p.op as "is", wanted = String(p.value ?? ""), stays = Number(p.stays ?? 0), match = p.match as Match, card = `${f.id}:${c.id}:${JSON.stringify(p)}`, name = groupName(p);
+  if (!refsOf(c.params).includes(ref)) return;
+  const p = withDevices(c.params), refs = refsOf(p);
+  const op = p.op as "is", wanted = String(p.value ?? ""), stays = Number(p.stays ?? 0), match = p.match as Match, card = `${f.id}:${c.id}:${JSON.stringify(c.params)}`, name = groupName(p);
   if (match === "any") {
     for (const key of p.parts ? (p.parts as Part[]).filter(x => x.device === ref).map(x => x.key) : lightsOf(d).map(s => s.key)) {
       const was = before.get(key), is = g.seen.get(ref)?.get(key);
@@ -242,7 +254,7 @@ function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, befor
       const values = seen(x), { integrationId, deviceId } = splitRef(x), lamps = p.parts ? null : hubDevices(integrationId)?.devices.find(y => y.id === deviceId);
       return (p.parts ? (p.parts as Part[]).filter(y => y.device === x).map(y => y.key) : lamps ? lightsOf(lamps).map(s => s.key) : []).map(key => {
         const v = values?.get(key);
-        return !!v && (p.parts ? compare(v, op, wanted) : compare({ ...v, value: !!v.value && values?.get("online")?.value !== false }, op, wanted));
+        return !!v && compare(powered(v, values?.get("online")?.value !== false), op, wanted);
       });
     });
     return matches(found, match);
@@ -250,6 +262,9 @@ function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, befor
   const so = whole(x => g.seen.get(x));
   lasting(f, c, card, so && !whole(x => x === ref ? before : g.seen.get(x)), so, stays, `${name}: ${matchText(match, op, wanted)}`, ref, match === "all" ? refs.map(x => { const { integrationId, deviceId } = splitRef(x); return hubDevices(integrationId)?.devices.find(y => y.id === deviceId)?.name ?? ""; }).filter(Boolean) : []);
 }
+
+// A lamp without its power (the wall switch is off) says what it was: it isn't on
+const powered = (v: DeviceValue, online: boolean): DeviceValue => v.power ? { ...v, value: !!v.value && online } : v;
 
 type Match = (typeof MATCH)[number];
 const matches = (found: boolean[], match: Match) => match === "any" ? found.some(Boolean) : match === "all" ? found.length > 0 && found.every(Boolean) : !found.some(Boolean);
@@ -311,7 +326,7 @@ async function catchUp() {
 
 // ── Running a flow ───────────────────────────────────────────────────────────
 
-interface Run { flow: FlowSummary; by: string; trigger: string; log: string[]; depth: number; test: boolean; turnedOff: boolean; ended?: string; device: DeviceGet; which: string[] }   // which: the devices the last look at a group found, or what started it. turnedOff: by itself, so it goes on. ended: why it stops at its next card
+interface Run { flow: FlowSummary; by: string; trigger: string; log: string[]; depth: number; test: boolean; turnedOff: boolean; ended?: string; device: DeviceGet; which: string[]; answer?: string }   // answer: what the last web request brought. which: the devices the last look at a group found, or what started it. turnedOff: by itself, so it goes on. ended: why it stops at its next card
 class Stopped extends Error {}
 
 const NO_HOME = "Set Home in Location → Zones first";
@@ -510,8 +525,15 @@ async function wantedOf(p: Record<string, unknown>, device: DeviceGet): Promise<
   return Number((n + o.plus).toFixed(6));
 }
 
+function known(p: Record<string, unknown>) {
+  if (p.gone) throw new Error("The group was removed");
+  if (!(p.parts as Part[] | undefined)?.length && !(p.devices as string[] | undefined)?.length && p.lights === undefined) throw new Error(`Nothing in ${p.name || "the group"} can do that`);
+}
+
 // A card's group as it is now. What can't be read isn't so, and is said by its name
-async function lookAt(p: Record<string, unknown>, device: DeviceGet): Promise<{ so: boolean; names: string[]; wanted: string }> {
+async function lookAt(card: Record<string, unknown>, device: DeviceGet): Promise<{ so: boolean; names: string[]; wanted: string }> {
+  const p = withDevices(card);
+  known(p);
   const wanted = String(await wantedOf(p, device) ?? ""), op = p.op as "is", match = p.match as Match, found: { name: string; so: boolean }[] = [], lights = p.lights !== undefined;
   const refs = lights ? await lampsIn(Number(p.lights)) : refsOf(p);
   if (lights && p.lights && !(await listAreas()).some(a => a.id === p.lights)) throw new Error("The area was removed");
@@ -521,8 +543,7 @@ async function lookAt(p: Record<string, unknown>, device: DeviceGet): Promise<{ 
     const d = all[i], values = d ? deviceValues(d) : [];
     for (const key of lights ? d ? lightsOf(d).map(s => s.key) : [] : (p.parts as Part[]).filter(x => x.device === ref).map(x => x.key)) {
       const v = values.find(x => x.key === key);
-      // A lamp without its power (the wall switch is off) says what it was: it isn't on
-      found.push({ name: d ? partName({ ...d, values }, key) : "a device that didn't answer", so: !!v && compare(lights ? { ...v, value: !!v.value && d!.online } : v, op, wanted) });
+      found.push({ name: d ? partName({ ...d, values }, key) : "a device that didn't answer", so: !!v && compare(powered(v, d!.online), op, wanted) });
     }
   });
   const so = matches(found.map(f => f.so), match);
@@ -577,7 +598,7 @@ async function asked({ type, params: p }: FlowCard, { device }: Run): Promise<{ 
   const { label } = CARD_TYPES[type];
   if (type === "group_is") {
     const { so, names, wanted } = await lookAt(p, device), few = names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ");
-    return { what: `${groupName(p)}: ${matchText(p.match as Match, String(p.op), wanted)}`, now: `${p.match === "all" && !so ? "not: " : ""}${few || "none"}` };
+    return { what: `${groupName(withDevices(p))}: ${matchText(p.match as Match, String(p.op), wanted)}`, now: `${p.match === "all" && !so ? "not: " : ""}${few || "none"}` };
   }
   if (type !== "device_is" && type !== "variable_is" && type !== "choose") return { what: label };
   const v = await valueOf(p, device), what = typeof p.name === "string" ? p.name : `${(await device(p.device)).name}: ${v.label}`;
@@ -607,13 +628,37 @@ async function waitUntil(c: FlowCard, run: Run): Promise<boolean> {
 }
 
 // A card's texts with the values they name, as they are now
-async function filled(p: Record<string, unknown>, run: Run, texts: string[]): Promise<Map<string, string>> {
+// A web request of a card, sent. One that is refused fails
+const ANSWER_KEPT = 5000;
+async function askWeb(p: Record<string, unknown>, run: Parameters<typeof filled>[1]): Promise<{ answer: Answered; host: string; name: string }> {
+  const i = p.service ? await getIntegration(p.service as number) : null;
+  if (p.service && (!i || !isRest(i))) throw new Error("The REST service was removed");
+  const saved = i && isRest(i) && p.request ? i.config.requests.find(r => r.id === p.request) : undefined;
+  if (p.request && !saved) throw new Error(`The request was removed from ${i?.name}`);
+  const r = saved ?? { method: p.method as RestRequest["method"], path: String(p.url ?? ""), body: String(p.body ?? "") };
+  const known = saved ? new Map<string, string>() : await filled(p, run, [r.path, r.body ?? ""]), path = fillText(r.path, known, encodeURIComponent), body = r.body && fillText(r.body, known);
+  if (i && isRest(i)) {
+    const { answer, url } = await sendRest(i, { ...r, path, body });
+    if (!answer.ok) throw new Error(refusal(url, answer));
+    return { answer, host: i.name, name: saved?.name ?? r.method };
+  }
+  const url = new URL(path);
+  if (url.pathname.startsWith(HOOK)) touch(`hook:${url.pathname.slice(HOOK.length)}`);
+  const answer = await webRequest({ url, method: r.method, body: r.method === "GET" || !body ? undefined : body });
+  if (!answer.ok) throw new Error(`${url.host} answered ${answer.status}`);
+  return { answer, host: url.host, name: r.method };
+}
+
+// The same from the card's settings, to see what comes back. Nothing started it: its texts say so
+export const tryWeb = async (p: Record<string, unknown>) => (await askWeb(p, { trigger: "A try", which: [], device: async ref => await deviceNow(String(ref), new Map()) ?? Promise.reject(new Error("no such device")) })).answer;
+
+async function filled(p: Record<string, unknown>, run: Pick<Run, "trigger" | "which" | "answer" | "device">, texts: string[]): Promise<Map<string, string>> {
   const used = (name: string) => texts.some(t => textUses(t, name)), known = new Map<string, string>();
   if (["What started it", "Time", "Date"].some(used)) {
     const prefs = await getDateTimePrefs(), now = new Date();
     known.set("What started it", run.trigger).set("Time", formatTimeOfDay(clockIn(now, prefs.timezone).minutes, prefs)).set("Date", formatCalendarDate(calendarDateIn(now, prefs.timezone), prefs));
   }
-  known.set("Which ones", run.which.join(", ") || "none").set("How many", String(run.which.length));
+  known.set("Which ones", run.which.join(", ") || "none").set("How many", String(run.which.length)).set("The answer", run.answer ?? "nothing");
   for (const v of (p.values as TextValue[] | undefined) ?? []) if (used(v.name)) {
     const is = await valueOf(v.variable ? { name: v.variable } : { device: v.device, key: v.key }, run.device).catch(() => null);
     known.set(v.name, !is || is.value === null ? "unknown" : is.unset ? "off" : valueText(is, is.value));
@@ -670,6 +715,8 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       return `${area.name}: ${await tellAll(run, area.devices, d => areaSends(d, String(p.what), on, p.level as number | undefined), `turned ${on ? "on" : "off"}${on && p.level ? ` at ${p.level} %` : ""}`)}`;
     }
     case "group_set": {
+      const p = withDevices(c.params);
+      known(p);
       const whole = (p.devices as string[] | undefined) ?? [], parts = (p.parts as Part[] | undefined) ?? [], refs = [...new Set([...whole, ...parts.map(x => x.device)])], keys = (ref: string) => parts.filter(x => x.device === ref).map(x => x.key);
       let to = p.do as GroupDo | "toggle" | "set";
       if (to === "set") {
@@ -741,16 +788,16 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       const sent = await notifyFlow(fillText(title, known).slice(0, 100), fillText(message, known).slice(0, 500), p.to as string[] | undefined);
       return `Notification sent to ${sent} device${sent === 1 ? "" : "s"}`;
     }
+    case "sms": {
+      const i = await findSms(), message = String(p.message);
+      if (!i) throw new Error(NO_SMS);
+      return `Text message sent to ${(await sendSms(i, p.to as string[], fillText(message, await filled(p, run, [message])).slice(0, SMS_LONGEST))).join(", ")}`;
+    }
     case "web_request": {
-      const body = String(p.body ?? ""), known = await filled(p, run, [String(p.url), body]), url = new URL(fillText(String(p.url), known, encodeURIComponent));
-      if (url.pathname.startsWith(HOOK)) touch(`hook:${url.pathname.slice(HOOK.length)}`);
-      const text = p.method === "GET" || !body ? undefined : fillText(body, known);
-      let json = false;
-      try { json = text !== undefined && typeof JSON.parse(text) === "object"; } catch { /* plain text */ }
-      const res = await fetch(url, { method: String(p.method), body: text, headers: text === undefined ? {} : { "Content-Type": json ? "application/json" : "text/plain; charset=utf-8" }, signal: AbortSignal.timeout(WEB_PATIENCE) });
-      await res.body?.cancel();
-      if (!res.ok) throw new Error(`${url.host} answered ${res.status}`);
-      return `Sent to ${url.host}: answered ${res.status}`;
+      const { answer, host, name } = await askWeb(p, run), took = p.take ? pickFrom(answer.text, String(p.take)) : answer.text.trim();
+      if (took === null) throw new Error(`${host} answered ${answer.status}, without a value ${p.take}`);
+      run.answer = took.slice(0, ANSWER_KEPT);
+      return `${name} sent to ${host}: answered ${answer.status}${p.take ? `, ${p.take} is ${took.slice(0, 100)}` : ""}`;
     }
     case "ai_notify": {
       const title = String(p.title ?? ""), to = p.to as string[] | undefined, phones = (n: number) => `${n} device${n === 1 ? "" : "s"}`;

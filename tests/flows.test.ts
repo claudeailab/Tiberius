@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
+import { commonOf, expandGroup, lookIn, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
 import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
 import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
 import { areaSends, groupSends, sendOf } from "@/lib/automations/group";
@@ -61,7 +62,7 @@ test("what the AI wrote becomes a notification's text", () => {
 });
 
 test("the AI can put a card that writes a notification, with an AI that is there", () => {
-  const catalog: Catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], recipients: [], brokers: [], ais: [{ id: 4, name: "Claude" }], home: false, unread: [], variables: [] };
+  const catalog: Catalog = { devices: [], scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [{ id: 4, name: "Claude" }], home: false, unread: [], variables: [] };
   const flow = (ai: number) => buildFlow({ name: "Summary", cards: [{ id: "a", type: "time", params: { at: 480, days: [] } }, { id: "b", type: "ai_notify", params: { title: "", instructions: "Sum up the night", ai } }], wires: [{ from: "a", to: "b" }] }, catalog);
   assert.equal(flow(0).ok, true);
   assert.equal(flow(4).ok, true);
@@ -73,7 +74,7 @@ const HOME: Catalog = {
     { ref: "1:door", name: "Front door", integration: "Home", kind: "sensor", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Closed", options: [{ value: "Open", label: "Open" }, { value: "Closed", label: "Closed" }] }] },
     { ref: "1:temp", name: "Kitchen", integration: "Home", kind: "sensor", online: true, values: [{ key: "t", label: "Temperature", kind: "number", value: 21, unit: "°C" }] },
   ],
-  scenes: [], areas: [], flows: [], zones: [], people: [], recipients: [], brokers: [], ais: [], home: false, unread: [], variables: [],
+  scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [], home: false, unread: [], variables: [],
 };
 const built = (cards: object[], wires: object[]) => buildFlow({ name: "x", cards, wires }, HOME);
 const START = { id: "s", type: "manual", params: {} }, NOTE = { id: "n", type: "notify", params: { title: "", message: "Hello" } };
@@ -165,7 +166,7 @@ test("who gets a notification", () => {
   const notify = { title: "", message: "Hi" };
   assert.ok(PARAMS.notify.safeParse(notify).success && PARAMS.notify.safeParse({ ...notify, to: ["user:1", "phone:4"] }).success);
   assert.ok(!PARAMS.notify.safeParse({ ...notify, to: ["alex"] }).success);
-  const catalog = { devices: [], scenes: [], areas: [], flows: [], zones: [], people: [], recipients, brokers: [], ais: [], home: false, unread: [], variables: [] } as Catalog;
+  const catalog = { devices: [], scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients, brokers: [], services: [], sms: null, ais: [], home: false, unread: [], variables: [] } as Catalog;
   const built = (to: string[]) => buildFlow({ name: "A", cards: [{ id: "a", type: "manual", params: {} }, { id: "b", type: "notify", params: { ...notify, to } }], wires: [{ from: "a", to: "b" }] }, catalog);
   assert.ok(built(["user:1"]).ok);
   const wrong = built(["user:7"]);
@@ -205,16 +206,38 @@ test("a group can start, be checked, be waited for and be set, all in one card",
   const doors = { parts: [{ device: "1:door", key: "state" }, { device: "1:win", key: "state" }], match: "all", op: "is", value: "Closed" };
   for (const type of ["group_is", "group_changes"]) for (const params of [{ lights: 0, match: "any", op: "is", value: "on" }, { lights: 3, match: "none", op: "is", value: "on" }, doors]) assert.equal(one(type, params), "", type);
   assert.equal(one("wait_until", { what: "group", ...doors, stays: 60, limit: 600 }), "");
-  assert.match(one("group_is", { match: "any", op: "is", value: "on" }), /one of the two/);
-  assert.match(one("group_is", { ...doors, lights: 0 }), /one of the two/);
+  assert.match(one("group_is", { match: "any", op: "is", value: "on" }), /what of its devices/);
+  assert.match(one("group_is", { ...doors, lights: 0 }), /what of its devices/);
   assert.match(one("group_is", { lights: 9, match: "any", op: "is", value: "on" }), /no area 9/);
   assert.match(one("group_is", { lights: 0, match: "any", op: "above", value: "5" }), /on or off/);
   assert.match(one("group_is", { ...doors, parts: [{ device: "1:door", key: "nope" }] }), /has no value/);
   assert.equal(one("group_set", { name: "All", devices: ["1:hall"], parts: [{ device: "1:strip", key: "2" }], do: "off" }), "");
   assert.equal(one("group_set", { name: "Dim", parts: [{ device: "1:hall", key: "b" }], do: "set", value: 30 }), "");
   assert.match(one("group_set", { name: "Dim", parts: [{ device: "1:hall", key: "b" }], do: "set", value: 300 }), /from 0 to 100/);
-  assert.match(one("group_set", { name: "", do: "off" }), /at least one/);
+  assert.match(one("group_set", { name: "", do: "off" }), /what is set/);
   assert.match(one("group_set", { name: "", devices: ["1:hall"], do: "set", value: 1 }), /needs parts/);
+});
+
+test("a group is a name and any devices; a card says what of them", () => {
+  const evening: DeviceGroup = { id: 5, name: "Evening", members: [{ device: "1:hall" }, { device: "1:strip", key: "2" }, { device: "1:win" }] };
+  const c: Catalog = { ...SEVERAL, groups: [evening] }, open = (p: Record<string, unknown>) => expandGroup(p, c.groups, lookIn(c));
+  // What they have in common comes from what they are; one lamp of the strip is only that one
+  assert.deepEqual(commonOf(evening.members, lookIn(c), v => v.kind !== "button").map(x => [x.about, x.count]).filter(([a]) => a === "power" || a === "number:Brightness"), [["power", 2], ["number:Brightness", 1]]);
+  assert.deepEqual(open({ group: 5, of: "power", match: "any", op: "is", value: "on" }).parts, [{ device: "1:hall", key: "s" }, { device: "1:strip", key: "2" }]);
+  assert.deepEqual([open({ group: 5, do: "off" }).devices, open({ group: 5, do: "off" }).parts], [["1:hall"], [{ device: "1:strip", key: "2" }]]);
+  assert.deepEqual(open({ group: 5, do: "set", of: "number:Brightness", value: 30 }).parts, [{ device: "1:hall", key: "b" }]);
+  assert.equal(open({ group: 9, do: "off" }).gone, true);
+  const one = (type: string, params: Record<string, unknown>) => { const r = buildFlow({ name: "A", cards: [{ id: "s", type: "manual", params: {} }, { id: "x", type, params }], wires: [{ from: "s", to: "x" }] }, c); return r.ok ? JSON.stringify(r.graph.cards.find(x => x.id === "x")!.params) : r.errors.join(); };
+  assert.equal(one("group_set", { group: 5, do: "off" }), JSON.stringify({ group: 5, do: "off" }), "the card keeps the group, not its devices");
+  assert.match(one("group_is", { group: 5, of: "power", match: "none", op: "is", value: "on" }), /"group":5/);
+  assert.match(one("group_set", { group: 9, do: "off" }), /no group 9/);
+  assert.match(one("group_set", { group: 5, do: "open" }), /can be told "open"/);
+  assert.match(one("group_is", { group: 5, of: "text:Nothing", match: "any", op: "is", value: "x" }), /of can be: .*"power"/);
+  assert.match(one("group_set", { group: 5, do: "set", of: "number:Brightness", value: 300 }), /from 0 to 100/);
+  // An older card's devices, as a group: all lamps of a device are the device
+  assert.deepEqual(writtenOn({ devices: ["1:hall"], parts: [{ device: "1:strip", key: "2" }] }, c), [{ device: "1:hall" }, { device: "1:strip", key: "2" }]);
+  const to = { device: (i: number, d: string) => ({ integrationId: i + 10, deviceId: d }) } as never;
+  assert.deepEqual(REWRITE.groups(evening, to).members, [{ device: "11:hall" }, { device: "11:strip", key: "2" }, { device: "11:win" }]);
 });
 
 test("a value can come from another device or a variable", () => {

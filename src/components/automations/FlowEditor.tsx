@@ -26,6 +26,7 @@ import type { Said } from "@/lib/ai-chat/types";
 import { Pagination } from "@/components/ui/pagination";
 import { leaveAnyway, useUnsaved } from "@/lib/use-unsaved";
 import { AddCard } from "@/components/automations/AddCard";
+import { MoreMenu } from "@/components/ui/more-menu";
 import { CardSettings } from "@/components/automations/CardSettings";
 import { duplicateFlow } from "@/components/automations/flow-create";
 import { COLUMN, GRID, ROW, copied, covers, onGrid, rowsOf, tidied } from "@/lib/automations/flow-build";
@@ -438,12 +439,12 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   // The variables this flow's own cards name can be chosen before it is saved
   const offered = useMemo(() => catalog && { ...catalog, variables: [...catalog.variables, ...variablesIn(nodes.filter(n => n.id !== editing).map(n => n.data)).filter(v => !catalog.variables.some(x => x.name.toLowerCase() === v.name.toLowerCase())).map(v => ({ ...v, value: "" }))] }, [catalog, nodes, editing]);
   const settings = selected && (
-    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={offered} flowId={initial.id} flowName={name}
+    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={offered} flowId={initial.id} flowName={name} onGroup={g => setCatalog(c => c && { ...c, groups: [...c.groups.filter(x => x.id !== g.id), g] })}
       onChange={p => updateParams(selected.id, p)} onDuplicate={() => duplicate([selected.id])} onDelete={() => remove([selected.id])} />
   );
-  // Six actions beside the name: icons where the page (narrower beside the chat) hasn't the width for their names
-  const headerIcon = "@max-[62rem]:h-9 @max-[62rem]:w-9 @max-[62rem]:px-0 max-md:h-9 max-md:w-9 max-md:px-0";   // max-md too: Button has its own sizes there
-  const headerWord = "@max-[62rem]:hidden", beside = "h-4 w-4 @min-[62rem]:mr-1.5";
+  // AI and Runs are icons where the page (narrower beside the chat) hasn't the width for their names
+  const headerIcon = "@max-[48rem]:h-9 @max-[48rem]:w-9 @max-[48rem]:px-0 max-md:h-9 max-md:w-9 max-md:px-0";   // max-md too: Button has its own sizes there
+  const headerWord = "@max-[48rem]:hidden", beside = "h-4 w-4 @min-[48rem]:mr-1.5";
 
   return (
     <CatalogContext.Provider value={catalog}>
@@ -451,21 +452,20 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     <div className={CHAT_AND_PAGE}>
     {wide && chatOpen && <AiChat chat={chat} className={CHAT_SIDE} />}
     <div className={cn(pagePanel, "@container flex h-[calc(100dvh-8.75rem-env(safe-area-inset-top))] flex-col max-md:min-h-[24rem]")}>
-      {/* One line: Back, name with its switch (as on its card), AI, Duplicate, Delete, Runs, Test, Save (phones: icons; the shell's back button is in the title bar) */}
+      {/* One line: Back, name with its switch (as on its card), AI, Runs, Test, Save, and the rest behind More (phones: AI and Runs as icons; the shell's back button is in the title bar) */}
       <div className="flex flex-wrap items-center gap-2 px-4 pt-1 pb-3 md:px-8 md:pt-6">
         <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Button>
         <div className="relative min-w-0 flex-1 basis-40 max-sm:basis-full md:max-w-[24rem]">
           <Input aria-label="Flow name" value={name} maxLength={100} onChange={e => { setName(e.target.value); edited(); }}
-            className="h-9 border-transparent bg-transparent pl-3 pr-14 text-lg font-semibold shadow-none hover:border-edge focus-visible:border-edge" />
+            className="h-9 border-transparent bg-transparent pl-3 pr-14 text-lg max-md:pr-20 font-semibold shadow-none hover:border-edge focus-visible:border-edge" />
           <Switch checked={enabled} onCheckedChange={v => { switched.current = true; setEnabled(v); edited(); }} aria-label="Flow on" title={enabled ? "On" : "Off"} className="absolute right-2.5 top-1/2 -translate-y-1/2" />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {ais.length > 0 && <Button variant="outline" onClick={() => { setChatOpen(o => !o); if (wide) refit(); }} aria-label="AI" aria-pressed={chatOpen} className={cn(headerIcon, chatOpen && "bg-accent")}><Sparkles className={cn("text-brand", beside)} /><span className={headerWord}>AI</span></Button>}
-          <Button variant="outline" onClick={duplicateThis} loading={copying} aria-label="Duplicate" title="A copy of the whole flow" className={headerIcon}><Copy className={beside} /><span className={headerWord}>Duplicate</span></Button>
-          <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Delete" className={cn("text-destructive hover:text-destructive", headerIcon)}><Trash2 className={beside} /><span className={headerWord}>Delete</span></Button>
           <Button variant="outline" onClick={() => { setRunsShown(x => ({ ...x, page: 1 })); setRunsOpen(true); readRuns(); }} aria-label="Runs" className={headerIcon}><History className={beside} /><span className={headerWord}>Runs</span></Button>
-          <Button variant="outline" onClick={test} loading={testing} aria-label="Test" className={headerIcon}><Play className={beside} /><span className={headerWord}>Test</span></Button>
-          <Button onClick={() => save()} loading={saving} disabled={!dirty} aria-label="Save" className={headerIcon}><Save className={beside} /><span className={headerWord}>Save</span></Button>
+          <Button variant="outline" onClick={test} loading={testing} className="max-sm:px-3"><Play className="mr-1.5 h-4 w-4" />Test</Button>
+          <Button onClick={() => save()} loading={saving} disabled={!dirty} className="max-sm:px-3"><Save className="mr-1.5 h-4 w-4" />Save</Button>
+          <MoreMenu of={name} loading={copying} items={[{ label: "Duplicate", icon: Copy, onSelect: duplicateThis }, { label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
         </div>
       </div>
 

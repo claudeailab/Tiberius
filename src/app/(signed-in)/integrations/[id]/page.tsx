@@ -10,6 +10,10 @@ import { pageWrapper } from "@/lib/ui-conventions";
 import { openIntegration } from "@/lib/integrations";
 import { isAiIntegration, savedAi } from "@/lib/integrations/ai";
 import { isEars, savedSpeech } from "@/lib/integrations/speech";
+import { isRest, lastOf } from "@/lib/integrations/rest";
+import { isSms } from "@/lib/integrations/smsto";
+import { RestDetail } from "@/components/integrations/RestDetail";
+import { SmsDetail } from "@/components/integrations/SmsDetail";
 import { composeToken, isComposeToken } from "@/lib/companion/token";
 import { getAddresses } from "@/lib/dashboards/access";
 import { CompanionDetail } from "@/components/integrations/CompanionDetail";
@@ -41,6 +45,8 @@ export default async function IntegrationPage({ params, searchParams }: { params
     <div className={pageWrapper}>
       {isAiIntegration(integration) ? <AiDetail key={integration.id} alone={alone} initial={await savedAi(integration)} />
         : isEars(integration) ? <SpeechDetail key={integration.id} initial={await savedSpeech(integration)} />
+        : isSms(integration) ? <SmsDetail key={integration.id} initial={summarize(integration)} saved={edit ? integration.config.people : []} />
+        : isRest(integration) ? <RestDetail key={integration.id} alone={alone} initial={summarize(integration)} info={{ requests: edit ? integration.config.requests : integration.config.requests.map(({ id, name, method, path }) => ({ id, name, method, path })), last: lastOf(integration) }} />
         : at ? <CompanionDetail key={integration.id} initial={summarize(integration)} address={at.local ?? at.public ?? ""} fixed={edit && integration.config.provider === "companion" && isComposeToken(integration.config.hash) ? composeToken() : null} />
         : <IntegrationDetail key={integration.id} alone={alone} devices={openIntegration(integration)} signin={signin === "ok" || signin === "failed" || signin === "address" ? signin : undefined} />}
     </div>

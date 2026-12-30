@@ -42,5 +42,6 @@ test("texts, dates, times, an alarm, a siren and a water heater", () => {
 test("an update tells the version it has and how far it is", () => {
   const d = read([[116, { 3: "Firmware", 7: 1 }, { 3: true, 4: true, 5: { float: 40 }, 6: "1.0", 7: "1.1", 9: "Better" }]]);
   assert.deepEqual(said(d), ["Firmware: Updating…", "Firmware version: 1.0"]);
-  assert.deepEqual(d.more, [{ label: "Firmware: progress", value: "40 %" }, { label: "Firmware: notes", value: "Better" }]);
+  assert.equal(d.readings.find(r => r.label === "Firmware")?.progress, 40);
+  assert.deepEqual(d.more, [{ label: "Firmware: notes", value: "Better" }]);
 });

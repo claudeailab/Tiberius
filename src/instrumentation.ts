@@ -277,6 +277,12 @@ export async function register() {
         PRIMARY KEY (\`id\`),
         KEY \`webapp_notices_ended\` (\`ended\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_notices_later\` (
+        \`notice_id\` int NOT NULL,
+        \`until\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`notice_id\`),
+        CONSTRAINT \`webapp_notices_later_notice\` FOREIGN KEY (\`notice_id\`) REFERENCES \`webapp_notices\` (\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_voice_memory\` (
         \`id\` varchar(100) NOT NULL,
         \`user_id\` int NULL,
@@ -311,6 +317,12 @@ export async function register() {
         \`number\` int NOT NULL,
         \`dashboard_id\` int NOT NULL,
         PRIMARY KEY (\`number\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_device_groups\` (
+        \`id\` int NOT NULL AUTO_INCREMENT,
+        \`name\` varchar(100) NOT NULL,
+        \`members\` mediumtext NOT NULL,
+        PRIMARY KEY (\`id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_areas\` (
         \`id\` int NOT NULL AUTO_INCREMENT,

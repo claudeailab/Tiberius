@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HOSTNAME, follow } from "@/lib/integrations/esphome-name";
 import { ALL_VOLUMES, MAX_VALUE, allTo, alsoKey, applyMedia, mediaControls, optionLabel, ticked, togetherOf } from "@/lib/integrations/media";
-import { grouped, isSpeaker, mostUsed, updateOf } from "@/lib/integrations/speaker";
+import { grouped, isSpeaker, mostUsed } from "@/lib/integrations/speaker";
 import { entitiesOf, resolve } from "@/lib/dashboards/entities";
 import { sliderOf } from "@/lib/dashboards/styles";
 import type { Device, DeviceControl } from "@/lib/integrations/types";
@@ -16,7 +16,6 @@ test("a speaker's most used: lists, then switches in their order, then buttons",
   const m = mostUsed(d);
   assert.ok(isSpeaker(d));
   assert.deepEqual([m.selects, m.toggles, m.buttons].map(l => l.map(c => c.key)), [["wake"], ["talks", "m", "a"], ["x", "s"]]);
-  assert.equal(updateOf(d)?.version, "v1.2.3");
   assert.equal(grouped(d.controls).find(g => g.title === "Calls and Bluetooth")?.controls[0].key, "b");
 });
 

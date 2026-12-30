@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { BatteryWarning, CloudDownload, History, MessagesSquare, ShieldAlert, Sparkles, SquarePen, Workflow } from "lucide-react";
 import { useMay } from "@/components/AccessProvider";
 import { AiChat, useAiChat } from "@/components/ai/AiChat";
+import { isAsked, takeQuestion } from "@/components/chat/ask";
 import { ChatList } from "@/components/chat/ChatList";
 import { paged } from "@/components/paged";
 import { Button } from "@/components/ui/button";
@@ -47,8 +48,8 @@ function Chat({ chats, ais }: { chats: ChatCard[]; ais: AiChoice[] }) {
     history[replace ? "replaceState" : "pushState"](null, "", to ? `/chat?id=${to}` : "/chat");
     setListed(false);
   }, []);
-  // Back from another page: the chat that was open
-  useEffect(() => { if (!param && last) history.replaceState(null, "", `/chat?id=${last}`); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Back from another page: the chat that was open, unless that page has a question (ask.ts)
+  useEffect(() => { if (!param && last && !isAsked()) history.replaceState(null, "", `/chat?id=${last}`); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { last = param; }, [param]);
   useEffect(() => {
     const back = () => { if (!new URLSearchParams(location.search).has("id")) setFresh(newId()); };
@@ -108,11 +109,11 @@ function Talk({ isNew, onGone, ...own }: TalkProps & { isNew: boolean; onGone: (
   }).catch(() => 0), [id]);
   const onStatus = useEffectEvent((status: number) => { if (status === 404) onGone(); });
   useEffect(() => { if (!begins) void read().then(onStatus); }, [begins, read]);
-  return talk ? <Open {...own} talk={talk} read={read} /> : <Spinner className="mx-auto mt-24 h-6 w-6 text-muted-foreground" />;
+  return talk ? <Open {...own} isNew={begins} talk={talk} read={read} /> : <Spinner className="mx-auto mt-24 h-6 w-6 text-muted-foreground" />;
 }
 
 // talk.working: an answer the server is giving, asked for before this page was opened (again), or before the connection was lost
-function Open({ id, ais, talk: { said, working }, read, onAsk, onDone }: TalkProps & { talk: ChatTalk; read: () => Promise<unknown> }) {
+function Open({ id, ais, isNew, talk: { said, working }, read, onAsk, onDone }: TalkProps & { isNew: boolean; talk: ChatTalk; read: () => Promise<unknown> }) {
   const own = useAiChat({ place: "chat", url: `/api/chat/${id}`, said, ais, now: () => ({}), onResult: () => {}, goesOn: () => { onDone(); void read(); void readPage("chat"); } });
   const ask: typeof own.ask = (text, ...more) => { if (!own.status) onAsk(text); return own.ask(text, ...more); };
   const away = !!working && !own.status;
@@ -121,6 +122,8 @@ function Open({ id, ais, talk: { said, working }, read, onAsk, onDone }: TalkPro
     const look = setInterval(() => void read(), LOOKS);
     return () => clearInterval(look);
   }, [away, read]);
+  const begin = useEffectEvent(() => { const q = takeQuestion(); if (q) void ask(q); });
+  useEffect(() => { if (isNew) { const t = setTimeout(() => begin()); return () => clearTimeout(t); } }, [isNew]);
   const chat = { ...own, ask, ...(away && { messages: [...own.messages, { role: "user" as const, text: working.text }], status: working.status }) };
 
   return (

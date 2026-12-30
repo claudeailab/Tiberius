@@ -78,7 +78,7 @@ export const inside = (address: string): URL | null => {
 
 // Whether a person agrees to it first. Only what is critical (the user: "I dont want it asking questions all the time"): work or
 // a connection that is gone for good, who may sign in, everything replaced by an import, and what lets someone in now
-const GONE = /^\/api\/(management\/(integrations|dashboards|floorplans)|automations\/(flows|scenes))(\/|$)/, WHO = /^\/api\/(configuration\/(users|groups|m365)|management\/transfer)(\/|$)/;
+const GONE = /^\/api\/(management\/(integrations|dashboards|floorplans)|automations\/(flows|scenes|groups))(\/|$)/, WHO = /^\/api\/(configuration\/(users|groups|m365)|management\/transfer)(\/|$)/;
 export async function needsYes(c: Pick<Call, "method" | "path" | "body">, home: HomeNow): Promise<boolean> {
   if (c.method === "GET") return false;
   const at = inside(c.path)?.pathname ?? "", b = (c.body && typeof c.body === "object" ? c.body : {}) as Record<string, unknown>;
@@ -88,6 +88,8 @@ export async function needsYes(c: Pick<Call, "method" | "path" | "body">, home: 
     const d = home.devices.get(`${id}:${b.deviceId}`)?.device;
     return [b.label, d?.controls.find(x => x.key === b.key)?.label].some(label => letsIn({ name: d?.name ?? String(b.deviceName), kind: d?.kind ?? "other" }, String(label ?? "")));
   }
+  // A text message to somebody nobody wrote down: a number heard or read wrongly reaches a stranger, and costs money
+  if (/^\/api\/management\/integrations\/\d+\/sms$/.test(at) && c.method === "POST") return !Array.isArray(b.to) || b.to.some(x => !String(x).startsWith("p:"));
   const [, what, run] = /^\/api\/automations\/(flows|scenes)\/(\d+)\/run$/.exec(at) ?? [];
   return !!run && (await toConfirm(home, { actions: [], scenes: what === "scenes" ? [Number(run)] : [], flows: what === "flows" ? [Number(run)] : [] })).length > 0;
 }
@@ -179,7 +181,9 @@ export const SYSTEM_RULES = (admin: boolean) => `Everything else in Tiberius. Wh
 - What is on a page: GET /api/pages/<home|notifications|devices|integrations|dashboards|floorplans|flows|scenes|areas|zones|people|security|visual>. flows has every flow whole, with its cards and how they are connected.
 - Firmware updates, restarts and the other buttons and settings of a device: GET /api/pages/devices shows each device with its controls, its firmware and what else it says (an update that is there is a control, such as "Update firmware"). POST /api/management/integrations/<integration>/action with { deviceId, deviceName, key, label, value? } presses or sets one; a button has no value.
 - What a camera sees: GET /api/management/integrations/<integration>/snapshot?device=<device>. You are shown the picture.
+- Text messages (SMS) go through the integration SMS.to, when there is one (GET /api/pages/integrations): GET /api/management/integrations/<id>/sms has the people who can get one, the credit left and the last messages with how far each is. POST there with { to: ["p:<a person's id>"], message } sends one; a number works too ("+44…"). PUT { people } changes the people.
+- Requests to other services (integrations of the kind rest): each is a button of its device "requests", pressed with action (key "request:<its id>"). GET, POST and PUT /api/management/integrations/<id>/requests read what came back, send one and change them. A new service is added with POST /api/management/integrations; its token or password is typed by the user on its page.
 - Checking an integration again: GET /api/management/integrations/<id>/devices. Memory of what the people here want every time: /api/management/ai-memory.
 - code says what an address takes and answers: read its route.ts, and what that uses, before you send it anything you aren't sure of. It also has the guides, for questions about how something is done.
-${admin ? "- log has what went wrong inside Tiberius, and why. Read it when something fails or the user reports a problem.\n" : ""}- Only what is critical waits for the user's yes: removing an integration, a dashboard, a floorplan, a flow or a scene, users and sign-in, an import, and opening or unlocking a door. The tool says so when it does. Everything else is done at once: never ask first by yourself.
+${admin ? "- log has what went wrong inside Tiberius, and why. Read it when something fails or the user reports a problem.\n" : ""}- Only what is critical waits for the user's yes: removing an integration, a dashboard, a floorplan, a flow or a scene, users and sign-in, an import, opening or unlocking a door, and a text message to a number that isn't one of the saved people. The tool says so when it does. Everything else is done at once: never ask first by yourself.
 - Signing in to an account (Spotify, Shelly, Claude, ChatGPT…), pairing by scanning and downloading a file are done by the user on the page. Say which page and what to press there. Never ask for a password or a key in the chat.`;

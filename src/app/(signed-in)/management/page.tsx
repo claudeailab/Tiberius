@@ -10,7 +10,7 @@ export default async function ManagementPage() {
   const { access } = await requireUser();
   return (
     <div className={pageWrapper}>
-      <PageHeader oneLine title="Management" description="Devices, automations, places and settings." />
+      <PageHeader oneLine title="Management" />
       <div className="gap-x-4 md:grid md:grid-cols-2 xl:grid-cols-4 md:items-start">
       {sectionsFor(access).map(s => (
         <ListSection key={s.title} header={s.title}>

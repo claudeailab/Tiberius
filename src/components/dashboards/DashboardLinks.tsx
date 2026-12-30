@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Globe, House } from "lucide-react";
+import { Globe, House } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/copy";
@@ -19,7 +19,7 @@ export function DashboardLinks({ name, number, addresses, className, label }: { 
     <>
       {all.map(l => (
         <Button key={l.kind} variant="outline" onClick={() => copy(l.kind, l.origin)} aria-label={`Copy ${l.kind.toLowerCase()} link of ${name}`} title={`Copy the ${l.kind.toLowerCase()} link: ${l.hint}`} className={cn("gap-1.5", className)}>
-          <l.icon className="h-4 w-4 shrink-0" /><span className={label}>{l.kind}</span><Copy className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground max-sm:hidden", label)} />
+          <l.icon className="h-4 w-4 shrink-0" /><span className={label}>{l.kind} link</span>
         </Button>
       ))}
     </>

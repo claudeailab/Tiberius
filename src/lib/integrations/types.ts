@@ -4,17 +4,17 @@
 import type { AcAbout } from "./ac";
 import type { AirSetup } from "./infrared/types";
 
-export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | VoiceProvider | "companion" | AiProvider;
+export type ProviderKey = "shelly" | "tuya" | "reolink" | "frigate" | "rtsp" | "roborock" | "broadlink" | "esphome" | "matter" | "mqtt" | "unifi" | "spotify" | "homepod" | "weather" | "smsto" | "rest" | VoiceProvider | "companion" | AiProvider;
 // AI services: a sign-in and a model, no devices (ai.ts)
 export type AiProvider = "anthropic" | "openai";
 export const isAi = (p: ProviderKey): p is AiProvider => p === "anthropic" || p === "openai";
 // Ears and a voice for them (speech.ts)
 export type VoiceProvider = "openai-voice" | "elevenlabs";
 export const isVoice = (p: ProviderKey): p is VoiceProvider => p === "openai-voice" || p === "elevenlabs";
-// No devices to list, poll or keep: an AI, its ears and voice, or buttons that control the others'
-export type Deviceless = AiProvider | VoiceProvider | "companion";
-export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || isVoice(p) || p === "companion";
-// How a service without devices is reached: the AIs and voices are their makers' clouds; Companion runs at home
+// No devices to list, poll or keep: an AI, its ears and voice, text messages, or buttons that control the others'
+export type Deviceless = AiProvider | VoiceProvider | "companion" | "smsto";
+export const isDeviceless = (p: ProviderKey): p is Deviceless => isAi(p) || isVoice(p) || p === "companion" || p === "smsto";
+// How a service without devices is reached: the AIs, voices and text messages are their makers' clouds; Companion runs at home
 export const viaOf = (p: Deviceless): "local" | "cloud" => p === "companion" ? "local" : "cloud";
 export interface AiModel { value: string; label: string; efforts?: string[] }   // efforts: how much it may think, of EFFORTS
 export const EFFORTS: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
@@ -32,12 +32,12 @@ export type IntegrationStatus = "pending" | "connected" | "error";
 // Those not here hold everything themselves: their devices are added one by one, or there is only one
 export const ANOTHER: Partial<Record<ProviderKey, string>> = {
   anthropic: "Account", openai: "Account", shelly: "Account", tuya: "Account", roborock: "Account", spotify: "Account",
-  reolink: "Device", frigate: "Server", unifi: "Console", mqtt: "Broker",
+  reolink: "Device", frigate: "Server", unifi: "Console", mqtt: "Broker", rest: "Service",
 };
 export const countOfThem = (p: ProviderKey, n: number) => `${n} ${(ANOTHER[p] ?? "Account").toLowerCase()}${n === 1 ? "" : "s"}`;
 
 // The filters of the Add Integration window
-export const PROVIDER_GROUPS = ["Devices", "Cameras", "Network", "Music", "Weather", "AI"] as const;
+export const PROVIDER_GROUPS = ["Devices", "Cameras", "Network", "Music", "Weather", "Messages and web", "AI"] as const;
 
 export interface ProviderInfo {
   key: ProviderKey;
@@ -202,6 +202,29 @@ export const PROVIDERS: ProviderInfo[] = [
     ],
   },
   {
+    key: "smsto",
+    label: "SMS.to",
+    description: "Text messages (SMS) to any phone, from your flows, by asking or by hand. Paid by use.",
+    group: "Messages and web",
+    short: "Text messages",
+    methods: [
+      { key: "key", label: "API key" },
+    ],
+  },
+  {
+    key: "rest",
+    label: "REST",
+    description: "Web requests (HTTP or HTTPS) to a service or device with an API. Each one becomes a button for flows, scenes, dashboards and voice.",
+    group: "Messages and web",
+    short: "Web requests",
+    methods: [
+      { key: "none", label: "No sign-in" },
+      { key: "token", label: "Token" },
+      { key: "login", label: "Username and password" },
+      { key: "header", label: "Header" },
+    ],
+  },
+  {
     key: "anthropic",
     label: "Anthropic",
     description: "Claude, with the usage included in your Claude plan. Builds flows, scenes, dashboards and floorplans by asking.",
@@ -308,7 +331,8 @@ export type DeviceControl =
 // quiet: a state that never asks for attention (a blind being open is not a door left open)
 // words: every word the value can be, so a flow offers them in a list. Not needed for two that go together (On and Off,
 // Open and Closed…: PAIRS in lib/automations/flow-types.ts), nor for numbers
-export interface Reading { key: string; label: string; value: string; group?: "sensor" | "diagnostic"; track?: boolean; quiet?: boolean; words?: string[] }
+// progress: how far something under way is (%), beside its words
+export interface Reading { key: string; label: string; value: string; progress?: number; group?: "sensor" | "diagnostic"; track?: boolean; quiet?: boolean; words?: string[] }
 
 // A media player (Spotify, a HomePod): what is playing and what it can be told to do. The provider also lists
 // mediaControls(media) (src/lib/integrations/media.ts) as the device's controls, so flows, scenes, tiles and wall
@@ -382,6 +406,9 @@ export interface Weather {
   days: { date: string; code: number; max: number; min: number; rain: number | null; amount: number | null; uv: number | null }[];
 }
 
+// Firmware being installed (firmware.ts), from the press until a while after its end. which: the reading and version it is of
+export interface FirmwareUpdate { state: "installing" | "restarting" | "done" | "failed"; at: string; which: string; version?: string; progress?: number }
+
 export interface Device {
   id: string;
   name: string;
@@ -410,6 +437,7 @@ export interface Device {
   map?: boolean;          // vacuum: the page shows …/map?device={id} (the floor plan it built)
   weather?: Weather;      // the Weather integration: now and the next days, for the forecast cards
   person?: { state: string; where: "home" | "zone" | "away" | null };   // on dashboards: someone, "Home · 17:10"; null: not known
+  updating?: FirmwareUpdate;   // added by the hub
   report?: DeviceReport;  // only on the device's own page
 }
 
@@ -434,6 +462,8 @@ export interface IntegrationSummary {
   tls?: boolean;              // MQTT
   prefix?: string;            // MQTT: where devices announce themselves
   site?: string;              // UniFi
+  sender?: string;            // SMS.to: who it says it is from
+  header?: string;            // REST: the name of its sign-in header
   hosts?: string[];           // Broadlink: every device's address; HomePod: the speakers' typed addresses
   discover?: boolean;         // HomePod: speakers are also found on the network
   clientId?: string;          // Spotify: the app's Client ID (public in OAuth, not a secret)

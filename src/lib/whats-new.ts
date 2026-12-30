@@ -165,12 +165,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-28",
-    title: "Flows",
-    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you. Wait until a door is closed or nobody is home, repeat, and use variables. Test runs a flow now, and Runs shows what each run did.",
-    image: "wait-until",
-  },
-  {
-    date: "2026-12-28",
     title: "A page for each device",
     description: "Each device has its controls, a history of every change and everything it reports. What has no place of its own is under Everything else it reports, with anything that couldn't be read and why. Devices lists them all, with a search and filters.",
     image: "device-report",
@@ -225,14 +219,26 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-29",
-    title: "Notifications in one place",
-    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to open what it is about, or dismiss it. Earlier keeps the last 30 days.",
-    image: "notices",
-  },
-  {
-    date: "2026-12-29",
     title: "Chat: ask for anything",
     description: "Automations has a Chat that manages the whole system, with as many chats as you like, side by side: it checks everything, finds flows that work against each other, updates firmware, and changes what you ask. The chats in flows, scenes, dashboards and floorplans can do the same. In every chat you can dictate, and see your words as you say them, or have a spoken conversation about anything, with ChatGPT's own voice if you have a paid ChatGPT plan. It asks only before something critical. It needs Anthropic or OpenAI in Integrations. Dictation needs ElevenLabs or OpenAI Voice, a conversation one of these or the ChatGPT plan.",
     image: "chat",
+  },
+  {
+    date: "2026-12-30",
+    title: "Flows",
+    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you. Wait until a door is closed or nobody is home, repeat, and use variables. Put any devices in a group with a name, and check or control them with one card. Test runs a flow now, and Runs shows what each run did.",
+    image: "wait-until",
+  },
+  {
+    date: "2026-12-30",
+    title: "Notifications in one place",
+    description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to see how often it happened and what you can do: check again, run the flow again, update every device at once, put it off, or let the Chat find out why, which needs Anthropic or OpenAI. History keeps the last 30 days.",
+    image: "notices",
+  },
+  {
+    date: "2026-12-30",
+    title: "Text messages and web requests",
+    description: "Two new integrations. SMS.to sends a text message to any phone: from a flow, by hand, or when you ask the AI, which needs Anthropic or OpenAI in Integrations. SMS.to charges for each message. REST sends HTTP and HTTPS requests to any service or device with an API: each request becomes a button for scenes, dashboards and voice, and a flow can use what it answers.",
+    image: "messages",
   },
 ];

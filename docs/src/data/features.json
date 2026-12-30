@@ -112,7 +112,15 @@
 			},
 			{
 				"name": "Can do",
-				"text": "Control a device, a group of devices, a room or all the lights, set a scene, wait until something is so, repeat, notify, keep a variable, send a web request or an MQTT message, start, stop or switch another flow."
+				"text": "Control a device, a group of devices, a room or all the lights, set a scene, wait until something is so, repeat, notify, keep a variable, send a text message, a web request or an MQTT message, start, stop or switch another flow."
+			},
+			{
+				"name": "Text messages",
+				"text": "SMS to any phone through SMS.to: from a flow, by asking the AI, or by hand. SMS.to charges for each one."
+			},
+			{
+				"name": "Web requests",
+				"text": "Any service or device with an API: its requests become buttons, and flows can use the answers."
 			},
 			{
 				"name": "Easy to build",

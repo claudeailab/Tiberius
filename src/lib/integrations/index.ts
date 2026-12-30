@@ -13,6 +13,8 @@ import { listWeather } from "./weather";
 import { listMatterDevices, matterAction } from "./matter";
 import { listMqttDevices, mqttAction } from "./mqtt";
 import { listUnifiDevices, unifiAction } from "./unifi";
+import { isRest, listRest, restAction } from "./rest";
+import { isSms, loadSms } from "./smsto";
 import { isAiIntegration, loadAi } from "./ai";
 import { isEars, loadSpeech } from "./speech";
 import { keepReports, reportOf } from "./coverage";
@@ -54,7 +56,8 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
     case "mqtt": return listMqttDevices(i, c);
     case "unifi": return listUnifiDevices(i, c);
     case "weather": return listWeather(i, search);
-    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": return [];   // loadAi, loadSpeech, loadCompanion
+    case "rest": return isRest(i) ? listRest(i) : [];
+    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": case "smsto": return [];   // loadAi, loadSpeech, loadCompanion, loadSms
   }
 }
 
@@ -65,11 +68,12 @@ async function devicesOf(i: Integration, search: boolean): Promise<Device[]> {
 export async function loadDevices(i: Integration, search = false, tell?: (d: Device) => void): Promise<IntegrationDevices> {
   if (isAiIntegration(i)) return loadAi(i);
   if (isEars(i)) return loadSpeech(i);
+  if (isSms(i)) return loadSms(i);
   if (i.config.provider === "companion") return (await import("@/lib/companion/server")).loadCompanion(i);
   const since = Date.now();
   try {
     const devices = keepReports(i.id, await whileReading(d => { const now = arrived(i.id, keepReports(i.id, [d])[0], since); tell?.(now); }, () => devicesOf(i, search)));
-    const message = countOf(devices);
+    const message = i.config.provider === "rest" ? `${i.config.requests.length || "No"} request${i.config.requests.length === 1 ? "" : "s"}${i.config.requests.length ? "" : " yet"}` : countOf(devices);
     const link = countLinks(i.id, devices);
     logProblem(`${i.id}`, "", null);
     await setIntegrationStatus(i.id, "connected", message);
@@ -185,8 +189,9 @@ async function sendAction(i: Integration, deviceId: string, key: string, value: 
     case "mqtt": return mqttAction(i, c, deviceId, key, value);
     case "unifi": return unifiAction(i, c, deviceId, key, value);
     case "esphome": return esphomeAction(i, c, deviceId, key, value);
+    case "rest": return isRest(i) ? restAction(i, key) : undefined;
     case "rtsp": throw new Error("This camera has nothing to control");
     case "weather": throw new Error("The weather can't be controlled");
-    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": throw new Error("It has no devices");
+    case "anthropic": case "openai": case "openai-voice": case "elevenlabs": case "companion": case "smsto": throw new Error("It has no devices");
   }
 }

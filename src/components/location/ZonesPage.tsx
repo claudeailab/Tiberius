@@ -111,8 +111,8 @@ function ZonesPage({ zones: initial }: { zones: Zone[] }) {
         <span className="text-sm text-muted-foreground max-sm:order-last max-sm:w-full">
           {zones.length} zone{zones.length === 1 ? "" : "s"}{home ? ` · Home: ${home.latitude.toFixed(4)}, ${home.longitude.toFixed(4)}` : " · Home not set"}
         </span>
-        {edit && <Button onClick={() => start(null, !home)} disabled={!!draft} aria-label={home ? "Add Zone" : "Set Home"} className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
-          {home ? <Plus className="h-4 w-4 sm:mr-1.5" /> : <House className="h-4 w-4 sm:mr-1.5" />}<span className="max-sm:hidden">{home ? "Add Zone" : "Set Home"}</span>
+        {edit && home && <Button onClick={() => start(null)} disabled={!!draft} aria-label="Add Zone" className="ml-auto max-sm:h-9 max-sm:w-9 max-sm:px-0">
+          <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Zone</span>
         </Button>}
       </div>
 

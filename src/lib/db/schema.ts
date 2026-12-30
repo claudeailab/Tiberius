@@ -228,6 +228,12 @@ export const notices = mysqlTable("webapp_notices", {
   dismissed: boolean("dismissed").notNull().default(false),
 }, t => [index("webapp_notices_ended").on(t.ended)]);
 
+// Put off until then ("Later"); no row: it isn't
+export const notices_later = mysqlTable("webapp_notices_later", {
+  noticeId: int("notice_id").primaryKey().references(() => notices.id, { onDelete: "cascade" }),
+  until: timestamp("until").notNull(),
+});
+
 // What was said to a speaker ("integration:device") or by a user to the microphone button ("user:1"): see voice/memory.ts
 export const voice_memory = mysqlTable("webapp_voice_memory", {
   id: varchar("id", { length: 100 }).primaryKey(),
@@ -258,6 +264,13 @@ export const dashboard_old_numbers = mysqlTable("webapp_dashboard_old_numbers", 
 });
 
 // Rooms (Location → Areas) and the devices in each (a device is in one area at most)
+// Groups of devices for flows: a name and any devices (automations/device-groups.ts). members: JSON
+export const device_groups = mysqlTable("webapp_device_groups", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  members: mediumtext("members").notNull(),
+});
+
 export const areas = mysqlTable("webapp_areas", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 100 }).notNull(),

@@ -13,7 +13,7 @@ export default async function Page() {
   const name = user.displayName || user.email;
   return (
     <div className={pageWrapper}>
-      <PageHeader oneLine title="Account" description="Who is signed in." />
+      <PageHeader oneLine title="Account" />
       <ListSection>
         <ListRow
           label={<span className="text-lg font-semibold">{name}</span>}

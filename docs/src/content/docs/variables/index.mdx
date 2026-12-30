@@ -16,12 +16,13 @@ Variables are lines in the `.env` file next to your `docker-compose.yml`. [Insta
 | [Devices](./devices/) | Shelly, Tuya, Broadlink, ESPHome, Matter, MQTT, Bitfocus Companion |
 | [Cameras and network](./cameras-and-network/) | Reolink, Frigate, Cameras, UniFi |
 | [Music and weather](./music-and-weather/) | HomePod, Spotify, Weather |
+| [Messages and web](./messages-and-web/) | SMS.to, REST |
 | [AI](./ai/) | Anthropic, OpenAI, OpenAI Voice, ElevenLabs |
 
 ## Good to know
 
 - Put a password with `$`, `#` or spaces in single quotes.
 - `ENABLED=true` adds an integration. To remove it, remove it in Tiberius.
-- For a second one, add a number: `TIBERIUS_REOLINK_2_ENABLED`, `TIBERIUS_REOLINK_2_HOST` and so on. This works for Shelly, Tuya, Reolink, Frigate, UniFi, MQTT, Spotify, Anthropic and OpenAI.
+- For a second one, add a number: `TIBERIUS_REOLINK_2_ENABLED`, `TIBERIUS_REOLINK_2_HOST` and so on. This works for Shelly, Tuya, Reolink, Frigate, UniFi, MQTT, Spotify, REST, Anthropic and OpenAI.
 - The accounts are created once. Change their passwords later in **Configuration → Security**.
 - If your `docker-compose.yml` has a list under `environment:` instead of `env_file`, add the variable there too. Full examples: [docker-compose.yml](https://github.com/claudeailab/Tiberius/blob/main/docker-compose.yml) and [.env](https://github.com/claudeailab/Tiberius/blob/main/.env.example).

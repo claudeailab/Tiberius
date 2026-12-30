@@ -8,7 +8,7 @@ import type { ConnectInfo, Speaker } from "./types";
 // The first time a HomePod plays Spotify it must be chosen in the Spotify app, on the same network: Spotify has no other
 // sign-in for a speaker. Everything around that is done here, on the server, as the page sleeps while the phone shows
 // Spotify: a song starts in the app that was just opened (its devices button needs one), and once the HomePod is
-// connected it is the chosen player, with the music on it.
+// connected the music is on it. It becomes the chosen player only when none was chosen yet.
 
 const LONGEST = 5 * 60_000, TICK = 1000;
 type On = "phone" | "computer";
@@ -27,7 +27,7 @@ export function startConnecting(i: Integration, on: On) {
     get: path => call(i, "GET", path),
     put: (path, body) => call(i, "PUT", path, body),
     song: async () => (await searchSpotify(i, "top hits")).find(s => s.kind === "playlist" || s.kind === "song")?.play.split("|")[0],
-    chosen: player => saveSpotify(i, { player, removed: (i.config as SpotifyConfig).removed?.filter(n => n !== player.name) }),
+    chosen: player => saveSpotify(i, { ...(i.config as SpotifyConfig).player ? {} : { player }, removed: (i.config as SpotifyConfig).removed?.filter(n => n !== player.name) }),
     sleep: ms => new Promise(r => setTimeout(r, ms)),
   }).catch(err => console.error(`[integration:spotify] Connecting a HomePod: ${describeError(err)}`)).finally(() => waits.delete(i.id));
 }

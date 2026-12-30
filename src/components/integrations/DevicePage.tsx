@@ -14,10 +14,13 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDateTime } from "@/components/DateTimeProvider";
 import { DevicesUnread, failed, powerSwitchesOf, putBack, runControl, switchesOf, toggle } from "@/components/integrations/device-ui";
+import { FirmwareBar } from "@/components/integrations/FirmwareBar";
+import { updateButton } from "@/lib/integrations/firmware";
 import { deviceHref } from "@/lib/integrations/href";
 import { NumberControl } from "@/components/integrations/NumberControl";
 import { isSpeaker } from "@/lib/integrations/speaker";
-import { settingsOf, shownValue } from "@/lib/integrations/state";
+import { pressLook } from "@/components/integrations/press-icons";
+import { firstButtons, settingsOf, shownValue } from "@/lib/integrations/state";
 import { AddAddressDevice, EditAddressDevice } from "@/components/integrations/AddressDevice";
 import { DEVICE_KINDS, behindOf, type BehindDevice, type Device, type DeviceControl, type DeviceReport, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
 import { UpdatingDot } from "@/components/integrations/UpdatingDot";
@@ -73,10 +76,11 @@ const tile = "flex min-w-0 flex-[1_1_7.5rem] flex-col rounded-lg bg-muted/50 px-
 const label = "text-xs text-muted-foreground wrap-break-word";
 
 // A change pushed for the device shown. The page may know more than the list (Tuya: a specification read only for
-// the device's page): then its controls keep their shape and take the new states
-function freshen(page: Device, live: Device): Device {
+// the device's page): then its controls keep their shape and take the new states. For any other device the push is all there
+// is: a control that isn't in it is gone (the button of an update that is installed)
+function freshen(page: Device, live: Device, more: boolean): Device {
   const keys = new Set(live.controls.map(c => c.key));
-  if (page.controls.every(c => keys.has(c.key))) return { ...live, report: page.report };
+  if (!more || page.controls.every(c => keys.has(c.key))) return { ...live, report: page.report };
   const byKey = new Map(live.controls.map(c => [c.key, c]));
   const controls = page.controls.map((c): DeviceControl => {
     const l = byKey.get(c.key);
@@ -95,7 +99,7 @@ const SCREEN_KEYS = ["ui:on", "ui:off"];
 
 // One device: as last known (known, with the page), read when it opens and on Refresh; its changes then arrive as they happen
 // (with its history). While a read takes longer than a second, the dot of its state says so.
-// Its cards: what it does most (its switches, a cover's buttons, a camera's picture, its map); its other controls and
+// Its cards: what it does most (its switches, a cover's or a vacuum's buttons, a camera's picture, its map); its other controls and
 // sensors; diagnostics and history; what it is. Pack arranges them to fit the screen.
 export function DevicePage({ integration, known, alone, deviceId, ready }: { integration: IntegrationSummary; known: Loaded | null; alone: boolean; deviceId: string; ready: boolean }) {
   const { formatRecent } = useDateTime();
@@ -132,7 +136,7 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
     const live = m.devices.find(d => d.id === deviceId), behind = new Map(m.devices.filter(d => d.through?.id === deviceId).map(d => [d.id, behindOf(d)]));
     if (behind.size) setData(x => x && { ...x, behind: [...x.behind.filter(d => !behind.has(d.id)), ...behind.values()].sort((a, b) => a.name.localeCompare(b.name)) });
     if (!live) return;
-    setData(x => x && { ...x, device: x.device ? freshen(x.device, live) : live, readAt: new Date().toISOString() });
+    setData(x => x && { ...x, device: x.device ? freshen(x.device, live, integration.provider === "tuya") : live, readAt: new Date().toISOString() });
     after(true);
   });
   useLive("connected", () => { reload(true); });
@@ -206,7 +210,7 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
     setBusyKey(c.key);
     const ok = await runControl(integration, device, c.key, c.label);
     setBusyKey(null);
-    if (ok) toast.success(`Sent ${c.label}`);
+    if (ok && c !== updateButton(device)) toast.success(`Sent ${c.label}`);   // the bar says how an update goes
     await after(ok);
   }
 
@@ -290,18 +294,18 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
   const camera = !!device.live;
   const player = device.media;
   // What turns it on and off; its other switches (settings) stand with the controls
-  const power = powerSwitchesOf(device);
-  const switches = camera || device.media || device.ac ? [] : device.kind === "cover" || power.length ? power : switchesOf(device);
+  const power = powerSwitchesOf(device), vacuum = device.kind === "vacuum";
+  const switches = camera || device.media || device.ac || vacuum ? [] : device.kind === "cover" || power.length ? power : switchesOf(device);
   const moves = device.controls.filter(c => c.type === "button" && /^(ptz|preset):/.test(c.key));
-  // The controls card: switches, a cover's open / stop / close and position, a light's brightness
-  const coverButtons = device.controls.filter(c => c.type === "button" && /:(open|stop|close)$/.test(c.key));
+  // The controls card: switches, a cover's open / stop / close and position, a vacuum's start / pause / stop / dock, a light's brightness
+  const mainButtons = vacuum ? firstButtons(device) : device.controls.filter(c => c.type === "button" && /:(open|stop|close)$/.test(c.key));
   const mainSliders = player || device.ac ? [] : device.controls.filter((c): c is Extract<DeviceControl, { type: "number" }> =>
     c.type === "number" && /(:position|:slat|:brightness|^percent_control(_\d)?)$/.test(c.key));
   const away = device.kind === "display" && device.online && !device.screen;   // its screen is only on its own API
-  const main = away || switches.length > 0 || coverButtons.length > 0 || mainSliders.length > 0 || camera || !!player || !!device.ac;
+  const main = away || switches.length > 0 || mainButtons.length > 0 || mainSliders.length > 0 || camera || !!player || !!device.ac;
   // A media player's controls are its player card
   const settings = settingsOf(device);
-  const otherControls = device.controls.filter(c => !settings.includes(c) && !switches.includes(c as never) && !coverButtons.includes(c) && !mainSliders.includes(c as never) && !moves.includes(c) && !(device.screen && SCREEN_KEYS.includes(c.key)) && !(player && isMediaKey(c.key)) && !(device.ac && onRemote(c)));
+  const otherControls = device.controls.filter(c => c !== updateButton(device) && !settings.includes(c) && !switches.includes(c as never) && !mainButtons.includes(c) && !mainSliders.includes(c as never) && !moves.includes(c) && !(device.screen && SCREEN_KEYS.includes(c.key)) && !(player && isMediaKey(c.key)) && !(device.ac && onRemote(c)));
   const buttons = otherControls.filter(c => c.type === "button"), tiled = otherControls.filter(c => c.type !== "button");
   const sensors = device.readings.filter(r => r.group !== "diagnostic");
   const diagnostics = device.readings.filter(r => r.group === "diagnostic");
@@ -367,7 +371,7 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
           <dd className="min-w-0 text-right wrap-anywhere"><Link href={deviceHref(integration.number, device.through.id)} className="text-brand hover:underline">{device.through.name}</Link></dd>
         </div>
       )}
-      {device.details.map(d => (
+      {[...(device.model && !device.details.some(d => /^model$/i.test(d.label)) ? [{ label: "Model", value: device.model }] : []), ...device.details].map(d => (
         <div key={d.label} className="flex items-baseline justify-between gap-4 py-2">
           <dt className="shrink-0 text-muted-foreground">{d.label}</dt>
           <dd className="min-w-0 text-right wrap-anywhere">{d.value}</dd>
@@ -433,15 +437,15 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
             ))}
           </div>
         )}
-        {coverButtons.length > 0 && (
-          <div className={cn("grid grid-cols-3 gap-2", switches.length > 0 && "mt-3")}>
-            {coverButtons.map(c => (
-              <Button key={c.key} variant="outline" disabled={disabled || (!!busyKey && busyKey !== c.key)} loading={busyKey === c.key} onClick={() => press(c)}>{c.label}</Button>
+        {mainButtons.length > 0 && (
+          <div className={cn("grid gap-2", mainButtons.length % 2 ? "grid-cols-3" : "grid-cols-2", switches.length > 0 && "mt-3")}>
+            {mainButtons.map(c => (
+              <Button key={c.key} variant="outline" className="px-2 max-sm:h-auto max-sm:py-2" disabled={disabled || (!!busyKey && busyKey !== c.key)} loading={busyKey === c.key} onClick={() => press(c)}><Look c={c} kind={device.kind} /></Button>
             ))}
           </div>
         )}
         {mainSliders.map((c, n) => (
-          <div key={c.key} className={cn((n > 0 || switches.length > 0 || coverButtons.length > 0) && "mt-3")}>
+          <div key={c.key} className={cn((n > 0 || switches.length > 0 || mainButtons.length > 0) && "mt-3")}>
             <NumberControl control={c} disabled={disabled} onCommit={v => setNumber(c, v)} />
           </div>
         ))}
@@ -501,7 +505,7 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
             {device.online ? "Online" : "Offline"}
           </span>
           <span className="text-sm text-muted-foreground">
-            {[device.model, DEVICE_KINDS[device.kind]].filter(Boolean).join(" · ")} · {may("integrations") ? <Link href={`/integrations/${integration.number}`} className="hover:text-foreground hover:underline">{summary.name}</Link> : summary.name} · read {formatRecent(data!.readAt)}{device.via || device.radio ? <> <ViaChip device={device} /></> : null}
+            {DEVICE_KINDS[device.kind]} · {may("integrations") ? <Link href={`/integrations/${integration.number}`} className="hover:text-foreground hover:underline">{summary.name}</Link> : summary.name} · read {formatRecent(data!.readAt)}{device.via || device.radio ? <> <ViaChip device={device} /></> : null}
           </span>
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -519,9 +523,15 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
           disabled={disabled} busyKey={busyKey} flip={flip} choose={choose} press={press} tileOf={tileOf} buttonsOf={buttonsOf} readings={items => <Readings items={items} />} player={mediaPanel}
           settings={{ count: settings.length, list: <Settings all={settings} tileOf={tileOf} /> }} activity={activity}
           info={<>{info}{reports && <section className="mt-5"><h2 className="font-semibold">Everything else it reports</h2><Report report={device.report!} /></section>}</>} />
-      ) : <Pack cards={cards.filter(c => c !== false)} />}
+      ) : <><FirmwareBar device={device} press={press} busyKey={busyKey} className="mb-3" /><Pack cards={cards.filter(c => c !== false)} /></>}
     </div>
   );
+}
+
+// A main button: its icon, where it has one, and its name; on a phone under it, where three stand side by side
+function Look({ c, kind }: { c: DeviceControl; kind: Device["kind"] }) {
+  const { Icon, word } = pressLook(kind, c);
+  return <span className="flex items-center gap-1.5 max-sm:flex-col max-sm:gap-0.5">{Icon && <Icon className="h-4 w-4 shrink-0" />}{word}</span>;
 }
 
 // A card of the device's entities, under its name

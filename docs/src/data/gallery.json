@@ -198,6 +198,16 @@
     "text": "Claude or ChatGPT, with your own plan"
    },
    {
+    "name": "integration-smsto",
+    "title": "SMS.to",
+    "text": "Text messages to any phone"
+   },
+   {
+    "name": "integration-rest",
+    "title": "REST",
+    "text": "Web requests to anything with an API"
+   },
+   {
     "name": "speaker",
     "title": "A speaker in the room",
     "text": "An Echo Dot that talks to Tiberius",

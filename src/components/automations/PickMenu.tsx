@@ -24,7 +24,7 @@ const EDGE = 8, GAP = 4;                           // px to the window's edge, a
 // Every list of a flow's card: from A to Z, with a search, under titles where it has groups. other: a last row for what isn't listed
 export function PickMenu<T extends string | number>({ label, items, value, onChange, placeholder, lastGroup, other, empty = "Nothing here" }: {
   label: string; items: PickItem<T>[]; value: T | undefined; onChange: (v: T) => void; placeholder: string;
-  lastGroup?: string; other?: { label: string; onChoose: (typed: string) => void }; empty?: string;
+  lastGroup?: string; other?: { label: string; typed?: string; onChoose: (typed: string) => void }; empty?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -121,7 +121,7 @@ export function PickMenu<T extends string | number>({ label, items, value, onCha
               ))}
               {!flat.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{typed ? "Nothing matches" : empty}</p>}
             </div>
-            {other && <div className="shrink-0 border-t py-1"><button {...row(flat.length)} role="option" aria-selected={false} className={rowClass(flat.length, false)}><span className="min-w-0 wrap-anywhere">{typed ? `Use “${typed}”` : other.label}</span></button></div>}
+            {other && <div className="shrink-0 border-t py-1"><button {...row(flat.length)} role="option" aria-selected={false} className={rowClass(flat.length, false)}><span className="min-w-0 wrap-anywhere">{typed ? `${other.typed ?? "Use"} “${typed}”` : other.label}</span></button></div>}
           </div>
         </Popover.Content>
       </Popover.Portal>

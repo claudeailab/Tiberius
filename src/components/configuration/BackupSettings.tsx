@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck, Download, FileJson, House, Map, MapPin, MonitorSmartphone, Palette, Upload, Workflow, X } from "lucide-react";
+import { Boxes, CircleAlert, CircleCheck, Download, FileJson, House, Map, MapPin, MonitorSmartphone, Palette, Upload, Workflow, X } from "lucide-react";
 import { SettingsPage } from "@/components/configuration/SettingsPage";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -13,7 +13,7 @@ import { KINDS, KIND_NAMES, type Imported, type Kind, type Preview, type Preview
 import { rowCard } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 
-const ICONS: Record<Kind, React.ElementType> = { zones: MapPin, areas: House, scenes: Palette, flows: Workflow, dashboards: MonitorSmartphone, floorplans: Map };
+const ICONS: Record<Kind, React.ElementType> = { zones: MapPin, areas: House, scenes: Palette, groups: Boxes, flows: Workflow, dashboards: MonitorSmartphone, floorplans: Map };
 type Row = { id: number; name: string } & Partial<Pick<PreviewItem, "there" | "lost">>;
 type Lists = Record<Kind, Row[]>;
 const keyOf = (k: Kind, id: number) => `${k}:${id}`;

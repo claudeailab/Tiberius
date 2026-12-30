@@ -1,5 +1,6 @@
 import { describeError } from "@/lib/errors";
 import { forgetReports, keepReports } from "./coverage";
+import { begin, follow, shownUpdate, updateButton, type Installing } from "./firmware";
 import type { Deviceless, Device, IntegrationDevices, ProviderKey } from "./types";
 
 // The device state hub: one entry per integration with its latest devices. Every read (a page, a Check, a poll) and
@@ -51,13 +52,15 @@ interface HubState {
   watchers: Map<string, Set<number> | "all">;   // who watches what (a page, a wall screen, the flows engine)
   starting: Set<number>;
   numbers: Map<number, number>;                 // the integrations' numbers since one was deleted (lib/numbers.ts)
+  updates: Map<string, Installing>;             // "integration:device": firmware being installed, or just installed
+  following?: ReturnType<typeof setInterval>;
   removed: Set<number>;                         // deleted: a read still under way is ignored
   read?: (id: number) => Promise<IntegrationDevices | null>;
   sourcesFor?: (id: number) => Promise<{ provider: DeviceProvider; sources: [string, PushStart][] } | null>;
 }
 
 const g: HubState = ((globalThis as { __tiberiusHub?: HubState }).__tiberiusHub ??= {
-  started: false, entries: new Map(), listeners: new Set(), watchers: new Map(), starting: new Set(), numbers: new Map(), removed: new Set(),
+  started: false, entries: new Map(), listeners: new Set(), watchers: new Map(), starting: new Set(), numbers: new Map(), updates: new Map(), removed: new Set(),
 });
 
 // Seconds between reads of what has no push: [background, watched]. Local reads are cheap, so 60 s keeps history and
@@ -78,6 +81,7 @@ const POLL: Record<DeviceProvider, [number, number]> = {
   matter: [300, 60],     // every device tells its changes itself
   mqtt: [60, 10],        // only while the broker is away
   unifi: [60, 10],       // its events tell what changes; reading tells who left, and the internet's rates
+  rest: [300, 60],       // only whether somebody is there
   weather: [900, 900],   // the service has new values every 15 minutes
 };
 // Devices that can be gone without a word (a vacuum without power, a new HomePod nobody told about): read now and then
@@ -146,6 +150,38 @@ function withAsked(e: Entry, d: Device): Device {
 
 const withNumber = (r: IntegrationDevices): IntegrationDevices => ({ ...r, integration: { ...r.integration, number: g.numbers.get(r.integration.id) ?? r.integration.number } });
 
+// ── Firmware being installed ──
+
+// The device with how far its installation is. Every state of a device passes here
+function withUpdate(id: number, d: Device): Device {
+  const key = `${id}:${d.id}`, was = g.updates.get(key) ?? null, now = follow(was, d, Date.now());
+  if (!was && !now) return d;
+  if (now) g.updates.set(key, now); else g.updates.delete(key);
+  if (g.updates.size) g.following ??= setInterval(followUpdates, FOLLOW).unref();
+  const { updating: _before, ...rest } = d;
+  void _before;
+  return now ? { ...rest, updating: shownUpdate(now) } : rest;
+}
+
+// While one is under way it is asked how it is, as most devices don't tell; afterwards only the time passes
+const FOLLOW = 10_000;
+function followUpdates() {
+  if (!g.updates.size) { clearInterval(g.following); g.following = undefined; return; }
+  for (const id of new Set([...g.updates.keys()].map(k => Number(k.split(":")[0])))) {
+    const e = g.entries.get(id), mine = [...g.updates.entries()].filter(([k]) => k.startsWith(`${id}:`));
+    if (!e?.result || !mine.length) { for (const [k] of mine) g.updates.delete(k); continue; }
+    if (mine.some(([, u]) => !u.ended)) refresh(id, 0);
+    retell(e);
+  }
+}
+function retell(e: Entry) {
+  const before = e.result;
+  if (!before) return;
+  for (const [k] of g.updates) if (k.startsWith(`${e.id}:`) && !before.devices.some(d => k === `${e.id}:${d.id}`)) g.updates.delete(k);   // removed meanwhile
+  e.result = { ...before, devices: before.devices.map(d => withUpdate(e.id, d)) };
+  emitChange(e.id, before, e.result);
+}
+
 // Every read lands here: what changed goes to the listeners. since: when the read began; a device that told its state
 // itself after that is newer than the read. Returns the integration as it is now, which is what a page should show
 export function publish(result: IntegrationDevices, since: number): IntegrationDevices {
@@ -160,6 +196,7 @@ export function publish(result: IntegrationDevices, since: number): IntegrationD
     const was = new Map(kept.map(d => [d.id, d]));
     result = { ...result, devices: result.devices.map(d => (e.pushed.get(d.id) ?? 0) > since ? was.get(d.id) ?? d : withAsked(e, d)) };
   }
+  if (e) result = { ...result, devices: result.devices.map(d => withUpdate(id, d)) };
   if (!e) {
     if (g.started && !g.starting.has(id)) start(id).catch(() => {});   // read before the hub knew it (just added)
     emitChange(id, null, result);
@@ -179,7 +216,7 @@ export function arrived(integrationId: number, d: Device, since: number): Device
   const e = g.entries.get(integrationId), before = e?.result, was = before?.devices.find(x => x.id === d.id);
   if (!e || !before || !was) return d;   // the first read: publish() brings them together
   if ((e.pushed.get(d.id) ?? 0) > since) return was;
-  const now = withAsked(e, d);
+  const now = withUpdate(integrationId, withAsked(e, d));
   if (JSON.stringify(now) === JSON.stringify(was)) return was;
   e.result = { ...before, devices: before.devices.map(x => x.id === d.id ? now : x) };
   tellListeners({ integrationId, result: e.result, changed: [now], first: false });
@@ -201,7 +238,7 @@ function emitChange(id: number, before: IntegrationDevices | null, result: Integ
 // Fresh devices from a push, merged into the integration's list
 function pushDevices(e: Entry, list: Device[]) {
   if (!e.result || !list.length) return;
-  const fresh = new Map(keepReports(e.id, list).map(d => [d.id, d]));
+  const fresh = new Map(keepReports(e.id, list).map(d => [d.id, withUpdate(e.id, d)]));
   const before = e.result;
   const devicesNow = before.devices.map(d => fresh.get(d.id) ?? d);
   e.result = { ...before, devices: devicesNow };
@@ -244,7 +281,8 @@ async function read(e: Entry) {
 // cloud (or where it is UNTOLD) again later, as it takes a while to know
 export function controlled(integrationId: number, deviceId: string, key: string, value: unknown) {
   const e = g.entries.get(integrationId);
-  const untold = e && UNTOLD[e.provider];
+  const untold = e && UNTOLD[e.provider], device = e?.result?.devices.find(d => d.id === deviceId);
+  if (e && device && updateButton(device)?.key === key) { g.updates.set(`${integrationId}:${deviceId}`, begin(device, Date.now())); retell(e); }
   if (!e || (coveredBy(e, deviceId) && !untold)) return;
   refresh(integrationId, 0);
   if (e.result?.devices.find(d => d.id === deviceId)?.via === "local" && !untold) return;

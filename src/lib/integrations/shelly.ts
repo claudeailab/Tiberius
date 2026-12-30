@@ -419,7 +419,10 @@ export function describe(s: Status, power?: number, energy?: number, { names = {
     diag("rssi", "Wi-Fi signal", unit(obj("wifi")?.rssi, "dBm", 0));
     diag("cloud", "Cloud", typeof obj("cloud")?.connected === "boolean" ? (obj("cloud")!.connected ? "Connected" : "Not connected") : undefined, true);
     const updates = sys?.available_updates as { stable?: { version?: string } } | undefined;
-    if (updates) diag("firmware", "Firmware", updates.stable?.version ? `Update available: ${updates.stable.version}` : "Up to date", true);
+    // A device installing it says how far it is (its own connection: ota_progress)
+    const ota = obj("_ota") as { progress?: number } | undefined;
+    if (ota) readings.push({ key: "firmware", label: "Firmware", value: "Updating…", progress: ota.progress, group: "diagnostic", track: true });
+    else if (updates) diag("firmware", "Firmware", updates.stable?.version ? `Update available: ${updates.stable.version}` : "Up to date", true);
     diag("restart_required", "Restart required", yesNo(sys?.restart_required), true);
     diag("uptime", "Uptime", num(sys?.uptime) === undefined ? undefined : duration(num(sys?.uptime)!));
     if (version) details.push({ label: "Firmware", value: version });
@@ -519,7 +522,7 @@ async function localStatus(d: ShellyLink): Promise<Status | null> {
 const generation = (d: ShellyLink) => shellyModel(d.code)?.match(/\bGen\d$/)?.[0].replace("Gen", "Gen ") ?? d.gen!.replace(/^GBLE$/, "BLU").replace(/^G(?=\d)/, "Gen ");
 
 // Left out of a device's report: ids, clocks, and per-minute history
-const NOISE = /^_dev_info|(^|\.)(id|by_minute|minute_ts|unixtime|time|timestamp|last_sync_ts|counters|_updated|last_updated?_ts|serial|cfg_changed_cnt|cfg_rev|kvs_rev|schedule_rev|webhook_rev)(\.|$)|media_meta\.(position|thumb)$/;
+const NOISE = /^_dev_info|^_ota|(^|\.)(id|by_minute|minute_ts|unixtime|time|timestamp|last_sync_ts|counters|_updated|last_updated?_ts|serial|cfg_changed_cnt|cfg_rev|kvs_rev|schedule_rev|webhook_rev)(\.|$)|media_meta\.(position|thumb)$/;
 
 // Which Shelly passes on what a Bluetooth device says, by the device's id or address
 const heardBy = shared("shelly heard by", () => new Map<string, { id: string; name: string }>());
@@ -764,6 +767,13 @@ export function watchShelly(i: Integration, emit: PushEmit) {
           } else if (m.method === "NotifyEvent") {
             const events = Array.isArray(m.params?.events) ? m.params.events as { component?: unknown; event?: unknown; idx?: unknown; data?: unknown }[] : [];
             for (const e of events) nearby(link, e);
+            const ota = events.findLast(e => /^ota_/.test(String(e.event))) as { event: string; progress_percent?: unknown } | undefined;
+            if (ota && entry.status) {
+              const { _ota: _was, ...rest } = entry.status;
+              void _was;
+              entry.status = ota.event === "ota_error" ? rest as Status : { ...rest, _ota: { progress: typeof ota.progress_percent === "number" ? ota.progress_percent : undefined } } as Status;
+              show();
+            }
             if (events.some(e => ADDED_EVENT.test(String(e.event)))) look(true);
             if (!isDisplay(link.code)) { for (const e of events) pressed(link, e, show); return; }
             // A display's side buttons, and its screen's settings changed on the display itself

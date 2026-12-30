@@ -3,7 +3,7 @@ import { z } from "zod";
 import { reloadFlowsSurely } from "@/lib/automations/engine";
 import { describeError } from "@/lib/errors";
 import { db } from "@/lib/db";
-import { areas, dashboard_images, dashboards, device_areas, floorplans, flows, people_zones, scenes, users, zones } from "@/lib/db/schema";
+import { areas, dashboard_images, dashboards, device_areas, device_groups, floorplans, flows, people_zones, scenes, users, zones } from "@/lib/db/schema";
 import { IMAGE_MAX, imageType, newToken, stored } from "@/lib/dashboards/store";
 import { loadAllDevices } from "@/lib/integrations";
 import { providerInfo, type IntegrationDevices } from "@/lib/integrations/types";
@@ -11,7 +11,7 @@ import { planImagesOf, planVersion } from "@/lib/floorplan/store";
 import { EMPTY_PLAN, floorplan, planImages } from "@/lib/floorplan/types";
 import { dashboardChanged, floorplanChanged } from "@/lib/live";
 import { learnZone, peopleChanged } from "@/lib/location/people";
-import { everything, signInName } from "./export";
+import { everything, inIntegrations, signInName } from "./export";
 import { ITEMS, KINDS, REWRITE, VERSION, fileSchema, type Imported, type Item, type Kind, type Preview, type PreviewItem, type Taken, type To, type Uses } from "./file";
 
 type Items = { [K in Kind]: Item[K][] };
@@ -35,10 +35,10 @@ export function readFile(raw: unknown): FileRead | string {
 const NOWHERE = 2_000_000_000;
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-interface World { groups: IntegrationDevices[]; here: Items; people: { id: number; name: string }[] }
+interface World { groups: IntegrationDevices[]; here: Items; people: { id: number; name: string }[]; inside: Awaited<ReturnType<typeof inIntegrations>> }
 async function world(): Promise<World> {
-  const [groups, here, all] = await Promise.all([loadAllDevices(), everything(), db.select().from(users)]);
-  return { groups, here, people: all.map(u => ({ id: u.id, name: signInName(u) })) };
+  const [groups, here, all, inside] = await Promise.all([loadAllDevices(), everything(), db.select().from(users), inIntegrations()]);
+  return { groups, here, inside, people: all.map(u => ({ id: u.id, name: signInName(u) })) };
 }
 
 // Each of the file's integrations with the one here: by its name, by the devices it has, or the only one of its kind
@@ -78,12 +78,20 @@ function resolver(file: FileRead, w: World, pairs: ReturnType<typeof matchItems>
   const nameOf = (list: { id: number; name: string }[], id: number) => list.find(x => x.id === id)?.name;
   const missing = (what: string) => { lost.add(what); return NOWHERE; };
   const integration = (id: number) => matched.get(id)?.integration.id ?? missing(nameOf(file.uses.integrations, id) ?? "an integration");
-  const item = (k: "zones" | "areas" | "scenes" | "flows" | "floorplans", word: string) => (id: number) => {
+  const item = (k: "zones" | "areas" | "scenes" | "groups" | "flows" | "floorplans", word: string) => (id: number) => {
     const name = nameOf(file.uses[k], id);
     return ids[k].get(id) ?? pairs[k].get(id) ?? (name === undefined ? undefined : (w.here[k] as { id: number; name: string }[]).find(x => same(x.name, name))?.id) ?? missing(name ? `${word} ${name}` : `${word === "area" ? "an" : "a"} ${word}`);
   };
+  // By the same id, else by its name
+  const inside = (list: { id: string; name: string }[], id: string, name: string | undefined, word: string) => {
+    const x = list.find(y => y.id === id) ?? list.find(y => name !== undefined && same(y.name, name));
+    if (!x) missing(name ?? word);
+    return x?.id ?? id;
+  };
   return {
     integration,
+    request: (service, id) => inside(w.inside.requests.filter(r => r.integration === matched.get(service)?.integration.id), id, file.uses.requests.find(r => r.integration === service && r.id === id)?.name, "a web request"),
+    phone: id => inside(w.inside.phones, id, file.uses.phones.find(p => p.id === id)?.name, "who gets a text message"),
     device: (integrationId, deviceId) => {
       const g = matched.get(integrationId), name = file.uses.devices.find(d => d.integration === integrationId && d.id === deviceId)?.name;
       if (!g) { lost.add(name ?? nameOf(file.uses.integrations, integrationId) ?? "a device"); return { integrationId: NOWHERE, deviceId }; }
@@ -96,7 +104,7 @@ function resolver(file: FileRead, w: World, pairs: ReturnType<typeof matchItems>
       return own;
     },
     person: id => { const name = nameOf(file.uses.people, id); return w.people.find(p => name !== undefined && same(p.name, name))?.id ?? missing(name ?? "a person"); },
-    zone: item("zones", "zone"), area: item("areas", "area"), scene: item("scenes", "scene"), flow: item("flows", "flow"), plan: item("floorplans", "floorplan"),
+    zone: item("zones", "zone"), area: item("areas", "area"), scene: item("scenes", "scene"), group: item("groups", "group"), flow: item("flows", "flow"), plan: item("floorplans", "floorplan"),
     image: () => undefined,
   };
 }
@@ -141,6 +149,7 @@ export async function importFile(file: FileRead, take: Taken): Promise<Imported>
       ids.areas.set(a.id, own ?? (await tx.insert(areas).values(row))[0].insertId);
     }
     for (const s of items.scenes) ids.scenes.set(s.id, was("scenes", s.id) ?? (await tx.insert(scenes).values({ name: s.name, icon: s.icon, actions: "[]", updatedAt: now() }))[0].insertId);
+    for (const g of items.groups) ids.groups.set(g.id, was("groups", g.id) ?? (await tx.insert(device_groups).values({ name: g.name, members: "[]" }))[0].insertId);
     // Flows can start one another: each has its number before any is written
     for (const f of items.flows) ids.flows.set(f.id, was("flows", f.id) ?? (await tx.insert(flows).values({ name: f.name, enabled: false, graph: JSON.stringify({ cards: [], wires: [] }), updatedAt: now() }))[0].insertId);
 
@@ -160,6 +169,10 @@ export async function importFile(file: FileRead, take: Taken): Promise<Imported>
     for (const s of items.scenes) {
       const { name, icon, actions } = rewrite("scenes", s, to);
       await tx.update(scenes).set({ name, icon, actions: JSON.stringify(actions), updatedAt: now() }).where(eq(scenes.id, ids.scenes.get(s.id)!));
+    }
+    for (const g of items.groups) {
+      const { name, members } = rewrite("groups", g, to);
+      await tx.update(device_groups).set({ name, members: JSON.stringify(members) }).where(eq(device_groups.id, ids.groups.get(g.id)!));
     }
     for (const f of items.flows) {
       lost.clear();

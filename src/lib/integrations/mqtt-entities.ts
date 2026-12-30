@@ -321,9 +321,9 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       const text = read(c.state_topic, c.value_template), s = json(text), installed = str(s.installed_version) ?? (Object.keys(s).length ? undefined : text), latest = read(c.latest_version_topic, c.latest_version_template) ?? str(s.latest_version);
       if (!installed && !latest) return none(c.state_topic);
       const more = !!latest && latest !== installed, busy = s.in_progress === true || num(s.update_percentage) !== undefined;
-      say(key("update"), label("Firmware"), busy ? "Updating…" : more ? `Update available: ${latest}` : "Up to date", { group: "diagnostic", track: true });
+      say(key("update"), label("Firmware"), busy ? "Updating…" : more ? `Update available: ${latest}` : "Up to date", { group: "diagnostic", track: true, ...(busy ? { progress: num(s.update_percentage) } : {}) });
       if (installed) say(key("version"), `${label("Firmware")} version`, installed, { group: "diagnostic" });
-      for (const [what, v] of [["progress", num(s.update_percentage) === undefined ? undefined : `${num(s.update_percentage)} %`], ["title", str(s.title) ?? str(c.title)], ["notes", str(s.release_summary) ?? str(c.release_summary)], ["address", str(s.release_url) ?? str(c.release_url)]] as const) if (v) b.more.push({ label: `${label("Firmware")}: ${what}`, value: v.slice(0, 200) });
+      for (const [what, v] of [["title", str(s.title) ?? str(c.title)], ["notes", str(s.release_summary) ?? str(c.release_summary)], ["address", str(s.release_url) ?? str(c.release_url)]] as const) if (v) b.more.push({ label: `${label("Firmware")}: ${what}`, value: v.slice(0, 200) });
       if (more && !busy && c.command_topic && c.payload_install) button(`sys:${key("update")}`, "Update firmware", () => out(c.command_topic, str(c.payload_install)!));
       return;
     }

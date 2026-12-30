@@ -244,7 +244,7 @@ export function networkDevice(raw: Json, s: UnifiState): Device {
   else if (d.has_temperature === true && num(d.general_temperature)) diag("temperature", "Device temperature", `${num(d.general_temperature)} °C`);
   if (num(d.total_max_power)) diag("poe_budget", "PoE power available", `${num(d.total_max_power)} W`);
   if (num(d.uptime)) diag("uptime", "Uptime", duration(num(d.uptime)!));
-  if (state) diag("firmware", "Firmware", d.upgradable === true ? `Update available${str(d.upgrade_to_firmware) ? `: ${d.upgrade_to_firmware}` : ""}` : "Up to date", true);
+  if (state) diag("firmware", "Firmware", state === 4 ? "Updating…" : d.upgradable === true ? `Update available${str(d.upgrade_to_firmware) ? `: ${d.upgrade_to_firmware}` : ""}` : "Up to date", true);
 
   // An access point's radios. Its settings and its state are two lists
   const radioSettings = new Map(rows(raw.radio_table).map(r => [String(r.name ?? r.radio), r]));

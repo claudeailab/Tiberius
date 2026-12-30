@@ -1,6 +1,8 @@
 // What the voice assistant is told about the home, and what it may do in it
 import { buildScene, sceneDevices, type SceneDevices } from "@/lib/automations/scene-build";
-import type { FlowGraph, Part } from "@/lib/automations/flow-types";
+import { deviceValues, type FlowGraph, type Part } from "@/lib/automations/flow-types";
+import { expandGroup } from "@/lib/automations/device-groups";
+import { listDeviceGroups } from "@/lib/automations/device-groups-store";
 import { areaSends, groupSends, type GroupDo } from "@/lib/automations/group";
 import { getFlow, listFlows } from "@/lib/automations/flows";
 import { testFlow } from "@/lib/automations/engine";
@@ -124,8 +126,9 @@ const asks = (h: HomeNow, a: Pick<SceneAction, "integrationId" | "deviceId" | "d
 const sceneAsks = async (h: HomeNow, id: number) => (await getScene(id))?.actions.some(a => asks(h, a)) ?? false;
 // Whether a flow would do such a thing by itself
 export async function flowAsks(h: HomeNow, cards: FlowGraph["cards"], depth = 0): Promise<boolean> {
+  const groups = cards.some(c => c.params.group !== undefined) ? await listDeviceGroups() : [];
   for (const { type, params } of cards) {
-    const p = params as { device?: string; devices?: string[]; parts?: Part[]; do?: string; area?: number; what?: string; on?: boolean; key?: string; scene?: number; flow?: number };
+    const p = expandGroup(params, groups, ref => { const d = h.devices.get(ref)?.device; return d && { kind: d.kind, values: deviceValues(d) }; }) as { device?: string; devices?: string[]; parts?: Part[]; do?: string; area?: number; what?: string; on?: boolean; key?: string; scene?: number; flow?: number };
     if (type === "device_set") {
       const d = h.devices.get(p.device ?? "")?.device;
       if (d && letsIn(d, d.controls.find(c => c.key === p.key)?.label ?? "")) return true;

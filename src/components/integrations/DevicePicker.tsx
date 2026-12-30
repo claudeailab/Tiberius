@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { CATEGORIES, kindIcon } from "@/components/integrations/DeviceCard";
 import type { DeviceItem } from "@/components/integrations/device-ui";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
@@ -17,15 +18,17 @@ const NARROW = 9, COLUMN = 11, FEW = 30;   // rem: a column on a phone and elsew
 const keyOf = (x: DeviceItem) => deviceKey(x.integration.id, x.device.id);
 
 // Which devices are in something (an area, a scene): every device under what it is, pressed to put it in or take it out.
-// Nothing moves: a search only dims the rest (on a phone, where they wouldn't fit beside each other, it hides them)
-export function DevicePicker({ title, description, items, chosen, summary, note, onFlip, onClose, children }: {
-  title: string; description: string; items: DeviceItem[] | null; chosen: Set<string>; summary: string;
-  note?: (key: string) => string | undefined; onFlip: (item: DeviceItem, on: boolean) => void; onClose: () => void; children: React.ReactNode;
+// Nothing moves: a search only dims the rest (on a phone, where they wouldn't fit beside each other, it hides them).
+// top: a field above the search. more: hundreds that only a search shows, and those chosen. onAll: a section has a button for all of it
+export function DevicePicker({ title, description, items, more, top, chosen, summary, note, onFlip, onAll, onClose, children }: {
+  title: string; description: string; items: DeviceItem[] | null; more?: DeviceItem[]; top?: React.ReactNode; chosen: Set<string>; summary: string;
+  note?: (key: string) => string | undefined; onFlip: (item: DeviceItem, on: boolean) => void; onAll?: (items: DeviceItem[], on: boolean) => void; onClose: () => void; children: React.ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [columns, setColumns] = useState(1);
   const [box, setBox] = useState<HTMLDivElement | null>(null);   // there once the dialog is
-  const all = items ?? [], found = searchDevices(all, query, x => x.device.name, x => `${x.device.model ?? ""} ${DEVICE_KINDS[x.device.kind]} ${x.integration.name}`);
+  const search = (list: DeviceItem[]) => searchDevices(list, query, x => x.device.name, x => `${x.device.model ?? ""} ${DEVICE_KINDS[x.device.kind]} ${x.integration.name}`);
+  const hits = more && query.trim() ? search(more) : null, all = [...items ?? [], ...(more ?? []).filter(x => hits?.has(x) || chosen.has(keyOf(x)))], found = search(all);
   const few = columns < 3, shown = few ? all.filter(x => found.has(x)) : all;
   const groups = CATEGORIES.map(c => ({
     ...c, items: shown.filter(x => c.kinds.includes(isLight(x.device) ? "light" : x.device.kind)).sort((a, b) => a.device.name.localeCompare(b.device.name, undefined, { numeric: true })),
@@ -50,6 +53,7 @@ export function DevicePicker({ title, description, items, chosen, summary, note,
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {top}
         <label className="relative block">
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search devices" className="pl-8" aria-label="Search devices" />
@@ -63,8 +67,9 @@ export function DevicePicker({ title, description, items, chosen, summary, note,
                   <section key={g.title} aria-label={g.title} className="flex p-1" style={{ gridColumn: `${p.at + 1} / span ${p.span}`, gridRow: `${p.top + 1} / span ${p.tall}` }}>
                     <div className="min-w-0 flex-1 rounded-xl bg-foreground/5 p-1.5">
                       <h3 className="flex min-h-8 items-center gap-2 px-2 text-sm font-semibold">
-                        <Icon aria-hidden className="h-4 w-4 shrink-0 text-brand" /><span className="min-w-0 flex-1 wrap-break-word">{g.title}</span>
+                        <Icon aria-hidden className={cn("h-4 w-4 shrink-0 text-brand", onAll && "max-md:hidden")} /><span className="min-w-0 flex-1 wrap-break-word">{g.title}</span>
                         {on > 0 && <span className="text-brand tabular-nums">{on}</span>}
+                        {onAll && g.items.length > 1 && <Button variant="ghost" size="sm" className="-mr-1.5 h-7 px-2 text-xs max-md:h-9" onClick={() => onAll(g.items, on < g.items.length)} aria-label={`${on < g.items.length ? "All" : "None"} of ${g.title}`}>{on < g.items.length ? "All" : "None"}</Button>}
                       </h3>
                       <ul className="grid gap-x-1.5" style={{ gridTemplateColumns: `repeat(${p.span}, minmax(0, 1fr))` }}>
                         {g.items.map(x => {

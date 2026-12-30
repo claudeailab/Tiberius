@@ -35,7 +35,7 @@ function Choice({ label, value, onChange, options }: { label: string; value: str
   const chosen = options.find(o => o.value === value);   // "Alice - Clear, Engaging Educator" is only Alice once chosen
   return (
     <Select disabled={!edit} value={value || NONE} onValueChange={v => onChange(v === NONE ? "" : v)}>
-      <SelectTrigger className="min-w-0 flex-1 sm:w-auto" aria-label={label}><SelectValue>{chosen?.label.split(" - ")[0]}</SelectValue></SelectTrigger>
+      <SelectTrigger className="min-w-0 flex-1 whitespace-nowrap sm:w-auto" aria-label={label}><SelectValue>{chosen?.label.split(" - ")[0]}</SelectValue></SelectTrigger>
       <SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value || NONE}>{o.label}</SelectItem>)}</SelectContent>
     </Select>
   );

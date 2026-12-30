@@ -1,4 +1,5 @@
 import type { FlowSummary } from "@/lib/automations/flow-types";
+import { firmwareOf, updateWords } from "@/lib/integrations/firmware";
 import { attentionOf, faultReading, isNetworkClient, trackedOf } from "@/lib/integrations/state";
 import type { Device, Reading } from "@/lib/integrations/types";
 import { deviceHref } from "@/lib/integrations/href";
@@ -22,36 +23,45 @@ const KINDS = {
 } satisfies Record<string, { area: Area; lasts: number }>;
 export type FactKind = keyof typeof KINDS;
 export const areaOf = (f: Fact): Area => KINDS[f.kind].area;
-export const lastsOf = (f: Fact): number => KINDS[f.kind].lasts;
+export const lastsOf = (f: Fact): number => f.lasts ?? KINDS[f.kind].lasts;
+// What runs on a battery sleeps, and a sleeping one that isn't reached for hours is everyday; it says something at least once a
+// day (Zigbee2MQTT's own rule is 25 hours too)
+const SLEEPS = 25 * 60 * MINUTE;
+const onBattery = (d: Device) => d.kind === "sensor" || d.kind === "remote" ? [...d.readings, ...d.details].some(r => /^battery\b/i.test(r.label)) : false;
 
 // key: "kind|what|which", the same for as long as it is so. name: for one message about several
-export interface Fact { key: string; kind: FactKind; name: string; title: string; body: string; href: string; need: Section }
+export interface Fact { key: string; kind: FactKind; name: string; title: string; body: string; href: string; need: Section; lasts?: number }
 const OF_DEVICES = new Set(["danger", "fault", "offline", "firmware"]);
 
 // A leak, smoke, gas, a device forced open. A door or motion is everyday: a flow tells about those
 const DANGER = /leak|water|flood|smoke|gas\b|carbon|monoxide|tamper|alarm/i;
 const isDanger = (r: Reading) => DANGER.test(`${r.key} ${r.label}`) && attentionOf(r) === true && !/^on$/i.test(r.value);
 
-// "Update available: 1.2" of a device, "0.15.1 available" of a service, "Available" of a Zigbee device's Update
-const NEWER = /^update available(?:: (.+))?$|^(?:(.+) )?available$/i;
-function updateOf(d: Device): { key: string; label: string; version?: string } | null {
-  for (const r of d.readings) {
-    const m = /firmware|update/i.test(`${r.key} ${r.label}`) && NEWER.exec(r.value);
-    if (m) return { key: r.key, label: r.label, version: m[1] ?? m[2] };
-  }
-  return null;
+// New firmware, and the same one while it is installed and shortly after: what the row says follows it to its end
+function updateOf(d: Device): { which: string; body: string } | null {
+  if (d.updating) { const { title, text } = updateWords(d.updating); return { which: d.updating.which, body: `${title}. ${text}` }; }
+  const f = firmwareOf(d);
+  return f?.state === "newer" ? { which: `${f.key} ${f.version ?? ""}`.trim(), body: f.version ? `${f.label} ${f.version} is available` : `New ${f.label.toLowerCase()} is available` } : null;
+}
+
+// What a fact is about, from its key
+export function aboutOf(key: string): { kind: FactKind; id: number; device?: string } {
+  const [kind, what] = key.split("|"), at = what.indexOf(":");
+  return { kind: kind as FactKind, id: parseInt(what) || 0, ...(at > 0 && OF_DEVICES.has(kind) && { device: what.slice(at + 1) }) };
 }
 
 export function deviceFacts(integration: { id: number; number: number }, devices: Device[]): Fact[] {
   return devices.flatMap(d => {
     if (isNetworkClient(d)) return [];   // phones and computers come and go
     const of = (kind: FactKind, which: string, title: string, body: string): Fact => ({ key: `${kind}|${integration.id}:${d.id}|${which}`, kind, name: d.name, title, body, href: deviceHref(integration.number, d.id), need: "devices" });
-    if (!d.online) return [of("offline", "", `${d.name} is offline`, "It hasn't answered for 10 minutes")];
-    const fault = faultReading(d), update = updateOf(d);
+    const update = updateOf(d), firmware = update ? [of("firmware", update.which, d.name, update.body)] : [];
+    if (!d.online && d.updating) return firmware;   // it restarts
+    if (!d.online) return onBattery(d) ? [{ ...of("offline", "", `Nothing heard from ${d.name}`, "Not once in a day. Its battery may be empty, or it is out of reach"), lasts: SLEEPS }] : [of("offline", "", `${d.name} is offline`, "It doesn't answer. It may have no power, or no connection")];
+    const fault = faultReading(d);
     return [
       ...trackedOf(d).filter(isDanger).map(r => of("danger", r.key, `${d.name}: ${r.label}`, r.value)),
       ...fault ? [of("fault", fault.key, d.name, `${fault.label}: ${fault.value}`)] : [],
-      ...update ? [of("firmware", `${update.key} ${update.version ?? ""}`.trim(), d.name, update.version ? `${update.label} ${update.version} is available` : `New ${update.label.toLowerCase()} is available`)] : [],
+      ...firmware,
     ];
   });
 }

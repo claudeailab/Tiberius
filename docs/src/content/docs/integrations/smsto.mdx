@@ -1,0 +1,65 @@
+---
+title: SMS.to (text messages)
+description: Tiberius sends text messages (SMS) to any phone.
+---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Settings from '../../../components/Settings.astro';
+import Example from '../../../components/Example.astro';
+import Shot from '../../../components/Shot.astro';
+
+A text message reaches any phone, also one without the Tiberius app or without internet. [SMS.to](https://sms.to) sends it and charges for each message. For notifications in the iPhone app, which are free, see [Notifications](../../guides/notifications/).
+
+You need an SMS.to account with credit.
+
+## Get the key
+
+<Steps>
+
+1. Sign in to [SMS.to](https://sms.to/app) and [add credit](https://sms.to/app#/add-funds).
+2. Open [API keys](https://sms.to/app#/api/client), create a key and copy it. If you limit it to some internet addresses, your home's must be one of them.
+
+</Steps>
+
+## Add it
+
+<Tabs syncKey="way">
+<TabItem label="In Tiberius">
+
+<Steps>
+
+1. Open **Management → Integrations** and press **Add Integration**.
+2. Choose **SMS.to** and paste the key.
+3. **Sender** is who the message is from: up to 11 letters and digits, or a number. Leave it empty to use your account's. Some countries accept only a registered sender.
+4. Press **Add**. The page shows the credit you have left.
+
+</Steps>
+
+</TabItem>
+<TabItem label="In Docker">
+
+Add to `.env`:
+
+<Example of="smsto" />
+
+<Settings of="smsto" />
+
+Then run `docker compose up -d`.
+
+</TabItem>
+</Tabs>
+
+## Send a message
+
+<Shot name="integration-smsto" alt="The page of SMS.to: a message to write, the people and the last messages" />
+
+Under **People**, press **Add Person** and save a name with a mobile number, with `+` and the country code. Then:
+
+- **On its page:** choose who gets it, or write another number, write the message and press **Send**. **Last messages** shows how far each one is.
+- **In a flow:** use the card [Send a text message](../../guides/flows/#other-systems).
+- **By asking**, with Claude or ChatGPT connected: "text Alex that dinner is ready". For a number that isn't one of your people, it asks you first.
+
+## What it costs
+
+A message has 160 characters, or 70 with Greek, Cyrillic or other letters, or an emoji. A longer one is paid as several. Under the message you see how many it is.
+
+<p class="checked">Checked December 2026: <a href="https://developers.sms.to/">SMS.to: API</a>, <a href="https://support.sms.to/support/solutions/articles/43000786757">SMS.to: when a key isn't accepted</a>, <a href="https://sms.to/blog/how-to-integrate-an-sms-api-5-easy-steps-guide/">SMS.to: registered senders</a></p>

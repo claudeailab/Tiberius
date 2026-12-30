@@ -1,7 +1,10 @@
 // Shared by the server and the pages (no Node imports): a flow is cards on a canvas joined by wires.
 // When cards start it, And cards check something (a Yes and a No output), Then cards do something and pass on when done.
 import { MAX_VALUE, optionLabel } from "@/lib/integrations/media";
+import { VERBS } from "@/lib/integrations/rest-types";
+import { SMS_LONGEST, smsTo } from "@/lib/integrations/sms-types";
 import type { SpeakerSet } from "@/lib/integrations/types";
+import type { DeviceGroup } from "./device-groups";
 import { z } from "zod";
 import { isNetworkClient, powerSwitchesOf } from "@/lib/integrations/state";
 import type { Device, DeviceKind } from "@/lib/integrations/types";
@@ -13,7 +16,7 @@ export type CardKind = "when" | "and" | "then";
 export const CARD_TYPES = {
   // When
   device_changes: { kind: "when", label: "A device changes", hint: "Turns on, crosses a number, goes offline", words: "sensor motion door button state trigger event stays for" },
-  group_changes: { kind: "when", label: "A group changes", hint: "Any window opens, the last light goes off", words: "several many any all every none last lights doors windows sensors" },
+  group_changes: { kind: "when", label: "A group changes", hint: "One of them changes, or the last one does", words: "several many any all every none last devices lights doors windows sensors speakers plugs" },
   time: { kind: "when", label: "At a time", hint: "Every day, or on chosen days", words: "clock schedule daily inject cron" },
   interval: { kind: "when", label: "Every few minutes", hint: "Repeats while the flow is on", words: "repeat inject cron hourly" },
   sun: { kind: "when", label: "Sunrise or sunset", hint: "Or some minutes before or after", words: "dawn dusk evening morning" },
@@ -26,7 +29,7 @@ export const CARD_TYPES = {
   mqtt_message: { kind: "when", label: "An MQTT message arrives", hint: "On a topic of your broker", words: "mqtt in" },
   // And
   device_is: { kind: "and", label: "A device is", hint: "On, open, above or below a number", words: "sensor state switch current" },
-  group_is: { kind: "and", label: "A group is", hint: "Any light is on, all doors are closed", words: "several many any all every none lights doors windows left on open" },
+  group_is: { kind: "and", label: "A group is", hint: "Any of them is on, all are closed", words: "several many any all every none devices lights doors windows speakers plugs left on open" },
   choose: { kind: "and", label: "Choose by value", hint: "A way of its own for each value", words: "switch case branch router otherwise" },
   time_between: { kind: "and", label: "The time is between", hint: "Two times of day (across midnight too)", words: "clock range night" },
   days: { kind: "and", label: "Today is", hint: "Chosen days of the week", words: "weekday weekend" },
@@ -36,7 +39,7 @@ export const CARD_TYPES = {
   limit: { kind: "and", label: "Not too often", hint: "Only so many times an hour or a day", words: "limit rate once throttle delay filter rbe" },
   // Then
   device_set: { kind: "then", label: "Control a device", hint: "Turn on or off, set, choose, press", words: "light switch action call service" },
-  group_set: { kind: "then", label: "Control a group", hint: "Several devices in one card", words: "several many all lights plugs blinds curtains switches open close volume temperature" },
+  group_set: { kind: "then", label: "Control a group", hint: "Your own group of devices, all at once", words: "several many all devices speakers lights plugs blinds curtains switches open close volume temperature" },
   area_power: { kind: "then", label: "Turn an area on or off", hint: "A room, or all the lights of the home", words: "room lights whole house everywhere" },
   scene: { kind: "then", label: "Set a scene", hint: "Every device in the scene at once", words: "" },
   delay: { kind: "then", label: "Wait", hint: "A set or a random time", words: "delay pause timer trigger random" },
@@ -49,7 +52,8 @@ export const CARD_TYPES = {
   flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one", words: "enable disable" },
   notify: { kind: "then", label: "Send a notification", hint: "To everyone, or to who you choose", words: "message push alert" },
   ai_notify: { kind: "then", label: "AI writes a notification", hint: "New words each time. Needs Anthropic or OpenAI", words: "claude chatgpt message push" },
-  web_request: { kind: "then", label: "Send a web request", hint: "To another system's address", words: "http request webhook url api get post" },
+  sms: { kind: "then", label: "Send a text message", hint: "An SMS to any phone. Needs SMS.to", words: "sms text message phone number send" },
+  web_request: { kind: "then", label: "Send a web request", hint: "To a REST service, or any address", words: "http https rest request webhook url api get post put" },
   mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker", words: "mqtt out publish" },
 } as const satisfies Record<string, { kind: CardKind; label: string; hint: string; words: string }>;
 export type CardType = keyof typeof CARD_TYPES;
@@ -77,13 +81,15 @@ const until = { limit, again };
 const other = z.object({ device: deviceRef.optional(), key: key.optional(), variable: variable.optional(), plus: z.number().finite().optional() })
   .refine(o => o.variable ? !o.device : o.device && o.key, "a device and its key, or a variable").optional();
 export type Other = NonNullable<z.infer<typeof other>>;
-// Several devices looked at together: parts, one value of each, or the lights of an area (0: the whole home), also those added later
+// Several devices together: a group (device-groups.ts), and what of its devices is meant (of). Flows from before there were groups have
+// them written on the card: parts, one value of each, or the lights of an area (0: the whole home)
+const ofGroup = { group: z.number().int().positive().optional(), of: z.string().max(300).optional() };
 const part = z.object({ device: deviceRef, key });
 export type Part = z.infer<typeof part>;
 const parts = z.array(part).min(1).max(200).optional();
-const group = { name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), op: z.enum(COMPARE), value: text.optional() };
-const oneGroup = (p: { parts?: unknown; lights?: number }) => !p.parts !== (p.lights === undefined);
-const ONE_GROUP = "parts, or lights: one of the two";
+const group = { ...ofGroup, name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), op: z.enum(COMPARE), value: text.optional() };
+const oneGroup = (p: { group?: number; of?: string; parts?: unknown; lights?: number }) => [p.group && p.of, p.parts, p.lights !== undefined].filter(Boolean).length === 1;
+const ONE_GROUP = "group, and of: what of its devices";
 // What stands for {name} in a text: a device's value or a variable, as it is when the card runs
 const to = z.array(z.string().regex(/^(user|phone):\d{1,10}$/)).max(100).optional();   // who gets a notification (push.ts flowPhones); none: everyone
 const values = z.array(z.object({ name: z.string().min(1).max(200), device: deviceRef.optional(), key: key.optional(), variable: variable.optional() })
@@ -114,9 +120,9 @@ export const PARAMS = {
   variable_is: z.object({ name: variable, op: z.enum(COMPARE), value: text.optional(), other }),
   limit: z.object({ times: z.number().int().min(1).max(100), seconds: z.union([z.literal(0), lasts(WEEK)]) }),   // seconds 0: a calendar day
   device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other }),
-  // devices: whole ones. parts: single switches of a device that has several, and what "set" gives a value. toggle: off when one of them is on. level: brightness, with on
-  group_set: z.object({ name: z.string().trim().max(100), devices: z.array(deviceRef).max(200).optional(), parts, do: z.enum(["on", "off", "toggle", "open", "close", "set"]), level: z.number().int().min(1).max(100).optional(), value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other })
-    .refine(p => p.devices?.length || p.parts, "devices or parts: at least one"),
+  // Without a group: devices, whole ones; parts, single switches of a device that has several, and what "set" gives a value. toggle: off when one of them is on. level: brightness, with on
+  group_set: z.object({ ...ofGroup, name: z.string().trim().max(100).optional(), devices: z.array(deviceRef).max(200).optional(), parts, do: z.enum(["on", "off", "toggle", "open", "close", "set"]), level: z.number().int().min(1).max(100).optional(), value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other })
+    .refine(p => p.group ? p.do !== "set" || !!p.of : p.devices?.length || p.parts, "group, and for do \"set\" also of: what is set"),
   area_power: z.object({ area: z.number().int().nonnegative(), what: z.enum(["lights", "switches", "all"]), on: z.union([z.boolean(), z.literal("toggle")]), level: z.number().int().min(1).max(100).optional() })
     .refine(p => p.area || p.what === "lights", "area 0, the whole home, is for its lights only: its plugs may be a fridge or the internet"),
   scene: z.object({ scene: z.number().int().positive() }),
@@ -138,7 +144,10 @@ export const PARAMS = {
   flow_enable: z.object({ flow: z.number().int().nonnegative(), enabled: z.boolean() }),   // 0: this flow
   notify: z.object({ to, title: z.string().max(100), message: z.string().min(1).max(500), values }),
   ai_notify: z.object({ to, title: z.string().max(100), instructions: z.string().trim().min(1).max(2000), ai: z.number().int().nonnegative() }),   // ai 0: the first account
-  web_request: z.object({ method: z.enum(["GET", "POST", "PUT", "DELETE"]), url: z.string().trim().max(2000).regex(/^https?:\/\/[^\s/]+/i), body: z.string().max(5000).optional(), values }),
+  sms: z.object({ to: smsTo, message: z.string().trim().min(1).max(SMS_LONGEST), values }),
+  // service: a REST integration, with one of its requests, or a method and url: what follows its address. Without one url is the whole address. take: the value of a JSON answer that {The answer} is
+  web_request: z.object({ service: z.number().int().positive().optional(), request: z.string().max(12).optional(), method: z.enum(VERBS).optional(), url: z.string().trim().max(2000).optional(), body: z.string().max(5000).optional(), take: z.string().trim().max(200).optional(), values })
+    .refine(p => p.service ? p.request || (p.method && p.url !== undefined) : p.method && /^https?:\/\/[^\s/]+/i.test(p.url ?? ""), "service with request, or method and url"),
   mqtt_send: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^[^+#]+$/), payload: z.string().max(5000), retain: z.boolean().optional(), values }),
 } satisfies Record<CardType, z.ZodType>;
 
@@ -217,11 +226,14 @@ export interface Catalog {
   devices: CatalogDevice[];
   scenes: { id: number; name: string }[];
   areas: { id: number; name: string }[];
+  groups: DeviceGroup[];
   flows: { id: number; name: string }[];
   zones: { id: number; name: string }[];
   people: { id: number; name: string }[];
   recipients: { id: string; name: string; phones: { id: string; name: string }[] }[];   // who a notification can go to: users with an iPhone
   brokers: { id: number; name: string }[];   // MQTT integrations
+  services: { id: number; name: string; url: string; requests: { id: string; name: string }[] }[];   // REST integrations
+  sms: { id: string; name: string }[] | null;   // who a text message can go to; null: no SMS.to
   ais: { id: number; name: string }[];       // Anthropic and OpenAI, the first account first
   variables: { name: string; value: string; words: string[] }[];   // words: what the flows set them to and look for. value "": never set
   home: boolean;
@@ -275,7 +287,7 @@ export function variablesIn(cards: Pick<FlowCard, "type" | "params">[]): { name:
 // ── Values in a text: "It is {Kitchen: Temperature}" ──────────────────────────
 
 export interface TextValue { name: string; device?: string; key?: string; variable?: string }
-export const TEXT_FACTS = ["What started it", "Which ones", "How many", "Time", "Date"] as const;   // always there. Which ones: those the last look at a group found
+export const TEXT_FACTS = ["What started it", "Which ones", "How many", "The answer", "Time", "Date"] as const;   // always there. Which ones: those the last look at a group found. The answer: of the last web request
 export const fillText = (text: string, known: ReadonlyMap<string, string>, as = (x: string) => x) => text.replace(/\{([^{}]{1,200})\}/g, (all, name: string) => { const v = known.get(name); return v === undefined ? all : as(v); });
 export const textUses = (text: string, name: string) => text.includes(`{${name}}`);
 

@@ -11,7 +11,9 @@ import { forgetHomePodStore } from "./homepod-store";
 import { forgetIntegrationAreas } from "@/lib/location/areas";
 import { SECURITY_CONVENTIONS } from "@/lib/security-conventions";
 import type { AiModel, AiUsage, IntegrationStatus, IntegrationSummary, LinkCount, ProviderKey, SpeechUsage } from "./types";
+import type { RestRequest } from "./rest-types";
 import type { RoborockConfig } from "./roborock";
+import type { SmsPerson } from "./sms-types";
 
 // Each provider's settings and secrets, stored as encrypted JSON in webapp_integrations.config
 export type ShellyConfig =
@@ -53,6 +55,11 @@ export type ElevenLabsSettings = { method: "key"; apiKey: string; voice?: string
 // OpenAI Voice: the same choices
 export type OpenAiVoiceSettings = Pick<ElevenLabsSettings, "method" | "apiKey" | "voice" | "language" | "patience" | "answers">;
 
+// SMS.to: sender: who the message says it is from ("": as the account has it); people: who can be chosen, by name
+export type SmsConfig = { method: "key"; apiKey: string; sender: string; people: SmsPerson[] };
+// REST: a service's address, how it knows who asks (secret: the token, the password or the header's value), and its requests
+export type RestConfig = { method: "none" | "token" | "login" | "header"; url: string; username: string; header: string; secret: string; requests: RestRequest[] };
+
 export type IntegrationConfig =
   | ({ provider: "shelly" } & ShellyConfig)
   | ({ provider: "tuya" } & TuyaConfig)
@@ -68,6 +75,8 @@ export type IntegrationConfig =
   | ({ provider: "spotify" } & SpotifyConfig)
   | ({ provider: "homepod" } & HomePodConfig)
   | { provider: "weather"; method: "home" }   // nothing to keep: it is for the Home zone
+  | ({ provider: "smsto" } & SmsConfig)
+  | ({ provider: "rest" } & RestConfig)
   | ({ provider: "elevenlabs" } & ElevenLabsSettings)
   | ({ provider: "openai-voice" } & OpenAiVoiceSettings)
   | { provider: "companion"; method: "token"; hash: string }   // of the access token; "": none yet
@@ -110,6 +119,8 @@ function upgrade(c: Record<string, unknown>): IntegrationConfig {
     return { provider: "broadlink", method: "local", hosts: host ? [host] : [], commands: commands.map(x => ({ host, name: x.name, code: x.code })) };
   }
   if (c.provider === "rtsp" && !Array.isArray(c.cameras)) return { provider: "rtsp", method: "local", cameras: [] };
+  if (c.provider === "smsto" && !Array.isArray(c.people)) return { apiKey: "", sender: "", ...c, provider: "smsto", method: "key", people: [] };
+  if (c.provider === "rest" && !Array.isArray(c.requests)) return { url: "", username: "", header: "", secret: "", method: "none", ...c, provider: "rest", requests: [] };
   if (c.provider === "esphome" && !Array.isArray(c.devices)) return { provider: "esphome", method: "local", devices: [] };
   // Unreadable settings (above): no speakers, rather than a page that can't open
   if (c.provider === "homepod" && !Array.isArray(c.hosts)) return { ...c, discover: false, hosts: [] } as unknown as IntegrationConfig;
@@ -225,6 +236,8 @@ export function summarize(i: Integration): IntegrationSummary {
     ...(c.provider === "homepod" ? { address: c.hosts.length ? `${c.discover ? "Network and " : ""}${c.hosts.length === 1 ? c.hosts[0] : `${c.hosts.length} addresses`}` : c.discover ? "Found on the network" : "No address", hosts: c.hosts, discover: c.discover } : {}),
     ...(c.provider === "anthropic" || c.provider === "openai" ? { account: c.account, signedIn: !!(c.signIn || c.backup), model: c.model, effort: c.effort, ...(c.signIn && c.signInEnds ? { signInEnds: new Date(c.signInEnds).toISOString() } : {}), ...(c.backup ? { backup: { ends: new Date(c.backup.ends).toISOString(), used: !c.signIn } } : {}) } : {}),
     ...(c.provider === "elevenlabs" || c.provider === "openai-voice" ? { voice: c.voice, language: c.language ?? "", answers: c.answers ?? "", patience: c.patience ?? PATIENCE } : {}),
+    ...(c.provider === "smsto" ? { sender: c.sender } : {}),
+    ...(c.provider === "rest" ? { address: c.url, account: c.username, header: c.header } : {}),
     ...(c.provider === "companion" ? { token: !!c.hash } : {}),
     ...(i.link && i.link.total ? { link: i.link } : {}),
   };

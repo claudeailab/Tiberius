@@ -33,7 +33,7 @@ The **AI** chats of flows, scenes, dashboards and floorplans, the [Chat](../chat
 - make or change another flow, scene, dashboard or floorplan, and areas and zones
 - play music by its name with Spotify, and look something up on the internet
 
-It asks for your yes before it unlocks or opens something, or deletes anything., or changes what is under **Configuration**. It can only see and do what you may yourself.
+It asks for your yes before it unlocks or opens something, deletes anything, or changes what is under **Configuration**. It can only see and do what you may yourself.
 
 ## The AI remembers how you like it
 
@@ -58,18 +58,36 @@ Every list goes from A to Z. Type in **Search** at its top to find something in 
 
 ## Several devices in one card
 
-- **Control a group** turns the lights, plugs and switches you choose on or off, or opens and closes blinds. Give the group a name, press **Choose Devices** and press them. With **On** you can set the brightness of its lights. **A setting** gives them all the same value, such as a brightness or a temperature.
-- **A group is** checks many devices at once: any light is on, all doors are closed, none of the windows is open. **All lights** includes those you add later.
-- **A group changes** starts the flow when any of them, all of them or none of them is so, for example when the last light goes off. **Wait until** can wait for a group too.
-- **Turn an area on or off** does it for a room. **The whole home** is for all its lights, also those you add later.
+Make a **group** once, and use it in every flow.
 
-A lamp behind a wall display or a double switch counts as a lamp of its own. After a group card, the texts of the flow can say **Which ones** and **How many**: `Still on: {Which ones}` becomes `Still on: Kitchen light, Hall lamp`.
+<Steps>
+
+1. Under **Automations → Flows**, press **Groups**, then **Add Group**. In a flow's card, **Add Group** does the same.
+2. Give it a name, such as *Night lights*.
+3. Press the devices that belong to it. Any device can: lamps, plugs, speakers, doors, blinds. Of a double switch or a wall display you choose each switch by itself.
+4. Press **Save**.
+
+</Steps>
+
+<Shot name="flow-groups" alt="The groups of devices on the Groups page" />
+
+Then choose the group in a card. The card offers what its devices have:
+
+- **Control a group:** on or off, open or close, or a setting they share, such as a brightness or a temperature.
+- **A group is:** checks them at once, for example whether any is on, all are closed or none is open.
+- **A group changes:** starts the flow when any, all or none of them is so, for example when the last one goes off. **Wait until** can wait for a group too.
+
+Change a group on the **Groups** page, and every flow that uses it follows. A group that a flow uses can't be deleted. A card from an older version keeps its devices; **Save as a Group** makes them a group.
+
+**Turn an area on or off** needs no group: it does it for a room.
+
+After a group card, the texts of the flow can say **Which ones** and **How many**: `Still on: {Which ones}` becomes `Still on: Kitchen light, Hall lamp`.
 
 The AI does the same: "at 11, tell me which lights are still on" is three cards.
 
 ## Compare with another device
 
-Under **Value from**, choose **A device** or **A variable** instead of a fixed value, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another. **Plus** adds to that value, or takes away from it.
+Below the value, press **Use the value of a device or a variable**, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another. **Plus** adds to that value, or takes away from it.
 
 ## Wait until something is so
 
@@ -108,12 +126,13 @@ A variable is a value your flows keep, such as *Guest mode* or *Visitors today*.
 
 ## Values in a text
 
-In **Send a notification**, **Send a web request**, **Send an MQTT message** and the **Text** of **Set a variable**, choose **Insert a value…** to put a device's value, a variable, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
+In **Send a notification**, **Send a text message**, **Send a web request**, **Send an MQTT message** and the **Text** of **Set a variable**, choose **Insert a value…** to put a device's value, a variable, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
 
 ## Other systems
 
 - **A web address is opened** gives the flow an address of its own. Whoever opens it starts the flow, without signing in, and can do nothing else. Keep it to yourself, or press **New Address**. Devices and systems must be able to reach Tiberius at that address.
-- **Send a web request** calls another system's address, with GET, POST, PUT or DELETE. An answer that isn't a success makes the card fail.
+- **Send a web request** sends one of your [REST services'](../../integrations/rest/) requests, or calls any other address, with GET, POST, PUT, PATCH or DELETE. Press **Send It Now** to see the answer, and choose which value of it to use. The cards after it have it under **Insert a value…** as **The answer**: `The backup is {The answer}`. An answer that isn't a success makes the card fail.
+- **Send a text message** sends an SMS to people or numbers, through [SMS.to](../../integrations/smsto/).
 
 ## If you know Node-RED
 
@@ -140,7 +159,7 @@ Nodes for programmers (function, exec, split, sort, batch) have no card. To move
 | One card | Press it, then **Duplicate** |
 | Several cards | Press **Select**, press each card (or draw a frame around them with the mouse), then **Duplicate** |
 | Cards into another flow | Pick them, press Ctrl+C, open the other flow and press Ctrl+V (⌘ on a Mac) |
-| The whole flow | **Duplicate** at the top of the flow, or the copy button on its card in the list |
+| The whole flow | **More** (⋯) at the top of the flow, then **Duplicate**, or the copy button on its card in the list |
 
 Copied cards keep the wires between them. A copied flow is off until you turn it on.
 

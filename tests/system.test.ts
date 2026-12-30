@@ -32,6 +32,8 @@ test("a person agrees only to what is critical: work that is gone, who may sign 
   assert.equal(await post("/api/management/integrations/2/action", { deviceId: "d", key: "lock", label: "Something harmless", value: false }), true);   // the device's own words count, not the AI's
   assert.equal(await post("/api/automations/scenes", { name: "x", icon: "home", actions: [{ integrationId: 2, deviceId: "d", deviceName: "Front door", key: "lock", label: "Lock", value: false }] }), false);   // made, not run
   assert.equal(await post("/api/automations/flows/1", { enabled: false }, "PATCH"), false);
+  const sms = (to?: string[]) => post("/api/management/integrations/4/sms", { to, message: "Hello" });
+  assert.deepEqual([await sms(["p:alex0001"]), await sms(["p:alex0001", "+447700900123"]), await sms()], [false, true, true]);   // to somebody nobody saved
 });
 
 test("the log keeps its last lines and finds words in them", () => {

@@ -134,7 +134,7 @@ function EmptyHome({ choice, connected }: { choice: HomeChoice; connected: boole
       action={(
         <div className="flex flex-wrap items-center justify-center gap-2">
           {some && <HomePicker {...choice} ask="Choose a Dashboard" />}
-          {add && <Button variant={some ? "outline" : "default"} onClick={create} loading={busy}><Plus className="mr-1.5 h-4 w-4" />{some ? "New Dashboard" : "Create Dashboard"}</Button>}
+          {add && <Button variant={some ? "outline" : "default"} onClick={create} loading={busy}><Plus className="mr-1.5 h-4 w-4" />{some ? "Add Dashboard" : "Create Dashboard"}</Button>}
           {rooms && <Link href="/areas" className={buttonVariants({ variant: "outline" })}>Areas</Link>}
         </div>
       )} />

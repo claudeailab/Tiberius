@@ -3,9 +3,10 @@
 import { PlayerList } from "@/components/integrations/PlaysOn";
 import { readPage } from "@/lib/page-memory";
 import { optionLabel } from "@/lib/integrations/media";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, History, Play, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { ArrowLeft, Check, ChevronDown, History, Play, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,8 @@ import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/compon
 import type { Said } from "@/lib/ai-chat/types";
 import { DevicePicker } from "@/components/integrations/DevicePicker";
 import { useDeviceGroups } from "@/lib/use-device-groups";
-import { cardGrid, pageTitle, pageWrapper } from "@/lib/ui-conventions";
+import { MoreMenu } from "@/components/ui/more-menu";
+import { cardGrid, menuContent, pageWrapper } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 import { PROVIDER_ICONS } from "@/lib/integrations/icons";
 import { isNetworkClient, powerSwitchesOf, shownValue } from "@/lib/integrations/state";
@@ -162,53 +164,36 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
     if (dirty && !leaveAnyway()) return;
     if (window.history.length > 1) router.back(); else router.push("/scenes");
   };
-  const iconBtn = "@max-5xl:h-9 @max-5xl:w-9 @max-5xl:px-0", words = "@max-5xl:hidden", lead = "h-4 w-4 @5xl:mr-1.5";   // by the header's own width: the chat takes some
+  const iconBtn = "@max-3xl:h-9 @max-3xl:w-9 @max-3xl:px-0", words = "@max-3xl:hidden", lead = "h-4 w-4 @3xl:mr-1.5";   // by the header's own width: the chat takes some
   const count = devices.length;
 
   return (
     <div className={CHAT_AND_PAGE}>
       {wide && chatOpen && <AiChat chat={chat} className={CHAT_SIDE} />}
       <div className={pageWrapper}>
-      {/* One line: Back, name, what it sets, then AI, Run, Delete and Save (narrow: the name has a line of its own) */}
+      {/* One line: Back, icon, name, then AI, Run, Save, and Delete behind More (narrow: the name has a line of its own) */}
       <div className="@container mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-center gap-3 @max-xl:w-full">
           <Button variant="outline" onClick={back} className="max-md:hidden"><ArrowLeft className="h-4 w-4 mr-1.5" />Back</Button>
-          <h1 className={cn(pageTitle, "min-w-0 wrap-break-word")}>{name.trim() || title}</h1>
+          <IconPick icon={icon} onPick={key => { setIcon(key); edited(); }} />
+          <Input aria-label="Name" value={name} maxLength={100} placeholder="Scene name, e.g. Movie night" onChange={e => { setName(e.target.value); edited(); }}
+            className="h-9 min-w-0 flex-1 border-transparent bg-transparent text-lg font-semibold shadow-none hover:border-edge focus-visible:border-edge md:w-80" />
         </div>
-        <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-          {count} device{count === 1 ? "" : "s"}<span className="@max-3xl:hidden"> · {actions.length} setting{actions.length === 1 ? "" : "s"}</span>{dirty ? " · not saved" : ""}
-        </span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {ais.length > 0 && <Button variant="outline" onClick={() => setChatOpen(o => !o)} aria-label="AI" aria-pressed={chatOpen} className={cn(iconBtn, chatOpen && "bg-accent")}><Sparkles className={cn(lead, "text-brand")} /><span className={words}>AI</span></Button>}
-          <Button variant="outline" onClick={run} loading={busy === "run"} disabled={!actions.length || !!busy} aria-label="Run" className={iconBtn}><Play className={lead} /><span className={words}>Run</span></Button>
-          <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Delete" className={cn("text-destructive hover:text-destructive", iconBtn)}><Trash2 className={lead} /><span className={words}>Delete</span></Button>
-          <Button onClick={save} loading={busy === "save"} disabled={!dirty || !!busy} aria-label="Save" className={iconBtn}><Save className={lead} /><span className={words}>Save</span></Button>
+          <Button variant="outline" onClick={run} loading={busy === "run"} disabled={!actions.length || !!busy} ><Play className="mr-1.5 h-4 w-4" />Run</Button>
+          <Button onClick={save} loading={busy === "save"} disabled={!dirty || !!busy}><Save className="mr-1.5 h-4 w-4" />Save</Button>
+          <MoreMenu of={title} items={[{ label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
         </div>
       </div>
-      </div>
-
-      {/* Name and icon on one card */}
-      <div className="ui-card mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-edge bg-card p-3 shadow-xs sm:p-4">
-        <Input value={name} maxLength={100} placeholder="Scene name, e.g. Movie night" onChange={e => { setName(e.target.value); edited(); }} className="min-w-0 flex-1 basis-56 sm:max-w-md" aria-label="Name" />
-        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Icon">
-          {Object.entries(SCENE_ICONS).map(([key, Icon]) => (
-            <button
-              key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key}
-              onClick={() => { setIcon(key); edited(); }}
-              className={cn("flex h-8 w-8 items-center justify-center rounded-md border transition-colors max-md:h-10 max-md:w-10", icon === key ? "border-primary bg-primary text-primary-foreground" : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground")}
-            >
-              <Icon className="h-4 w-4" />
-            </button>
-          ))}
-        </div>
       </div>
 
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-base font-semibold">Devices</h2>
+        <h2 className="text-base font-semibold">Devices{count > 0 && <span className="ml-1.5 font-normal text-muted-foreground">{count}</span>}</h2>
         <div className="ml-auto flex items-center gap-2">
           {actions.length > 0 && <Button size="sm" variant="outline" onClick={useCurrent} disabled={!groups}><History className="mr-1.5 h-4 w-4" /><span className="max-sm:hidden">Use current states</span><span className="sm:hidden">Current</span></Button>}
-          <Button size="sm" onClick={() => setPicking(true)}><Plus className="h-4 w-4 mr-1.5" />Add Device</Button>
+          {count > 0 && <Button size="sm" onClick={() => setPicking(true)}><Plus className="h-4 w-4 mr-1.5" />Add Device</Button>}
         </div>
       </div>
 
@@ -255,6 +240,24 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
       </Dialog>
       </div>
     </div>
+  );
+}
+
+// The scene's icon, pressed to choose another
+function IconPick({ icon, onPick }: { icon: string; onPick: (key: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger aria-label="Icon" title="Choose an icon" className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-2 text-brand outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40">{createElement(sceneIcon(icon), { className: "h-5 w-5" })}<ChevronDown aria-hidden className="h-3 w-3 opacity-60" /></Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="start" sideOffset={4} collisionPadding={16} className={cn(menuContent, "grid grid-cols-6 gap-1 p-2")} role="radiogroup" aria-label="Icon">
+          {Object.entries(SCENE_ICONS).map(([key, Icon]) => (
+            <button key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key} onClick={() => { onPick(key); setOpen(false); }}
+              className={cn("flex h-10 w-10 items-center justify-center rounded-md transition-colors", icon === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}><Icon className="h-5 w-5" /></button>
+          ))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

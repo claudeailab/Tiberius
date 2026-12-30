@@ -49,6 +49,7 @@ async function sourcesFor(id: number): Promise<{ provider: DeviceProvider; sourc
     case "spotify": sources.push(["homepod-volume", emit => watchSpotify(i, emit)]); break;
     case "reolink":     // no push without ONVIF or Reolink's own Baichuan protocol: polled
     case "rtsp":        // RTSP tells nothing by itself: polled
+    case "rest":        // only asked when somebody presses
     case "broadlink":   // the protocol has no push: polled
       break;
   }

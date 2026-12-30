@@ -1,0 +1,41 @@
+"use client";
+
+import { CircleAlert, CircleArrowUp, CircleCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { firmwareOf, updateButton, updateWords } from "@/lib/integrations/firmware";
+import type { Device, DeviceControl, FirmwareUpdate } from "@/lib/integrations/types";
+import { cn } from "@/lib/utils";
+
+const TONES = { offer: "border-warning/40 bg-warning/10", busy: "border-brand/40 bg-brand/10", done: "border-success/40 bg-success/10", failed: "border-destructive/40 bg-destructive/10" };
+
+// How far an installation is: a bar while the device says it, else a moving one
+export function UpdateProgress({ update: u, className }: { update: FirmwareUpdate; className?: string }) {
+  if (u.state !== "installing" && u.state !== "restarting") return null;
+  return (
+    <div role="progressbar" aria-label={updateWords(u).title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={u.progress} className={cn("h-1.5 overflow-hidden rounded-full bg-brand/20", className)}>
+      <div className={cn("h-full rounded-full bg-brand transition-[width] duration-700", u.progress === undefined && "w-1/3 animate-indeterminate")} style={u.progress === undefined ? undefined : { width: `${Math.max(2, u.progress)}%` }} />
+    </div>
+  );
+}
+
+export function UpdateIcon({ update: u, className }: { update: FirmwareUpdate; className: string }) {
+  return u.state === "done" ? <CircleCheck aria-hidden className={cn(className, "text-success")} /> : u.state === "failed" ? <CircleAlert aria-hidden className={cn(className, "text-destructive")} /> : <Spinner className={cn(className, "text-brand")} />;
+}
+
+// Above a device's page: new firmware with its button, then how far it is, then that it is done. Everything arrives by itself
+export function FirmwareBar({ device, press, busyKey, className }: { device: Device; press: (c: DeviceControl) => void; busyKey: string | null; className?: string }) {
+  const u = device.updating, button = updateButton(device), offered = firmwareOf(device);
+  if (!u && !(button && device.online)) return null;
+  const words = u ? updateWords(u) : { title: "New firmware", text: offered?.version ? `${offered.version} is ready to install` : "It is ready to install" };
+  return (
+    <section aria-label="Firmware" aria-live="polite" className={cn("rounded-xl border px-4 py-3", TONES[!u ? "offer" : u.state === "done" || u.state === "failed" ? u.state : "busy"], className)}>
+      <div className="flex items-center gap-3">
+        {u ? <UpdateIcon update={u} className="h-5 w-5 shrink-0" /> : <CircleArrowUp aria-hidden className="h-5 w-5 shrink-0 text-warning" />}
+        <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{words.title}<span className="block text-xs font-normal text-muted-foreground">{words.text}</span></span>
+        {button && device.online && (!u || u.state === "failed") && <Button size="sm" loading={busyKey === button.key} onClick={() => press(button)}>{u ? "Try again" : "Update"}</Button>}
+      </div>
+      {u && <UpdateProgress update={u} className="mt-3" />}
+    </section>
+  );
+}

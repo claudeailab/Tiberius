@@ -11,6 +11,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IntegrationForm } from "@/components/integrations/IntegrationForm";
 import { failed } from "@/components/integrations/device-ui";
+import { MoreMenu } from "@/components/ui/more-menu";
 import { readPage } from "@/lib/page-memory";
 import { cn } from "@/lib/utils";
 import { ANOTHER, isDeviceless, providerInfo, type IntegrationDevices, type IntegrationSummary } from "@/lib/integrations/types";
@@ -49,6 +50,7 @@ export function IntegrationActions({ integration: i, alone, onSaved }: { integra
   const [editing, setEditing] = useState(false);
   const [forms, setForms] = useState(0);   // each opening starts from what is saved, never from an earlier try
   const [removing, setRemoving] = useState(false);
+  const [adding, setAdding] = useState(false), noun = alone && ANOTHER[i.provider];
   const [busy, setBusy] = useState(false);
 
   async function remove() {
@@ -65,10 +67,13 @@ export function IntegrationActions({ integration: i, alone, onSaved }: { integra
   if (!may("integrations:edit")) return null;
   return (
     <>
-      {alone && <AddAnother added={[i]} />}
-      <Button variant="outline" onClick={() => { setForms(n => n + 1); setEditing(true); }} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>
-      <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Remove" title="Remove" className={cn("text-destructive hover:text-destructive", COMPACT.button)}><Trash2 className={COMPACT.icon} /><span className={COMPACT.text}>Remove</span></Button>
+      <MoreMenu of={i.name} items={[
+        ...(noun ? [{ label: `Add ${noun}`, icon: Plus, onSelect: () => { setForms(n => n + 1); setAdding(true); } }] : []),
+        { label: "Edit", icon: Pencil, onSelect: () => { setForms(n => n + 1); setEditing(true); } },
+        { label: "Remove", icon: Trash2, onSelect: () => setRemoving(true), bad: true },
+      ]} />
 
+      {noun && <IntegrationForm key={`add ${forms}`} open={adding} onOpenChange={setAdding} added={[i]} start={i.provider} />}
       <IntegrationForm key={forms} open={editing} onOpenChange={setEditing} editing={i} onSaved={onSaved} />
 
       <Dialog open={removing} onOpenChange={setRemoving}>

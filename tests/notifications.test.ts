@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
-import { deviceFacts, flowFacts, integrationFacts, isNewer, unknownTo } from "@/lib/notifications/facts";
+import { daysOf, rowsOf, type Notice } from "@/lib/notifications/rows";
+import { aboutOf, deviceFacts, flowFacts, integrationFacts, isNewer, lastsOf, unknownTo } from "@/lib/notifications/facts";
 import type { Device } from "@/lib/integrations/types";
 import { KINDS, readPrefs } from "@/lib/notifications/kinds";
 import { isPhoneKey, seal } from "@/lib/notifications/seal";
@@ -53,8 +54,13 @@ test("what the Notifications page tells about devices", () => {
   assert.deepEqual(facts.map(f => [f.kind, f.name, f.body]), [
     ["danger", "Leak", "Leak"], ["fault", "Leak", "Battery: 9 %"],
     ["firmware", "Plug", "Firmware 1.7.1 is available"], ["firmware", "Camera", "New firmware is available"], ["firmware", "Service", "Update 0.17.0 is available"], ["firmware", "Bulb", "New update is available"],
-    ["offline", "Away", "It hasn't answered for 10 minutes"],
+    ["offline", "Away", "Not once in a day. Its battery may be empty, or it is out of reach"],
   ]);
+  // A battery sleeps: hours without a word are everyday. A plug is always there
+  const [plug] = deviceFacts({ id: 3, number: 2 }, [thing("Plug", [], { online: false, kind: "plug" })]), battery = facts.at(-1)!;
+  assert.deepEqual([lastsOf(plug), lastsOf(battery)].map(ms => ms / 60_000), [10, 1500]);
+  assert.doesNotMatch(`${plug.body} ${battery.body}`, /\d/);   // how long it is so grows: the page says it
+
   assert.equal(new Set(facts.map(f => f.key)).size, facts.length);
   const unknown = unknownTo(new Set(["3", "4"]), new Set(["4"]));
   assert.deepEqual([unknown(facts[0].key), unknown("offline|4:x|"), unknown("offline|9:x|"), unknown("flow|3|"), unknown("tiberius|1.0.0|")], [true, false, false, false, false]);
@@ -67,4 +73,16 @@ test("integrations, flows and a newer Tiberius", () => {
   const flow = { id: 1, number: 1, name: "A", enabled: true, lastResult: "failed" };
   assert.equal(flowFacts([flow, { ...flow, enabled: false }, { ...flow, lastResult: "ok" }]).length, 1);
   assert.deepEqual(["0.1.10", "0.1.9", "0.1.8", "1.0.0", "", "x"].map(v => isNewer(v, "0.1.9")), [true, false, false, true, false, false]);
+});
+
+test("a notification's days, rows and what it is about", () => {
+  const DAY = 86_400_000, now = Date.UTC(2026, 11, 30, 12), at = (days: number) => new Date(now - days * DAY);
+  const days = daysOf([{ since: at(9.5), ended: at(8.2) }, { since: at(0.1), ended: null }], at(20), now);
+  assert.equal(days.length, 30);
+  assert.deepEqual(days.slice(0, 11), [...Array(10).fill(null), false]);   // nothing was kept then
+  assert.deepEqual(days.flatMap((d, n) => d ? [29 - n] : []), [9, 8, 0]);
+  assert.deepEqual(aboutOf("offline|4:x:y|"), { kind: "offline", id: 4, device: "x:y" });
+  assert.deepEqual(aboutOf("flow|7|"), { kind: "flow", id: 7 });
+  const n = (id: number, kind: Notice["kind"], area: Notice["area"]) => ({ id, kind, area }) as Notice;
+  assert.deepEqual(rowsOf([n(1, "firmware", "update"), n(2, "offline", "problem"), n(3, "firmware", "update"), n(4, "danger", "alert")]).map(r => r.map(x => x.id)), [[4], [2], [1, 3]]);
 });

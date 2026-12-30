@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { memoryCount } from "./ai-chat/memory";
 import { requireAccess, requireUser, type User } from "./auth";
-import { listFlows } from "./automations/flows";
+import { flowsSaid } from "@/lib/automations/flows-said";
 import { listScenes } from "./automations/scenes";
 import { getAddresses } from "./dashboards/access";
 import { listChats } from "./chat/chats";
@@ -57,13 +57,13 @@ async function together<T extends Record<string, unknown>>(parts: { [K in keyof 
 
 const PAGES = {
   home: { needs: [], load: home },
-  notifications: { needs: [...NOTICES_NEED], load: user => listNotices(user.access) },
+  notifications: { needs: [...NOTICES_NEED], load: async user => ({ ...await listNotices(user.access), asks: may(user.access, "chat") && (await connectedAis("chat")).length > 0 }) },
   devices: { needs: ["devices"], load: () => together({ devices: devicesAsKnown(), areas: listAreas() }) },
   integrations: { needs: ["integrations"], load: () => together({ integrations: listed() }) },
   dashboards: { needs: ["dashboards"], load: dashboards },
   floorplans: { needs: ["floorplans"], load: async () => ({ plans: (await listFloorplans()).map(({ id, number, name, imageId, items }) => ({ id, number, name, imageId, placed: items.length })) }) },
   chat: { needs: ["chat"], load: (user: User) => together({ chats: listChats(user.id), ais: connectedAis("chat") }) },
-  flows: { needs: ["flows"], load: () => together({ flows: listFlows(), memory: memoryCount("flow") }) },
+  flows: { needs: ["flows"], load: () => together({ flows: flowsSaid(), memory: memoryCount("flow") }) },
   scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes(), memory: memoryCount("scene") }) },
   areas: { needs: ["areas"], load: () => together({ areas: listAreas(), devices: devicesAsKnown() }) },
   zones: { needs: ["zones"], load: () => together({ zones: listZones() }) },

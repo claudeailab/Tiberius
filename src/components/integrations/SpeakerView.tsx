@@ -1,13 +1,15 @@
 "use client";
 
-import { Activity, AlarmClock, BellOff, CircleArrowUp, CircleX, Gauge, Info, MessagesSquare, Settings, SlidersHorizontal } from "lucide-react";
+import { Activity, AlarmClock, BellOff, CircleX, Gauge, Info, MessagesSquare, Settings, SlidersHorizontal } from "lucide-react";
 import { useMay } from "@/components/AccessProvider";
 import { SpeakerChat, useTalk } from "@/components/integrations/SpeakerChat";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { TabBody, TabCard } from "@/components/ui/tab-card";
-import { grouped, mostUsed, shortLabel, updateOf } from "@/lib/integrations/speaker";
+import { FirmwareBar } from "@/components/integrations/FirmwareBar";
+import { updateButton } from "@/lib/integrations/firmware";
+import { grouped, mostUsed, shortLabel } from "@/lib/integrations/speaker";
 import { mediaKey } from "@/lib/integrations/media";
 import { PATIENCES, patienceName, type Device, type DeviceControl } from "@/lib/integrations/types";
 import { useWide } from "@/lib/use-narrow";
@@ -39,8 +41,8 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
   player: React.ReactNode; settings: { count: number; list: React.ReactNode }; activity: React.ReactNode; info: React.ReactNode;
 }) {
   const may = useMay(), wide = useWide(), talks = may("devices"), chat = useTalk(talks ? url : null, speaker), thinks = chat.talk?.thinks;
-  const used = mostUsed(device), update = updateOf(device);
-  const shown = new Set<DeviceControl>([...used.selects, ...used.toggles, ...used.buttons, ...(update ? [update.control] : [])]);
+  const used = mostUsed(device), update = updateButton(device);
+  const shown = new Set<DeviceControl>([...used.selects, ...used.toggles, ...used.buttons, ...(update ? [update] : [])]);
   const rest = grouped(device.controls.filter(c => !shown.has(c) && (!c.key.startsWith("media:") || c.key === mediaKey("volume")) && !(settings.count && c.key.startsWith("set:"))));
   const sensors = device.readings.filter(r => r.group !== "diagnostic"), diagnostics = device.readings.filter(r => r.group === "diagnostic");
   const voice = device.details.find(d => d.label === "Voice")?.value ?? "", wake = used.selects[0]?.options.find(o => o.value === used.selects[0].value)?.label;
@@ -79,13 +81,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
       )}
     </section>
   );
-  const news = update && (
-    <section aria-label="Update" className="flex items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3">
-      <CircleArrowUp aria-hidden className="h-5 w-5 shrink-0 text-warning" />
-      <span className="min-w-0 flex-1 text-sm font-medium">Update available{update.version && <span className="block text-xs font-normal text-muted-foreground">{update.version}</span>}</span>
-      <Button size="sm" disabled={disabled} loading={busyKey === update.control.key} onClick={() => press(update.control)}>Update</Button>
-    </section>
-  );
+  const news = <FirmwareBar device={device} press={press} busyKey={busyKey} />;
 
   // Which of its things are few and which are many differs by speaker: a tab with nothing in it isn't there
   const tabs = [

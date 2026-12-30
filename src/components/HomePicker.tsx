@@ -44,7 +44,7 @@ export function HomePicker({ current, dashboards, automatic, rooms, ask, classNa
       <SelectContent align="end">
         {automatic && item(AUTOMATIC, "Automatic", "Your areas, by themselves")}
         {dashboards.map(d => item(String(d.id), d.name, "Dashboard"))}
-        {edit && (rooms ? item(NEW, "New from my areas", "Makes a dashboard you can change") : item(NEW, "New Dashboard", "Empty, for you to fill"))}
+        {edit && (rooms ? item(NEW, "New from my areas", "Makes a dashboard you can change") : item(NEW, "Add Dashboard", "Empty, for you to fill"))}
       </SelectContent>
     </Select>
   );

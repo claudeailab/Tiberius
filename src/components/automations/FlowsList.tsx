@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Play, Plus, Workflow } from "lucide-react";
+import { Boxes, Copy, Play, Plus, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
 import { MemoryButton } from "@/components/ai/MemoryPage";
@@ -14,18 +14,20 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { pageTitle, cardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, type FlowGraph, type FlowSummary } from "@/lib/automations/flow-types";
-import { CARD_ICONS, KIND_STYLE } from "@/components/automations/flow-ui";
+import type { FlowSaid } from "@/lib/automations/flows-said";
+import type { FlowGraph, FlowSummary } from "@/lib/automations/flow-types";
+import { KIND_STYLE } from "@/components/automations/flow-ui";
 import { createFlow, duplicateFlow } from "@/components/automations/flow-create";
 import { paged } from "@/components/paged";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
 const EMPTY: FlowGraph = { cards: [], wires: [] };
+const SAID = 2;   // sentences of a kind on a card
 
-// Automations → Flows: one line with the title, Memory and Add Flow, and one card per flow (on or off in place, what starts it, its
-// last run), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
-function FlowsList({ flows: initial, memory }: { flows: FlowSummary[]; memory: number | null }) {
+// Automations → Flows: one line with the title, Memory, Groups and Add Flow, and one card per flow (on or off in place, its last run, and in
+// sentences what starts it and what it does), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
+function FlowsList({ flows: initial, memory }: { flows: FlowSaid[]; memory: number | null }) {
   const router = useRouter(), edit = useMay()("flows:edit");
   const [flows, setFlows] = useServerState(initial);
   const [adding, setAdding] = useState(false);
@@ -69,15 +71,15 @@ function FlowsList({ flows: initial, memory }: { flows: FlowSummary[]; memory: n
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className={pageTitle}>Flows</h1>
         {flows.length > 0 && <span className="text-sm text-muted-foreground">{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</span>}
-        {edit && <div className="ml-auto flex shrink-0 gap-2"><MemoryButton place="flow" count={memory} /><Button onClick={add} loading={adding} aria-label="Add Flow" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
+        {edit && <div className="ml-auto flex shrink-0 gap-2"><MemoryButton place="flow" count={memory} />
+          <Button asChild variant="outline" className="max-sm:h-9 max-sm:w-9 max-sm:px-0"><Link href="/flows/groups" aria-label="Groups" title="Your devices together, for any flow"><Boxes className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Groups</span></Link></Button>
+          <Button onClick={add} loading={adding} aria-label="Add Flow" className="max-sm:h-9 max-sm:w-9 max-sm:px-0">
           <Plus className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Add Flow</span>
         </Button></div>}
       </div>
       {flows.length ? (
         <div className={cardGrid}>
           {flows.map(f => {
-            const whens = f.graph.cards.filter(c => CARD_TYPES[c.type].kind === "when");
-            const thens = f.graph.cards.filter(c => CARD_TYPES[c.type].kind === "then").length;
             return (
               <div key={f.id} className={cn("ui-card relative flex min-w-0 flex-col gap-2 rounded-xl border border-edge bg-card px-3 py-2.5 shadow-xs transition-colors", edit && "hover:bg-accent/40", !f.enabled && "opacity-75")}>
                 <div className="flex items-center gap-2.5">
@@ -86,27 +88,18 @@ function FlowsList({ flows: initial, memory }: { flows: FlowSummary[]; memory: n
                     {edit ? <Link href={`/flows/${f.number}`} className="block wrap-break-word font-medium after:absolute after:inset-0 after:rounded-xl">{f.name}</Link> : <span className="block wrap-break-word font-medium">{f.name}</span>}
                     <span className="block wrap-break-word text-xs text-muted-foreground">
                       {f.lastRunAt ? <>Ran {formatRecent(f.lastRunAt)}{f.lastResult === "failed" ? <span className="text-destructive"> · failed</span> : f.lastResult === "stopped" ? " · stopped" : ""}</> : "Never ran"}
-                      {` · ${thens} action${thens === 1 ? "" : "s"}`}
                     </span>
                   </span>
                   {edit ? <Button variant="ghost" size="icon" className="relative z-10 shrink-0 text-muted-foreground" onClick={() => duplicate(f)} loading={copying === f.id} aria-label={`Duplicate ${f.name}`} title="Duplicate"><Copy className="h-4 w-4" /></Button>
                     : <Button size="sm" variant="outline" className="shrink-0" onClick={() => run(f)} loading={running === f.id}><Play className="mr-1.5 h-4 w-4" />Run</Button>}
                   <Switch className="relative z-10" disabled={!edit} checked={f.enabled} onCheckedChange={v => toggle(f, v)} aria-label={`${f.name}: on`} />
                 </div>
-                {whens.length > 0 && (
-                  <div className="flex min-w-0 flex-wrap gap-1.5">
-                    {whens.slice(0, 3).map(c => {
-                      const Icon = CARD_ICONS[c.type];
-                      return (
-                        <span key={c.id} className="inline-flex min-w-0 items-center gap-1 rounded-full border border-edge px-2 py-0.5 text-xs text-muted-foreground">
-                          <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", KIND_STYLE.when.badge)} />
-                          <Icon className="h-3 w-3 shrink-0" /><span className="wrap-break-word">{CARD_TYPES[c.type].label}</span>
-                        </span>
-                      );
-                    })}
-                    {whens.length > 3 && <span className="text-xs text-muted-foreground">+{whens.length - 3}</span>}
-                  </div>
-                )}
+                {(["when", "then"] as const).map(kind => f[kind].length > 0 && (
+                  <p key={kind} className="flex min-w-0 items-baseline gap-2 text-sm">
+                    <span className={cn("w-12 shrink-0 rounded px-1.5 py-0.5 text-center text-[0.6875rem] font-semibold", KIND_STYLE[kind].badge)}>{KIND_STYLE[kind].title}</span>
+                    <span className="min-w-0 wrap-anywhere">{f[kind].slice(0, SAID).join(kind === "when" ? ", or " : "\u00a0· ")}{f[kind].length > SAID && <span className="text-muted-foreground"> and {f[kind].length - SAID} more</span>}</span>
+                  </p>
+                ))}
               </div>
             );
           })}

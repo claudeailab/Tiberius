@@ -47,3 +47,23 @@ export const ON_VILLA = [
   ["p3", "Washing Machine", "plug", 72.2, 22.9, false], ["c1", "Garden Camera", "camera", 77.7, 63.1, null], ["v1", "Vacuum", "vacuum", 46.6, 54.2, "Charging"],
   ["s1", "Living Room Sensor", "sensor", 44.2, 34.4, "21.6 °C"], ["s2", "Pool Sensor", "sensor", 56.2, 78.9, "27.4 °C"], ["m1", "Kitchen Speaker", "media", 65.8, 51, null],
 ];
+
+// What the pages of SMS.to and of a REST service are answered
+export const answerServices = async page => {
+  const ago = m => new Date(Date.now() - m * 6e4).toISOString(), people = [["alex0001", "Alex", "+447700900123"], ["avery001", "Avery", "+447700900456"], ["casey001", "Casey", "+447700900789"]].map(([id, name, number]) => ({ id, name, number }));
+  const sent = [["Alex", "+447700900123", "The backup is 12 GB", "DELIVERED", 9], ["Avery", "+447700900456", "The garage door is still open", "DELIVERED", 95], ["Casey", "+447700900789", "Water leak in the Basement", "DELIVERED", 1500], ["", "+447700900321", "The parcel is at the back door", "SENT", 1700]].map(([name, to, message, status, m], n) => ({ id: `s${n}`, name: name || undefined, to, message, status, at: ago(m) }));
+  await page.route(/\/api\/management\/integrations\/\d+\/sms$/, r => r.fulfill({ json: { people, balance: "12.40 EUR", sent } }));
+  const last = { start001: { at: ago(9), ok: true, says: "Answered 202" }, state001: { at: ago(2), ok: true, says: "Answered 200" }, clean001: { at: ago(2900), ok: true, says: "Answered 204" } };
+  await page.route(/\/api\/management\/integrations\/\d+\/requests$/, async r => { const now = await r.fetch({ method: "GET" }).then(x => x.json()); r.fulfill({ json: r.request().method() === "POST" ? { ok: true, status: 200 } : { ...now, last } }); });
+};
+
+// A UniFi console: its devices, and who is on the network
+export function unifiDevices() {
+  const d = (id, name, model, readings, more = {}) => ({ id, name, model, kind: "network", online: true, via: "local", controls: [], readings: readings.map(([key, label, value]) => ({ key, label, value, group: "sensor", track: key === "network" })), changedAt: null, details: [], ...more });
+  const clients = [["Alex's phone", "Living Room AP · Home"], ["Desktop computer", "Office Switch, port 2"], ["Doorbell", "Garden AP · Home"], ["Kitchen speaker", "Living Room AP · Home"], ["Living room TV", "Living Room AP · Home"], ["Office laptop", "Office Switch, port 4"], ["Printer", "Office Switch, port 7"], ["Sam's phone", "Bedroom AP · Home"], ["Games console", null], ["Guest phone", null], ["Mia's tablet", null]];
+  return [
+    d("1", "Gateway", "UniFi Dream Machine Pro", [["internet", "Internet", "Connected"], ["clients", "Clients", "8"]]), d("2", "Office Switch", "UniFi Switch 24 PoE", [["clients", "Clients", "3"]]),
+    d("3", "Living Room AP", "UniFi U6 Pro", [["clients", "Clients", "3"]]), d("4", "Bedroom AP", "UniFi U6 Lite", [["clients", "Clients", "1"]]), d("5", "Garden AP", "UniFi U6 Mesh", [["clients", "Clients", "1"]]),
+    ...clients.map(([name, where], n) => d(`client-00:00:5e:00:53:${String(n + 10)}`, name, "Network client", [["network", "Network", where ? "Connected" : "Not connected"], ...(where ? [["where", "Connected to", where]] : [])], { ip: `192.0.2.${20 + n}`, ...(where ? {} : { seen: new Date(Date.now() - (n - 7) * 864e5).toISOString() }) })),
+  ];
+}

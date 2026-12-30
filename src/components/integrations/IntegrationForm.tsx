@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Segmented } from "@/components/ui/segmented";
+import { SIGN_INS } from "@/lib/integrations/rest-types";
 import { SecretInput } from "@/components/ui/SecretInput";
 import { MethodChoice } from "@/components/integrations/MethodChoice";
 import { ProviderTiles } from "@/components/integrations/ProviderTiles";
@@ -27,13 +29,15 @@ interface Form {
   clientId: string;                                           // Spotify: the Client ID of the owner's Spotify app
   tls: boolean; prefix: string;                               // MQTT
   site: string;                                               // UniFi
-  apiKey: string;                                             // OpenAI Voice, ElevenLabs
+  apiKey: string;                                             // OpenAI Voice, ElevenLabs, SMS.to
+  sender: string;                                             // SMS.to
+  header: string; secret: string;                             // REST: its sign-in header, and the token, password or value
   discover: boolean;                                          // HomePod: find speakers on the network
 }
 
 const addsByAddress = (p: ProviderKey) => p === "rtsp" || p === "esphome";   // the first of them makes the integration
 
-const EMPTY: Form = { name: "", method: "", host: "", authKey: "", region: "eu", accessId: "", accessSecret: "", https: true, username: "admin", password: "", email: "", code: "", baseUrl: "", clientId: "", soloistKey: "", reminderEmail: "", reminderDays: "14", discover: true, tls: false, prefix: "homeassistant", site: "default", apiKey: "" };
+const EMPTY: Form = { name: "", method: "", host: "", authKey: "", region: "eu", accessId: "", accessSecret: "", https: true, username: "admin", password: "", email: "", code: "", baseUrl: "", clientId: "", soloistKey: "", reminderEmail: "", reminderDays: "14", discover: true, tls: false, prefix: "homeassistant", site: "default", apiKey: "", sender: "", header: "", secret: "" };
 
 export function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -108,7 +112,7 @@ function blank(p: ProviderKey, added: IntegrationSummary[]): Form {
   let name = pi.label;
   for (let n = 2; added.some(i => i.name === name); n++) name = `${pi.label} ${n}`;
   // Frigate: port 8971 with its admin login is the usual setup
-  return { ...EMPTY, name: addsByAddress(p) ? "" : name, method: pi.methods[0].key, ...(p === "frigate" ? { https: true, username: "admin" } : p === "mqtt" || p === "unifi" || addsByAddress(p) ? { username: "" } : {}) };
+  return { ...EMPTY, name: addsByAddress(p) ? "" : name, method: pi.methods[0].key, ...(p === "frigate" ? { https: true, username: "admin" } : p === "mqtt" || p === "unifi" || p === "rest" || addsByAddress(p) ? { username: "" } : {}) };
 }
 
 // Add (pick a platform, then its fields) or edit an integration. Saving checks the connection at once; Shelly sign-in
@@ -127,10 +131,10 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     ? {
       ...EMPTY, name: editing.name, method: editing.method, host: editing.hosts?.join("\n") ?? editing.address ?? "",
       accessId: editing.provider === "tuya" ? editing.account ?? "" : "", region: editing.region ?? EMPTY.region,
-      username: editing.provider === "reolink" || editing.provider === "frigate" || editing.provider === "mqtt" || editing.provider === "unifi" ? editing.account ?? "" : EMPTY.username, https: editing.https ?? EMPTY.https,
+      username: editing.provider === "reolink" || editing.provider === "frigate" || editing.provider === "mqtt" || editing.provider === "unifi" || editing.provider === "rest" ? editing.account ?? "" : EMPTY.username, https: editing.https ?? EMPTY.https,
       email: editing.provider === "roborock" ? editing.account ?? "" : "",
       clientId: editing.clientId ?? "", reminderEmail: editing.reminderEmail ?? "", reminderDays: String(editing.reminderDays ?? 14), discover: editing.discover ?? true,
-      tls: editing.tls ?? false, prefix: editing.prefix ?? EMPTY.prefix, site: editing.site ?? EMPTY.site,
+      tls: editing.tls ?? false, prefix: editing.prefix ?? EMPTY.prefix, site: editing.site ?? EMPTY.site, sender: editing.sender ?? "", header: editing.header ?? "",
     }
     : start ? blank(start, added) : EMPTY);
   const { formatDate } = useDateTime();
@@ -168,7 +172,8 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     : provider === "homepod" ? form.discover || !!form.host.trim()
     : provider === "mqtt" ? !!form.host.trim() && !!form.prefix.trim()
     : provider === "unifi" ? !!form.host.trim() && (form.username.trim() ? form.password !== "" || (editingSame && !!editing?.account) : editingSame && !editing?.account)
-    : provider && isVoice(provider) ? needs(form.apiKey.trim())
+    : provider && (isVoice(provider) || provider === "smsto") ? needs(form.apiKey.trim())
+    : provider === "rest" ? !!form.host.trim() && (method === "none" || (form.secret.trim() !== "" || (editingSame && editing?.method === method && form.host.trim() === editing.address)) && (method !== "login" || !!form.username.trim()) && (method !== "header" || !!form.header.trim()))
     : provider === "openai" || provider === "anthropic" || provider === "weather" || provider === "matter" || provider === "companion" ? true
     : false);
 
@@ -199,6 +204,8 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
       ...(provider === "spotify" ? { clientId: form.clientId.trim(), soloistKey: form.soloistKey.trim(), ...(editing ? { reminderEmail: form.reminderEmail.trim(), reminderDays: Number(form.reminderDays) } : {}) } : {}),
       ...(provider === "mqtt" ? { host: form.host, tls: form.tls, username: form.username.trim(), password: form.password, prefix: form.prefix } : {}),
       ...(provider === "unifi" ? { host: form.host, username: form.username.trim(), password: form.password, site: form.site } : {}),
+      ...(provider === "smsto" ? { apiKey: form.apiKey.trim(), sender: form.sender.trim() } : {}),
+      ...(provider === "rest" ? { method, url: form.host.trim(), username: form.username.trim(), header: form.header.trim(), secret: form.secret.trim() } : {}),
       ...(isVoice(provider) ? { apiKey: form.apiKey.trim() } : {}),
       ...(provider === "homepod" ? { discover: form.discover, hosts: form.host } : {}),
     };
@@ -219,6 +226,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
     else if (provider === "anthropic" || provider === "openai") toast.success(editing ? "Saved" : "Added. Now sign in.");
     else if (addsByAddress(provider) && !editing) deviceSaved(json.error, `Added ${form.name.trim()}`);
     else if (json.error) toast.error(`Saved, but the connection failed: ${json.error}`, { duration: 15000, closeButton: true });
+    else if (provider === "rest" && !editing) toast.success("Added. Now add its requests.");
     else if (provider === "matter") toast.success(editing ? "Saved" : "Added. Now add its devices.");
     else toast.success(editing ? "Saved and connected" : "Integration added and connected");
     close(false);
@@ -452,6 +460,40 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
                 <Field label="API key">
                   <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
                 </Field>
+              </>
+            )}
+
+            {provider === "smsto" && (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Create an account at SMS.to and add credit: each message is paid for. Then create a key for its API.
+                  {" "}<a href="https://sms.to/app#/api/client" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Open API keys <ExternalLink className="h-3 w-3" /></a>
+                </p>
+                <Field label="API key">
+                  <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
+                </Field>
+                <Field label="Sender" hint="Who the message is from: up to 11 letters and digits, or a number. Some countries accept only a registered one. Empty: as your SMS.to account has it.">
+                  <Input {...off} value={form.sender} maxLength={16} placeholder="Optional" onChange={e => set("sender", e.target.value)} />
+                </Field>
+              </>
+            )}
+
+            {provider === "rest" && (
+              <>
+                <Field label="Address" hint="What all its requests begin with.">
+                  <Input {...off} inputMode="url" value={form.host} maxLength={1000} placeholder="https://api.example.com" onChange={e => set("host", e.target.value)} />
+                </Field>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-sm font-medium">Sign-in</span>
+                  <Segmented full value={method} options={SIGN_INS.map(s => ({ value: s.key as string, label: s.label }))} onChange={v => { set("method", v); set("secret", ""); }} />
+                </div>
+                {method === "login" && <Field label="Username"><Input {...off} value={form.username} onChange={e => set("username", e.target.value)} /></Field>}
+                {method === "header" && <Field label="Header" hint="Its name is in the service's own guide."><Input {...off} value={form.header} placeholder="X-API-Key" onChange={e => set("header", e.target.value)} /></Field>}
+                {method !== "none" && (
+                  <Field label={method === "login" ? "Password" : method === "token" ? "Token" : "Value"} hint={method === "token" ? "Sent as Authorization: Bearer." : undefined}>
+                    <SecretInput value={form.secret} onChange={v => set("secret", v)} isSet={editingSame && form.host.trim() === editing?.address} placeholder={form.host.trim() === editing?.address ? secretPlaceholder : ""} />
+                  </Field>
+                )}
               </>
             )}
 

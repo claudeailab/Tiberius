@@ -20,7 +20,7 @@ import type { IntegrationDevices } from "@/lib/integrations/types";
 import { AREA_ICONS, areaIcon, deviceKey, type Area } from "@/lib/location/area-types";
 import { areaDevices, useDeviceGroups } from "@/lib/use-device-groups";
 import { useServerState } from "@/lib/use-server-state";
-import { COMPACT } from "@/components/integrations/IntegrationActions";
+import { MoreMenu } from "@/components/ui/more-menu";
 import { cn } from "@/lib/utils";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
@@ -74,9 +74,8 @@ export function AreaPage({ initial, areas, devices }: { initial: Area; areas: Ar
           {count} device{count === 1 ? "" : "s"}{on ? ` · ${on} on` : ""}{offline ? <> · <span className="whitespace-nowrap text-destructive">{offline} offline</span></> : null}{groups && missing.length ? <> · <span className="text-destructive">{missing.length} not answering</span></> : null}
         </span>
         {edit && <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="outline" onClick={choose} loading={opening} aria-label="Devices" title="Devices" className={COMPACT.button}><ListChecks className={COMPACT.icon} /><span className={COMPACT.text}>Devices</span></Button>
-          <Button variant="outline" onClick={() => { setForms(n => n + 1); setEditing(true); }} aria-label="Edit" title="Edit" className={COMPACT.button}><Pencil className={COMPACT.icon} /><span className={COMPACT.text}>Edit</span></Button>
-          <Button variant="outline" onClick={() => setRemoving(true)} aria-label="Delete" title="Delete" className={cn("text-destructive hover:text-destructive", COMPACT.button)}><Trash2 className={COMPACT.icon} /><span className={COMPACT.text}>Delete</span></Button>
+          <Button variant="outline" onClick={choose} loading={opening} aria-label="Choose Devices" title="Choose Devices" className="max-sm:h-9 max-sm:w-9 max-sm:px-0"><ListChecks className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">Choose Devices</span></Button>
+          <MoreMenu of={area.name} items={[{ label: "Edit", icon: Pencil, onSelect: () => { setForms(n => n + 1); setEditing(true); } }, { label: "Delete", icon: Trash2, onSelect: () => setRemoving(true), bad: true }]} />
         </div>}
       </div>
 

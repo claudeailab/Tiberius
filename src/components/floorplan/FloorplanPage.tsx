@@ -220,7 +220,7 @@ export function FloorplanPage({ initial, said, ais }: { initial: { plan: SavedPl
                   <Button variant="outline" className={short} loading={sending === "plan"} onClick={() => picker.current?.click()} aria-label="Replace picture"><ImageUp className={icon} /><span className="max-sm:hidden">Replace picture</span></Button>
                   <Button variant="outline" className={cn(short, !chatOpen && "lg:hidden")} disabled={full} onClick={() => { setOpen(null); setAdding(true); }} aria-label="Add devices"><Plus className={icon} /><span className="max-sm:hidden">Add devices</span></Button>
                   {bin}
-                  <Button onClick={() => { setEditing(false); setOpen(null); setBefore([]); }}><Check className="mr-1.5 h-4 w-4" />Done</Button>
+                  <Button className="max-sm:px-3" onClick={() => { setEditing(false); setOpen(null); setBefore([]); }}><Check className="mr-1.5 h-4 w-4" />Done</Button>
                 </>
               ) : <Button variant="outline" className={short} aria-label="Edit" onClick={() => { setEditing(true); setOpen(null); setHidden(new Set()); }}><Pencil className={icon} /><span className="max-sm:hidden">Edit</span></Button>}
             </div>

@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/datetime";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { getRawSetting, setRawSetting } from "@/lib/encryption";
 import { describeError } from "@/lib/errors";
-import { devices as hubDevices } from "@/lib/integrations/hub";
+import { devices as hubDevices, subscribe } from "@/lib/integrations/hub";
 import { listIntegrations, summarize } from "@/lib/integrations/store";
 import { shared } from "@/lib/shared";
 import { APP_NAME } from "@/lib/webapp-shared";
@@ -19,6 +19,7 @@ import { deliver, listeners, type Message } from "./push";
 
 const MINUTE = 60_000;
 interface State {
+  since: Record<string, number>;     // key: when it began, for what isn't told yet: a battery's day of silence outlasts a restart
   told: Record<string, number>;      // key: 0 while it lasts, then when it ended
   held: Record<string, Fact[]>;      // user: what waits for the internet
 }
@@ -28,7 +29,7 @@ const OVER = 30 * MINUTE;
 const MANY: Record<Kind, string> = { offline: "devices are offline", integrations: "integrations have a problem" };
 const KEPT = "notifications_told";
 
-const g = shared("notifications", () => ({ started: false, since: new Map<string, number>(), asked: 0, newest: "", state: null as State | null, saved: "", queue: Promise.resolve() as Promise<unknown> }));
+const g = shared("notifications", () => ({ started: false, installs: new Map<string, string>(), asked: 0, newest: "", state: null as State | null, saved: "", queue: Promise.resolve() as Promise<unknown> }));
 
 // The newest version there is, asked at most every six hours: GitHub gets nothing but the question
 const VERSION = "https://raw.githubusercontent.com/claudeailab/Tiberius/main/version.json", ASK = 6 * 3_600_000;
@@ -64,15 +65,15 @@ function together(facts: Fact[]): Message[] {
 }
 
 async function load(): Promise<State> {
-  const empty = { told: {}, held: {} };
+  const empty = { since: {}, told: {}, held: {} };
   g.saved = await getRawSetting(KEPT) ?? "";
   try { return { ...empty, ...(g.saved ? JSON.parse(g.saved) : {}) }; } catch { return empty; }
 }
 
 async function round() {
-  const state = g.state ??= await load(), { told, held } = state, now = Date.now();
+  const state = g.state ??= await load(), { since, told, held } = state, now = Date.now();
   const { facts, unknown } = await look(), so = new Set(facts.map(f => f.key));
-  for (const key of g.since.keys()) if (!so.has(key) && !unknown(key)) g.since.delete(key);
+  for (const key of Object.keys(since)) if (!so.has(key) && !unknown(key)) delete since[key];
   for (const key of Object.keys(told)) {
     if (so.has(key)) told[key] = 0;
     else if (unknown(key)) continue;
@@ -80,10 +81,10 @@ async function round() {
     if (told[key] && now - told[key] >= OVER) delete told[key];
   }
   const news = facts.filter(f => {
-    if (!g.since.has(f.key)) g.since.set(f.key, now);
-    return isPushed(f) && !(f.key in told) && now - g.since.get(f.key)! >= lastsOf(f);
+    since[f.key] ??= now;
+    return isPushed(f) && !(f.key in told) && now - since[f.key] >= lastsOf(f);
   });
-  await keepNotices(facts.map(f => ({ ...f, since: g.since.get(f.key)! })).filter(f => now - f.since >= lastsOf(f)), key => unknown(key) || g.since.has(key));
+  await keepNotices(facts.map(f => ({ ...f, since: since[f.key] })).filter(f => now - f.since >= lastsOf(f)), unknown);
   if (news.length || Object.keys(held).length) {
     const all = await listeners();
     for (const f of news) told[f.key] = 0;   // only now: had the database failed above, the next round would tell it
@@ -100,11 +101,21 @@ async function round() {
 }
 
 // One round after the other: two at once would tell the same thing twice
-const run = () => (g.queue = g.queue.then(round).catch(err => console.error(`[notifications] ${describeError(err)}`)));
+export const lookNow = () => (g.queue = g.queue.then(round).catch(err => console.error(`[notifications] ${describeError(err)}`)));
 
 export function startNotifier() {
   if (g.started) return;
   g.started = true;
-  setInterval(run, MINUTE);
+  setInterval(lookNow, MINUTE);
+  // An update that starts, ends or fails is on the page at once
+  subscribe(({ integrationId, changed }) => {
+    let news = false;
+    for (const d of changed) {
+      const key = `${integrationId}:${d.id}`, state = d.updating?.state ?? "";
+      if ((g.installs.get(key) ?? "") !== state) news = true;
+      if (state) g.installs.set(key, state); else g.installs.delete(key);
+    }
+    if (news) void lookNow();
+  });
   console.log("[notifications] started");
 }

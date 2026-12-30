@@ -1,9 +1,10 @@
 // The flow editor's words: what the editor gets from the server, and each card as one sentence
 import {
-  Activity, Bell, Boxes, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Layers, Hourglass, House, Link2, MailOpen, MapPin, Merge, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
+  Activity, Bell, Boxes, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Layers, Hourglass, House, Link2, MailOpen, MapPin, Merge, MessageSquareText, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
   ToggleRight, TriangleAlert, UserRound, Variable,
 } from "lucide-react";
 import { formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
+import { expandedCard } from "@/lib/automations/device-groups";
 import { DAY_NAMES, PARAMS, newKey, numberOf, partName, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type DeviceValue, type FlowCard, type Other, type Part } from "@/lib/automations/flow-types";
 
 export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: string; ring: string; dot: string }> = {
@@ -16,7 +17,7 @@ export const CARD_ICONS: Record<CardType, React.ElementType> = {
   device_changes: Activity, group_changes: Layers, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, variable_changes: Variable, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
   device_is: Cpu, group_is: Boxes, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, variable_is: Variable, limit: Gauge,
   device_set: ToggleRight, area_power: House, group_set: Group, scene: Palette, delay: Timer, wait_until: Hourglass, repeat: Repeat2, join: Merge, variable_set: Variable,
-  flow_run: Play, flow_stop: OctagonX, flow_enable: Power, notify: Bell, ai_notify: Sparkles, web_request: Globe, mqtt_send: Send,
+  flow_run: Play, flow_stop: OctagonX, flow_enable: Power, notify: Bell, ai_notify: Sparkles, sms: MessageSquareText, web_request: Globe, mqtt_send: Send,
 };
 
 // A new card's settings: filled in where there is an obvious choice
@@ -40,26 +41,25 @@ export function defaultParams(type: CardType): Record<string, unknown> {
     case "wait_until": return WAIT_FOR.device;
     case "repeat": return { times: 3 };
     case "variable_set": return { how: "set", value: "on" };
-    case "web_request": return { method: "POST", body: "" };
+    case "web_request": return { method: "POST", url: "", body: "" };
+    case "sms": return { to: [], message: "" };
     case "flow_enable": return { flow: 0, enabled: false };
     case "mqtt_send": return { payload: "" };
     case "notify": return { title: "", message: "" };
     case "ai_notify": return { title: "", instructions: "", ai: 0 };
     case "area_power": return { area: 0, what: "lights", on: false };
-    case "group_set": return { name: "", devices: [], do: "off" };
+    case "group_set": return {};
     case "device_changes": return { op: "becomes" };
     case "device_is": return { op: "is", value: "" };
-    case "group_changes": case "group_is": return ANY_LIGHT;
+    case "group_changes": case "group_is": return { match: "any" };
     default: return {};
   }
 }
 
-const ANY_LIGHT = { lights: 0, match: "any", op: "is", value: "on" };
-
 // What "Wait until" can wait for, each with its first settings
 export const WAIT_FOR = {
   device: { what: "device", op: "is", value: "", again: "restart" },
-  group: { what: "group", ...ANY_LIGHT, match: "none", again: "restart" },
+  group: { what: "group", match: "all", again: "restart" },
   variable: { what: "variable", op: "is", value: "on", again: "restart" },
   time: { what: "time", at: 7 * 60, again: "restart" },
   sun: { what: "sun", event: "sunset", offset: 0, again: "restart" },
@@ -71,8 +71,10 @@ export const canSet = (v: DeviceValue) => v.kind !== "text" && v.kind !== "onlin
 
 // Ready to run: its settings, and the value they need (stored flows are read without this check, so an older unfinished
 // card stays on its canvas). With the catalog known, a value to set must be in the control's range
-export function isComplete(c: Pick<FlowCard, "type" | "params">, catalog: Catalog | null): boolean {
-  if (!PARAMS[c.type].safeParse(c.params).success) return false;
+export function isComplete(card: Pick<FlowCard, "type" | "params">, catalog: Catalog | null): boolean {
+  if (!PARAMS[card.type].safeParse(card.params).success) return false;
+  if (catalog && card.params.group !== undefined && !catalog.groups.some(g => g.id === card.params.group)) return false;
+  const c = expandedCard(card, catalog);
   const p = c.params;
   const compared = (x: { op?: unknown; value?: unknown; other?: unknown }) => x.op === "changes" || !!x.other || (x.op === "above" || x.op === "below" ? numberOf(x.value) !== null : !!String(x.value ?? "").trim());
   if (c.type === "choose") return (p.cases as { op: string; value: string }[]).every(compared);
@@ -113,8 +115,8 @@ function partsText(c: Catalog | null, name: unknown, parts: Part[]): string {
 const OP_WORDS: Record<string, string> = { becomes: "becomes", changes: "changes", above: "is above", below: "is below", is: "is", is_not: "is not" };
 
 // The card as a sentence ("Hall light: Power becomes on"); unfinished settings show what is missing
-export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog | null, prefs: DateTimePrefs): string {
-  const p = c.params as Record<string, unknown>;
+export function describe(card: Pick<FlowCard, "type" | "params">, catalog: Catalog | null, prefs: DateTimePrefs): string {
+  const c = expandedCard(card, catalog), p = c.params as Record<string, unknown>;
   const device = catalog?.devices.find(d => d.ref === p.device);
   const value = device?.values.find(v => v.key === p.key);
   const READING = "Reading…";   // the names come a moment after the page
@@ -122,10 +124,9 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
     if (!p.device) return "Choose a device";
     if (!catalog) return READING;
     if (!device && catalog.unread.includes(Number(String(p.device).split(":")[0]))) return "Its integration isn't answering now";
-    const name = device?.name ?? "A removed device";
-    if (!p.key) return `${name}: choose what`;
-    const label = value?.label ?? String(p.key);
-    return { name, label };
+    if (!device) return "A removed device";
+    if (!p.key) return `${device.name}: choose what`;
+    return { name: device.name, label: value?.label ?? String(p.key) };
   };
   const compares = (label: string) => {
     const op = String(p.op), number = op === "above" || op === "below";
@@ -154,7 +155,9 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
     }
     case "group_changes": case "group_is": {
       const parts = (p.parts as Part[] | undefined) ?? [], area = catalog?.areas.find(a => a.id === p.lights)?.name;
-      if (p.lights === undefined && !parts.length) return "Choose the devices";
+      if (p.gone) return "A removed group";
+      if (p.group !== undefined) return READING;
+      if (p.lights === undefined && !parts.length) return p.name ? `${p.name}: choose what` : "Choose a group";
       if (p.lights && !area) return named("area", p.lights);
       const who = p.lights === undefined ? partsText(catalog, p.name, parts) : area ? `The lights of ${area}` : "The lights of the home";
       const v = catalog?.devices.find(d => d.ref === parts[0]?.device)?.values.find(x => x.key === parts[0].key), number = p.op === "above" || p.op === "below", all = p.match === "all", starts = c.type === "group_changes" && p.match === "any";
@@ -186,7 +189,15 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
     case "join": return "Until every way here is done";
     case "variable_set": return variable(n => p.how === "toggle" ? `Turn ${n} on or off` : p.other ? `${n}: ${p.how === "add" ? "add" : "set to"} ${otherText(catalog, p.other as Other)}` : p.how === "add" ? `${n}: ${(numberOf(p.value) ?? 0) < 0 ? "take away" : "add"} ${String(p.value ?? "…").replace(/^-/, "") || "…"}` : `${n} is ${p.value || "…"}`);
     case "flow_stop": return p.flow ? `Stop ${catalog?.flows.find(f => f.id === p.flow)?.name ?? named("flow", p.flow)}` : "Stop this flow's other runs";
-    case "web_request": return p.url ? short(`${p.method} ${String(p.url).replace(/^https?:\/\//i, "")}`) : "Write the address";
+    case "sms": {
+      const to = (p.to as string[] | undefined) ?? [];
+      return to.length ? short(`Text ${to.map(x => x.startsWith("p:") ? catalog ? catalog.sms?.find(s => s.id === x)?.name ?? "someone removed" : READING : x).join(", ")}: ${p.message || "…"}`) : "Choose who gets it";
+    }
+    case "web_request": if (p.service) {
+      const s = catalog?.services.find(x => x.id === p.service);
+      return !catalog ? READING : !s ? "A removed service" : p.request ? `${s.name}: ${s.requests.find(r => r.id === p.request)?.name ?? "a removed request"}` : p.method ? short(`${s.name}: ${p.method} ${p.url || "/"}`) : "Choose the request";
+    }
+    return p.url ? short(`${p.method} ${String(p.url).replace(/^https?:\/\//i, "")}`) : "Write the address";
     case "manual": return "When Test or another flow starts it";
     case "time_between": return `Between ${formatTimeOfDay(Number(p.from ?? 0), prefs)} and ${formatTimeOfDay(Number(p.to ?? 0), prefs)}`;
     case "days": return `Today is ${days(p.days).replace(/^on /, "")}`;
@@ -206,7 +217,9 @@ export function describe(c: Pick<FlowCard, "type" | "params">, catalog: Catalog 
     }
     case "group_set": {
       const members = [...((p.devices as string[] | undefined) ?? []).map(device => ({ device, key: "" })), ...(p.parts as Part[] | undefined) ?? []];
-      if (!members.length) return "Choose the devices";
+      if (p.gone) return "A removed group";
+      if (p.group !== undefined) return READING;
+      if (!members.length) return p.name ? `${p.name}: choose what to do` : "Choose a group";
       const first = catalog?.devices.find(d => d.ref === members[0].device)?.values.find(v => v.key === members[0].key);
       const what = p.do === "set" ? (first?.kind === "button" ? `press ${first.label}` : `set ${first?.label ?? "it"} to ${p.other ? otherText(catalog, p.other as Other) : first ? valueText(first, p.value) || "…" : String(p.value ?? "…")}`)
         : p.do === "open" ? "open" : p.do === "close" ? "close" : p.do === "toggle" ? "turn on or off" : p.do === "on" ? `turn on${p.level ? ` at ${p.level} %` : ""}` : "turn off";
@@ -239,6 +252,7 @@ export const FLOW_HINT = "Say what the flow should do";
 export function missing(type: CardType, c: Catalog | null): string | null {
   if (!c) return null;
   if (type === "ai_notify" && !c.ais.length) return "No AI is connected yet";
+  if (type === "sms" && !c.sms) return "Needs SMS.to, in Integrations";
   if (type.startsWith("mqtt_") && !c.brokers.length) return "Needs MQTT, in Integrations";
   if ((type === "sun" || type === "sun_is") && !c.home) return "Set Home in Location → Zones first";
   if (type.startsWith("person_") && !c.zones.length) return "Needs a zone, in Location → Zones";
