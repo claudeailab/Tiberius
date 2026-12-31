@@ -1961,3 +1961,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - "Done" was not understood as "mark as read": use the word people look for, and put it where they look (on the line, not only in the detail).
 - Twenty pages had twenty headers, each a little different. Shared components keep them equal, a rule in a document doesn't: `PageTop`, `TopButton`, and the scan's `ALIGN` check.
 - A picture taken right after switching the theme shows the other theme's colours: take pictures before the theme checks.
+
+### AI Instructions in tabs (v0.1.319)
+
+- A list beside a text, a second column that is almost empty and a page with a largest width each take from the text: Flows was over 9,000 px high. Tabs above the text and columns inside it use the whole width.
+- Tailwind sorts variants its own way: a plain `[&>…]` rule can come after `sm:[&>…]` and win. Give each its own range (`max-sm:`) instead of overriding.

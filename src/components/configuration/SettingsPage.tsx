@@ -10,12 +10,12 @@ import { cn } from "@/lib/utils";
 
 // A page of Configuration → Settings. From md: one card like Connect's, its tabs (each with its own address) on the
 // first row. A phone has a page per tab instead, opened from the
-// list: its title is the tab's name, and what is in it are cards of their own (data-plain="md")
-export function SettingsPage({ tab, children }: { tab: string; children: React.ReactNode }) {
+// list: its title is the tab's name, and what is in it are cards of their own (data-plain="md"). wide: as wide as the screen, for long texts
+export function SettingsPage({ tab, wide, children }: { tab: string; wide?: boolean; children: React.ReactNode }) {
   const { path, press } = useNavPath();
   const tabs = settingsFor(useAccess(), useInApp()), open = tabs.find(t => path.startsWith(t.href)) ?? tabs[0];
   return (
-    <div className={pageInner}>
+    <div className={cn(!wide && pageInner)}>
       <h1 className={cn(pageTitle, "mb-4 md:hidden")}>{tab}</h1>
       <h1 className={cn(pageTitle, "mb-4 max-md:hidden")}>Settings</h1>
       <div data-plain="phone" className={rowCard}>

@@ -9,7 +9,7 @@ export default async function Page() {
   await requireUser();
   return (
     <div className={pageWrapper}>
-      <SettingsPage tab="AI Instructions">
+      <SettingsPage wide tab="AI Instructions">
         <AiInstructions topics={instructions()} />
       </SettingsPage>
     </div>
