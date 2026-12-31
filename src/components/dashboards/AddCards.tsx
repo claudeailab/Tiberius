@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, Clock, CloudSun, LayoutList, Map as MapIcon, Search, Sparkles, X } from "lucide-react";
+import { ChartLine, Check, ChevronLeft, Clock, CloudSun, Image as ImageIcon, List, Map as MapIcon, MapPin, Search, Sparkles, Type, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -19,9 +19,9 @@ import { Preview, Previews } from "./Preview";
 
 const every = () => true;
 const LIST = "List of Devices";
-const EXTRA = ["floorplans", "clocks", "weather", "scenes", "people", "other"];   // kinds that are not devices
 
 interface Offer { key: string; label: string; draft: Draft; short?: string; words?: string; caption?: boolean }   // short: its name here, under the device's own; words: found by these too; caption: its label is said under it
+interface Section extends Choice { offers: Offer[] }   // a kind that is no device's: one thing each, never several together
 
 const ofScene = (s: { id: number; name: string }): Offer => ({ key: `scene:${s.id}`, label: s.name, draft: { type: "button", action: "scene", sceneId: s.id } });
 
@@ -55,49 +55,51 @@ function Chooser({ areas, onAdd, onWeather }: { areas: Area[]; onAdd: (d: Draft[
   const clocks = useMemo(() => CLOCKS.map((s): Offer => ({ key: `clock:${s.label}`, ...s, words: "clocks time date", caption: true })), []);
   const missing = !!weather && !weather.data;   // no forecast: said once, not on every card
   const forecasts = useMemo(() => (missing ? FORECASTS.slice(0, 1) : FORECASTS).map((s): Offer => ({ key: `weather:${s.label}`, ...s, words: "weather forecast", caption: !missing })), [missing]);
-  const other = useMemo((): Offer[] => ([
-    ["Heading", { type: "text", text: "Heading", size: "heading" }], ["Text", { type: "text", text: "A note", size: "text" }],
-    [LIST, { type: "entities", entities: all.slice(0, 4).map(x => x.options[0].ref) }], ["Graph of Several Values", { type: "history", entities: [], hours: 24 }],
-    ["Picture", { type: "picture", badges: [] }], ["Map of Your Zones", { type: "map" }],
-  ] as [string, Draft][]).map(([label, draft]) => ({ key: label, label, draft, caption: true })), [all]);
-
   const who = useMemo((): Offer[] => people.length ? [
     { key: "who", label: "Who's home", draft: { type: "entities", name: "Who's home", entities: people.slice(0, 30).map(x => x.options[0].ref), alert: "never" } },
     ...people.map((x): Offer => ({ key: x.key, label: x.entry.device.name, draft: { type: "tile", entity: x.options[0].ref, parts: [], alert: "never" } })),
-    { key: "people map", label: "Map with people", draft: { type: "map", people: true } },
   ] : [], [people]);
+  const sections = useMemo((): Section[] => {
+    const own = (label: string, draft: Draft, words: string): Offer => ({ key: label, label, draft, words, caption: true });
+    return ([
+      { key: "floorplans", name: "Floorplans", Icon: MapIcon, offers: floors, count: plans?.length || undefined },
+      { key: "clocks", name: "Clocks", Icon: Clock, offers: clocks },
+      { key: "weather", name: "Weather", Icon: CloudSun, offers: forecasts },
+      { key: "scenes", name: "Scenes", Icon: Sparkles, offers: scenes.map(ofScene) },
+      { key: "people", name: "People", Icon: ICONS.users as React.ElementType, offers: who },
+      { key: "text", name: "Text", Icon: Type, offers: [own("Heading", { type: "text", text: "Heading", size: "heading" }, "text title"), own("Text", { type: "text", text: "A note", size: "text" }, "note words")] },
+      { key: "lists", name: "Lists", Icon: List, offers: [own(LIST, { type: "entities", entities: all.slice(0, 4).map(x => x.options[0].ref) }, "lists")] },
+      { key: "graphs", name: "Graphs", Icon: ChartLine, offers: [own("Graph of Several Values", { type: "history", entities: [], hours: 24 }, "graphs charts history")] },
+      { key: "pictures", name: "Pictures", Icon: ImageIcon, offers: [own("Picture", { type: "picture", badges: [] }, "pictures photos images")] },
+      { key: "maps", name: "Maps", Icon: MapPin, offers: [own("Map of Your Zones", { type: "map" }, "maps"), ...(people.length ? [own("Map with People", { type: "map", people: true }, "maps")] : [])] },
+    ] as Section[]).filter(x => x.offers.length).map(x => ({ count: x.offers.length, ...x }));
+  }, [floors, plans, clocks, forecasts, scenes, who, all, people]);
+  const extra = sections.some(x => x.key === kind);
 
   // The chosen devices, or those of them the words find
   const list = useMemo((): Found[] => {
-    if (EXTRA.includes(kind)) return [];
+    if (extra) return [];
     if (words) return searchRows(found.map(f => f.x), areas, words).map(x => x.found ? { x: all.find(a => a.key === x.key)!, first: x.options } : { x, first: found.find(f => f.x.key === x.key)!.first });
     return kind === "power" ? [...found].sort((a, b) => (b.x.entry.device.power ?? -1) - (a.x.entry.device.power ?? -1)) : found;
-  }, [words, all, areas, found, kind]);
-  const extras = useMemo(() => {
-    const of: Record<string, Offer[]> = { floorplans: floors, clocks, weather: forecasts, scenes: scenes.map(ofScene), people: who, other };
-    if (!words) return of[kind] ?? [];
-    return narrowed ? [] : Object.values(of).flat().filter(o => { const text = `${o.label} ${o.words ?? ""}`.toLowerCase(); return words.toLowerCase().split(/\s+/).every(w => text.includes(w)); });
-  }, [words, kind, narrowed, floors, clocks, forecasts, who, other, scenes]);
-  const askedWeather = extras.some(o => o.draft.type === "weather");
+  }, [words, all, areas, found, kind, extra]);
+  const extras = useMemo((): { title: string; offers: Offer[] }[] => {
+    if (!words) return sections.filter(x => x.key === kind).map(x => ({ title: "", offers: x.offers }));
+    const says = (o: Offer) => { const text = `${o.label} ${o.words ?? ""}`.toLowerCase(); return words.toLowerCase().split(/\s+/).every(w => text.includes(w)); };
+    return narrowed ? [] : sections.map(x => ({ title: x.name, offers: x.offers.filter(says) })).filter(g => g.offers.length);
+  }, [words, kind, narrowed, sections]);
+  const askedWeather = extras.some(g => g.offers.some(o => o.draft.type === "weather"));
   useEffect(() => { if (askedWeather) onWeather(); }, [askedWeather, onWeather]);
 
   const pressed = list.find(f => f.x.key === device), shown = pressed ?? list[0];
   const groups = useMemo((): { title: string; offers: Offer[] }[] => {
     const own = shown ? galleryOf(shown.x.entry, shown.first, devices).map(g => ({ title: g.title, offers: g.cards.map(draft => { const label = resolve(draft.entity, devices).name, own = `${shown.x.entry.device.name} `; return { key: entityKey(draft.entity!), label, draft, short: !label.startsWith(own) ? undefined : draft.type === "button" ? own.trim() : label.slice(own.length) }; }) })) : [];
-    return [...(extras.length && !pressed ? [{ title: own.length ? "Other cards" : "", offers: extras }] : []), ...own];
+    return [...(pressed ? [] : extras), ...own];
   }, [shown, pressed, extras, devices]);
 
   const toggle = (o: Offer) => setChosen(c => c.some(x => x.key === o.key) ? c.filter(x => x.key !== o.key) : [...c, o]);
   // A new list starts empty: its preview only shows what one looks like
   const add = () => onAdd(chosen.map(({ key, draft: d }) => key === LIST ? { ...d, entities: [] } : d));
 
-  const more: Choice[] = [
-    { key: "floorplans", name: "Floorplans", Icon: MapIcon, count: plans?.length || undefined }, { key: "clocks", name: "Clocks", Icon: Clock, count: CLOCKS.length }, { key: "weather", name: "Weather", Icon: CloudSun, count: FORECASTS.length },
-    ...(scenes.length ? [{ key: "scenes", name: "Scenes", Icon: Sparkles, count: scenes.length }] : []),
-    ...(people.length ? [{ key: "people", name: "People", Icon: ICONS.users as React.ElementType, count: people.length }] : []),
-    { key: "other", name: "Text, Lists & Pictures", Icon: LayoutList, count: other.length },
-  ];
-  const extra = EXTRA.includes(kind);
   const wide = !list.length;   // scenes, clock…: no device to choose first
   const picked = new Set(chosen.map(o => o.key));
 
@@ -110,8 +112,8 @@ function Chooser({ areas, onAdd, onWeather }: { areas: Area[]; onAdd: (d: Draft[
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={query} onChange={e => { setQuery(e.target.value); setDevice(null); if (extra) setKind("all"); }} placeholder="Name, brand, room…" aria-label="Search devices and values" className="pl-8" />
         </label>
-        <FilterMenus filter={filter} more={more} alone={extra} className={pressed && "max-lg:hidden"}
-          onChange={(menu, k) => { setDevice(null); if (menu === "kind" && EXTRA.includes(k)) { setQuery(""); filter.setArea("all"); filter.setFrom("all"); } }} />
+        <FilterMenus filter={filter} more={sections} alone={extra} className={pressed && "max-lg:hidden"}
+          onChange={(menu, k) => { setDevice(null); if (menu === "kind" && sections.some(x => x.key === k)) { setQuery(""); filter.setArea("all"); filter.setFrom("all"); } }} />
       </div>
 
       <div className={cn("grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]", !wide && "lg:grid-cols-[20rem_minmax(0,1fr)]")}>
@@ -128,7 +130,7 @@ function Chooser({ areas, onAdd, onWeather }: { areas: Area[]; onAdd: (d: Draft[
                 </button>
               );
             })}
-            {extras.length > 0 && <div className="lg:hidden"><Gallery groups={[{ title: "Other cards", offers: extras }]} picked={picked} onPick={toggle} /></div>}
+            {extras.length > 0 && <div className="lg:hidden"><Gallery groups={extras} picked={picked} onPick={toggle} /></div>}
           </div>
         )}
 
