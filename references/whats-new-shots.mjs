@@ -545,7 +545,7 @@ const scenes = [
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [say("1:w", "Bedroom window", "sensor", { key: "window", label: "Window", kind: "text", value: "Closed", options: ["Open", "Closed"].map(w => ({ value: w, label: w })) }),
           say("1:t", "Bedroom", "sensor", { key: "t", label: "Temperature", kind: "number", value: 18.5, unit: "°C" }), say("1:h", "Bedroom heating", "switch", { key: "power", label: "Power", kind: "switch", value: false })],
-        scenes: some, areas: some, flows: [{ id: this.id, name: "Window reminder" }], zones: some, people: some, brokers: some, ais: some, unread: [], home: true,
+        scenes: some, areas: some, flows: [{ id: this.id, name: "Window reminder" }], zones: some, people: some, brokers: some, ais: some, speakers: some, email: true, unread: [], home: true,
       } }));
       await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
       if (image === "add-card") await p.setViewportSize({ width: 1360, height: 850 });   // every card is seen

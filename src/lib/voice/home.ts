@@ -139,7 +139,7 @@ export async function flowAsks(h: HomeNow, cards: FlowGraph["cards"], depth = 0)
     }
     const several = type === "group_set" ? p.devices ?? [] : type === "area_power" && p.area ? h.areas.find(a => a.id === p.area)?.devices ?? [] : [];
     for (const ref of several) {
-      const d = h.devices.get(ref)?.device, sends = !d ? [] : type === "area_power" ? areaSends(d, p.what ?? "", !!p.on) : groupSends(d, p.do === "toggle" ? "on" : p.do as GroupDo);
+      const d = h.devices.get(ref)?.device, sends = !d ? [] : type === "area_power" ? areaSends(d, p.what ?? "", !!p.on) : groupSends(d, p.do === "toggle" || p.do === "back" ? "on" : p.do as GroupDo);
       if (d && sends.some(s => letsIn(d, s.control.label))) return true;
     }
     if (type === "scene" && p.scene && await sceneAsks(h, p.scene)) return true;
@@ -161,8 +161,9 @@ export async function toConfirm(h: HomeNow, plan: VoicePlan): Promise<string[]> 
 const said = (a: SceneAction) => `${a.deviceName}: ${actionText(a.label, a.value, a.valueLabel)}`;
 
 // Does it. A flow goes on by itself: it can take hours
+export const byWhom = (by: string) => by.startsWith("Flow: ") ? by : `Voice by ${by}`;   // a flow's AI is no voice
 export async function carryOut(plan: VoicePlan, email: string, ip?: string): Promise<{ done: string[]; failed: string[] }> {
-  const by = `Voice by ${email}`, done: string[] = [], failed: string[] = [];
+  const by = byWhom(email), done: string[] = [], failed: string[] = [];
   const bad = await runScene({ actions: plan.actions }, by, ip);
   failed.push(...bad);
   done.push(...plan.actions.filter(a => !bad.some(b => b.startsWith(`${a.deviceName}: `))).map(said));

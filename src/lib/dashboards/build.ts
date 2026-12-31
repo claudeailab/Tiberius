@@ -4,10 +4,10 @@ import { z } from "zod";
 import { ICONS } from "@/components/dashboards/icons";
 import { ALERT_RULES, type AlertRule } from "@/lib/integrations/state";
 import { entitiesOf, parseNumber, resolve, titleOf, type DeviceMap, type EntityOption } from "./entities";
-import { CLOCKS, FORECASTS, TYPE_ONLY, inStyle, startCard, stylesOf, waysOf } from "./styles";
-import { buttonSize, commonSize, COLORS, COLS, MAX_CARDS, MAX_PAGES, MAX_ROWS, freePlace, newCard, refKey, restyle, ruleOf, savedRule, sizeOf, startBands, type Card, type ColorKey, type Draft, type EntityRef, type Layout } from "./types";
+import { CLOCKS, FORECASTS, TYPE_ONLY, graphOf, inStyle, partsFor, startCard, stylesOf, waysOf } from "./styles";
+import { BUTTON, PARTS, buttonSize, commonSize, COLORS, COLS, MAX_BADGES, MAX_CARDS, MAX_PAGES, MAX_ROWS, freePlace, newCard, refKey, restyle, ruleOf, savedRule, sizeOf, startBands, type Card, type ColorKey, type Draft, type EntityRef, type Layout } from "./types";
 
-export const PLAIN = ["heading", "text", "clock", "weather", "map", "floorplan", "list", "graph", "scene"] as const;
+export const PLAIN = ["heading", "text", "clock", "weather", "map", "floorplan", "list", "graph", "scene", "picture"] as const;
 
 const value = z.object({ ref: z.string(), value: z.string().optional() });
 const spec = z.object({
@@ -17,12 +17,16 @@ const spec = z.object({
   name: z.string().max(100).optional(), icon: z.string().optional(), color: z.string().optional(), alert: z.string().optional(),
   people: z.boolean().optional(), seconds: z.boolean().optional(),
   hours: z.number().int().min(1).max(168).optional(), min: z.number().optional(), max: z.number().optional(), warn: z.object({ when: z.enum(["low", "high", "never"]), yellow: z.number().optional(), red: z.number().optional() }).optional(), days: z.number().int().min(0).max(7).optional(),
+  parts: z.array(z.enum(PARTS)).optional(), graph_of: z.string().optional(), measured: value.optional(), align: z.enum(["left", "center", ""]).optional(), volume: z.boolean().optional(),
+  picture: z.number().int().optional(), on_it: z.array(value.extend({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) })).max(MAX_BADGES).optional(),
+  x: z.number().int().min(0).max(COLS - 1).optional(), y: z.number().int().min(0).max(800).optional(),
   w: z.number().int().min(1).max(COLS).optional(), h: z.number().int().min(1).max(MAX_ROWS).optional(),
-});
+}).refine(s => (s.x === undefined) === (s.y === undefined), "x and y go together");
+const percent = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max).optional();
 type Spec = z.infer<typeof spec>;
 const input = z.object({
-  name: z.string().trim().min(1).max(100),
-  pages: z.array(z.object({ id: z.string().optional(), name: z.string().trim().min(1).max(40), arrange: z.boolean().optional(), cards: z.array(spec).max(MAX_CARDS, `A page holds ${MAX_CARDS} cards`).optional() })).min(1).max(MAX_PAGES),
+  name: z.string().trim().min(1).max(100), page_buttons: z.boolean().optional(),
+  pages: z.array(z.object({ id: z.string().optional(), name: z.string().trim().min(1).max(40), arrange: z.boolean().optional(), button: z.object({ letters: percent(BUTTON.button), wide: percent(BUTTON.wide), tall: percent(BUTTON.tall) }).optional(), cards: z.array(spec).max(MAX_CARDS, `A page holds ${MAX_CARDS} cards`).optional() })).min(1).max(MAX_PAGES),
 });
 
 // One of a device's values as the AI names it: a control and a reading may have the same key
@@ -34,6 +38,7 @@ const cut = (v: string | undefined) => v?.trim() || undefined;
 // ── Places ────────────────────────────────────────────────────────────────────
 
 type Placed = Omit<Card, "x" | "y">;
+const over = (a: Card, b: Card) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const isHeading = (c: Pick<Card, "type" | "size">) => c.type === "text" && c.size !== "text";
 
 // Cards under one heading. Widths are parts of the page: alike cards share it evenly (as many in a row as leaves the
@@ -124,6 +129,11 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
         case "floorplan":
           if (s.floorplan !== undefined && !plans.some(x => x.id === s.floorplan)) { errors.push(`${where}: no floorplan ${s.floorplan}`); return null; }
           return { type: "floorplan", planId: s.floorplan ?? plans[0]?.id };
+        case "picture": {
+          const there = [...new Set([...before.values()].flatMap(c => c.imageId ?? []))];
+          if (!s.picture || !there.includes(s.picture)) { errors.push(`${where}: picture is one that is on this dashboard already${there.length ? `: ${there.join(", ")}` : ", and there is none yet"}. The user adds a new one with Add cards`); return null; }
+          return { type: "picture", imageId: s.picture };
+        }
         case "map": return { type: "map", people: s.people };
         case "clock": case "weather": {
           const ways = s.type === "clock" ? CLOCKS : FORECASTS, way = s.show ? ways.find(x => x.label.toLowerCase() === s.show!.toLowerCase()) : ways[0];
@@ -142,7 +152,7 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
   };
 
   // What any card can have besides; "" takes away what was chosen
-  const looks = (where: string, s: Spec, range: Pick<Draft, "type" | "min" | "max">): Partial<Card> => {
+  const looks = (where: string, s: Spec, range: Pick<Draft, "type" | "min" | "max" | "entity" | "parts">): Partial<Card> => {
     const more: Partial<Card> = {};
     if (s.name !== undefined) more.name = cut(s.name);
     if (s.icon !== undefined) { if (s.icon && !ICONS[s.icon]) errors.push(`${where}: no icon ${s.icon}`); else more.icon = s.icon || undefined; }
@@ -151,6 +161,24 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
     for (const k of ["hours", "min", "max", "days"] as const) if (s[k] !== undefined) more[k] = s[k];
     if (s.people !== undefined && range.type === "map") more.people = s.people;
     if (s.seconds !== undefined && range.type === "clock") more.seconds = s.seconds;
+    if (s.align !== undefined) more.align = s.align || undefined;
+    if (s.volume !== undefined) { if (range.type !== "media") errors.push(`${where}: only a Player shows its volume`); else more.volume = s.volume; }
+    if (s.parts) {
+      const can = partsFor(range.entity, devices), wrong = s.parts.filter(p => !can.includes(p));
+      if (range.type !== "tile" || wrong.length) errors.push(`${where}: ${range.type !== "tile" ? "parts go on a card shown as Name and state, Switch, Slider, Buttons or Full" : `it can't have ${wrong.join(", ")}, only ${can.join(", ") || "none"}`}`);
+      else { more.parts = [...new Set(s.parts)]; more.graphOf = s.parts.includes("graph") && range.entity ? graphOf(range.entity, resolve(range.entity, devices)) ?? undefined : undefined; }
+    }
+    if (s.graph_of !== undefined && range.entity) {
+      const drawn = entity(where, refKey(range.entity), s.graph_of || undefined), on = more.parts ?? range.parts ?? [];
+      if (!on.includes("graph")) errors.push(`${where}: graph_of needs a card with the part graph`);
+      else if (drawn && resolve(drawn, devices).number === null) errors.push(`${where}: ${s.graph_of} isn't a number, a graph can't draw it`);
+      else if (drawn) more.graphOf = drawn;
+    }
+    if (s.measured) { const m = entity(where, s.measured.ref, s.measured.value); if (range.type !== "thermostat") errors.push(`${where}: only a Thermostat shows a measured temperature`); else if (m) more.current = m; }
+    if (s.on_it) {
+      const badges = s.on_it.flatMap(b => { const e = entity(where, b.ref, b.value); return e ? [{ entity: e, x: b.x, y: b.y }] : []; });
+      if (range.type !== "picture") errors.push(`${where}: on_it is for a picture`); else more.badges = badges;
+    }
     if (s.warn) {
       const start = startBands(s.warn.when === "low", s.min ?? range.min ?? 0, s.max ?? range.max ?? 100);
       more.bands = s.warn.when === "never" ? undefined : { ...start, yellow: s.warn.yellow ?? start.yellow, red: s.warn.red ?? start.red };
@@ -165,6 +193,7 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
     if (s.values && was.type === "history") return { ...s, type: "graph" };
     if (s.scene !== undefined && was.action === "scene") return { ...s, type: "scene" };
     if (s.floorplan !== undefined && was.type === "floorplan") return { ...s, type: "floorplan" };
+    if (s.picture !== undefined && was.type === "picture") return { ...s, type: "picture" };
     if (s.show && (was.type === "clock" || was.type === "weather")) return { ...s, type: was.type };
     if (was.entity && (s.show || s.value !== undefined)) return { ...s, ref: refKey(was.entity), value: s.value ?? valueKey(was.entity) };
     return s;
@@ -176,14 +205,15 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
     if (p.id && !old) errors.push(`pages[${pn}]: no page with id ${p.id}; leave id out for a new page`);
     if (old && pageIds.has(old.id)) errors.push(`pages[${pn}]: page ${p.id} is there twice`);
     const id = old?.id ?? uid();
-    const look = old ? buttonSize(old) : commonSize(now.pages) ?? {};   // its button keeps its size; a new one is as the others
+    const size = old ? buttonSize(old) : commonSize(now.pages) ?? {}, { letters, wide, tall } = p.button ?? {};   // its button keeps its size; a new one is as the others
+    const look = { ...size, ...(letters ? { button: letters } : {}), ...(wide ? { wide } : {}), ...(tall ? { tall } : {}) };
     pageIds.add(id);
     if (!p.cards) {
       if (!old) errors.push(`pages[${pn}]: a new page needs cards`);
       for (const c of old?.cards ?? []) { if (used.has(c.id)) errors.push(`pages[${pn}]: card ${c.id} was moved to another page, so list this page's cards`); used.add(c.id); }
       return { ...look, id, name: p.name, cards: old?.cards ?? [] };
     }
-    const own = new Set(old?.cards.map(c => c.id)), sized = new Set<string>();
+    const own = new Set(old?.cards.map(c => c.id)), sized = new Set<string>(), put: Card[] = [];
     const stay: Card[] = [], fresh: Placed[] = [], order: Placed[] = [];
     p.cards.forEach((s, n) => {
       const where = `pages[${pn}].cards[${n}]`, was = s.id ? before.get(s.id) : undefined;
@@ -197,44 +227,56 @@ export function buildDashboard(raw: unknown, now: Layout, devices: DeviceMap, sc
         if (!again.ref && !again.type && (s.values || s.scene !== undefined || s.floorplan !== undefined || s.value !== undefined || s.show)) { errors.push(`${where}: card ${s.id} can't take that; give its new type or ref`); return; }
         const draft = again.ref || again.type ? draftOf(where, again) : {};
         if (!draft) return;
-        card = restyle(was, { ...("type" in draft ? { ...TYPE_ONLY, entity: undefined, entities: undefined, sceneId: undefined } : {}), ...draft, ...words, ...looks(where, s, "type" in draft ? draft as Draft : was) });
+        card = restyle(was, { ...("type" in draft ? { ...TYPE_ONLY, entity: undefined, entities: undefined, sceneId: undefined, ...(was.type === "picture" && again.type !== "picture" ? { imageId: undefined, badges: undefined } : {}) } : {}), ...draft, ...words, ...looks(where, s, "type" in draft ? draft as Draft : was) });
       } else {
         const draft = draftOf(where, s);
         if (!draft) return;
         card = newCard({ ...draft, ...looks(where, s, draft) }, uid(), []);
       }
       if (s.w || s.h) { card = { ...card, w: s.w ?? card.w, h: s.h ?? card.h }; card.x = Math.min(card.x, COLS - card.w); sized.add(card.id); }
+      if (s.x !== undefined) {
+        // A place that was asked for is kept; it must be free of the others asked for
+        card = { ...card, x: Math.min(s.x, COLS - card.w), y: s.y! };
+        const hit = put.find(o => over(card, o));
+        if (hit) { errors.push(`${where}: it would lie over the card at x ${hit.x}, y ${hit.y}, w ${hit.w}, h ${hit.h}`); return; }
+        put.push(card);
+        return;
+      }
       order.push(card);
       if (was && own.has(was.id)) stay.push(card); else fresh.push(card);
     });
-    if (p.arrange || !stay.length) return { ...look, id, name: p.name, cards: arrange(order.map(c => sized.has(c.id) || isHeading(c) ? c : { ...c, ...sizeOf(c) }), sized, 0) };
-    // The person's own arrangement stays; what grew into another card moves to a free place, and so do the new ones
-    const cards: Card[] = [];
-    for (const c of stay) {
-      const hit = cards.some(o => c.x < o.x + o.w && o.x < c.x + c.w && c.y < o.y + o.h && o.y < c.y + c.h);
-      cards.push(hit ? { ...c, ...freePlace([...cards, ...stay], c.w, c.h) } : c);
+    // What was put somewhere stands there, and the rest goes around it
+    const around = (c: Card, all: Card[]) => all.some(o => over(c, o)) ? { ...c, ...freePlace(all, c.w, c.h) } : c;
+    if (p.arrange || !stay.length) {
+      const cards = [...put];
+      for (const c of arrange(order.map(c => sized.has(c.id) || isHeading(c) ? c : { ...c, ...sizeOf(c) }), sized, 0)) cards.push(around(c, cards));
+      return { ...look, id, name: p.name, cards };
     }
+    // The person's own arrangement stays; what grew into another card moves to a free place, and so do the new ones
+    const cards: Card[] = [...put];
+    for (const c of stay) cards.push(cards.some(o => over(c, o)) ? { ...c, ...freePlace([...cards, ...stay], c.w, c.h) } : c);
     if (fresh.length > 3 || fresh.some(isHeading)) cards.push(...arrange(fresh, sized, cards.reduce((m, c) => Math.max(m, c.y + c.h), 0)));
     else for (const c of fresh) cards.push({ ...c, ...freePlace(cards, c.w, c.h) });
     return { ...look, id, name: p.name, cards };
   });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, name: parsed.data.name, layout: { ...now, pages }, removed: [...before.values()].filter(c => !used.has(c.id)).map(c => titleOf(c, devices)) };
+  return { ok: true, name: parsed.data.name, layout: { ...now, pages, ...(parsed.data.page_buttons === undefined ? {} : { bar: parsed.data.page_buttons ? undefined : false as const }) }, removed: [...before.values()].filter(c => !used.has(c.id)).map(c => titleOf(c, devices)) };
 }
 
 // ── As the AI reads it ────────────────────────────────────────────────────────
 
 
 export const describe = (name: string, l: Layout, devices: DeviceMap) => ({
-  name,
+  name, page_buttons: l.bar !== false,
   pages: l.pages.map(p => ({
-    id: p.id, name: p.name,
+    id: p.id, name: p.name, button: (({ button, wide, tall }) => ({ letters: button, wide, tall }))(buttonSize(p)),
     cards: [...p.cards].sort((a, b) => a.y - b.y || a.x - b.x).map(c => ({
       id: c.id,
       ...(c.entity ? { ...target(c.entity), device: resolve(c.entity, devices).name, show: stylesOf(c.entity, devices).find(s => inStyle(c, s))?.label ?? c.type }
         : { type: c.type === "text" ? c.size ?? "heading" : c.type === "entities" ? "list" : c.type === "history" ? "graph" : c.type === "button" ? "scene" : c.type, show: c.type === "clock" || c.type === "weather" ? waysOf(c, devices).find(s => inStyle(c, s))?.label : undefined }),
       ...(c.entities ? { values: c.entities.map(target) } : {}),
-      text: c.text, scene: c.sceneId, floorplan: c.planId, name: c.name || undefined, icon: c.icon || undefined, color: c.color || undefined, alert: ruleOf(c), hours: c.hours, days: c.days, people: c.people, seconds: c.seconds,
+      text: c.text, scene: c.sceneId, floorplan: c.planId, name: c.name || undefined, icon: c.icon || undefined, color: c.color || undefined, alert: ruleOf(c), hours: c.hours, days: c.days, people: c.people, seconds: c.seconds, align: c.align, volume: c.volume,
+      parts: c.type === "tile" ? c.parts : undefined, graph_of: c.graphOf && valueKey(c.graphOf), measured: c.current && target(c.current), picture: c.imageId, on_it: c.badges?.map(b => ({ ...target(b.entity), x: b.x, y: b.y })),
       min: c.min, max: c.max, warn: c.bands && { when: c.bands.low ? "low" : "high", yellow: c.bands.yellow, red: c.bands.red }, x: c.x, y: c.y, w: c.w, h: c.h,
     })),
   })),
@@ -247,10 +289,10 @@ export function describeDevice(ref: string, devices: DeviceMap) {
   const own = { integrationId: e.integration.id, deviceId: e.device.id };
   const about = new Set(e.device.readings.filter(r => r.group === "diagnostic").map(r => r.key));
   return {
-    ref, name: e.device.name, online: e.device.online, now: resolve(own, devices).state, show: stylesOf(own, devices).map(s => s.label),
+    ref, name: e.device.name, online: e.device.online, now: resolve(own, devices).state, show: stylesOf(own, devices).map(s => s.label), parts: partsFor(own, devices),
     values: entitiesOf(e).filter(o => o.kind !== "device").map(o => {
       const r = resolve(o.ref, devices);
-      return { value: valueKey(o.ref), label: o.label, now: o.kind === "button" ? undefined : r.state, number: o.numeric || undefined, about_the_device: (o.ref.reading && about.has(o.ref.reading)) || undefined, show: stylesOf(o.ref, devices).map(s => s.label) };
+      return { value: valueKey(o.ref), label: o.label, now: o.kind === "button" ? undefined : r.state, number: o.numeric || undefined, about_the_device: (o.ref.reading && about.has(o.ref.reading)) || undefined, show: stylesOf(o.ref, devices).map(s => s.label), parts: o.ref.control ? partsFor(o.ref, devices) : undefined };
     }),
   };
 }

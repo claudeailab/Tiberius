@@ -34,7 +34,7 @@ import { learnZone, peopleChanged } from "@/lib/location/people";
 import { RADIUS, zoneInput } from "@/lib/location/zone-types";
 import { deleteZone, listZones, saveZone } from "@/lib/location/zones";
 import { shared } from "@/lib/shared";
-import type { HomeNow } from "./home";
+import { byWhom, type HomeNow } from "./home";
 import type { Did } from "./types";
 
 // Who asks, with which AI, in the home as it was read for the question
@@ -215,7 +215,7 @@ export async function music(a: Asker, { search, play, title }: { search?: string
   const i = (await listIntegrations()).find(x => x.config.provider === "spotify"), player = i && [...a.home.devices.values()].find(d => d.integrationId === i.id);
   if (!player || !i) throw new Error("Playing something by its name needs Spotify in Integrations");
   if (play) {
-    await controlDevice(i, { deviceId: player.device.id, deviceName: player.device.name, key: PLAY_FOUND, label: "Play", value: play, valueLabel: title ?? undefined }, `Voice by ${a.by}`, a.ip);
+    await controlDevice(i, { deviceId: player.device.id, deviceName: player.device.name, key: PLAY_FOUND, label: "Play", value: play, valueLabel: title ?? undefined }, byWhom(a.by), a.ip);
     return { done: [`Playing ${title ?? "it"}`], failed: [] };
   }
   if (!search) throw new Error("Give search, then play");

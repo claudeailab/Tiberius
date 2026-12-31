@@ -101,6 +101,7 @@ function rewriteCard(c: Card, to: To): Card {
 function rewriteParams({ type, params: p }: FlowGraph["cards"][number], to: To) {
   const next: Record<string, unknown> = typeof p.device === "string" ? keyed(p as { device: string; key?: string }, to) : { ...p };
   if (Array.isArray(p.devices)) next.devices = (p.devices as string[]).map(k => key(k, to));
+  for (const k of ["speakers", "see"]) if (Array.isArray(p[k])) next[k] = (p[k] as string[]).map(x => key(x, to));
   if (Array.isArray(p.parts)) next.parts = (p.parts as Part[]).map(x => keyed(x, to));
   if (p.other) next.other = keyed(p.other as Other, to);
   if (p.lights) next.lights = to.area(Number(p.lights));         // 0: the whole home

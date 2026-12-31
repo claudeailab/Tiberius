@@ -31,9 +31,12 @@ export const CARD_TYPES = {
   group_is: { kind: "and", label: "A group is", hint: "Any of them is on, all are closed", words: "several many any all every none devices lights doors windows speakers plugs left on open" },
   choose: { kind: "and", label: "Choose by value", hint: "A way of its own for each value", words: "switch case branch router otherwise" },
   time_between: { kind: "and", label: "The time is between", hint: "Two times of day (across midnight too)", words: "clock range night" },
-  days: { kind: "and", label: "Today is", hint: "Chosen days of the week", words: "weekday weekend" },
+  days: { kind: "and", label: "Today is", hint: "Days of the week, dates or months", words: "weekday weekend" },
   sun_is: { kind: "and", label: "The sun is", hint: "Up or down at Home's location", words: "dark light day night" },
   person_is: { kind: "and", label: "Someone is there", hint: "A person, anyone or nobody is in a zone", words: "presence location home away" },
+  answer_is: { kind: "and", label: "The answer is", hint: "What a web request, message or AI brought", words: "payload body json response contains text http mqtt" },
+  chance: { kind: "and", label: "By chance", hint: "Yes only so many times in a hundred", words: "random percent probability holiday away" },
+  ai_is: { kind: "and", label: "AI answers yes or no", hint: "Any question, also about a camera's picture. Needs a connected AI", words: "claude chatgpt deepseek decide camera picture see question" },
   limit: { kind: "and", label: "Not too often", hint: "Only so many times an hour or a day", words: "limit rate once throttle delay filter rbe" },
   // Then
   device_set: { kind: "then", label: "Control a device", hint: "Turn on or off, set, choose, press", words: "light switch action call service" },
@@ -49,7 +52,10 @@ export const CARD_TYPES = {
   flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one", words: "enable disable" },
   notify: { kind: "then", label: "Send a notification", hint: "To everyone, or to who you choose", words: "message push alert" },
   ai_notify: { kind: "then", label: "AI writes a notification", hint: "New words each time. Needs a connected AI", words: "claude chatgpt deepseek message push" },
-  sms: { kind: "then", label: "Send a text message", hint: "An SMS to any phone. Needs SMS.to", words: "sms text message phone number send" },
+  ai_do: { kind: "then", label: "AI does something", hint: "Whatever you ask of it, in words. Needs a connected AI", words: "claude chatgpt deepseek act decide agent" },
+  say: { kind: "then", label: "Say something", hint: "On a speaker that can speak by itself", words: "speak announce voice tts read aloud talk speaker" },
+  email: { kind: "then", label: "Send an email", hint: "To any address", words: "mail smtp message" },
+  sms: { kind: "then", label: "Send a text message", hint: "An SMS to any phone", words: "sms text message phone number send" },
   web_request: { kind: "then", label: "Send a web request", hint: "To a REST service, or any address", words: "http https rest request webhook url api get post put" },
   mqtt_send: { kind: "then", label: "Send an MQTT message", hint: "To a topic of your broker", words: "mqtt out publish" },
 } as const satisfies Record<string, { kind: CardKind; label: string; hint: string; words: string }>;
@@ -64,7 +70,8 @@ const text = z.string().max(MAX_VALUE);
 // A device's value is compared as on/off (switch, "online"), a word (option, state) or a number (with unit)
 export const COMPARE = ["is", "is_not", "above", "below"] as const;
 export const MAX_CASES = 8;
-export const MATCH = ["any", "all", "none"] as const;
+// least: at least so many of them. average, total: of their numbers
+export const MATCH = ["any", "all", "none", "least", "average", "total"] as const;
 export const CHANGE = ["becomes", "changes", "above", "below"] as const;
 
 export const WEEK = 604_800;
@@ -74,25 +81,32 @@ const again = z.enum(["each", "restart", "ignore"]).optional();  // the flow get
 const limit = lasts(WEEK).optional();      // none: as long as it takes
 const until = { limit, again };
 // Instead of a value written on the card: what another device is when the card runs, and so much more (plus)
-const other = z.object({ device: deviceRef, key, plus: z.number().finite().optional() }).optional();
+// Or, with answer, what the last web request, message or AI brought
+const other = z.object({ device: deviceRef.optional(), key: key.optional(), answer: z.literal(true).optional(), plus: z.number().finite().optional() }).refine(o => o.answer ? !o.device && !o.key : o.device && o.key, "device and key, or answer").optional();
 export type Other = NonNullable<z.infer<typeof other>>;
+const been = lasts(90 * 86_400).optional();   // it has been so for at least this long already (its history says so)
+const by = z.number().finite().refine(n => n !== 0, "not 0").optional();   // up or down from what it is now
+// Which days: all of those given must fit. dates: of the month, 0 the last one. weeks: by their number in the year. on: this one day only
+const calendar = { months: z.array(z.number().int().min(1).max(12)).max(12).optional(), dates: z.array(z.number().int().min(0).max(31)).max(32).optional(), weeks: z.enum(["even", "odd"]).optional(), on: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/).optional() };
 // Several devices together: a group (device-groups.ts), and what of its devices is meant (of). Flows from before there were groups have
 // them written on the card: parts, one value of each, or the lights of an area (0: the whole home)
 const ofGroup = { group: z.number().int().positive().optional(), of: z.string().max(300).optional() };
 const part = z.object({ device: deviceRef, key });
 export type Part = z.infer<typeof part>;
 const parts = z.array(part).min(1).max(200).optional();
-const group = { ...ofGroup, name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), op: z.enum(COMPARE), value: text.optional() };
+const group = { ...ofGroup, name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), least: z.number().int().min(1).max(200).optional(), op: z.enum(COMPARE), value: text.optional() };
 const oneGroup = (p: { group?: number; of?: string; parts?: unknown; lights?: number }) => [p.group && p.of, p.parts, p.lights !== undefined].filter(Boolean).length === 1;
 const ONE_GROUP = "group, and of: what of its devices";
+const counts = (p: { match: string; least?: number }) => (p.match === "least") === (p.least !== undefined), COUNTS = 'least: how many, with match "least" only';
+const only = z.literal("found").optional();   // of the devices, only those the last look before this card found, or that started the flow
 // What stands for {name} in a text: a device's value, as it is when the card runs
 const to = z.array(z.string().regex(/^(user|phone):\d{1,10}$/)).max(100).optional();   // who gets a notification (push.ts flowPhones); none: everyone
 const values = z.array(z.object({ name: z.string().min(1).max(200), device: deviceRef, key })).max(20).optional();
 
 export const PARAMS = {
   device_changes: z.object({ device: deviceRef, key, op: z.enum(CHANGE), value: text.optional(), by: z.number().positive().optional(), stays }),   // by: "changes" of a number, by at least so much. stays: not with "changes"
-  group_changes: z.object({ ...group, stays }).refine(oneGroup, ONE_GROUP),   // any: each time one of them becomes so. all, none: when the last one does
-  time: z.object({ at: minutes, days }),
+  group_changes: z.object({ ...group, op: z.enum([...COMPARE, "changes"]), stays }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS).refine(p => p.op !== "changes" || (p.match === "any" && !p.stays), 'op "changes" goes with match "any", without stays'),   // any: each time one of them becomes so. all, none: when the last one does
+  time: z.object({ at: minutes, days, ...calendar }),
   interval: z.object({ minutes: z.number().int().min(1).max(1440) }),
   sun: z.object({ event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720) }),
   person_moves: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), event: z.enum(["arrives", "leaves"]) }),   // person 0: anyone
@@ -101,27 +115,31 @@ export const PARAMS = {
   starts: z.object({}),
   webhook: z.object({ key: z.string().regex(/^[0-9a-f]{32}$/) }),
   mqtt_message: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^([^+#]|(^|\/)\+(?=\/|$)|(^|\/)#$)+$/), payload: z.string().max(1000).optional() }),   // payload: only this text (empty: any)
-  device_is: z.object({ device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other }),
-  group_is: z.object({ ...group, other }).refine(oneGroup, ONE_GROUP),
+  device_is: z.object({ device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other, been }),
+  group_is: z.object({ ...group, other, been }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS),
   // The first case that is so; each has its output, named by its id
   choose: z.object({ device: deviceRef, key, cases: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,8}$/).refine(x => x !== "else"), op: z.enum(COMPARE), value: text.min(1) })).min(1).max(MAX_CASES) })
     .refine(p => new Set(p.cases.map(c => c.id)).size === p.cases.length, "each case needs its own id"),
   time_between: z.object({ from: minutes, to: minutes }),
-  days: z.object({ days }),
+  days: z.object({ days, ...calendar }),
   sun_is: z.object({ is: z.enum(["up", "down"]) }),
   person_is: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]) }),   // person 0: in = anyone, out = nobody
+  answer_is: z.object({ take: z.string().trim().max(200).optional(), op: z.enum([...COMPARE, "contains"]), value: text.min(1) }),   // take: one value of it, when it is JSON
+  chance: z.object({ percent: z.number().int().min(1).max(99) }),
+  // see: cameras whose picture it is shown
+  ai_is: z.object({ question: z.string().trim().min(1).max(2000), see: z.array(deviceRef).max(4).optional(), ai: z.number().int().nonnegative() }),
   limit: z.object({ times: z.number().int().min(1).max(100), seconds: z.union([z.literal(0), lasts(WEEK)]) }),   // seconds 0: a calendar day
-  device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other }),
+  device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other, by, back: z.literal(true).optional() }),   // back: as it was before this run changed it
   // Without a group: devices, whole ones; parts, single switches of a device that has several, and what "set" gives a value. toggle: off when one of them is on. level: brightness, with on
-  group_set: z.object({ ...ofGroup, name: z.string().trim().max(100).optional(), devices: z.array(deviceRef).max(200).optional(), parts, do: z.enum(["on", "off", "toggle", "open", "close", "set"]), level: z.number().int().min(1).max(100).optional(), value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other })
-    .refine(p => p.group ? p.do !== "set" || !!p.of : p.devices?.length || p.parts, "group, and for do \"set\" also of: what is set"),
-  area_power: z.object({ area: z.number().int().nonnegative(), what: z.enum(["lights", "switches", "all"]), on: z.union([z.boolean(), z.literal("toggle")]), level: z.number().int().min(1).max(100).optional() })
+  group_set: z.object({ ...ofGroup, name: z.string().trim().max(100).optional(), devices: z.array(deviceRef).max(200).optional(), parts, do: z.enum(["on", "off", "toggle", "open", "close", "set", "back"]), level: z.number().int().min(1).max(100).optional(), value: z.union([z.boolean(), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other, by, only })
+    .refine(p => p.group ? p.do !== "set" || !!p.of : p.devices?.length || p.parts, "group, and for do \"set\" also of: what is set").refine(p => !p.only || p.group, "only goes with a group"),
+  area_power: z.object({ area: z.number().int().nonnegative(), what: z.enum(["lights", "switches", "all"]), on: z.union([z.boolean(), z.literal("toggle")]), level: z.number().int().min(1).max(100).optional(), only })
     .refine(p => p.area || p.what === "lights", "area 0, the whole home, is for its lights only: its plugs may be a fridge or the internet"),
   scene: z.object({ scene: z.number().int().positive() }),
   delay: z.object({ seconds: lasts(86_400), upTo: lasts(86_400).optional(), again }),   // upTo: a random time between the two
   wait_until: z.discriminatedUnion("what", [
     z.object({ what: z.literal("device"), device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other, stays, ...until }),
-    z.object({ what: z.literal("group"), ...group, other, stays, ...until }).refine(oneGroup, ONE_GROUP),
+    z.object({ what: z.literal("group"), ...group, other, stays, ...until }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS),
     z.object({ what: z.literal("time"), at: minutes, ...until }),
     z.object({ what: z.literal("sun"), event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720), ...until }),
     z.object({ what: z.literal("person"), person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]), stays, ...until }),
@@ -133,6 +151,9 @@ export const PARAMS = {
   flow_enable: z.object({ flow: z.number().int().nonnegative(), enabled: z.boolean() }),   // 0: this flow
   notify: z.object({ to, title: z.string().max(100), message: z.string().min(1).max(500), values }),
   ai_notify: z.object({ to, title: z.string().max(100), instructions: z.string().trim().min(1).max(2000), ai: z.number().int().nonnegative() }),   // ai 0: the first account
+  ai_do: z.object({ instructions: z.string().trim().min(1).max(4000), ai: z.number().int().nonnegative() }),
+  say: z.object({ speakers: z.array(deviceRef).min(1).max(50), message: z.string().trim().min(1).max(600), values }),
+  email: z.object({ to: z.array(z.email()).min(1).max(20), subject: z.string().trim().min(1).max(200), message: z.string().trim().min(1).max(5000), values }),
   sms: z.object({ to: smsTo, message: z.string().trim().min(1).max(SMS_LONGEST), values }),
   // service: a REST integration, with one of its requests, or a method and url: what follows its address. Without one url is the whole address. take: the value of a JSON answer that {The answer} is
   web_request: z.object({ service: z.number().int().positive().optional(), request: z.string().max(12).optional(), method: z.enum(VERBS).optional(), url: z.string().trim().max(2000).optional(), body: z.string().max(5000).optional(), take: z.string().trim().max(200).optional(), values })
@@ -234,6 +255,8 @@ export interface Catalog {
   recipients: { id: string; name: string; phones: { id: string; name: string }[] }[];   // who a notification can go to: users with an iPhone
   brokers: { id: number; name: string }[];   // MQTT integrations
   services: { id: number; name: string; url: string; requests: { id: string; name: string }[] }[];   // REST integrations
+  speakers?: { id: string; name: string }[];   // those that can say something by themselves
+  email?: boolean;                              // an email can be sent (Connect → Email)
   sms: { id: string; name: string }[] | null;   // who a text message can go to; null: no SMS.to
   ais: { id: number; name: string }[];       // the connected AIs, the first account first
   home: boolean;
@@ -262,7 +285,7 @@ export function spanText(seconds: number): string {
 // ── Values in a text: "It is {Kitchen: Temperature}" ──────────────────────────
 
 export interface TextValue { name: string; device: string; key: string }
-export const TEXT_FACTS = ["What started it", "Which ones", "How many", "The answer", "Time", "Date"] as const;   // always there. Which ones: those the last look at a group found. The answer: of the last web request
+export const TEXT_FACTS = ["What started it", "Which ones", "How many", "The answer", "Time", "Date"] as const;   // always there. Which ones: those the last look at a group found. The answer: of the last web request or AI, or the message that started it
 export const fillText = (text: string, known: ReadonlyMap<string, string>, as = (x: string) => x) => text.replace(/\{([^{}]{1,200})\}/g, (all, name: string) => { const v = known.get(name); return v === undefined ? all : as(v); });
 export const textUses = (text: string, name: string) => text.includes(`{${name}}`);
 
@@ -278,6 +301,7 @@ export interface DeviceValue {
   power?: true;   // turns the device, or a part of it, on and off: not a setting of it
   part?: "relay" | "light"; named?: true;   // power of a relay or lamp in a device that is something else (partsOf)
   own?: true;    // …which the device was turned on and off by as a whole
+  kept?: true;   // its changes are in the device's history
   main?: true;   // what the device is mostly about (its power, a vacuum's or a door's state): chosen with the device
 }
 
@@ -317,7 +341,8 @@ export function deviceValues(d: Device): DeviceValue[] {
   // Something on the network that left is "Not connected", never offline: no second value that would never change
   if (!isNetworkClient(d)) out.push({ key: "online", label: "Online", kind: "online", value: d.online });
   if (d.power !== undefined && !out.some(v => v.key === "power")) out.push({ key: "power", label: "Power", kind: "number", value: d.power, unit: "W" });
-  return out.map(v => v.key === main ? { ...v, main: true } : v);
+  const kept = (v: DeviceValue) => v.kind === "online" || (v.kind !== "button" && (d.controls.some(c => c.key === v.key) || d.readings.some(r => r.key === v.key && r.track)));
+  return out.map(v => ({ ...v, ...(kept(v) ? { kept: true as const } : {}), ...(v.key === main ? { main: true as const } : {}) }));
 }
 
 // The words a text value can be: those the device was seen to say (the latest first), then the others it is known to have
@@ -355,3 +380,15 @@ export function compare(v: DeviceValue, op: (typeof COMPARE)[number], wanted: st
   const same = now.toLowerCase() === wanted.toLowerCase() || MEANS[now.toLowerCase()] === wanted.toLowerCase() || (v.kind === "option" && valueText(v, v.value).toLowerCase() === wanted.toLowerCase());
   return op === "is" ? same : !same;
 }
+
+// How many of several are so. least: with match "least"
+export function matches(found: boolean[], match: (typeof MATCH)[number], least = 1): boolean {
+  const n = found.filter(Boolean).length;
+  return match === "any" ? n > 0 : match === "none" ? n === 0 : match === "least" ? n >= least : found.length > 0 && n === found.length;
+}
+// The average or total of their numbers, as one value; what has none now is left out. null: none has
+export function together(all: (DeviceValue | undefined)[], match: "average" | "total"): DeviceValue | null {
+  const found = all.flatMap(v => { const n = v ? numberOf(v.value) : null; return n === null ? [] : [{ v: v!, n }]; }), sum = found.reduce((a, x) => a + x.n, 0);
+  return found.length ? { ...found[0].v, kind: "number", value: Number((match === "total" ? sum : sum / found.length).toFixed(3)) } : null;
+}
+export const isSum = (match: unknown): match is "average" | "total" => match === "average" || match === "total";

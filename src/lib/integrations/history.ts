@@ -1,5 +1,5 @@
 import { ALL_VOLUMES, optionLabel } from "./media";
-import { and, count, desc, eq, isNull, like, lt, max } from "drizzle-orm";
+import { and, count, desc, eq, isNull, like, lt, max, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { device_events, device_states } from "@/lib/db/schema";
 import type { Device } from "./types";
@@ -157,6 +157,27 @@ export async function wordsSaid(integrationId: number, deviceId: string): Promis
     if (!word.endsWith("…")) (said[text.slice(0, at)] ??= []).push(word);   // cut short: not the whole word
   }
   return said;
+}
+
+// Since when a value has been so, from what its device's history says. says: a word of the history ("on", "Open", "21.5 °C"), and
+// whether that is so. now: what is so now is known already. null: it was never seen otherwise
+export function sinceIn(events: { text: string; at: Date }[], label: string, says: (word: string) => boolean): Date | null {
+  let since: Date | null = null;
+  for (const { text, at } of events) {   // newest first
+    const word = label === ONLINE ? (text === "Came back online" ? "online" : text === "Went offline" ? "offline" : null)
+      : text.startsWith(`${label} `) ? /^(?:turned|changed to|set to) (.+)$/s.exec(text.slice(label.length + 1))?.[1] ?? null : null;
+    if (word === null) continue;
+    if (!says(word)) return since ?? new Date();   // what is so now isn't written down yet: just now
+    since = at;
+  }
+  return null;
+}
+const ONLINE = "Online";
+export async function soSince(integrationId: number, deviceId: string, label: string, says: (word: string) => boolean): Promise<Date | null> {
+  const mine = label === ONLINE ? or(eq(device_events.text, "Came back online"), eq(device_events.text, "Went offline")) : like(device_events.text, `${label.replace(/[\\%_]/g, "\\$&")} %`);
+  const rows = await db.select({ text: device_events.text, at: device_events.createdAt }).from(device_events)
+    .where(and(eq(device_events.integrationId, integrationId), eq(device_events.deviceId, deviceId), mine)).orderBy(desc(device_events.createdAt), desc(device_events.id)).limit(2000);
+  return sinceIn(rows.map(r => ({ text: r.text, at: r.at ?? new Date(0) })), label, says);
 }
 
 // Once a day: what is older than 90 days goes

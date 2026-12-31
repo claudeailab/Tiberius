@@ -27,7 +27,7 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 const EMPTY: FlowGraph = { cards: [], wires: [] };
 const SAID = 2;   // sentences of a kind on a card
 
-// Automations → Flows: one line with the title and Add Flow, the tabs, and one card per flow (on or off in place, its last run, and in
+// Automations → Flows: one line with the title, the tabs and Add Flow, and one card per flow (on or off in place, its last run, and in
 // sentences what starts it and what it does), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
 function FlowsList({ flows: initial, counts }: { flows: FlowSaid[]; counts: TabCounts }) {
   const router = useRouter(), edit = useMay()("flows:edit");
@@ -67,13 +67,9 @@ function FlowsList({ flows: initial, counts }: { flows: FlowSaid[]; counts: TabC
     if (!res?.ok) { failed(`${f.name}: couldn't turn it ${enabled ? "on" : "off"}`); setFlows(list => list.map(x => x.id === f.id ? { ...x, enabled: !enabled } : x)); }
   }
 
-  const on = flows.filter(f => f.enabled).length;
   return (
     <>
-      <PageTop title="Flows" actions={edit && <TopButton icon={Plus} label="Add Flow" primary onClick={add} loading={adding} />}>
-        {flows.length > 0 && <>{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</>}
-      </PageTop>
-      <PageTabs place="flow" open="list" counts={{ ...counts, list: flows.length }} />
+      <PageTop title="Flows" tabs={<PageTabs place="flow" open="list" counts={{ ...counts, list: flows.length }} />} actions={edit && <TopButton icon={Plus} label="Add Flow" primary onClick={add} loading={adding} />} />
       {flows.length ? (
         <div className={cardGrid}>
           {flows.map(f => {

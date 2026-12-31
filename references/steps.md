@@ -1989,3 +1989,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - A row that is a part of a device (an outlet, a relay) has only its own controls, or it says what the whole device does.
 - A kind made of three things ("Floorplan, clock, weather") hid all three. Each is a kind of its own. The rest was then bundled again as "Text, Lists & Pictures", which the user had to refuse once more (v0.1.324): Text, Lists, Graphs, Pictures and Maps are sections of their own too, also as titles when searching. A complaint about one bundle is about every bundle. What a card can look like is a `Style` also for a clock, so Card type, Add cards and the AI all have it from one list.
 - A test app restarted by hand after a build has no styles: `.next/static` must be copied into the standalone folder first.
+
+### Tabs beside the title; the AI's gaps closed (v0.1.325)
+
+- The AI told the user that a flow can't turn off only the lights that were found on. It was right: no card could say so. The limit was in the flow's cards, not in the AI, and the user had asked for no limits before. So all of a card's possibilities were compared with what people ask of a home and with Node-RED, and what was missing was built at once: only those found, as before, up or down, at least so many, average and total, for how long already, dates, the answer, by chance, say something, an email, and an AI as a card. The same for dashboards, where the AI couldn't set several fields the editor has.
+- Lesson: "it can't do that" in a chat is a fault to fix, with everything like it, never an answer.
+- Test it with simulated MQTT lamps in the running app (publish a state for each command): unit tests alone don't show that a run turns off only the right ones.

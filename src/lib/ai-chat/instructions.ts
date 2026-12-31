@@ -5,6 +5,7 @@ import { dashboardTold } from "@/lib/dashboards/assistant";
 import { floorplanTold } from "@/lib/floorplan/assistant";
 import { chatTold } from "@/lib/chat/assistant";
 import { flowTold } from "@/lib/automations/assistant";
+import { actTold } from "@/lib/automations/ai-act";
 import { notifyTold } from "@/lib/automations/ai-notify";
 import { sceneTold } from "@/lib/automations/scene-assistant";
 import type { AiTool } from "@/lib/integrations/ai-program";
@@ -20,7 +21,7 @@ import type { InstructionSection, InstructionTopic } from "./instruction-types";
 import { memoryTold } from "./memory";
 
 export const FROM = [
-  "ai-chat/converse.ts", "ai-chat/memory.ts", "automations/ai-notify.ts", "automations/assistant.ts", "automations/scene-assistant.ts", "chat/assistant.ts", "dashboards/assistant.ts",
+  "ai-chat/converse.ts", "ai-chat/memory.ts", "automations/ai-act.ts", "automations/ai-notify.ts", "automations/assistant.ts", "automations/flow-ai.ts", "automations/scene-assistant.ts", "chat/assistant.ts", "dashboards/assistant.ts",
   "floorplan/assistant.ts", "integrations/codex.ts", "integrations/openai-voice.ts", "voice/abilities.ts", "voice/assistant.ts", "voice/hands.ts", "voice/live.ts", "voice/system.ts",
 ];
 
@@ -56,6 +57,11 @@ export const instructions = (): InstructionTopic[] => {
       ] },
     { id: "notification", title: "Notifications", where: "The card AI writes a notification", tools: [{ tools: tools(notifyTold.tools) }],
       sections: cut(notifyTold.rules, "Your own instructions on the card, what happened in the flow, and your home as it is now.") },
+    { id: "card", title: "AI cards", where: "The cards AI does something and AI answers yes or no", tools: [{ tools: tools([...notifyTold.tools, ...actTold.tools]) }],
+      sections: [
+        { title: "AI does something", along: "Your own words on the card, what happened in the flow, and your home as it is now.", parts: [{ text: actTold.acts }] },
+        { title: "AI answers yes or no", along: "Your question, what happened in the flow, your home as it is now, and pictures of the cameras you chose.", parts: [{ text: actTold.decides }] },
+      ] },
     { id: "voice", title: "Voice", where: "Speakers, the microphone button and spoken conversations", tools: [{ title: "Voice", tools: tools(voiceTold.tools) }, { title: "Conversations", tools: tools(talkTold.tools) }],
       sections: [
         { title: "Overview", along: "Your home as it is now, what was said before, and Chats and voice under Every chat.", parts: [{ text: voiceTold.rules }] },

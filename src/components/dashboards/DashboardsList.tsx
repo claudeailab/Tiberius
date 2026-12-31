@@ -43,10 +43,7 @@ function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[];
 
   return (
     <>
-      <PageTop title="Dashboards" actions={edit && <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />}>
-        {dashboards.length > 0 && <>{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</>}
-      </PageTop>
-      <PageTabs place="dashboard" open="list" counts={{ list: dashboards.length, memory }} />
+      <PageTop title="Dashboards" tabs={<PageTabs place="dashboard" open="list" counts={{ list: dashboards.length, memory }} />} actions={edit && <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />} />
       {dashboards.length ? (
         <div className={cardGrid}>
           {dashboards.map(d => (

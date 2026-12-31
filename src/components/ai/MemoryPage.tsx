@@ -51,8 +51,7 @@ function MemoryPage({ place, entries: initial, counts }: { place: MemoryPlace; e
 
   return (
     <>
-      <PageTop title="Memory" actions={<TopButton icon={Plus} label="Add to Memory" primary onClick={() => setOpen(0)} disabled={open === 0} />}>What the AI follows in every {every}</PageTop>
-      <PageTabs place={place} open="memory" counts={{ ...counts, memory: entries.length }} />
+      <PageTop title="Memory" tabs={<PageTabs place={place} open="memory" counts={{ ...counts, memory: entries.length }} />} actions={<TopButton icon={Plus} label="Add to Memory" primary onClick={() => setOpen(0)} disabled={open === 0} />} />
       {entries.length || open === 0 ? (
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {open === 0 && <li className={cn(card, "items-stretch")}><Entry every={every} others={others} text="" everywhere={false} onSave={to => save(0, to)} onCancel={() => setOpen(null)} /></li>}

@@ -1,10 +1,12 @@
 import { devicesAsKnown, loadAllDevices } from "@/lib/integrations";
 import { connectedAis } from "@/lib/integrations/ai";
+import { esphomeSpeakers } from "@/lib/integrations/esphome";
 import { isRest } from "@/lib/integrations/rest";
 import { isSms } from "@/lib/integrations/smsto";
 import { listIntegrations } from "@/lib/integrations/store";
 import { aiName } from "@/lib/integrations/types";
 import { clientState, isNetworkClient } from "@/lib/integrations/state";
+import { canMail } from "@/lib/mail";
 import { listAreas } from "@/lib/location/areas";
 import { listPeople } from "@/lib/location/people";
 import { listZones } from "@/lib/location/zones";
@@ -16,7 +18,7 @@ import { listScenes } from "./scenes";
 
 // Everything a flow can use, for the editor and for the AI that builds flows. known: the devices as last known, none is waited for
 export async function flowCatalog(known = false): Promise<Catalog> {
-  const [all, deviceGroups, scenes, areas, flows, zones, people, ais, told, integrations] = await Promise.all([known ? devicesAsKnown() : loadAllDevices(), listDeviceGroups(), listScenes(), listAreas(), listFlows(), listZones(), listPeople(), connectedAis(), recipients(), listIntegrations()]);
+  const [all, deviceGroups, scenes, areas, flows, zones, people, ais, told, integrations, email] = await Promise.all([known ? devicesAsKnown() : loadAllDevices(), listDeviceGroups(), listScenes(), listAreas(), listFlows(), listZones(), listPeople(), connectedAis(), recipients(), listIntegrations(), canMail()]);
   return {
     devices: all.flatMap(g => g.devices.map(d => ({
       ref: `${g.integration.id}:${d.id}`, name: d.name, integration: g.integration.name, kind: d.kind, online: d.online, values: deviceValues(d),
@@ -33,6 +35,7 @@ export async function flowCatalog(known = false): Promise<Catalog> {
     brokers: all.filter(g => g.integration.provider === "mqtt").map(g => ({ id: g.integration.id, name: g.integration.name })),
     services: integrations.filter(isRest).map(i => ({ id: i.id, name: i.name, url: i.config.url, requests: i.config.requests.map(r => ({ id: r.id, name: r.name })) })),
     sms: integrations.find(isSms)?.config.people.map(p => ({ id: `p:${p.id}`, name: p.name })) ?? null,
+    speakers: esphomeSpeakers(), email,
     ais: ais.map(a => ({ id: a.id, name: aiName(a, ais) })),
     home: zones.some(z => z.home),
     unread: all.filter(g => g.error).map(g => g.integration.id),

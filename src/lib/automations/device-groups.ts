@@ -53,6 +53,7 @@ export function expandGroup(p: Record<string, unknown>, groups: DeviceGroup[], l
   const { group, of, ...rest } = p, g = groups.find(x => x.id === group);
   if (!g) return { ...rest, gone: true, name: "A removed group", parts: [] };
   const act = p.do as string | undefined, name = g.name, members = settle(g.members, look);
+  if (act === "back") { const some = members.filter(m => m.key && m.key !== SELF).map(m => ({ device: m.device, key: m.key! })); return { ...rest, name, devices: members.filter(m => !m.key || m.key === SELF).map(m => m.device), ...(some.length ? { parts: some } : {}) }; }
   if (act === "open" || act === "close") return { ...rest, name, devices: [...new Set(members.filter(m => !isPart(m, look(m.device))).map(m => m.device))].filter(ref => (look(ref)?.kind ?? "cover") === "cover") };
   const parts = (about: unknown) => members.flatMap((m): Part[] => {
     const d = look(m.device);
@@ -66,6 +67,21 @@ export function expandGroup(p: Record<string, unknown>, groups: DeviceGroup[], l
   const all = parts(of);
   return { ...rest, name, parts: all.filter((x, n) => all.findIndex(y => y.device === x.device && y.key === x.key) === n) };
 }
+
+// Of a group, only what was found by a look at one (this or another), or what started the flow. A lamp of several that was
+// found is meant alone; anything else that was found (a door, a temperature) means its device
+export function onlyFound(members: Member[], found: Part[], look: Look): Member[] {
+  const all = settle(members, look).flatMap((m): Member[] => {
+    const d = look(m.device), powers = d?.values.filter(v => v.power).map(v => v.key) ?? [], keys = found.filter(f => f.device === m.device).map(f => f.key), lit = keys.filter(k => powers.includes(k));
+    if (m.key && m.key !== SELF) return keys.includes(m.key) || (keys.length > 0 && !lit.length) ? [m] : [];
+    if (!keys.length) return [];
+    const mine = m.key === SELF ? lit.filter(k => !d?.values.some(v => v.key === k && v.part)) : lit;
+    if (lit.length && !mine.length) return [];
+    return mine.length && powers.length > 1 ? mine.map(key => ({ device: m.device, key })) : [m];
+  });
+  return all.filter((m, n) => all.findIndex(x => x.device === m.device && x.key === m.key) === n);
+}
+
 export const lookIn = (c: Catalog | null): Look => ref => c?.devices.find(d => d.ref === ref);
 export const expandedCard = <C extends { type: CardType; params: Record<string, unknown> }>(c: C, catalog: Catalog | null): C => c.params.group === undefined || !catalog ? c : { ...c, params: expandGroup(c.params, catalog.groups, lookIn(catalog)) };
 

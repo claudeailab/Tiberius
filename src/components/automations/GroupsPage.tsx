@@ -34,8 +34,7 @@ function GroupsPage({ groups, counts }: { groups: GroupShown[]; counts: TabCount
 
   return (
     <>
-      <PageTop title="Groups" actions={<TopButton icon={Plus} label="Add Group" primary onClick={() => setOpen("new")} />}>Your devices together, for any flow</PageTop>
-      <PageTabs place="flow" open="groups" counts={counts} />
+      <PageTop title="Groups" tabs={<PageTabs place="flow" open="groups" counts={counts} />} actions={<TopButton icon={Plus} label="Add Group" primary onClick={() => setOpen("new")} />} />
       {groups.length ? (
         <ul className={cardGrid}>
           {groups.map(g => (

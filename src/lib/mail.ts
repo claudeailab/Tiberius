@@ -1,6 +1,12 @@
 import { getSetting } from "@/lib/encryption";
 import { APP_NAME } from "@/lib/webapp-shared";
 
+// Whether one can be sent at all
+export async function canMail(): Promise<boolean> {
+  const [enabled, host, from] = await Promise.all(["enabled", "host", "fromEmail"].map(k => getSetting(`smtp_${k}`)));
+  return enabled !== "false" && !!host && !!from;
+}
+
 // An email through the server in Email Settings; false: none is set up, or it is turned off there
 export async function sendMail(to: string, subject: string, lines: string[]): Promise<boolean> {
   const [enabled, host, port, ssl, user, pass, fromName, fromEmail] = await Promise.all(["enabled", "host", "port", "ssl", "user", "password", "fromName", "fromEmail"].map(k => getSetting(`smtp_${k}`)));

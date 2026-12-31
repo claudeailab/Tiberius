@@ -1,5 +1,6 @@
 // Which When cards a minute starts: times of day, intervals and the sun, in the configured timezone
 import { calendarDateIn, clockIn } from "@/lib/datetime";
+import { isOn } from "./calendar";
 import type { SunOf } from "./sun";
 
 const MINUTE = 60_000;
@@ -19,8 +20,8 @@ export function clockDue(minute: number, timezone: string): { weekday: number; m
 export function isDue(c: { type: string; params: Record<string, unknown> }, minute: number, timezone: string, sun: SunOf | null): boolean {
   const p = c.params;
   if (c.type === "time") {
-    const { weekday, minutes, repeated } = clockDue(minute, timezone), days = p.days as number[];
-    return !repeated && minutes.includes(p.at as number) && (!days.length || days.includes(weekday));
+    const { weekday, minutes, repeated } = clockDue(minute, timezone);
+    return !repeated && minutes.includes(p.at as number) && isOn(p, calendarDateIn(new Date(minute * MINUTE), timezone), weekday);
   }
   if (c.type === "interval") {
     const { minutes, repeated } = clockDue(minute, timezone), every = p.minutes as number;

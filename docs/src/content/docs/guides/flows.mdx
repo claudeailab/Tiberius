@@ -1,6 +1,6 @@
 ---
 title: Flows
-description: Build automations from cards, copy them, and let an AI write their notifications.
+description: Build automations from cards, copy them, and let an AI build them, act in them or write their notifications.
 ---
 import { Steps } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
@@ -30,7 +30,7 @@ The **AI** chats of flows, scenes, dashboards and floorplans, the [Chat](../chat
 
 - say how your home is now, what happened, and why a flow did nothing: *which lights are on?*, *why didn't this run last night?*
 - turn things on and off, and run scenes and flows
-- make or change another flow, scene, dashboard or floorplan, and areas and zones
+- make or change another flow, scene, dashboard or floorplan, and areas and zones. Whatever a card of a flow or a dashboard can be set to, the AI can set too
 - play music by its name with Spotify, and look something up on the internet
 
 It asks for your yes before it unlocks or opens something, deletes anything, or changes what is under **Configuration**. It can only see and do what you may yourself.
@@ -74,8 +74,8 @@ Make a **group** once, and use it in every flow.
 Then choose the group in a card. The card offers what its devices have:
 
 - **Control a group:** on or off, open or close, or a setting they share, such as a brightness or a temperature.
-- **A group is:** checks them at once, for example whether any is on, all are closed or none is open.
-- **A group changes:** starts the flow when any, all or none of them is so, for example when the last one goes off. **Wait until** can wait for a group too.
+- **A group is:** checks them at once: whether any, all, none or **At least so many** are so, or whether **Their average** or **Their total** is above or below a number.
+- **A group changes:** starts the flow when any, all or none of them is so, for example when the last one goes off, or at every change. **Wait until** can wait for a group too.
 
 The **Groups** tab shows every group with its devices and the flows that use it, also those made in a card or by the AI. Change a group there, and every flow that uses it follows. A group that a flow uses can't be deleted. A card from an older version keeps its devices; **Save as a Group** makes them a group.
 
@@ -83,11 +83,25 @@ The **Groups** tab shows every group with its devices and the flows that use it,
 
 After a group card, the texts of the flow can say **Which ones** and **How many**: `Still on: {Which ones}` becomes `Still on: Kitchen light, Hall lamp`.
 
-The AI does the same: "at 11, tell me which lights are still on" is three cards.
+### Only those that were found
 
-## Compare with another device
+**Control a group** and **Turn an area on or off** have **Which of them**. With **Only those found**, they control just the devices that the last group check before them found, or that started the flow. The others are left alone.
 
-Below the value, press **Use the value of another device**, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another. **Plus** adds to that value, or takes away from it.
+"At 11, turn off the lights that are still on, and tell me which" is four cards: **At a time**, **A group is** (any is on), **Control a group** (turn off, **Only those found**) and **Send a notification** with **Which ones**. Ask the AI for it in those words, and it builds the same.
+
+## Up or down, or back as before
+
+- **Up or down**, under **How**, changes a number from what it is now: 15 brighter, or 2 degrees less with -2. It stops at the end of the device's range.
+- **As before** puts a device back as it was before this run of the flow changed it. **Control a group** has **Put back as before**. For example: turn the lights on, wait 5 minutes, put them back. Those that were on stay on.
+
+## Take the value from elsewhere
+
+Below the value, press **Take the value from elsewhere**:
+
+- **A device:** another device's value, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another.
+- **The answer:** what a web request, a message or an AI before this card brought.
+
+**Plus** adds to that value, or takes away from it.
 
 ## Wait until something is so
 
@@ -109,6 +123,12 @@ In **A device changes**:
 - **And stays so** starts the flow only after a while, for example when a door has been open for 5 minutes.
 - **Changes**, with **By at least**, leaves out small changes of a number, for example of a temperature.
 
+In **A device is** and **A group is**, **Since when** asks how long it has been so already, for example whether a lamp has been on for at least 2 hours. The device's history says so.
+
+## Only on some days
+
+**At a time** and **Today is** take days of the week. **Some dates** adds months, days of the month (also the last one) and even or odd weeks; all you choose must fit. **One date** is for a single day.
+
 ## More than one way
 
 | Card | What it does |
@@ -116,19 +136,23 @@ In **A device changes**:
 | **Choose by value** | Has an output for each value of a device, and **Otherwise** |
 | **Repeat** | Does what follows **Each time** several times, then goes on at **Afterwards** |
 | **Wait for all** | Makes several ways one again, once all of them are done |
+| **By chance** | Says Yes only so many times in a hundred, for example so that lights look lived in while you are away |
 | **Not too often** | Says Yes only so many times an hour, a day or another time |
 | **Stop a flow** | Ends what a flow is doing or waiting for. The flow stays on |
 | **A flow fails** | Starts when an action of another flow didn't work |
 
 ## Values in a text
 
-In **Send a notification**, **Send a text message**, **Send a web request** and **Send an MQTT message**, choose **Insert a value…** to put a device's value, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
+In **Send a notification**, **Send a text message**, **Send an email**, **Say something**, **Send a web request** and **Send an MQTT message**, choose **Insert a value…** to put a device's value, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
 
 ## Other systems
 
 - **A web address is opened** gives the flow an address of its own. Whoever opens it starts the flow, without signing in, and can do nothing else. Keep it to yourself, or press **New Address**. Devices and systems must be able to reach Tiberius at that address.
 - **Send a web request** sends one of your [REST services'](../../integrations/rest/) requests, or calls any other address, with GET, POST, PUT, PATCH or DELETE. Press **Send It Now** to see the answer, and choose which value of it to use. The cards after it have it under **Insert a value…** as **The answer**: `The backup is {The answer}`. An answer that isn't a success makes the card fail.
+- **The answer is** checks an answer, and the flow goes on at Yes or No. **What of it** takes one value of a JSON answer, such as `main.temp`. What was sent to the flow's web address, or in the MQTT message that started it, is **The answer** too.
 - **Send a text message** sends an SMS to people or numbers, through [SMS.to](../../integrations/smsto/).
+- **Send an email** sends to any address, through the email server set up under **Connect → Email Settings**.
+- **Say something** speaks on a speaker that can speak by itself, such as an [Echo with ESPHome](../../integrations/esphome/).
 
 ## If you know Node-RED
 
@@ -144,6 +168,8 @@ In **Send a notification**, **Send a text message**, **Send a web request** and 
 | catch | **A flow fails** |
 | http in, http request | **A web address is opened**, **Send a web request** |
 | template | **Insert a value…** |
+| random | **By chance** |
+| e-mail | **Send an email** |
 
 Nodes for programmers (function, exec, split, sort, batch) have no card. To move a flow, export it from Node-RED and add the file in the flow's **AI** chat.
 
@@ -164,6 +190,17 @@ On a keyboard, Ctrl+D duplicates the picked cards, Ctrl+A picks all, Escape pick
 
 Cards snap to the dots when you drag them. **Tidy Up** lines up the whole flow in columns and rows; **Undo** in the message puts the cards back.
 
+## An AI as a card
+
+Two cards ask an AI while the flow runs. They need [Anthropic](../../integrations/anthropic/), [OpenAI](../../integrations/openai/) or [DeepSeek](../../integrations/deepseek/).
+
+- **AI answers yes or no** decides which way the flow goes on: *Is there a parcel at the door?* Choose up to four cameras under **Show it what these see**. If it can't know, it says No.
+- **AI does something** carries out what you write: *Set the blinds for the weather of the next hours. Leave them as they are when someone moved them by hand today.* It can set devices, run scenes, start flows and play music.
+
+Both know what started the flow, every device's state and history, how your flows ran, what the cameras see and the internet. The cards after them have what they said as **The answer**, and **Runs** shows it.
+
+Nobody is there to say yes, so **AI does something** never opens a door, gate or lock and never turns off an alarm. For that, use **Control a device**. An answer can take up to two and a half minutes; after that the card fails.
+
 ## A notification written by AI
 
 **Send a notification** always says the same words. **AI writes a notification** says something new each time, from your instructions. It needs [Anthropic](../../integrations/anthropic/), [OpenAI](../../integrations/openai/) or [DeepSeek](../../integrations/deepseek/), and the [iPhone app](../notifications/).
@@ -178,7 +215,7 @@ Cards snap to the dots when you drag them. **Tidy Up** lines up the whole flow i
 
 </Steps>
 
-- The AI knows what started the flow, what the flow did so far, how the last runs of your flows went, every device's state and last changes, and the time. It can look something up on the internet. It can't change anything in your home.
+- The AI knows what started the flow, what the flow did so far, how the last runs of your flows went, every device's state and last changes, what the cameras see, and the time. It can look something up on the internet. It can't change anything in your home.
 - That information goes to the AI you connected, each time the card runs, and counts towards your plan with it.
 - With several AIs connected, choose which one writes.
-- It takes some seconds. If the AI doesn't answer within 90 seconds, a plain notification with what started the flow is sent instead, and **Runs** says why.
+- It takes some seconds. If the AI doesn't answer within two and a half minutes, a plain notification with what started the flow is sent instead, and **Runs** says why.

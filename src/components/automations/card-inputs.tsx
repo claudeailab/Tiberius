@@ -12,7 +12,8 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { DevicePick } from "@/components/automations/DevicePick";
 import { PickMenu } from "@/components/automations/PickMenu";
 import { copyText } from "@/lib/copy";
-import { formatTimeOfDay, parseTimeOfDay } from "@/lib/datetime";
+import { MONTH_NAMES, type Calendar } from "@/lib/automations/calendar";
+import { formatCalendarDate, formatTimeOfDay, parseCalendarDate, parseTimeOfDay, type CalendarDate } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { DAY_NAMES, TEXT_FACTS, newKey, textUses, valueText, wordsOf, type Catalog, type DeviceValue, type Other, type TextValue } from "@/lib/automations/flow-types";
 
@@ -86,19 +87,51 @@ export function WaitInput({ seconds, onChange, label = "Wait", max = 86_400 }: {
   );
 }
 
-export function Days({ value, onChange }: { value: number[]; onChange: (d: number[]) => void }) {
+// Any of a few things, each turned on by itself, in even columns
+function Pills({ label, cols, items, value, onChange }: { label: string; cols: string; items: { value: number; label: string }[]; value: number[]; onChange: (v: number[]) => void }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days">
-      {DAY_NAMES.map((name, i) => {
-        const on = value.includes(i);
+    <div className={cn("grid gap-1.5", cols)} role="group" aria-label={label}>
+      {items.map(x => {
+        const on = value.includes(x.value);
         return (
-          <button key={name} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter(x => x !== i) : [...value, i].sort())}
-            className={cn("rounded-full border px-2.5 py-1 text-xs transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-edge text-muted-foreground hover:text-foreground")}>
-            {name}
+          <button key={x.value} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter(v => v !== x.value) : [...value, x.value].sort((a, b) => a - b))}
+            className={cn("rounded-full border py-1 text-center text-xs transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-edge text-muted-foreground hover:text-foreground")}>
+            {x.label}
           </button>
         );
       })}
     </div>
+  );
+}
+
+const WEEKDAYS = DAY_NAMES.map((label, value) => ({ value, label })), MONTHS = MONTH_NAMES.map((m, i) => ({ value: i + 1, label: m.slice(0, 3) })), DATES = [...Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: String(i + 1) })), { value: 0, label: "Last" }];
+const pad = (n: number) => String(n).padStart(2, "0"), some = (v: number[]) => v.length ? v : undefined;
+
+// One date typed in the configured format
+function DateInput({ value, onChange }: { value?: string; onChange: (on: string | undefined) => void }) {
+  const { prefs } = useDateTime(), [y, m, d] = (value ?? "").split("-").map(Number);
+  const shown = (x: CalendarDate) => formatCalendarDate(x, prefs), [text, setText] = useState(value ? shown({ y, m, d }) : ""), parsed = parseCalendarDate(text, prefs.dateFormat);
+  return <Input aria-label="Date" value={text} aria-invalid={parsed === null || undefined} placeholder={shown({ y: 2027, m: 3, d: 14 })} onBlur={() => { if (parsed) setText(shown(parsed)); }}
+    onChange={e => { setText(e.target.value); const x = parseCalendarDate(e.target.value, prefs.dateFormat); onChange(x ? `${x.y}-${pad(x.m)}-${pad(x.d)}` : ""); }} />;
+}
+
+// Which days: of the week, and only some months, dates or weeks, or one single day
+export function CalendarInput({ value, onChange }: { value: Calendar; onChange: (c: Calendar) => void }) {
+  const [kind, setKind] = useState(value.on !== undefined ? "one" : value.months || value.dates || value.weeks ? "some" : "any");
+  return (
+    <>
+      {kind !== "one" && <Field label="Days" hint="None chosen: every day."><Pills label="Days" cols="grid-cols-7" items={WEEKDAYS} value={value.days ?? []} onChange={days => onChange({ days })} /></Field>}
+      <Field label="Dates"><Segmented value={kind} options={[{ value: "any", label: "All year" }, { value: "some", label: "Some dates" }, { value: "one", label: "One date" }]}
+        onChange={k => { setKind(k); onChange({ months: undefined, dates: undefined, weeks: undefined, on: k === "one" ? "" : undefined, ...(k === "one" ? { days: [] } : {}) }); }} /></Field>
+      {kind === "one" && <Field label="Date" hint="Only on this day."><DateInput value={value.on} onChange={on => onChange({ on })} /></Field>}
+      {kind === "some" && (
+        <>
+          <Field label="Months" hint="None chosen: every month."><Pills label="Months" cols="grid-cols-6" items={MONTHS} value={value.months ?? []} onChange={v => onChange({ months: some(v) })} /></Field>
+          <Field label="Days of the month" hint="None chosen: every date."><Pills label="Days of the month" cols="grid-cols-8" items={DATES} value={value.dates ?? []} onChange={v => onChange({ dates: some(v) })} /></Field>
+          <Field label="Weeks" hint={value.weeks ? "By the week's number in the year." : undefined}><Segmented value={value.weeks ?? "all"} options={[{ value: "all", label: "Every week" }, { value: "even", label: "Even" }, { value: "odd", label: "Odd" }]} onChange={w => onChange({ weeks: w === "all" ? undefined : w as "even" | "odd" })} /></Field>
+        </>
+      )}
+    </>
   );
 }
 
@@ -143,14 +176,16 @@ export function ValueInput({ v, op, value, said, onChange }: { v: DeviceValue; o
   return <WordInput words={wordsOf(v, said)} value={String(value ?? "")} now={String(v.value ?? "")} onChange={onChange} />;
 }
 
-// Where a value comes from: written on the card (children), or what another device is when the card runs
+// Where a value comes from: written on the card (children), what another device is when the card runs, or the answer something before it brought
 export function ValueFrom({ catalog, other, number, onChange, children }: { catalog: Catalog | null; other: Other | undefined; number: boolean; onChange: (o: Other | undefined) => void; children: React.ReactNode }) {
-  const [from, setFrom] = useState(!other ? "value" : "device");
-  const device = catalog?.devices.find(d => d.ref === other?.device);
+  const [from, setFrom] = useState(!other ? "value" : other.answer ? "answer" : "device");
+  const device = catalog?.devices.find(d => d.ref === other?.device), start = { value: undefined, device: { device: "", key: "" }, answer: { answer: true as const } };
+  const choose = (x: string) => { setFrom(x); onChange(start[x as keyof typeof start]); };
   return (
     <>
       {from === "value" && children}
-      {from === "value" ? <button type="button" onClick={() => { setFrom("device"); onChange({ device: "", key: "" }); }} className="-mt-2 self-start text-xs text-brand underline-offset-4 hover:underline max-md:py-1.5">Use the value of another device</button> : <Field label="Value from"><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }]} onChange={x => { setFrom(x); onChange(x === "value" ? undefined : { device: "", key: "" }); }} /></Field>}
+      {from === "value" ? <button type="button" onClick={() => choose("device")} className="-mt-2 self-start text-xs text-brand underline-offset-4 hover:underline max-md:py-1.5">Take the value from elsewhere</button>
+        : <Field label="Value from" hint={from === "answer" ? "What the web request, message or AI before this card brought." : undefined}><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }, { value: "answer", label: "The answer" }]} onChange={choose} /></Field>}
       {from === "device" && (
         <Field label="Device">
           <DevicePick devices={catalog?.devices ?? []} value={other?.device || undefined} onChange={ref => { const values = catalog?.devices.find(d => d.ref === ref)?.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")) ?? []; onChange({ device: ref, key: (values.find(v => v.main) ?? values[0])?.key, plus: other?.plus }); }} filter={number ? d => d.values.some(v => v.kind === "number") : undefined} />
@@ -160,6 +195,51 @@ export function ValueFrom({ catalog, other, number, onChange, children }: { cata
       {from !== "value" && number && <Field label="Plus" hint="Less than 0 takes away. Empty: exactly that."><NumberInput label="Plus" optional value={other?.plus} onChange={plus => other && onChange({ ...other, plus })} /></Field>}
     </>
   );
+}
+
+// How a number is set: to a value (children), or so much more or less than it is now. back: or as it was before the flow changed it
+export function SetHow({ params, set, unit, back, children }: { params: Params; set: (p: Params) => void; unit?: string; back?: boolean; children: React.ReactNode }) {
+  const [how, setHow] = useState(params.back ? "back" : params.by !== undefined ? "by" : "to");
+  return (
+    <>
+      <Field label="How" hint={how === "back" ? BACK : undefined}><Segmented value={how} options={[{ value: "to", label: "Set to" }, { value: "by", label: "Up or down" }, ...(back ? [{ value: "back", label: "As before" }] : [])]}
+        onChange={x => { setHow(x); set({ by: undefined, back: x === "back" || undefined, other: undefined, ...(x === "to" ? {} : { value: undefined }) }); }} /></Field>
+      {how === "to" && children}
+      {how === "by" && <Field label={`By${unit ? ` (${unit})` : ""}`} hint="Less than 0 is down. It stops at the end of its range."><NumberInput label="By" value={params.by as number | undefined} onChange={by => set({ by: by || undefined })} /></Field>}
+    </>
+  );
+}
+export const BACK = "As it was before this run of the flow changed it.";
+
+// Only those of them that a check before found
+export const OnlyFound = ({ params, set }: { params: Params; set: (p: Params) => void }) => (
+  <Field label="Which of them" hint={params.only ? "Those the last group check before this card found, or that started the flow." : undefined}>
+    <Segmented value={params.only ? "found" : "all"} options={[{ value: "all", label: "All of them" }, { value: "found", label: "Only those found" }]} onChange={x => set({ only: x === "found" ? "found" : undefined })} />
+  </Field>
+);
+
+const Box = ({ name, on, onChange, className, disabled }: { name: string; on: boolean; onChange: (on: boolean) => void; className?: string; disabled?: boolean }) => (
+  <label className={cn("flex min-w-0 items-center gap-2.5 py-1 text-sm", disabled ? "opacity-60" : "cursor-pointer", className)}>
+    <input type="checkbox" checked={on} disabled={disabled} onChange={e => onChange(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--color-primary)]" />
+    <span className="min-w-0 wrap-anywhere">{name}</span>
+  </label>
+);
+
+// Several of a list, each its own checkbox. One that was chosen and is gone can still be taken out. most: no more than so many
+export function Several({ items, value, most = Infinity, onChange }: { items: { id: string; name: string }[]; value: string[]; most?: number; onChange: (v: string[]) => void }) {
+  const all = [...items, ...value.filter(v => !items.some(i => i.id === v)).map(id => ({ id, name: "One that isn't there now" }))];
+  return <div>{all.map(i => <Box key={i.id} name={i.name} on={value.includes(i.id)} disabled={!value.includes(i.id) && value.length >= most} onChange={on => onChange(on ? [...value, i.id] : value.filter(v => v !== i.id))} />)}</div>;
+}
+
+// Which AI: only asked where there are several
+export const WhichAi = ({ catalog, label, params, set }: { catalog: Catalog | null; label: string; params: Params; set: (p: Params) => void }) => !catalog || (catalog.ais.length < 2 && (!params.ai || catalog.ais.some(a => a.id === params.ai))) ? null : (
+  <Field label={label}><PickMenu label={label} value={params.ai as number} items={[{ value: 0, label: `The first account${catalog.ais[0] ? ` (${catalog.ais[0].name})` : ""}`, first: true }, ...catalog.ais.map(a => ({ value: a.id, label: a.name }))]} onChange={ai => set({ ai })} placeholder="Choose an AI" /></Field>
+);
+
+// Email addresses, with commas between them
+export function EmailTo({ value, onChange }: { value: string[]; onChange: (to: string[]) => void }) {
+  const [text, setText] = useState(value.join(", ")), split = (t: string) => t.split(/[\s,;]+/).filter(Boolean);
+  return <Input aria-label="Who gets it" type="text" inputMode="email" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={text} placeholder="alex@example.com, sam@example.com" onChange={e => { setText(e.target.value); onChange(split(e.target.value)); }} />;
 }
 
 // An AI's notification as it would be now, without sending it
@@ -253,20 +333,14 @@ export function SendTo({ catalog, to = [], onChange }: { catalog: Catalog | null
     const next = [...to.filter(x => x !== id && !instead.includes(x) && known.includes(x)), ...on ? [id] : []];
     onChange(next.length ? next : undefined);
   };
-  const box = (id: string, name: string, on: boolean, change: (on: boolean) => void, className?: string, disabled?: boolean) => (
-    <label key={id} className={cn("flex min-w-0 items-center gap-2.5 py-1 text-sm", disabled ? "opacity-60" : "cursor-pointer", className)}>
-      <input type="checkbox" checked={on} disabled={disabled} onChange={e => change(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--color-primary)]" />
-      <span className="min-w-0 wrap-anywhere">{name}</span>
-    </label>
-  );
   return (
     <Field label="Who gets it" hint={!catalog ? undefined : !people.length ? <span className="text-destructive">No iPhone has notifications on yet. In the iPhone app: Settings → Notifications → This iPhone.</span> : !to.length ? "Every iPhone with notifications on." : to.some(x => !known.includes(x)) ? <span className="text-destructive">Someone chosen here was removed. Choose again.</span> : undefined}>
       <div>
-        {box("all", "Everyone", !to.length, on => { if (on) onChange(undefined); }, undefined, !people.length)}
+        <Box name="Everyone" on={!to.length} disabled={!people.length} onChange={on => { if (on) onChange(undefined); }} />
         {people.map(r => (
           <div key={r.id}>
-            {box(r.id, r.name, to.includes(r.id), on => tick(r.id, on, r.phones.map(p => p.id)))}
-            {r.phones.length > 1 && r.phones.map(p => box(p.id, p.name, to.includes(r.id) || to.includes(p.id), on => tick(p.id, on), "ml-7", to.includes(r.id)))}
+            <Box name={r.name} on={to.includes(r.id)} onChange={on => tick(r.id, on, r.phones.map(p => p.id))} />
+            {r.phones.length > 1 && r.phones.map(p => <Box key={p.id} name={p.name} on={to.includes(r.id) || to.includes(p.id)} onChange={on => tick(p.id, on)} className="ml-7" disabled={to.includes(r.id)} />)}
           </div>
         ))}
       </div>

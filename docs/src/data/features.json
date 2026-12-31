@@ -112,7 +112,7 @@
 			},
 			{
 				"name": "Can do",
-				"text": "Control a device, a group of devices, a room or all the lights, set a scene, wait until something is so, repeat, notify, send a text message, a web request or an MQTT message, start, stop or switch another flow."
+				"text": "Control a device, a group of devices or only those found on, a room or all the lights, put them back as before, set a scene, wait until something is so, repeat, notify, speak, send a text message, an email, a web request or an MQTT message, start, stop or switch another flow."
 			},
 			{
 				"name": "Text messages",
@@ -157,6 +157,11 @@
 			{
 				"name": "Notifications in its words",
 				"text": "Tell a flow what you want to know, and the AI writes the notification each time, from what happened and how your home is now.",
+				"needs": "ai"
+			},
+			{
+				"name": "AI inside a flow",
+				"text": "A card asks the AI while the flow runs: is there a parcel at the door? Or it carries out what you wrote, for the weather and the day. It never opens doors or locks by itself.",
 				"needs": "ai"
 			},
 			{

@@ -46,10 +46,7 @@ function ScenesList({ scenes, memory }: { scenes: Scene[]; memory: number | null
 
   return (
     <>
-      <PageTop title="Scenes" actions={edit && <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />}>
-        {scenes.length > 0 && <>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</>}
-      </PageTop>
-      <PageTabs place="scene" open="list" counts={{ list: scenes.length, memory }} />
+      <PageTop title="Scenes" tabs={<PageTabs place="scene" open="list" counts={{ list: scenes.length, memory }} />} actions={edit && <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />} />
       {scenes.length ? (
         <div className={smallCardGrid}>
           {scenes.map(s => {

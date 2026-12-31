@@ -111,12 +111,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-28",
-    title: "Build by asking",
-    description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices. Ask for changes, attach a file, undo, or edit by hand. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
-    image: "flow-ai",
-  },
-  {
-    date: "2026-12-28",
     title: "Talk to your home",
     description: "Press the microphone and say what you want: switch devices, build flows and scenes, play music, ask what happened or search the internet. It remembers what you told it, and asks only before something critical, such as opening a door. It needs a paid ChatGPT plan, or Anthropic, OpenAI or DeepSeek with ElevenLabs or OpenAI Voice.",
     image: "voice-anything",
@@ -219,12 +213,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-30",
-    title: "Flows",
-    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you. Wait until a door is closed or nobody is home, and repeat. Put any devices in a group with a name, and check or control them with one card. Groups have a tab of their own, with the flows that use each. Test runs a flow now, and Runs shows what each run did.",
-    image: "wait-until",
-  },
-  {
-    date: "2026-12-30",
     title: "Notifications in one place",
     description: "The bell shows what needs a look: leaks and low batteries, devices and integrations that stopped answering, flows that failed, new firmware and a new Tiberius. Press one to see how often it happened and what you can do: mark it as read, check again, run the flow again, update every device at once, put it off, or let the Chat find out why, which needs Anthropic, OpenAI or DeepSeek. History keeps the last 30 days.",
     image: "notices",
@@ -246,5 +234,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "See what the AI is told",
     description: "AI Instructions, in Settings, shows every instruction Tiberius gives the AI, word for word: for the chats, flows, scenes, dashboards, floorplans, notifications, voice and memory.",
     image: "ai-instructions",
+  },
+  {
+    date: "2026-12-31",
+    title: "Flows",
+    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you, also by email or aloud on an Echo with ESPHome. Put devices in a group and control all of them, or only those found on, and put them back as they were. Wait until a door is closed, repeat, and choose days, dates and months. Test runs a flow now, and Runs shows what it did.",
+    image: "wait-until",
+  },
+  {
+    date: "2026-12-31",
+    title: "Build by asking",
+    description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices, with everything a card can do. A flow can also ask the AI while it runs: is there a parcel at the door? Or let it act, except on doors, gates and locks. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
+    image: "flow-ai",
   },
 ];

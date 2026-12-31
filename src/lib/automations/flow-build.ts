@@ -2,7 +2,7 @@
 import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
 import { commonOf, expandGroup, lookIn } from "./device-groups";
-import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, newKey, numberOf, outputsOf, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
+import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, isSum, newKey, numberOf, outputsOf, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
 
 const written = z.object({
   name: z.string().trim().min(1).max(100),
@@ -43,8 +43,20 @@ export function buildFlow(input: unknown, catalog: Catalog): Built {
   for (const id of reached) for (const w of wires) if (w.from === id) reached.add(w.to);
   for (const c of cards) if (!reached.has(c.id)) errors.push(`Card ${c.id} (${c.type}): no wire leads to it from a When card`);
 
+  // What a card takes from those before it must be found or brought there
+  for (const { id, type, params: p } of checked) {
+    const before = new Set([id]);
+    for (const x of before) for (const w of wires) if (w.to === x) before.add(w.from);
+    before.delete(id);
+    const led = [...before].map(x => full.get(x)!), looks = led.some(c => ["group_is", "group_changes", "device_changes"].includes(c.type) || (c.type === "wait_until" && c.params.what === "group"));
+    if (p.only && !looks) errors.push(`Card ${id} (${type}): only "found" needs a card before it that finds devices: group_is, wait_until with a group, group_changes or device_changes`);
+    if ((type === "answer_is" || (p.other as Other | undefined)?.answer) && !led.some(c => BRINGS.includes(c.type))) errors.push(`Card ${id} (${type}): nothing before it brings an answer: ${BRINGS.join(", ")}`);
+  }
+
   return errors.length ? { ok: false, errors } : { ok: true, name, graph: { cards: place(checked, wires), wires } };
 }
+
+const BRINGS: CardType[] = ["web_request", "ai_do", "ai_is", "webhook", "mqtt_message", "manual"];   // manual: by the flow that starts this one
 
 // Whether the device, value, scene, area or flow a card names is there and takes what the card asks; null: fine
 function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): string | null {
@@ -75,6 +87,9 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       if (v && v.kind !== "number" && (other.plus || p.op === "above" || p.op === "below")) return `other: ${v.label} isn't a number`;
     }
   }
+  if (typeof p.ai === "number" && p.ai && !catalog.ais.some(a => a.id === p.ai)) return `there is no AI ${p.ai}; 0 is the first account`;
+  if (type.startsWith("ai_") && !catalog.ais.length) return "no AI is connected: the user adds one in Integrations";
+  if (typeof p.on === "string" && p.on !== "toggle" && new Date(`${p.on}T00:00:00Z`).toJSON()?.slice(0, 10) !== p.on) return "on: there is no such date";
   if (type === "notify" || type === "ai_notify") {
     const ids = catalog.recipients.flatMap(r => [r.id, ...r.phones.map(x => x.id)]), lost = (p.to as string[] | undefined)?.find(x => !ids.includes(x));
     if (lost) return `to: there is no ${lost}`;
@@ -86,19 +101,23 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
   }
   switch (type) {
     // {Kitchen: Temperature} in what a person reads must be one of its values
-    case "notify": case "sms": {
+    case "say": case "email": case "notify": case "sms": {
+      const deaf = type === "say" && (p.speakers as string[]).find(x => !catalog.speakers?.some(s => s.id === x) && !catalog.unread.includes(Number(x.split(":")[0])));
+      if (deaf) return `speakers: ${deaf} isn't one that can speak by itself; those are: ${catalog.speakers?.map(s => `${s.id} ${s.name}`).join(", ") || "none"}`;
+      if (type === "email" && !catalog.email) return "no email server is set up: an administrator does that in Email Settings";
       const known = new Set<string>([...TEXT_FACTS, ...((p.values as TextValue[] | undefined) ?? []).map(v => v.name)]);
-      const lost = [...`${String(p.title ?? "")} ${String(p.message)}`.matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
+      const lost = [...`${String(p.title ?? p.subject ?? "")} ${String(p.message)}`.matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
       return lost ? `{${lost[1]}} isn't in values` : null;
     }
     case "choose": return (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
     case "wait_until": return p.what === "device" ? usable("device_is", p, catalog) : p.what === "group" ? usable("group_is", p, catalog) : p.what === "person" ? usable("person_is", p, catalog) : p.what === "sun" ? usable("sun", p, catalog) : null;
     case "group_changes": case "group_is": {
+      if (isSum(p.match) && ((p.op !== "above" && p.op !== "below") || p.been)) return `match "${p.match}" goes with op "above" or "below" of a number, without been`;
       if (p.lights !== undefined) {
         if (p.lights && !catalog.areas.some(a => a.id === p.lights)) return `lights: there is no area ${String(p.lights)}`;
         return p.op !== "is" && p.op !== "is_not" ? 'lights are on or off: op must be "is" or "is_not"' : other || p.value === "on" || p.value === "off" ? null : 'value must be "on" or "off"';
       }
-      return (p.parts as Part[]).map(x => usable("device_is", { ...x, op: p.op, value: p.value, other }, catalog)).find(Boolean) ?? null;
+      return (p.parts as Part[]).map(x => usable("device_is", { ...x, op: p.op, value: p.value, other, been: p.been }, catalog)).find(Boolean) ?? null;
     }
     case "device_changes": case "device_is": case "device_set": {
       const d = catalog.devices.find(x => x.ref === p.device);
@@ -107,9 +126,12 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       if (!d) return `there is no device "${String(p.device)}"`;
       const v = d.values.find(x => x.key === p.key);
       if (!v) return `${d.name} has no value "${String(p.key)}"; it has: ${d.values.map(x => x.key).join(", ")}`;
+      if (p.been && !v.kept) return `been: ${v.label} isn't kept in the history, so how long it has been so isn't known`;
       const options = () => `one of: ${(v.options ?? []).map(o => `"${o.value}" (${o.label})`).join(", ")}${v.speakers ? `. ${v.speakers.how}: ${JSON.stringify(v.speakers)}` : ""}`;
       if (type === "device_set") {
-        if (v.kind === "button") { delete p.value; return null; }
+        if (v.kind === "button") { delete p.value; return p.back || p.by ? `${v.label} is a button: it is only pressed` : null; }
+        if (p.back) { delete p.value; return v.kind === "switch" || v.kind === "option" || v.scale !== undefined ? null : `${v.label} can only be read, not set`; }
+        if (p.by) { delete p.value; return v.kind === "number" && v.scale !== undefined ? null : `"by" needs a number that can be set; ${v.label} isn't one`; }
         if (other && (v.kind !== "number" || v.scale !== undefined)) return null;
         if (v.kind === "switch") return typeof p.value === "boolean" || p.value === "toggle" ? null : 'value must be true, false or "toggle"';
         if (v.kind === "option") return optionLabel(v, p.value) !== undefined ? null : `value must be ${options()}`;
@@ -131,9 +153,11 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     case "group_set": {
       if (p.level && p.do !== "on") return 'level goes with do "on" only';
       const parts = (p.parts as Part[] | undefined) ?? [];
+      if (p.by && p.do !== "set") return 'by goes with do "set" only';
+      if (p.do === "back") return null;
       if (p.do === "set") {
         if (p.devices) return 'do "set" needs parts: each device with the key that is set';
-        return parts.map(x => usable("device_set", { ...x, value: p.value, other }, catalog)).find(Boolean) ?? null;
+        return parts.map(x => usable("device_set", { ...x, value: p.value, other, by: p.by }, catalog)).find(Boolean) ?? null;
       }
       const covers = p.do === "open" || p.do === "close";
       if (covers && parts.length) return "blinds are given in devices, not in parts";
@@ -156,7 +180,10 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       const s = catalog.services.find(x => x.id === p.service);
       return p.service && !s ? `there is no REST service ${String(p.service)}` : p.request && !s?.requests.some(r => r.id === p.request) ? `${s?.name ?? "it"} has no request ${String(p.request)}` : null;
     }
-    case "ai_notify": return !p.ai || catalog.ais.some(a => a.id === p.ai) ? null : `there is no AI ${String(p.ai)}; 0 is the first account`;
+    case "ai_is": {
+      const blind = (p.see as string[] | undefined)?.find(x => catalog.devices.find(d => d.ref === x)?.kind !== "camera" && !catalog.unread.includes(Number(x.split(":")[0])));
+      return blind ? `see: ${blind} isn't a camera` : null;
+    }
     case "sun": case "sun_is": return catalog.home ? null : "Home isn't set, so sunrise and sunset aren't known: ask the user to set it in Location → Zones, or use a time";
     default: return null;
   }

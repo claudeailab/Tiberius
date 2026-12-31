@@ -238,13 +238,24 @@ function patient(l: Link) {
   }
 }
 
+// The address this device reached: Tiberius's own on its network
+const reached = (l: Link) => { const a = (l.socket?.localAddress ?? "").replace(/^::ffff:/, ""); return `http://${a.includes(":") ? `[${a}]` : a}:${process.env.PORT || 3000}`; };
+
+// The speakers that can say something nobody asked for just now. url: where the sound is, at Tiberius's address as this one knows it
+export const esphomeSpeakers = () => [...links.values()].filter(l => flagsOf(l) & ANNOUNCES).map(l => ({ id: l.key, name: l.device.name }));
+export function esphomeSays(ref: string, text: string, url: (address: string) => string) {
+  const l = links.get(ref);
+  if (!l?.ready) throw new Error(`${l?.device.name ?? "a speaker"} isn't there now`);
+  if (!(flagsOf(l) & ANNOUNCES)) throw new Error(`${l.device.name} can't speak by itself`);
+  send(l, 119, { 1: url(reached(l)), 2: text, 4: false });
+}
+
 function voiceOf(l: Link) {
   const step = (event: number, data: Record<string, string> = {}) => send(l, 92, { 1: event, 2: Object.entries(data).map(([k, v]) => ({ 1: k, 2: v })) });
   return satellite({
     id: l.key, name: l.device.name, step,
     stream: flagsOf(l) & PLAYS ? pcm => send(l, 106, { 1: pcm }) : null,
-    // The address this device reached: Tiberius's own on its network
-    address: () => { const a = (l.socket?.localAddress ?? "").replace(/^::ffff:/, ""); return `http://${a.includes(":") ? `[${a}]` : a}:${process.env.PORT || 3000}`; },
+    address: () => reached(l),
     announce: flagsOf(l) & ANNOUNCES ? (url, text, listen) => send(l, 119, { 1: url, 2: text, 4: listen }) : null,
     limit: () => Math.min(...listens(l).map(e => l.states.get(e.id)?.message.float(2) || 15)) * 1000,
     patience: () => (hearing.patience || PATIENCE) * 1000,

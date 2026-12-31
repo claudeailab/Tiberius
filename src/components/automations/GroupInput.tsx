@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { Pencil, Plus } from "lucide-react";
-import { Field, NumberInput, ValueFrom, type Params } from "@/components/automations/card-inputs";
+import { BACK, Field, NumberInput, OnlyFound, SetHow, ValueFrom, type Params } from "@/components/automations/card-inputs";
 import { canSet } from "@/components/automations/flow-ui";
 import { GroupDialog } from "@/components/automations/GroupDialog";
 import { PickMenu, type PickItem } from "@/components/automations/PickMenu";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { POWER, aboutOf, commonOf, lookIn, memberNames, writtenOn, type Common, type DeviceGroup, type Member } from "@/lib/automations/device-groups";
-import { type Catalog, type DeviceValue, type Other, type Part } from "@/lib/automations/flow-types";
+import { isSum, type Catalog, type DeviceValue, type Other, type Part } from "@/lib/automations/flow-types";
 
 // The cards about a group: which one, then what of its devices. Only what those devices have is offered
 
@@ -58,7 +58,7 @@ const share = (c: Common, g: DeviceGroup) => { const all = new Set(g.members.map
 
 export function GroupCheck({ catalog, params, starts, onGroup, set, first }: { catalog: Catalog | null; params: Params; starts: boolean; onGroup: (g: DeviceGroup) => void; set: (p: Params) => void; first: (v?: DeviceValue) => string }) {
   const group = groupOf(catalog, params), have = group ? commonOf(group.members, lookIn(catalog), checked) : [];
-  const about = (c: Common | undefined): Params => ({ of: c?.about, other: undefined, op: c?.value.kind === "number" ? "above" : "is", value: c?.value.kind === "number" ? "" : first(c?.value) });
+  const about = (c: Common | undefined): Params => ({ of: c?.about, other: undefined, op: c?.value.kind === "number" ? "above" : "is", value: c?.value.kind === "number" ? "" : first(c?.value), been: undefined, ...(isSum(params.match) && c?.value.kind !== "number" ? { match: "any" } : {}) });
   // Another group keeps what is asked of it, where its devices have that too
   const pick = (g: DeviceGroup) => {
     const now = params.of ?? writtenAbout(catalog, params), there = commonOf(g.members, lookIn(catalog), checked);
@@ -70,14 +70,16 @@ export function GroupCheck({ catalog, params, starts, onGroup, set, first }: { c
       {group && <Field label="What to check"><PickMenu label="What to check" value={params.of as string | undefined} items={have.map(c => ({ value: c.about, label: c.label, note: share(c, group), first: c.about === POWER }))} onChange={x => set(about(have.find(c => c.about === x)))} placeholder="Choose" /></Field>}
       {(group || written(params)) && (
         <Field label="How many" hint={starts && params.match === "any" ? "Each one that becomes so starts it." : undefined}>
-          <Segmented value={params.match as string} options={[{ value: "any", label: "Any" }, { value: "all", label: "All" }, { value: "none", label: "None" }]} onChange={match => set({ match })} />
+          <PickMenu label="How many" value={params.match as string} placeholder="Choose" onChange={match => set({ match, least: match === "least" ? 2 : undefined, ...(isSum(match) ? { been: undefined, ...(params.op === "above" || params.op === "below" ? {} : { op: "above", value: "" }) } : params.op === "changes" && match !== "any" ? about(have.find(c => c.about === params.of)) : {}) })}
+            items={[{ value: "any", label: "Any of them" }, { value: "all", label: "All of them" }, { value: "none", label: "None of them" }, { value: "least", label: "At least so many" }, ...(groupValue(catalog, params)?.kind === "number" ? [{ value: "average", label: "Their average" }, { value: "total", label: "Their total" }] : [])]} />
+          {params.match === "least" && <NumberInput label="At least" whole min={1} max={200} value={params.least as number | undefined} onChange={least => set({ least })} />}
         </Field>
       )}
     </>
   );
 }
 
-const ACTS = { on: "Turn on", off: "Turn off", toggle: "Turn on or off", open: "Open", close: "Close" };
+const ACTS = { on: "Turn on", off: "Turn off", toggle: "Turn on or off", open: "Open", close: "Close", back: "Put back as before" };
 
 export function GroupInput({ catalog, params, onGroup, set }: { catalog: Catalog | null; params: Params; onGroup: (g: DeviceGroup) => void; set: (p: Params) => void }) {
   const look = lookIn(catalog), group = groupOf(catalog, params), members = group?.members ?? (catalog && written(params) ? writtenOn(params, catalog) : []);
@@ -85,6 +87,7 @@ export function GroupInput({ catalog, params, onGroup, set }: { catalog: Catalog
   const actsOf = (ms: Member[]): (keyof typeof ACTS)[] => [
     ...(commonOf(ms, look, v => !!v.power).length ? ["on", "off", "toggle"] as const : []),
     ...(ms.some(m => look(m.device)?.kind === "cover") ? ["open", "close"] as const : []),
+    ...(commonOf(ms, look, settable).length || commonOf(ms, look, v => !!v.power).length ? ["back"] as const : []),
   ];
   const items: PickItem<string>[] = [
     ...actsOf(members).map(a => ({ value: a as string, label: ACTS[a], first: true })),
@@ -92,27 +95,28 @@ export function GroupInput({ catalog, params, onGroup, set }: { catalog: Catalog
   ];
   const act = (x: string, from = settings): Params => {
     const of = x.startsWith("set ") ? x.slice(4) : undefined, v = from.find(c => c.about === of)?.value;
-    return { do: of ? "set" : x, of, level: undefined, other: undefined, value: v?.kind === "switch" ? true : v?.kind === "option" ? v.options?.[0]?.value : undefined };
+    return { do: of ? "set" : x, of, level: undefined, other: undefined, by: undefined, value: v?.kind === "switch" ? true : v?.kind === "option" ? v.options?.[0]?.value : undefined };
   };
   const pick = (g: DeviceGroup) => {
     const there = commonOf(g.members, look, settable), acts = actsOf(g.members), kept = params.do === "set" ? there.some(c => c.about === about) : acts.some(a => a === params.do);
-    set({ ...CLEAR, group: g.id, ...(kept ? { of: about } : { do: undefined, of: undefined, level: undefined, value: undefined, other: undefined }) });
+    set({ ...CLEAR, group: g.id, ...(kept ? { of: about } : { do: undefined, of: undefined, level: undefined, value: undefined, other: undefined, by: undefined }) });
   };
   return (
     <>
       <GroupPick catalog={catalog} params={params} onGroup={onGroup} onPick={pick} />
       {(group || (members.length > 0 && params.do !== "set")) && (
-        <Field label="Do" hint={items.length ? undefined : <span className="text-destructive">These devices only tell something: there is nothing to turn on or set.</span>}>
+        <Field label="Do" hint={!items.length ? <span className="text-destructive">These devices only tell something: there is nothing to turn on or set.</span> : params.do === "back" ? BACK : undefined}>
           <PickMenu label="Do" value={params.do === undefined ? undefined : params.do === "set" ? `set ${about}` : String(params.do)} items={items} onChange={x => set(act(x))} placeholder="Choose what they do" />
         </Field>
       )}
+      {group && params.do !== undefined && <OnlyFound params={params} set={set} />}
       {params.do === "on" && <Field label="Brightness (%)" hint="Empty: as it was."><NumberInput label="Brightness" whole optional min={1} max={100} value={params.level as number | undefined} onChange={level => set({ level })} /></Field>}
       {value?.kind === "switch" && <Field label="Turn"><Segmented value={params.value === false ? "off" : "on"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ value: x === "on" })} /></Field>}
       {value?.kind === "option" && <Field label="Option"><PickMenu label="Option" value={params.value as string | undefined} items={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" /></Field>}
       {value?.kind === "number" && (
-        <ValueFrom key={String(about)} catalog={catalog} other={params.other as Other | undefined} number onChange={other => set({ other })}>
+        <SetHow key={String(about)} params={params} set={set} unit={value.unit}><ValueFrom catalog={catalog} other={params.other as Other | undefined} number onChange={other => set({ other })}>
           <Field label={`Value${value.unit ? ` (${value.unit})` : ""}`} hint={value.min !== undefined ? `From ${value.min} to ${value.max}` : undefined}><NumberInput label="Value" min={value.min} max={value.max} value={params.value as number | undefined} onChange={n => set({ value: n })} /></Field>
-        </ValueFrom>
+        </ValueFrom></SetHow>
       )}
     </>
   );

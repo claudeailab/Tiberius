@@ -16,14 +16,14 @@ export type TabKey = "list" | "groups" | "memory";
 // memory null: no AI is connected and nothing is remembered, so it has no tab
 export type TabCounts = Partial<Record<TabKey, number | null>>;
 
-// Below the title of Flows, Scenes and Dashboards: everything that belongs to them, each on a tab, none on a button of its own
+// Beside the title of Flows, Scenes and Dashboards (PageTop tabs): everything that belongs to them, each on a tab, none on a button of its own
 export function PageTabs({ place, open, counts }: { place: MemoryPlace; open: TabKey; counts: TabCounts }) {
   const may = useMay()(`${place}s:edit`), tabs = TABS[place].filter(t => t.key === open || t.key !== "memory" || counts.memory != null);
   if (!may || tabs.length < 2) return null;
   return (
-    <nav aria-label={TABS[place][0].label} className="mb-3 flex flex-wrap gap-1.5">
+    <nav aria-label={TABS[place][0].label} className="flex flex-wrap gap-1.5">
       {tabs.map(t => (
-        <Button key={t.key} asChild size="sm" variant={t.key === open ? "default" : "outline"} className="rounded-full">
+        <Button key={t.key} asChild variant={t.key === open ? "default" : "outline"} className="rounded-full max-sm:flex-1 max-sm:px-2">
           <Link href={t.href} prefetch={fetchWhole(t.href)} aria-current={t.key === open ? "page" : undefined}>{t.label}{!!counts[t.key] && <span className="ml-1.5 tabular-nums opacity-75">{counts[t.key]}</span>}</Link>
         </Button>
       ))}
