@@ -1964,5 +1964,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 ### AI Instructions in tabs (v0.1.319)
 
-- A list beside a text, a second column that is almost empty and a page with a largest width each take from the text: Flows was over 9,000 px high. Tabs above the text and columns inside it use the whole width.
+- A list beside a text, and a second column that is almost empty, take from the text: Flows was over 9,000 px high. Tabs above the text and columns inside it use the whole card. Widening the card itself was wrong: its neighbours stayed narrow, and the page jumped from tab to tab.
 - Tailwind sorts variants its own way: a plain `[&>…]` rule can come after `sm:[&>…]` and win. Give each its own range (`max-sm:`) instead of overriding.
+
+### Groups and variables beside the flows (v0.1.320)
+
+- A page behind a small button in the header wasn't found: the user asked for a Groups page that existed. What belongs to a list goes on tabs above it, with counts.
+- A wall display with a relay was one device in a group, so a lamp's switch was shown as "a display". A device that is two things is two rows wherever devices are chosen.
+- One tab of Settings at another width than the others looks like another page: all tabs of a page share `pageInner`.

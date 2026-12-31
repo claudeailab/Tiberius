@@ -220,7 +220,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-30",
     title: "Flows",
-    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you. Wait until a door is closed or nobody is home, repeat, and use variables. Put any devices in a group with a name, and check or control them with one card. Test runs a flow now, and Runs shows what each run did.",
+    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you. Wait until a door is closed or nobody is home, repeat, and use variables. Put any devices in a group with a name, and check or control them with one card. Groups and variables have a tab of their own, with the flows that use each. Test runs a flow now, and Runs shows what each run did.",
     image: "wait-until",
   },
   {

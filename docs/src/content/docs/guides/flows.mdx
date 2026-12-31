@@ -62,14 +62,14 @@ Make a **group** once, and use it in every flow.
 
 <Steps>
 
-1. Under **Automations → Flows**, press **Groups**, then **Add Group**. In a flow's card, **Add Group** does the same.
+1. Under **Automations → Flows**, open the **Groups** tab and press **Add Group**. In a flow's card, **Add Group** does the same.
 2. Give it a name, such as *Night lights*.
-3. Press the devices that belong to it. Any device can: lamps, plugs, speakers, doors, blinds. Of a double switch or a wall display you choose each switch by itself.
+3. Press the devices that belong to it. Any device can: lamps, plugs, speakers, doors, blinds. Of a double switch you choose each switch by itself. A wall display's built-in switch is listed by its own name, apart from the display's screen.
 4. Press **Save**.
 
 </Steps>
 
-<Shot name="flow-groups" alt="The groups of devices on the Groups page" />
+<Shot name="flow-groups" alt="The groups of devices on the Groups tab" />
 
 Then choose the group in a card. The card offers what its devices have:
 
@@ -77,7 +77,7 @@ Then choose the group in a card. The card offers what its devices have:
 - **A group is:** checks them at once, for example whether any is on, all are closed or none is open.
 - **A group changes:** starts the flow when any, all or none of them is so, for example when the last one goes off. **Wait until** can wait for a group too.
 
-Change a group on the **Groups** page, and every flow that uses it follows. A group that a flow uses can't be deleted. A card from an older version keeps its devices; **Save as a Group** makes them a group.
+The **Groups** tab shows every group with its devices and the flows that use it, also those made in a card or by the AI. Change a group there, and every flow that uses it follows. A group that a flow uses can't be deleted. A card from an older version keeps its devices; **Save as a Group** makes them a group.
 
 **Turn an area on or off** needs no group: it does it for a room.
 
@@ -122,7 +122,13 @@ In **A device changes**:
 
 ## Variables
 
-A variable is a value your flows keep, such as *Guest mode* or *Visitors today*. **Set a variable** makes one: give it a name, then set it, add to it, switch it on and off, or keep a **Text** with values in it. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0. One that no card names any more is forgotten.
+A variable is a value your flows keep, such as *Guest mode* or *Visitors today*. **Set a variable** makes one: give it a name, then set it, add to it, switch it on and off, or keep a **Text** with values in it. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0.
+
+The **Variables** tab of **Flows** shows every variable, what it is now and the flows that use it. Turn one on or off with its switch, or press it to give it another value: flows that start when it changes start then too. **Add Variable** makes one before any flow uses it.
+
+<Shot name="flow-variables" alt="The variables of the flows on the Variables tab" />
+
+A variable made there stays until you delete it, which is possible when no flow uses it. One made in a card is forgotten when no card names it any more.
 
 ## Values in a text
 

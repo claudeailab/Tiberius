@@ -31,12 +31,12 @@ function Lines({ text }: { text: string }) {
 
 // As many columns as the words fill and the page has room for. What can be unfolded stands in rows instead: opening one
 // then moves only what is below it, never to another column
-const ROWS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-x-9 gap-y-3";
+const ROWS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-9 gap-y-3";
 function Parts({ title, parts }: { title: string; parts: Told[] }) {
   const shown = parts.map(p => ({ ...p, text: p.text.startsWith(`${title}:\n`) ? p.text.slice(title.length + 2) : p.text }));
   const inside = shown.map((p, n) => <Part key={n} title={p.title}><Lines text={p.text} /></Part>);
   return shown.some(p => p.text.includes(DATA)) ? <div className={cn("text-sm leading-relaxed", ROWS)}>{inside}</div>
-    : <div style={{ columns: `${Math.ceil(words(parts) / 45)} 20rem` }} className="gap-9 text-sm leading-relaxed [column-rule:1px_solid_var(--color-border)] *:mb-2">{inside}</div>;
+    : <div style={{ columns: `${Math.ceil(words(parts) / 45)} 18rem` }} className="gap-9 text-sm leading-relaxed [column-rule:1px_solid_var(--color-border)] *:mb-2">{inside}</div>;
 }
 const Part = ({ title, children }: { title?: string; children: React.ReactNode }) => <>{title && <h3 className="break-after-avoid font-semibold text-brand not-first:mt-4">{title}</h3>}{children}</>;
 

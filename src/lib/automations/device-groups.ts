@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { isLight } from "@/lib/integrations/state";
 import type { DeviceKind } from "@/lib/integrations/types";
-import type { CardType, Catalog, DeviceValue, Part } from "./flow-types";
+import { partName, type CardType, type Catalog, type DeviceValue, type Part } from "./flow-types";
 
 // Groups of devices (Flows → Groups): a name and whichever devices the person puts in it, of any kind. A flow's card names the
 // group and what of it is looked at or set (`of`); which value that is on each device is worked out when it is needed, so a
 // device put in later is in every flow at once. Shared by the server and the pages (no Node imports)
 
 const deviceRef = z.string().regex(/^\d+:.{1,100}$/);
-// key: only this lamp or socket of a device that has several
+// key: only this lamp or socket of a device that has several, or the relay of a wall display; "screen": the display without it
 const member = z.object({ device: deviceRef, key: z.string().min(1).max(100).optional() });
 export type Member = z.infer<typeof member>;
 export const groupInput = z.object({ name: z.string().trim().min(1, "Give the group a name").max(100), members: z.array(member).min(1, "Choose at least one device").max(200) });
@@ -20,6 +20,23 @@ export const notThere = (n: number): string[] => n > 0 ? [n === 1 ? "1 device th
 type Seen = { kind: DeviceKind; values: DeviceValue[] };
 type Look = (ref: string) => Seen | undefined;
 
+// A wall display is two things in one: a relay with a name of its own (often a lamp's), and a screen. Named whole, its relay is meant
+export const SCREEN = "screen";
+export function settle(members: Member[], look: Look): Member[] {
+  const all = members.flatMap((m): Member[] => {
+    const d = m.key ? undefined : look(m.device), relays = d?.kind === "display" ? d.values.filter(v => v.power) : [];
+    return relays.length ? relays.map(v => ({ device: m.device, key: v.key })) : [m];
+  });
+  return all.filter((m, n) => all.findIndex(x => x.device === m.device && x.key === m.key) === n);
+}
+// Whether a value of its device is a member's: one lamp of several has the rest of the device too, a display's relay hasn't
+const owns = (m: Member, d: Seen, v: DeviceValue) => !m.key || v.key === m.key || v.kind === "online" || (!v.power && (d.kind !== "display" || m.key === SCREEN));
+export const memberName = (d: { name: string } & Seen, m: Member) => m.key === SCREEN ? `${d.name}: screen` : m.key ? partName(d, m.key) : d.name;
+export function memberNames(members: Member[], find: (ref: string) => ({ name: string } & Seen) | undefined): string[] {
+  const all = settle(members, find), names = all.flatMap(m => { const d = find(m.device); return d ? [memberName(d, m)] : []; }).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [...names, ...notThere(all.length - names.length)];
+}
+
 // What a value is about, the same on every device that has it: on and off, or its name
 export const POWER = "power";
 export const aboutOf = (v: Pick<DeviceValue, "power" | "kind" | "label">) => v.power ? POWER : `${v.kind}:${v.label}`;
@@ -30,15 +47,15 @@ export function expandGroup(p: Record<string, unknown>, groups: DeviceGroup[], l
   if (p.group === undefined) return p;
   const { group, of, ...rest } = p, g = groups.find(x => x.id === group);
   if (!g) return { ...rest, gone: true, name: "A removed group", parts: [] };
-  const act = p.do as string | undefined, name = g.name;
-  if (act === "open" || act === "close") return { ...rest, name, devices: [...new Set(g.members.map(m => m.device))].filter(ref => (look(ref)?.kind ?? "cover") === "cover") };
-  const parts = (about: unknown) => g.members.flatMap((m): Part[] => {
+  const act = p.do as string | undefined, name = g.name, members = settle(g.members, look);
+  if (act === "open" || act === "close") return { ...rest, name, devices: [...new Set(members.map(m => m.device))].filter(ref => (look(ref)?.kind ?? "cover") === "cover") };
+  const parts = (about: unknown) => members.flatMap((m): Part[] => {
     const d = look(m.device);
     if (!d) return [{ device: m.device, key: m.key ?? "?" }];
-    return d.values.filter(v => aboutOf(v) === about && (!m.key || about !== POWER || v.key === m.key)).map(v => ({ device: m.device, key: v.key }));
+    return d.values.filter(v => aboutOf(v) === about && owns(m, d, v)).map(v => ({ device: m.device, key: v.key }));
   });
   if (act && act !== "set") {
-    const whole = g.members.filter(m => !m.key && (look(m.device)?.values.some(v => v.power) ?? true)).map(m => m.device), some = parts(POWER).filter(x => !whole.includes(x.device));
+    const whole = members.filter(m => !m.key && (look(m.device)?.values.some(v => v.power) ?? true)).map(m => m.device), some = parts(POWER).filter(x => !whole.includes(x.device));
     return { ...rest, name, devices: whole, ...(some.length ? { parts: some } : {}) };
   }
   const all = parts(of);
@@ -51,8 +68,9 @@ export const expandedCard = <C extends { type: CardType; params: Record<string, 
 export interface Common { about: string; label: string; count: number; value: DeviceValue }
 export function commonOf(members: Member[], look: Look, fits: (v: DeviceValue) => boolean): Common[] {
   const found = new Map<string, Common & { main: number }>();
-  for (const ref of new Set(members.map(m => m.device))) {
-    const mine = look(ref)?.values.filter(fits) ?? [];
+  const all = settle(members, look);
+  for (const ref of new Set(all.map(m => m.device))) {
+    const d = look(ref), mine = d?.values.filter(v => fits(v) && all.some(m => m.device === ref && owns(m, d, v))) ?? [];
     for (const about of new Set(mine.map(aboutOf))) {
       const value = mine.find(v => aboutOf(v) === about)!, was = found.get(about);
       found.set(about, { about, label: about === POWER ? "On or off" : value.label, value: was?.value ?? value, count: (was?.count ?? 0) + 1, main: (was?.main ?? 0) + Number(!!value.main) });

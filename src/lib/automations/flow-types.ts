@@ -353,7 +353,7 @@ export function wordsOf(v: DeviceValue, said: Record<string, string[]> = {}): st
 export function partName(d: { name: string; kind: DeviceKind; values: Pick<DeviceValue, "key" | "label" | "power">[] }, key: string): string {
   const v = d.values.find(x => x.key === key);
   if (!v?.power || (d.kind !== "display" && d.values.filter(x => x.power).length < 2)) return d.name;
-  return d.kind === "display" ? v.label : `${d.name}: ${v.label}`;
+  return d.kind === "display" && v.label !== "Relay" ? v.label : `${d.name}: ${v.label}`;
 }
 
 // A value in words: "on", "Open", "21.5 °C"

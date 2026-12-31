@@ -27,7 +27,12 @@ test("every page of a section, and those under it, asks for that section", () =>
     const pages = files(`src/app/(signed-in)${href}`, "page.tsx");
     assert.ok(pages.length, href);
     // A device's page also opens from an area, a floorplan or an integration
-    for (const f of pages) assert.match(readFileSync(f, "utf8"), href === "/devices" && f.includes("[device]") ? /requireAccess\(\.\.\.DEVICES_SHOWN\)/ : new RegExp(`requireAccess\\("${section}(:edit)?"\\)|opened\\("${page}"\\)`), f);
+    for (const f of pages) {
+      const text = readFileSync(f, "utf8"), name = /opened\("(\w+)"\)/.exec(text)?.[1];
+      // A page under one of the menu that opens by a name of its own (Flows' Groups) asks there
+      if (name && name !== page) assert.match(shows, new RegExp(`^  ${name}: \\{ needs: \\["${section}(:edit)?"\\]`, "m"), f);
+      else assert.match(text, href === "/devices" && f.includes("[device]") ? /requireAccess\(\.\.\.DEVICES_SHOWN\)/ : new RegExp(`requireAccess\\("${section}(:edit)?"\\)|opened\\("${page}"\\)`), f);
+    }
   }
 });
 

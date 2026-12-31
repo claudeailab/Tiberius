@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
-import { commonOf, expandGroup, lookIn, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
+import { SCREEN, commonOf, expandGroup, lookIn, memberNames, settle, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
 import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
 import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
 import { areaSends, groupSends, sendOf } from "@/lib/automations/group";
@@ -255,6 +255,18 @@ test("a value can come from another device or a variable", () => {
 test("a part of a device has its own name in a group", () => {
   const [display, strip, hall] = ["1:wall", "1:strip", "1:hall"].map(ref => SEVERAL.devices.find(d => d.ref === ref)!);
   assert.deepEqual([partName(display, "switch:0"), partName(strip, "2"), partName(hall, "s"), partName(hall, "b")], ["Ceiling light", "Strip: Right", "Hall light", "Hall light"]);
+});
+
+test("of a wall display a group has the switch in it, never the screen unless it was chosen", () => {
+  const screen = { key: "brightness", label: "Brightness", kind: "number" as const, value: 40, min: 0, max: 100, step: 1, scale: 0, unit: "%" };
+  const c: Catalog = { ...SEVERAL, devices: SEVERAL.devices.map(d => d.ref === "1:wall" ? { ...d, values: [...d.values, screen] } : d) }, look = lookIn(c);
+  // A group from before with the whole display is its relay
+  assert.deepEqual(settle([{ device: "1:hall" }, { device: "1:wall" }], look), [{ device: "1:hall" }, { device: "1:wall", key: "switch:0" }]);
+  assert.deepEqual(settle([{ device: "1:wall" }, { device: "1:wall", key: "switch:0" }], look), [{ device: "1:wall", key: "switch:0" }]);
+  assert.deepEqual(memberNames([{ device: "1:wall" }, { device: "1:hall" }], ref => c.devices.find(d => d.ref === ref)), ["Ceiling light", "Hall light"]);
+  const about = (key?: string) => commonOf([{ device: "1:wall", ...key && { key } }], look, v => v.kind !== "button").map(x => x.about);
+  assert.deepEqual([about(), about("switch:0"), about(SCREEN)], [["power"], ["power"], ["number:Brightness"]]);
+  assert.deepEqual(expandGroup({ group: 1, do: "off" }, [{ id: 1, name: "A", members: [{ device: "1:wall" }] }], look).parts, [{ device: "1:wall", key: "switch:0" }]);
 });
 
 test("a group's devices, area and other value are taken along by an export", () => {

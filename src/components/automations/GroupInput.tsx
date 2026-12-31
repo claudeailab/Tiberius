@@ -8,8 +8,8 @@ import { GroupDialog } from "@/components/automations/GroupDialog";
 import { PickMenu, type PickItem } from "@/components/automations/PickMenu";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
-import { POWER, aboutOf, commonOf, lookIn, notThere, writtenOn, type Common, type DeviceGroup, type Member } from "@/lib/automations/device-groups";
-import { partName, type Catalog, type DeviceValue, type Other, type Part } from "@/lib/automations/flow-types";
+import { POWER, aboutOf, commonOf, lookIn, memberNames, writtenOn, type Common, type DeviceGroup, type Member } from "@/lib/automations/device-groups";
+import { type Catalog, type DeviceValue, type Other, type Part } from "@/lib/automations/flow-types";
 
 // The cards about a group: which one, then what of its devices. Only what those devices have is offered
 
@@ -32,10 +32,7 @@ export function groupValue(catalog: Catalog | null, p: Params): DeviceValue | un
   return g && commonOf(g.members, lookIn(catalog), checked).find(c => c.about === p.of)?.value;
 }
 
-function namesOf(catalog: Catalog | null, members: Member[]) {
-  const names = members.flatMap(m => { const d = catalog?.devices.find(x => x.ref === m.device); return d ? [m.key ? partName(d, m.key) : d.name] : []; }).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  return [...names, ...notThere(members.length - names.length)].join(", ");
-}
+const namesOf = (catalog: Catalog | null, members: Member[]) => memberNames(members, ref => catalog?.devices.find(d => d.ref === ref)).join(", ");
 
 // The group, its devices by name, and the window to make one or to change it. An older card has its devices written on it:
 // they can be made a group

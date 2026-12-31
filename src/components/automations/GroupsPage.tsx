@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, Pencil, Plus, Trash2 } from "lucide-react";
+import { FlowTabs } from "@/components/automations/FlowTabs";
+import { paged } from "@/components/paged";
 import { ListTile } from "@/components/ui/inset-list";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
@@ -10,18 +12,15 @@ import { GroupDialog } from "@/components/automations/GroupDialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { notThere, type DeviceGroup } from "@/lib/automations/device-groups";
+import type { FlowCounts, GroupShown } from "@/lib/automations/flow-parts";
 import { cardGrid } from "@/lib/ui-conventions";
 
-export type GroupShown = DeviceGroup & { devices: string[]; gone: number; flows: string[] };
-
 // Flows → Groups: a name and any devices, used by every flow that names it
-export function GroupsPage({ groups }: { groups: GroupShown[] }) {
+function GroupsPage({ groups, counts }: { groups: GroupShown[]; counts: FlowCounts }) {
   const router = useRouter();
   const [open, setOpen] = useState<GroupShown | "new" | null>(null);
   const [deleting, setDeleting] = useState<GroupShown | null>(null);
   const [busy, setBusy] = useState(false);
-  const back = () => (window.history.length > 1 ? router.back() : router.push("/flows"));
 
   async function remove(g: GroupShown) {
     setBusy(true);
@@ -35,7 +34,8 @@ export function GroupsPage({ groups }: { groups: GroupShown[] }) {
 
   return (
     <>
-      <PageTop title="Groups" back={back} actions={groups.length > 0 && <TopButton icon={Plus} label="Add Group" primary onClick={() => setOpen("new")} />}>Your devices together, for any flow</PageTop>
+      <PageTop title="Groups" actions={<TopButton icon={Plus} label="Add Group" primary onClick={() => setOpen("new")} />}>Your devices together, for any flow</PageTop>
+      <FlowTabs open="groups" counts={counts} />
       {groups.length ? (
         <ul className={cardGrid}>
           {groups.map(g => (
@@ -44,12 +44,12 @@ export function GroupsPage({ groups }: { groups: GroupShown[] }) {
                 <ListTile icon={Boxes} />
                 <span className="min-w-0 flex-1">
                   <button type="button" onClick={() => setOpen(g)} title="Change" className="block w-full text-left font-medium wrap-break-word after:absolute after:inset-0 after:rounded-xl">{g.name}</button>
-                  <span className="block text-xs text-muted-foreground">{g.members.length} device{g.members.length === 1 ? "" : "s"}</span>
+                  <span className="block text-xs text-muted-foreground">{g.count} device{g.count === 1 ? "" : "s"}</span>
                 </span>
                 <Pencil aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
                 {!g.flows.length && <Button variant="ghost" size="icon" className="relative z-10 shrink-0 text-destructive" onClick={() => setDeleting(g)} aria-label={`Delete ${g.name}`} title="Delete"><Trash2 className="h-4 w-4" /></Button>}
               </div>
-              <p className="text-sm wrap-anywhere">{[...g.devices, ...notThere(g.gone)].join(", ")}</p>
+              <p className="text-sm wrap-anywhere">{g.devices.join(", ")}</p>
               <p className="mt-auto text-xs text-muted-foreground wrap-anywhere">{g.flows.length ? `In ${new Intl.ListFormat("en").format(g.flows)}` : "Not in a flow yet"}</p>
             </li>
           ))}
@@ -60,3 +60,5 @@ export function GroupsPage({ groups }: { groups: GroupShown[] }) {
     </>
   );
 }
+
+export const GroupsScreen = paged("groups", GroupsPage, "Groups");

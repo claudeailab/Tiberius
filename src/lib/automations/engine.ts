@@ -280,7 +280,8 @@ const changeText = (is: DeviceValue, op: string, wanted: string) => `${op === "c
 
 // ── Variables, web addresses ─────────────────────────────────────────────────
 
-async function setVariable(name: string, how: string, value: string): Promise<string> {
+// Also from its page (Flows → Variables)
+export async function setVariable(name: string, how: string, value: string): Promise<string> {
   const about = `variable:${variableKey(name)}`;
   touch(about);
   const kept = await keep(0, variableKey(name), stored => {
