@@ -100,16 +100,16 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     if (lost) return `to: there is no ${lost}`;
   }
   switch (type) {
-    // {Kitchen: Temperature} in what a person reads must be one of its values
-    case "say": case "email": case "notify": case "sms": {
+    // {Kitchen: Temperature} in what a person reads, or a variable keeps, must be one of its values
+    case "say": case "email": case "notify": case "sms": case "variable_set": {
       const deaf = type === "say" && (p.speakers as string[]).find(x => !catalog.speakers?.some(s => s.id === x) && !catalog.unread.includes(Number(x.split(":")[0])));
       if (deaf) return `speakers: ${deaf} isn't one that can speak by itself; those are: ${catalog.speakers?.map(s => `${s.id} ${s.name}`).join(", ") || "none"}`;
       if (type === "email" && !catalog.email) return "no email server is set up: an administrator does that in Email Settings";
       const known = new Set<string>([...TEXT_FACTS, ...((p.values as TextValue[] | undefined) ?? []).map(v => v.name)]);
-      const lost = [...`${String(p.title ?? p.subject ?? "")} ${String(p.message)}`.matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
+      const lost = [...(type === "variable_set" ? String(p.value ?? "") : `${String(p.title ?? p.subject ?? "")} ${String(p.message)}`).matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
       return lost ? `{${lost[1]}} isn't in values` : null;
     }
-    case "choose": return (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
+    case "choose": return p.name ? null : (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
     case "wait_until": return p.what === "device" ? usable("device_is", p, catalog) : p.what === "group" ? usable("group_is", p, catalog) : p.what === "person" ? usable("person_is", p, catalog) : p.what === "sun" ? usable("sun", p, catalog) : null;
     case "group_changes": case "group_is": {
       if (isSum(p.match) && ((p.op !== "above" && p.op !== "below") || p.been)) return `match "${p.match}" goes with op "above" or "below" of a number, without been`;

@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { MonitorSmartphone, Plus } from "lucide-react";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { useMay } from "@/components/AccessProvider";
-import { PageTabs } from "@/components/PageTabs";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -25,7 +24,7 @@ type Item = { id: number; name: string; number: number; pages: number; cards: nu
 
 // Dashboards for wall screens: one card each (it opens the editor, or the dashboard itself for who may only use it), with its links, Open and Delete. The AI chat is in the
 // dashboard itself (its AI button), not here
-function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[]; addresses: Addresses; memory: number | null }) {
+function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; addresses: Addresses }) {
   const router = useRouter(), edit = useMay()("dashboards:edit");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -43,7 +42,7 @@ function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[];
 
   return (
     <>
-      <PageTop title="Dashboards" tabs={<PageTabs place="dashboard" open="list" counts={{ list: dashboards.length, memory }} />} actions={edit && <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />} />
+      <PageTop title="Dashboards" actions={edit && <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />} />
       {dashboards.length ? (
         <div className={cardGrid}>
           {dashboards.map(d => (

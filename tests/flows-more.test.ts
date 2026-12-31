@@ -20,7 +20,7 @@ const look = (ref: string) => { const d = all.get(ref); return d && { kind: d.ki
 const groups: DeviceGroup[] = [{ id: 1, name: "Lights", members: [{ device: "1:a" }, { device: "1:b" }, { device: "1:d" }] }];
 const catalog: Catalog = {
   devices: [...all].map(([ref, d]) => ({ ref, name: d.name, integration: "Home", kind: d.kind, online: true, values: deviceValues(d) })), groups,
-  scenes: [], areas: [{ id: 3, name: "Hall" }], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [{ id: 5, name: "AI" }], speakers: [{ id: "1:s", name: "Hall Speaker" }], email: true, home: true, unread: [],
+  scenes: [], areas: [{ id: 3, name: "Hall" }], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [{ id: 5, name: "AI" }], speakers: [{ id: "1:s", name: "Hall Speaker" }], email: true, home: true, unread: [], variables: [],
 };
 const build = (cards: { id: string; type: string; params?: object }[]) => buildFlow({ name: "T", cards: [{ id: "w", type: "time", params: { at: 0, days: [] } }, ...cards], wires: cards.map((c, i) => ({ from: i ? cards[i - 1].id : "w", to: c.id, ...(i && /_is$/.test(cards[i - 1].type) ? { branch: "yes" } : {}) })) }, catalog);
 const wrong = (cards: Parameters<typeof build>[0], says: RegExp) => { const b = build(cards); assert.ok(!b.ok && b.errors.some(e => says.test(e)), JSON.stringify(b)); };

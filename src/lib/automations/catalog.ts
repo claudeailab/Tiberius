@@ -14,6 +14,7 @@ import { recipients } from "@/lib/notifications/push";
 import { listDeviceGroups } from "./device-groups-store";
 import { deviceValues, type Catalog } from "./flow-types";
 import { listFlows } from "./flows";
+import { allVariables } from "./memory";
 import { listScenes } from "./scenes";
 
 // Everything a flow can use, for the editor and for the AI that builds flows. known: the devices as last known, none is waited for
@@ -37,6 +38,7 @@ export async function flowCatalog(known = false): Promise<Catalog> {
     sms: integrations.find(isSms)?.config.people.map(p => ({ id: `p:${p.id}`, name: p.name })) ?? null,
     speakers: esphomeSpeakers(), email,
     ais: ais.map(a => ({ id: a.id, name: aiName(a, ais) })),
+    variables: (await allVariables(flows)).map(({ name, words, value }) => ({ name, words, value: value ?? "" })),
     home: zones.some(z => z.home),
     unread: all.filter(g => g.error).map(g => g.integration.id),
   };

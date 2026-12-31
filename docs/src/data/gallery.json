@@ -131,12 +131,6 @@
     "text": "Several devices at once"
    },
    {
-    "name": "gallery/memory",
-    "title": "Memory",
-    "text": "What the AI follows in every flow",
-    "needs": "ai"
-   },
-   {
     "name": "gallery/scenes",
     "title": "Scenes",
     "text": "Run them with one press"
@@ -146,6 +140,33 @@
     "title": "Made by AI",
     "text": "Describe it, and AI builds it",
     "needs": "ai"
+   },
+   {
+    "name": "flow-groups",
+    "title": "Groups",
+    "text": "Devices your flows use as one"
+   },
+   {
+    "name": "flow-variables",
+    "title": "Variables",
+    "text": "Values your flows keep and share"
+   },
+   {
+    "name": "gallery/memory",
+    "title": "Memory",
+    "text": "What the AI always follows",
+    "needs": "ai"
+   },
+   {
+    "name": "ai-uses",
+    "title": "AI",
+    "text": "Which AI answers where",
+    "needs": "ai"
+   },
+   {
+    "name": "gallery/ai-instructions",
+    "title": "AI Instructions",
+    "text": "Everything Tiberius tells the AI"
    }
   ]
  },
@@ -227,11 +248,6 @@
     "name": "gallery/settings-notifications",
     "title": "Notifications",
     "text": "In the iPhone app"
-   },
-   {
-    "name": "gallery/settings-ai-instructions",
-    "title": "AI Instructions",
-    "text": "Everything Tiberius tells the AI"
    },
    {
     "name": "gallery/settings-backup",

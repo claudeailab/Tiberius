@@ -111,7 +111,7 @@ export function MobileShell({ notices, onTalk }: { notices: boolean; onTalk?: ()
       // The page's large title (PageHeader) has gone under the bar → show it in the bar
       const heading = document.querySelector<HTMLElement>("main .ui-page-title");
       const bar = document.querySelector<HTMLElement>("[data-mobile-bar]");
-      setTitle(heading && bar && heading.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom ? (heading instanceof HTMLInputElement ? heading.value : heading.textContent) : null);
+      setTitle(heading && bar && heading.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom ? (heading instanceof HTMLInputElement ? heading.value : heading.innerText) : null);
       const link = document.querySelector<HTMLAnchorElement>("main [data-up]"), href = link?.getAttribute("href") ?? "", label = link?.dataset.up ?? "", at = window.location.pathname;
       setNamed(n => n?.path === at && n.href === href ? n : { path: at, href, label });
       // Shrink the tab bar while scrolling down, bring it back on any scroll up or at the top

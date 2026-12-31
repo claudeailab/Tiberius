@@ -2,21 +2,33 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { APP_NAME } from "@/lib/webapp-shared";
-import { sectionsFor, settingsFor } from "@/lib/nav";
+import { automationTabs, sectionsFor, settingsFor } from "@/lib/nav";
 import { ACCESS_SECTIONS, EVERYTHING, FORMER_USER, USER_TYPES, accessOf, accessText, covers, keysOf, may, typeOf, type Access } from "@/lib/permissions";
 
 const files = (dir: string, name: string) => (readdirSync(dir, { recursive: true }) as string[]).filter(f => f === name || f.endsWith(`/${name}`)).map(f => `${dir}/${f}`);
 const everyone = (access: Access) => [...sectionsFor(access).flatMap(s => s.items), ...settingsFor(access, true)];
-const own = ["/settings", "/settings/visual", "/settings/notifications", "/settings/ai-instructions"];   // everyone has these
+const own = ["/settings", "/settings/visual", "/settings/notifications"];   // everyone has these
 const type = (key: string) => USER_TYPES.find(t => t.key === key)!.access;
 
 test("the menu shows what someone has access to, and a heading only with something under it", () => {
   assert.deepEqual(everyone({}).map(i => i.href), own);
   assert.deepEqual(everyone(type("guest")).map(i => i.href), ["/dashboards", ...own]);
   assert.deepEqual(sectionsFor(type("guest")).map(s => s.title), ["Management", "Configuration"]);
-  assert.deepEqual(everyone(type("installer")).map(i => i.href), ["/devices", "/integrations", "/areas", ...own]);
+  assert.deepEqual(everyone(type("installer")).map(i => i.href), ["/devices", "/integrations", "/configuration", "/areas", ...own]);
   assert.equal(everyone(type("family")).some(i => ["/integrations", "/audit", "/connect", "/security", "/settings/backup", "/settings/timezone"].includes(i.href)), false);
-  assert.equal(everyone(EVERYTHING).length, ACCESS_SECTIONS.flatMap(s => s.items).length + own.length);
+  assert.equal(everyone(EVERYTHING).length, ACCESS_SECTIONS.flatMap(s => s.items).length + own.length + 1);   // and Automations → Configuration, which is for whoever has one of its tabs
+});
+
+test("Automations → Configuration shows each the tabs they have access to, and every tab asks for it", () => {
+  const names = (access: Access) => automationTabs(access).map(t => t.label);
+  assert.deepEqual(names(EVERYTHING), ["Groups", "Variables", "Memory", "AI", "AI Instructions"]);
+  assert.deepEqual([names(type("guest")), names({ chat: "edit" }), names({ dashboards: "edit" }), names({ flows: "edit" })], [[], ["AI Instructions"], ["Memory"], ["Groups", "Variables", "Memory", "AI Instructions"]]);
+  const shows = readFileSync("src/lib/pages.ts", "utf8");
+  for (const { href, page, needs } of automationTabs(EVERYTHING)) {
+    const text = readFileSync(`src/app/(signed-in)${href}/page.tsx`, "utf8");
+    assert.match(text, page ? new RegExp(`opened\\("${page}"\\)`) : /requireAccess\(/, href);
+    if (page) assert.match(shows, needs.length > 1 ? new RegExp(`^  ${page}: \\{ needs: memoryNeeds\\("all"\\)`, "m") : new RegExp(`^  ${page}: \\{ needs: \\["${needs[0]}"\\]`, "m"));
+  }
 });
 
 test("every page of a section, and those under it, asks for that section", () => {
@@ -78,10 +90,10 @@ test("who was a user before keeps all but the administrators' pages", () => {
   assert.deepEqual(ACCESS_SECTIONS.flatMap(s => s.items).filter(i => before[i.key] !== "edit").map(i => i.key), ["audit", "connect", "security", "timezone"]);
 });
 
-test("a page's address doesn't have the menu's heading in it, and each entry has its page", () => {
+test("a page's address doesn't have the menu's heading in it, and each entry has its page (Automations → Configuration is a page of that name)", () => {
   const all = everyone(EVERYTHING).map(i => i.href);
   for (const h of all) {
-    assert.doesNotMatch(h, /^\/(management|automations|location|configuration)\b/);
+    if (h !== "/configuration") assert.doesNotMatch(h, /^\/(management|automations|location|configuration)\b/);
     assert.ok(existsSync(`src/app/(signed-in)${h}/page.tsx`), h);
   }
 });

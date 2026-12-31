@@ -144,7 +144,7 @@ const RULES = (kind: TalkAbout) => `${kind === "chat" ? "The home:" : `Beyond th
 const HOME = { name: "home", description: "The whole home as it is now, with every device's state.", schema: { type: "object" as const, properties: {} } };
 const YES = { name: "yes", description: "The user agreed to what waited for it: it is done now.", schema: { type: "object" as const, properties: {} } };
 
-// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const handsTold = { rules: RULES, tools: [HOME, ...hands(), YES] };
 
 // about: what the chat is about. ai: who answers it, also when it builds something else

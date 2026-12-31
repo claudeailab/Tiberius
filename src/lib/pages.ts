@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
-import { listMemory, memoryCount } from "./ai-chat/memory";
+import { listMemory, memoryNeeds } from "./ai-chat/memory";
 import { requireAccess, requireUser, type User } from "./auth";
-import { flowCounts, groupsShown } from "@/lib/automations/flow-parts";
+import { groupsShown, variablesShown } from "@/lib/automations/flow-parts";
 import { flowsSaid } from "@/lib/automations/flows-said";
 import { listScenes } from "./automations/scenes";
 import { getAddresses } from "./dashboards/access";
@@ -12,6 +12,7 @@ import { getDashboard, linkNumbers, listDashboards } from "./dashboards/store";
 import { listFloorplans } from "./floorplan/store";
 import { devicesAsKnown } from "./integrations";
 import { connectedAis } from "./integrations/ai";
+import { aiUses } from "./integrations/ai-uses";
 import { listed } from "./integrations/listed";
 import { listAreas } from "./location/areas";
 import { listPeople } from "./location/people";
@@ -38,9 +39,8 @@ async function home(user: User) {
 }
 
 async function dashboards() {
-  const [all, addresses, numbers, memory] = await Promise.all([listDashboards(), headers().then(getAddresses), linkNumbers(), memoryCount("dashboard")]);
+  const [all, addresses, numbers] = await Promise.all([listDashboards(), headers().then(getAddresses), linkNumbers()]);
   return {
-    memory,
     addresses,
     dashboards: all.map(d => ({ id: d.id, name: d.name, number: numbers[d.id], pages: d.layout.pages.length, cards: d.layout.pages.reduce((n, p) => n + p.cards.length, 0) })),
   };
@@ -56,8 +56,6 @@ async function together<T extends Record<string, unknown>>(parts: { [K in keyof 
   return Object.fromEntries(keys.map((k, i) => [k, values[i]])) as T;
 }
 
-const countOf = async (all: Promise<unknown[]>) => ({ list: (await all).length });
-
 const PAGES = {
   home: { needs: [], load: home },
   notifications: { needs: [...NOTICES_NEED], load: async user => ({ ...await listNotices(user.access), asks: may(user.access, "chat") && (await connectedAis("chat")).length > 0 }) },
@@ -66,12 +64,12 @@ const PAGES = {
   dashboards: { needs: ["dashboards"], load: dashboards },
   floorplans: { needs: ["floorplans"], load: async () => ({ plans: (await listFloorplans()).map(({ id, number, name, imageId, items }) => ({ id, number, name, imageId, placed: items.length })) }) },
   chat: { needs: ["chat"], load: (user: User) => together({ chats: listChats(user.id), ais: connectedAis("chat") }) },
-  flows: { needs: ["flows"], load: () => together({ flows: flowsSaid(), counts: flowCounts() }) },
-  groups: { needs: ["flows:edit"], load: () => together({ groups: groupsShown(), counts: flowCounts() }) },
-  flowMemory: { needs: ["flows:edit"], load: () => together({ entries: listMemory("flow"), counts: flowCounts() }) },
-  sceneMemory: { needs: ["scenes:edit"], load: () => together({ entries: listMemory("scene"), counts: countOf(listScenes()) }) },
-  dashboardMemory: { needs: ["dashboards:edit"], load: () => together({ entries: listMemory("dashboard"), counts: countOf(listDashboards()) }) },
-  scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes(), memory: memoryCount("scene") }) },
+  flows: { needs: ["flows"], load: () => together({ flows: flowsSaid() }) },
+  groups: { needs: ["flows:edit"], load: () => together({ groups: groupsShown() }) },
+  variables: { needs: ["flows:edit"], load: () => together({ variables: variablesShown() }) },
+  memory: { needs: memoryNeeds("all"), load: async (user: User) => ({ entries: (await listMemory()).filter(e => may(user.access, ...memoryNeeds(e.place))) }) },
+  aiUses: { needs: ["integrations:edit"], load: () => together({ uses: aiUses() }) },
+  scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes() }) },
   areas: { needs: ["areas"], load: () => together({ areas: listAreas(), devices: devicesAsKnown() }) },
   zones: { needs: ["zones"], load: () => together({ zones: listZones() }) },
   people: { needs: ["people"], load: () => together({ zones: listZones(), people: listPeople() }) },

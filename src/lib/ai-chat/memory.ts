@@ -1,6 +1,5 @@
 // What the people of this home want from now on, in every flow, scene or dashboard, or in all of them: each AI chat gets it
-// with every question, adds to it when it is told something that holds for the next one too, and the Memory page of Flows,
-// Scenes and Dashboards lists it. The AI itself knows nothing from one flow to the next
+// with every question, adds to it when it is told something that holds for the next one too, and Configuration → Memory lists it. The AI itself knows nothing from one flow to the next
 import { asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -23,19 +22,14 @@ export const memoryNeeds = (place: MemoryPlace | "all"): Need[] => place === "al
 export interface From { kind: MemoryPlace; id: number }
 const holds = (place: MemoryPlace) => inArray(ai_memory.place, [place, "all"]);
 
-export async function listMemory(place: MemoryPlace): Promise<MemoryEntry[]> {
-  const rows = await db.select().from(ai_memory).where(holds(place)).orderBy(asc(ai_memory.id));
+// place: what holds there; none: everything there is
+export async function listMemory(place?: MemoryPlace): Promise<MemoryEntry[]> {
+  const rows = await db.select().from(ai_memory).where(place && holds(place)).orderBy(asc(ai_memory.id));
   const names = new Map<string, string>((await Promise.all(MEMORY_PLACES.map(async kind => {
     const ids = [...new Set(rows.filter(r => r.fromKind === kind && r.fromId).map(r => r.fromId!))], t = ABOUT[kind];
     return ids.length ? (await db.select({ id: t.id, name: t.name }).from(t).where(inArray(t.id, ids))).map(x => [`${kind}:${x.id}`, x.name] as const) : [];
   }))).flat());
-  return rows.map(r => ({ id: r.id, everywhere: r.place === "all", text: r.text, from: r.fromKind ? { kind: r.fromKind as MemoryPlace, name: names.get(`${r.fromKind}:${r.fromId}`) ?? null } : null }));
-}
-
-// How many its tab shows; null: no AI is connected and nothing is remembered, so there is no tab
-export async function memoryCount(place: MemoryPlace): Promise<number | null> {
-  const n = await db.$count(ai_memory, holds(place));
-  return n || (await connectedAis()).length ? n : null;
+  return rows.map(r => ({ id: r.id, place: r.place as MemoryPlace | "all", everywhere: r.place === "all", text: r.text, from: r.fromKind ? { kind: r.fromKind as MemoryPlace, name: names.get(`${r.fromKind}:${r.fromId}`) ?? null } : null }));
 }
 
 export async function getMemory(id: number) {
@@ -101,7 +95,7 @@ export async function withMemory({ kind, id }: From, send: (e: { type: "noted"; 
           const { id: at, known: before } = was ? { id: was.id, known: false } : await remember(place, text, { kind, id });
           if (before) return { text: "That is in the memory already." };
           send({ type: "noted", note: { id: at, text, everywhere: !!everywhere, ...(was && { was: { text: was.text, everywhere: was.everywhere } }) } });
-          if (was) Object.assign(was, { text, everywhere: !!everywhere }); else entries.push({ id: at, text, everywhere: !!everywhere, from: null });
+          if (was) Object.assign(was, { text, everywhere: !!everywhere }); else entries.push({ id: at, place, text, everywhere: !!everywhere, from: null });
           return { text: `Remembered as [${at}].` };
         } catch (err) { return { text: describeError(err), failed: true }; }
       }
@@ -139,7 +133,7 @@ Call keep once with all of them, then answer "Done".`;
 const KEEP = { name: "keep", description: "Keeps what the user wants every time.", schema: { type: "object" as const, properties: { entries: { type: "array", items: { type: "object", properties: { text: { type: "string" }, place: { type: "string", enum: [...MEMORY_PLACES, "all"], description: "Where it holds: every flow, scene or dashboard, or all of them" }, from: { type: "string", description: "The talk's from" } }, required: ["text", "place", "from"] } } }, required: ["entries"] } };
 const learned = z.object({ entries: z.array(z.object({ text: memoryText, place: z.enum([...MEMORY_PLACES, "all"]), from: z.string() })).max(40) });
 
-// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const memoryTold = { rules: (kind: MemoryPlace) => rules(kind, [], []), learn: LEARN, tools: [...tools("flow"), KEEP] };
 
 // Once: the talks there were before v0.1.302 are read for what holds for the next flow, scene or dashboard too. Without an AI,

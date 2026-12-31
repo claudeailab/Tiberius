@@ -4,6 +4,10 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+// Every result reaches the runner before the process ends: --test-force-exit doesn't wait for a pipe, and a file's last
+// tests went missing from the count without a word
+process.stdout._handle?.setBlocking?.(true);
+
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 registerHooks({
   resolve(specifier, context, next) {

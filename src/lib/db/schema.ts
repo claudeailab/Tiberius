@@ -364,7 +364,7 @@ export const flow_runs = mysqlTable("webapp_flow_runs", {
   detail: text("detail").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, t => [index("webapp_flow_runs_flow").on(t.flowId, t.createdAt)]);
-// What flows keep between runs (memory.ts): when a "Not too often" card last said Yes
+// What flows keep between runs (memory.ts): variables (flow 0), and when a "Not too often" card last said Yes
 export const flow_values = mysqlTable("webapp_flow_values", {
   flowId: int("flow_id").notNull(),
   name: varchar("name", { length: 100 }).notNull(),

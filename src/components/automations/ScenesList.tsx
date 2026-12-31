@@ -7,7 +7,6 @@ import { Palette, Play, Plus } from "lucide-react";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
-import { PageTabs } from "@/components/PageTabs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
@@ -22,7 +21,7 @@ const devicesIn = (s: Scene) => new Set(s.actions.map(a => `${a.integrationId}:$
 
 // Automations → Scenes: one compact card per scene (the whole card opens its editor; Run sets it at once). A new scene is
 // made empty and opens, as a flow does: its devices, and the AI chat, are in the scene itself
-function ScenesList({ scenes, memory }: { scenes: Scene[]; memory: number | null }) {
+function ScenesList({ scenes }: { scenes: Scene[] }) {
   const router = useRouter(), edit = useMay()("scenes:edit");
   const [running, setRunning] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -46,7 +45,7 @@ function ScenesList({ scenes, memory }: { scenes: Scene[]; memory: number | null
 
   return (
     <>
-      <PageTop title="Scenes" tabs={<PageTabs place="scene" open="list" counts={{ list: scenes.length, memory }} />} actions={edit && <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />} />
+      <PageTop title="Scenes" actions={edit && <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />} />
       {scenes.length ? (
         <div className={smallCardGrid}>
           {scenes.map(s => {

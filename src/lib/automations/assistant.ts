@@ -42,6 +42,7 @@ Details:
 - delay and wait_until: "again" says what happens when the flow gets there while it is waiting there already. "restart": the new wait takes its place (lights off 5 minutes after the last movement: device_changes, device_set on, delay with again "restart", device_set off). "ignore": the first goes on alone. Without it each waits on its own.
 - wait_until goes on at once when it is so already. With "time" it waits for the next time it is that time. Give it a limit whenever something should happen if it never comes.
 - A wait ends when its flow is turned off, and when Tiberius restarts: for something hours away a time or sun card that starts a flow is safer.
+- Variables are values the flows keep, known by their name (Guest mode, Visitors today). variable_set makes one by naming it. One never set is off, and 0. Use an existing one's exact name.
 - Several devices are one card, never a card each, whether they start the flow, are checked, are waited for or are set.
 - For several devices there are groups: a name and any devices, listed under Groups. Use one that fits, else make one with save_group (its own short name: "Evening lights", "Windows", "Speakers"), then name its id as group in the card. One lamp or socket of a device that has several is a member with its key. A relay or lamp in a device that is something else (a wall display, a camera, a sensor) is a member with its key, and that device without it one with key "self". Never write name, parts, devices or lights on a card yourself; a card of the current flow that has them stays as it is unless it has to change.
 - group_is, group_changes and wait_until with what "group" look at a group: of says what of its devices ("power": on or off, else "kind:label" of a value as read_devices names it, such as "text:Door", "number:Temperature", "online:Online"), with op and value for all of them. match: "any" of them, "all" or "none". Any light left on: {"group": 2, "of": "power", "match": "any", "op": "is", "value": "on"}. All windows closed: of "text:Window", match "all", value "Closed". In group_changes "any" starts the flow each time one of them becomes so; "all" and "none" once the last one does. A device of the group that hasn't got such a value is left out.
@@ -54,9 +55,9 @@ Details:
 - time and days take, beside days: months (1 to 12), dates (days of the month, 0 is the last one), weeks "even" or "odd" (the week's number in the year), and on, one single date ("2027-03-14"). All that is given must fit: every other Monday is days [0] with weeks "even"; the first Monday of the month is days [0] with dates [1,2,3,4,5,6,7].
 - chance says yes so many times in a hundred. delay with upTo is a random time. Together they make a home look lived in.
 - group_set tells a group to do something: do "on", "off" or "toggle" (lights, plugs, switches; level is the brightness, with on), "open" or "close" (blinds, curtains, gates), or "set" with of ("number:Volume", "option:Mode", "button:Snooze") and value. A whole room, also with what is added to it later: area_power with its id, and with area 0 all the lights of the home. Different settings for each device: a scene, or device_set.
-- other, instead of value, takes what another device ({"device", "key"}) is when the card runs, with plus for so much more or less: "2 degrees warmer inside than outside" is device_is above with other the outside temperature and plus 2. It works in device_is, group_is, wait_until, device_set and group_set. other {"answer": true} takes {The answer} instead, also with plus.
+- other, instead of value, takes what another device ({"device", "key"}) or a variable ({"variable"}) is when the card runs, with plus for so much more or less: "2 degrees warmer inside than outside" is device_is above with other the outside temperature and plus 2. It works in device_is, group_is, variable_is, wait_until, device_set, group_set and variable_set. other {"answer": true} takes {The answer} instead, also with plus.
 - limit says Yes at most "times" times in "seconds"; seconds 0 means per day.
-- values, in notify, sms, say, email, web_request and mqtt_send: what stands for {name} in the texts, a device's value. {What started it}, {Time} and {Date} are always there. Example: message "It is {Kitchen: Temperature}", values [{"name": "Kitchen: Temperature", "device": …, "key": …}].
+- values, in notify, sms, say, email, web_request, mqtt_send and variable_set (how "set", to keep a text; give values then, also empty): what stands for {name} in the texts, a device's value or a variable. {What started it}, {Time} and {Date} are always there. Example: message "It is {Kitchen: Temperature}", values [{"name": "Kitchen: Temperature", "device": …, "key": …}].
 - sms sends a text message (SMS) to a phone, which costs money each time: only when the user speaks of an SMS or a text message, or of someone who isn't under "Who can be notified". to: ids from "Who gets text messages", or numbers with + and the country code. notify is free and for those with the app.
 - web_request: with service (a REST service's id) and request (one of its requests), or with service, method and url (what follows its address, such as "/lights/1"): its sign-in is added by itself. Any other address: method and url, whole, without service. {The answer} in the texts of later cards is what came back; take picks one value of a JSON answer ("main.temp", "days[0].rain").
 - The answer is what the last card before brought: web_request (what came back), ai_do (what the AI said), ai_is (why), mqtt_message (the message), webhook (the text that was sent to its address), or the answer of the flow that started this one. Cards after it use it as {The answer} in texts, as other {"answer": true} to set or compare with, and in answer_is, which checks it (take picks one value of JSON; op "contains" for a part of a text). So whatever another system sends or answers can decide what the flow does.
@@ -100,6 +101,7 @@ REST services (for web_request): ${c.services.map(s => `${s.id} ${s.name} at ${s
 Speakers that can speak by themselves (for say): ${c.speakers?.map(s => `${s.id} ${s.name}`).join("; ") || "none"}
 Email (for email): ${c.email ? "can be sent" : "no email server is set up in Email Settings"}
 AIs (for ai_notify, ai_do and ai_is): ${c.ais.map(a => `${a.id} ${a.name}`).join("; ") || "none"}
+Variables: ${c.variables.map(v => v.name).join("; ") || "none yet"}
 Home's location: ${c.home ? "set" : "not set (sunrise and sunset can't be used)"}`;
 
 const TOOLS: AiTool[] = [
@@ -146,7 +148,7 @@ const TOOLS: AiTool[] = [
   },
 ];
 
-// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const flowTold = { rules: RULES, tools: TOOLS };
 
 // ── The conversation ──────────────────────────────────────────────────────────

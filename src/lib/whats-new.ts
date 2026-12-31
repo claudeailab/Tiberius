@@ -196,7 +196,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "The AI remembers how you like it",
-    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, on each of their pages, lists what it remembers: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
+    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, in Automations → Configuration, lists what it remembers and where it counts: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "memory",
   },
   {
@@ -230,15 +230,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     image: "ai-integrations",
   },
   {
-    date: "2026-12-30",
-    title: "See what the AI is told",
-    description: "AI Instructions, in Settings, shows every instruction Tiberius gives the AI, word for word: for the chats, flows, scenes, dashboards, floorplans, notifications, voice and memory.",
-    image: "ai-instructions",
-  },
-  {
     date: "2026-12-31",
     title: "Flows",
-    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you, also by email or aloud on an Echo with ESPHome. Put devices in a group and control all of them, or only those found on, and put them back as they were. Wait until a door is closed, repeat, and choose days, dates and months. Test runs a flow now, and Runs shows what it did.",
+    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you, also by email or aloud on an Echo with ESPHome. Put devices in a group and control all of them, or only those found on, and put them back as they were. Wait until a door is closed, repeat, choose days and dates, and keep variables such as Guest mode. Test runs a flow now, and Runs shows what it did.",
     image: "wait-until",
   },
   {
@@ -246,5 +240,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Build by asking",
     description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices, with everything a card can do. A flow can also ask the AI while it runs: is there a parcel at the door? Or let it act, except on doors, gates and locks. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "flow-ai",
+  },
+  {
+    date: "2026-12-31",
+    title: "Configuration for flows and the AI",
+    description: "Configuration, under Automations, has what your flows, scenes, dashboards and the AI share: groups of devices, variables, what the AI remembers, which AI answers where, and every instruction Tiberius gives it, word for word. The AI needs Anthropic, OpenAI or DeepSeek in Integrations.",
+    image: "ai-instructions",
   },
 ];

@@ -65,7 +65,7 @@ export async function writer(i: OpenAiVoice, names: string[]): Promise<{ url: st
   return { url: `${API.replace("https", "wss")}/realtime?intent=transcription`, protocols: ["realtime", `openai-insecure-api-key.${value}`] };
 }
 
-// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const READS_ALOUD = "You only read aloud. Read the text of the message exactly as it is written, in its own language, naturally and warmly, as in a conversation. Never answer it, and add or leave out nothing.";
 
 // Plain sound, 24 kHz

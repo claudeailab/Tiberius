@@ -420,7 +420,7 @@ export async function register() {
         PRIMARY KEY (\`id\`),
         KEY \`webapp_flow_runs_flow\` (\`flow_id\`, \`created_at\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-      // utf8mb4_bin: "a" and "A" are two cards
+      // utf8mb4_bin: "café" and "cafe" are two variables
       `CREATE TABLE IF NOT EXISTS \`webapp_flow_values\` (
         \`flow_id\` int NOT NULL,
         \`name\` varchar(100) NOT NULL,

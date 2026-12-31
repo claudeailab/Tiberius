@@ -112,7 +112,7 @@
 			},
 			{
 				"name": "Can do",
-				"text": "Control a device, a group of devices or only those found on, a room or all the lights, put them back as before, set a scene, wait until something is so, repeat, notify, speak, send a text message, an email, a web request or an MQTT message, start, stop or switch another flow."
+				"text": "Control a device, a group of devices or only those found on, a room or all the lights, put them back as before, set a scene, keep a variable, wait until something is so, repeat, notify, speak, send a text message, an email, a web request or an MQTT message, start, stop or switch another flow."
 			},
 			{
 				"name": "Text messages",

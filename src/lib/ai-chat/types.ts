@@ -7,7 +7,7 @@ export const MAX_MESSAGE = 60_000;
 export const MEMORY_PLACES = ["flow", "scene", "dashboard"] as const;
 export type MemoryPlace = (typeof MEMORY_PLACES)[number];
 export const MEMORY_LENGTH = 300;
-export interface MemoryEntry { id: number; everywhere: boolean; text: string; from: { kind: MemoryPlace; name: string | null } | null }   // from: the chat it was said in (name null: that was removed); null: added by hand
+export interface MemoryEntry { id: number; place: MemoryPlace | "all"; everywhere: boolean; text: string; from: { kind: MemoryPlace; name: string | null } | null }   // from: the chat it was said in (name null: that was removed); null: added by hand
 // Remembered in an answer. was: what it took the place of; gone: forgotten
 export interface Noted { id: number; text: string; everywhere: boolean; was?: { text: string; everywhere: boolean }; gone?: boolean }
 

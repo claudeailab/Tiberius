@@ -83,7 +83,7 @@ const TOOLS = [{
   },
 }];
 
-// Shown in Settings → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const floorplanTold = { rules: RULES, tools: TOOLS };
 
 type Fields = Record<string, unknown>;

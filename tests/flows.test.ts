@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
 import { SELF, commonOf, expandGroup, lookIn, memberNames, settle, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
 import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
-import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, readable, spanText, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
+import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, readable, spanText, variableNow, variablesIn, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
 import { areaSends, groupSends, sendOf } from "@/lib/automations/group";
 import { REWRITE } from "@/lib/transfer/file";
 import { partOf } from "@/lib/integrations/state";
@@ -63,7 +63,7 @@ test("what the AI wrote becomes a notification's text", () => {
 });
 
 test("the AI can put a card that writes a notification, with an AI that is there", () => {
-  const catalog: Catalog = { devices: [], scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [{ id: 4, name: "Claude" }], home: false, unread: [] };
+  const catalog: Catalog = { devices: [], scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [{ id: 4, name: "Claude" }], home: false, unread: [], variables: [] };
   const flow = (ai: number) => buildFlow({ name: "Summary", cards: [{ id: "a", type: "time", params: { at: 480, days: [] } }, { id: "b", type: "ai_notify", params: { title: "", instructions: "Sum up the night", ai } }], wires: [{ from: "a", to: "b" }] }, catalog);
   assert.equal(flow(0).ok, true);
   assert.equal(flow(4).ok, true);
@@ -75,7 +75,7 @@ const HOME: Catalog = {
     { ref: "1:door", name: "Front door", integration: "Home", kind: "sensor", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Closed", options: [{ value: "Open", label: "Open" }, { value: "Closed", label: "Closed" }] }] },
     { ref: "1:temp", name: "Kitchen", integration: "Home", kind: "sensor", online: true, values: [{ key: "t", label: "Temperature", kind: "number", value: 21, unit: "°C" }] },
   ],
-  scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [], home: false, unread: [],
+  scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients: [], brokers: [], services: [], sms: null, ais: [], home: false, unread: [], variables: [],
 };
 const built = (cards: object[], wires: object[]) => buildFlow({ name: "x", cards, wires }, HOME);
 const START = { id: "s", type: "manual", params: {} }, NOTE = { id: "n", type: "notify", params: { title: "", message: "Hello" } };
@@ -97,13 +97,13 @@ test("Wait until has a second output only with a time limit, and one that is lef
 test("Choose by value has an output for each case, from top to bottom, and nothing covers the higher card", () => {
   const cases = ["Morning", "Day", "Evening", "Night"].map((value, i) => ({ id: "abcd"[i], op: "is", value }));
   const notes = [...cases.map(c => c.id), "else"].map(id => ({ ...NOTE, id: `n-${id}` }));
-  const r = built([START, { id: "c", type: "choose", params: { device: "1:door", key: "state", cases } }, ...notes], [{ from: "s", to: "c" }, ...notes.map(n => ({ from: "c", to: n.id, branch: n.id.slice(2) })).reverse()]);
+  const r = built([START, { id: "c", type: "choose", params: { name: "Mode", cases } }, ...notes], [{ from: "s", to: "c" }, ...notes.map(n => ({ from: "c", to: n.id, branch: n.id.slice(2) })).reverse()]);
   assert.ok(r.ok, errors(r));
   const y = notes.map(n => r.graph.cards.find(c => c.id === n.id)!.y);
   assert.deepEqual(y, [...y].sort((a, b) => a - b));
   assert.equal(rowsOf(r.graph.cards.find(c => c.id === "c")!), 2);
-  assert.match(errors(built([START, { id: "c", type: "choose", params: { device: "1:door", key: "state", cases } }, NOTE], [{ from: "s", to: "c" }, { from: "c", to: "n", branch: "yes" }])), /branch must be "a" \(Morning\)/);
-  assert.ok(!PARAMS.choose.safeParse({ device: "1:door", key: "state", cases: [cases[0], cases[0]] }).success);
+  assert.match(errors(built([START, { id: "c", type: "choose", params: { name: "Mode", cases } }, NOTE], [{ from: "s", to: "c" }, { from: "c", to: "n", branch: "yes" }])), /branch must be "a" \(Morning\)/);
+  assert.ok(!PARAMS.choose.safeParse({ name: "Mode", cases: [cases[0], cases[0]] }).success);
 });
 
 test("flows saved before there were other outputs than Yes and No stay as they are", () => {
@@ -111,6 +111,17 @@ test("flows saved before there were other outputs than Yes and No stay as they a
   assert.ok(graphSchema.safeParse(old).success);
   assert.ok(!graphSchema.safeParse({ ...old, wires: [{ from: "b", to: "c" }] }).success);
   assert.ok(!graphSchema.safeParse({ ...old, wires: [{ from: "a", to: "b", branch: "yes" }] }).success);
+});
+
+test("a variable never set is off, and 0; every flow's variables are known by the cards that name them", () => {
+  assert.ok(compare(variableNow("Guests", undefined), "is", "off"));
+  assert.ok(compare(variableNow("Guests", undefined), "below", "1"));
+  assert.ok(compare(variableNow("Guests", "3"), "above", "2"));
+  assert.ok(!compare(variableNow("Guests", ""), "is", "off"));
+  assert.deepEqual(variablesIn([
+    { type: "variable_set", params: { name: "Mode", how: "set", value: "Night" } }, { type: "choose", params: { name: "mode", cases: [{ id: "a", op: "is", value: "Day" }] } },
+    { type: "notify", params: { message: "{Visitors}", values: [{ name: "Visitors", variable: "Visitors" }] } },
+  ]), [{ name: "Mode", words: ["Night", "Day"] }, { name: "Visitors", words: [] }]);
 });
 
 test("a text names values, and what isn't one stays", () => {
@@ -156,7 +167,7 @@ test("who gets a notification", () => {
   const notify = { title: "", message: "Hi" };
   assert.ok(PARAMS.notify.safeParse(notify).success && PARAMS.notify.safeParse({ ...notify, to: ["user:1", "phone:4"] }).success);
   assert.ok(!PARAMS.notify.safeParse({ ...notify, to: ["alex"] }).success);
-  const catalog = { devices: [], scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients, brokers: [], services: [], sms: null, ais: [], home: false, unread: [] } as Catalog;
+  const catalog = { devices: [], scenes: [], areas: [], groups: [], flows: [], zones: [], people: [], recipients, brokers: [], services: [], sms: null, ais: [], home: false, unread: [], variables: [] } as Catalog;
   const built = (to: string[]) => buildFlow({ name: "A", cards: [{ id: "a", type: "manual", params: {} }, { id: "b", type: "notify", params: { ...notify, to } }], wires: [{ from: "a", to: "b" }] }, catalog);
   assert.ok(built(["user:1"]).ok);
   const wrong = built(["user:7"]);
@@ -230,14 +241,16 @@ test("a group is a name and any devices; a card says what of them", () => {
   assert.deepEqual(REWRITE.groups(evening, to).members, [{ device: "11:hall" }, { device: "11:strip", key: "2" }, { device: "11:win" }]);
 });
 
-test("a value can come from another device", () => {
+test("a value can come from another device or a variable", () => {
   const one = (type: string, params: Record<string, unknown>) => { const r = buildFlow({ name: "A", cards: [{ id: "s", type: "manual", params: {} }, { id: "x", type, params }], wires: [{ from: "s", to: "x" }] }, SEVERAL); return r.ok ? "" : r.errors.join(); };
   const than = { device: "1:temp", key: "t", plus: 2 };
   assert.equal(one("device_is", { device: "1:temp", key: "t", op: "above", other: than }), "");
-  assert.equal(one("device_set", { device: "1:hall", key: "b", other: than }), "");
+  assert.equal(one("device_set", { device: "1:hall", key: "b", other: { variable: "Brightness before" } }), "");
+  assert.equal(one("variable_set", { name: "Brightness before", how: "set", other: { device: "1:hall", key: "b" } }), "");
   assert.match(one("device_is", { device: "1:temp", key: "t", op: "above", other: { device: "1:door", key: "state" } }), /isn't a number/);
   assert.match(one("device_is", { device: "1:temp", key: "t", op: "above", other: { device: "1:gone", key: "t" } }), /no device/);
   assert.match(one("device_is", { device: "1:temp", key: "t", op: "above" }), /needs a value/);
+  assert.deepEqual(variablesIn([{ type: "device_set", params: { other: { variable: "Brightness before" } } }]).map(v => v.name), ["Brightness before"]);
 });
 
 test("a part of a device has its own name in a group", () => {
@@ -296,10 +309,16 @@ test("one thing is set as people say it", () => {
   assert.throws(() => sendOf(d, "t", 40), /10 to 30/);
 });
 
+test("a variable can keep a text with values in it", () => {
+  const one = (value: string, values?: unknown[]) => { const r = buildFlow({ name: "A", cards: [{ id: "s", type: "manual", params: {} }, { id: "x", type: "variable_set", params: { name: "Left on", how: "set", value, values } }], wires: [{ from: "s", to: "x" }] }, SEVERAL); return r.ok ? "" : r.errors.join(); };
+  assert.equal(one("{Which ones} at {Time}", []), "");
+  assert.match(one("{Kitchen: Temperature}", []), /isn't in values/);
+  assert.deepEqual(variablesIn([{ type: "variable_set", params: { name: "Left on", how: "set", value: "{Which ones}", values: [] } }]), [{ name: "Left on", words: [] }]);
+});
 
 test("a saved flow with a card that is no longer there keeps the rest, and nothing after that card runs unchecked", () => {
   const c = (id: string, type: string, params: object) => ({ id, type, params, x: 0, y: 0 });
-  const saved = { cards: [c("a", "manual", {}), c("b", "variable_is", { name: "Guests", op: "is", value: "off" }), c("c", "repeat", { times: 2 }), c("d", "starts", {})], wires: [{ from: "a", to: "b" }, { from: "b", to: "c", branch: "yes" }, { from: "d", to: "c" }] };
+  const saved = { cards: [c("a", "manual", {}), c("b", "gone_card", { name: "Guests" }), c("c", "repeat", { times: 2 }), c("d", "starts", {})], wires: [{ from: "a", to: "b" }, { from: "b", to: "c", branch: "yes" }, { from: "d", to: "c" }] };
   const { graph, lost } = readable(saved);
   assert.deepEqual([graph.cards.map(x => x.id), graph.wires, lost], [["a", "c", "d"], [{ from: "d", to: "c" }], 1]);
   assert.deepEqual([readable({ cards: [saved.cards[0]], wires: [] }).lost, readable(null)], [0, { graph: { cards: [], wires: [] }, lost: 0 }]);
