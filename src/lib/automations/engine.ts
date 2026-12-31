@@ -27,9 +27,9 @@ import { listDeviceGroups } from "./device-groups-store";
 import { areaSends, groupSends, lightsOf, sendOf, type GroupDo, type Send } from "./group";
 import { homeSun } from "@/lib/integrations/weather";
 import { getFlow, listFlows, recordRun, setFlowEnabled } from "./flows";
-import { keep, tidyMemory, variable } from "./memory";
+import { keep, tidyMemory } from "./memory";
 import {
-  CARD_TYPES, compare, deviceValues, fillText, numberOf, outputsOf, partName, spanText, startsOf, textUses, valueText, variableKey, variableNow,
+  CARD_TYPES, compare, deviceValues, fillText, numberOf, outputsOf, partName, spanText, startsOf, textUses, valueText,
   type COMPARE, type DeviceValue, type FlowCard, type FlowRun, type FlowSummary, type MATCH, type Other, type Part, type TextValue,
 } from "./flow-types";
 
@@ -245,7 +245,7 @@ function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, befor
       const was = before.get(key), is = g.seen.get(ref)?.get(key);
       if (!was || !is) continue;
       const one = partName({ ...d, values: deviceValues(d) }, key), so = compare(is, op, wanted);
-      lasting(f, c, `${card}:${ref}:${key}`, so && !compare(was, op, wanted) && (was.unset || was.value !== null), so, stays, `${one}${one.endsWith(is.label) ? "" : `: ${is.label}`} ${changeText(is, "becomes", wanted)}`, ref, [one]);
+      lasting(f, c, `${card}:${ref}:${key}`, so && !compare(was, op, wanted) && was.value !== null, so, stays, `${one}${one.endsWith(is.label) ? "" : `: ${is.label}`} ${changeText(is, "becomes", wanted)}`, ref, [one]);
     }
     return;
   }
@@ -274,29 +274,11 @@ const matchText = (match: Match, op: string, wanted: string) => `${match === "an
 function changed(was: DeviceValue, is: DeviceValue, op: string, wanted: string): boolean {
   if (op === "changes") return JSON.stringify(was.value) !== JSON.stringify(is.value);
   if (op === "becomes") return compare(is, "is", wanted) && !compare(was, "is", wanted);
-  return compare(is, op as "above", wanted) && !compare(was, op as "above", wanted) && (was.unset || numberOf(was.value) !== null);
+  return compare(is, op as "above", wanted) && !compare(was, op as "above", wanted) && numberOf(was.value) !== null;
 }
 const changeText = (is: DeviceValue, op: string, wanted: string) => `${op === "changes" ? "changed to" : op === "becomes" ? "became" : `went ${op}`} ${op === "above" || op === "below" ? wanted : valueText(is, is.value)}`;
 
-// ── Variables, web addresses ─────────────────────────────────────────────────
-
-// Also from its page (Flows → Variables)
-export async function setVariable(name: string, how: string, value: string): Promise<string> {
-  const about = `variable:${variableKey(name)}`;
-  touch(about);
-  const kept = await keep(0, variableKey(name), stored => {
-    const now = variableNow(name, stored);
-    if (how === "toggle") return compare(now, "is", "on") ? "off" : "on";
-    return how === "add" ? String(Number(((numberOf(now.value) ?? 0) + (numberOf(value) ?? 0)).toFixed(6))) : value.trim();
-  });
-  const was = variableNow(name, kept.was), is = variableNow(name, kept.value);
-  for (const f of g.flows) for (const c of f.graph.cards) {
-    const p = c.params, op = String(p.op), wanted = String(p.value ?? "");
-    if (c.type === "variable_changes" && variableKey(String(p.name)) === variableKey(name) && changed(was, is, op, wanted)) start(f, [c.id], `${name} ${changeText(is, op, wanted)}`, 0, about);
-  }
-  for (const w of g.waits) w.look();
-  return String(is.value);
-}
+// ── Web addresses ────────────────────────────────────────────────────────────
 
 // Whether a flow is started by this address
 export const addressOpened = (key: string, said: string) => startAll("webhook", p => p.key === key, `Its web address was opened${said ? `: ${said.slice(0, 200)}` : ""}`, 0, `hook:${key}`) > 0;
@@ -500,9 +482,8 @@ export async function runFlow(f: FlowSummary, from: string[], trigger: string, {
 
 type DeviceGet = (ref: unknown) => Promise<Device>;
 
-// What a card compares: a device's value or a variable, as it is now
+// What a card compares: a device's value, as it is now
 async function valueOf(p: Record<string, unknown>, device: DeviceGet): Promise<DeviceValue> {
-  if (typeof p.name === "string") return variableNow(p.name, await variable(p.name));
   const d = await device(p.device), v = deviceValues(d).find(x => x.key === p.key);
   if (!v) throw new Error(`${d.name} has no ${String(p.key)}`);
   return v;
@@ -514,11 +495,11 @@ async function chosen(p: Record<string, unknown>, device: DeviceGet): Promise<st
   return (p.cases as { id: string; op: (typeof COMPARE)[number]; value: string }[]).find(c => compare(v, c.op, c.value))?.id ?? "else";
 }
 
-// What a card sets or compares with: written on it, or what another device or a variable is now
+// What a card sets or compares with: written on it, or what another device is now
 async function wantedOf(p: Record<string, unknown>, device: DeviceGet): Promise<unknown> {
   const o = p.other as Other | undefined;
   if (!o) return p.value;
-  const v = await valueOf(o.variable ? { name: o.variable } : { device: o.device, key: o.key }, device), is = v.unset ? (o.plus ? 0 : "off") : v.value;
+  const v = await valueOf({ device: o.device, key: o.key }, device), is = v.value;
   if (is === null) throw new Error(`${v.label} isn't known now`);
   if (!o.plus) return v.kind === "switch" ? (is ? "on" : "off") : v.kind === "online" ? (is ? "online" : "offline") : is;
   const n = numberOf(is);
@@ -554,7 +535,7 @@ async function lookAt(card: Record<string, unknown>, device: DeviceGet): Promise
 async function check(c: FlowCard, run: Run): Promise<boolean> {
   const p = c.params as Record<string, unknown>, { flow, device } = run;
   switch (c.type) {
-    case "device_is": case "variable_is": return compare(await valueOf(p, device), p.op as "is", String(await wantedOf(p, device) ?? ""));
+    case "device_is": return compare(await valueOf(p, device), p.op as "is", String(await wantedOf(p, device) ?? ""));
     case "group_is": { const { so, names } = await lookAt(p, device); run.which = names; return so; }
     case "limit": {
       // The times it said Yes, in the last so many seconds or today
@@ -601,9 +582,9 @@ async function asked({ type, params: p }: FlowCard, { device }: Run): Promise<{ 
     const { so, names, wanted } = await lookAt(p, device), few = names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ");
     return { what: `${groupName(withDevices(p))}: ${matchText(p.match as Match, String(p.op), wanted)}`, now: `${p.match === "all" && !so ? "not: " : ""}${few || "none"}` };
   }
-  if (type !== "device_is" && type !== "variable_is" && type !== "choose") return { what: label };
-  const v = await valueOf(p, device), what = typeof p.name === "string" ? p.name : `${(await device(p.device)).name}: ${v.label}`;
-  return { what: type === "choose" ? what : `${what} ${OPS[String(p.op)] ?? ""} ${String(await wantedOf(p, device).catch(() => p.value))}`, now: v.value === null ? "unknown" : v.unset ? "off" : valueText(v, v.value) };
+  if (type !== "device_is" && type !== "choose") return { what: label };
+  const v = await valueOf(p, device), what = `${(await device(p.device)).name}: ${v.label}`;
+  return { what: type === "choose" ? what : `${what} ${OPS[String(p.op)] ?? ""} ${String(await wantedOf(p, device).catch(() => p.value))}`, now: v.value === null ? "unknown" : valueText(v, v.value) };
 }
 
 // Until what the card says is so; false: it took too long
@@ -661,8 +642,8 @@ async function filled(p: Record<string, unknown>, run: Pick<Run, "trigger" | "wh
   }
   known.set("Which ones", run.which.join(", ") || "none").set("How many", String(run.which.length)).set("The answer", run.answer ?? "nothing");
   for (const v of (p.values as TextValue[] | undefined) ?? []) if (used(v.name)) {
-    const is = await valueOf(v.variable ? { name: v.variable } : { device: v.device, key: v.key }, run.device).catch(() => null);
-    known.set(v.name, !is || is.value === null ? "unknown" : is.unset ? "off" : valueText(is, is.value));
+    const is = await valueOf({ device: v.device, key: v.key }, run.device).catch(() => null);
+    known.set(v.name, !is || is.value === null ? "unknown" : valueText(is, is.value));
   }
   return known;
 }
@@ -741,10 +722,6 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       const seconds = Math.round((Math.min(a, b) + Math.random() * Math.abs(b - a)) * part) / part;
       await hold(run, c, { patience: seconds * 1000 });
       return `Waited ${spanText(seconds)}`;
-    }
-    case "variable_set": {
-      const text = String(await wantedOf(p, device) ?? "");
-      return `${p.name} is now ${await setVariable(String(p.name), String(p.how), p.how === "set" && !p.other ? fillText(text, await filled(p, run, [text])).slice(0, 255) : text)}`;
     }
     case "flow_stop": {
       const id = (p.flow as number) || f.id, target = id === f.id ? f : await getFlow(id);

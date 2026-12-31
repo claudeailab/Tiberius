@@ -126,11 +126,6 @@
     "text": "Turn each one on or off"
    },
    {
-    "name": "flow-variables",
-    "title": "Variables",
-    "text": "Values your flows keep and share"
-   },
-   {
     "name": "gallery/scene",
     "title": "Scene",
     "text": "Several devices at once"

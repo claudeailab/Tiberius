@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { listMemory, memoryCount } from "./ai-chat/memory";
 import { requireAccess, requireUser, type User } from "./auth";
-import { flowCounts, groupsShown, variablesShown } from "@/lib/automations/flow-parts";
+import { flowCounts, groupsShown } from "@/lib/automations/flow-parts";
 import { flowsSaid } from "@/lib/automations/flows-said";
 import { listScenes } from "./automations/scenes";
 import { getAddresses } from "./dashboards/access";
@@ -68,7 +68,6 @@ const PAGES = {
   chat: { needs: ["chat"], load: (user: User) => together({ chats: listChats(user.id), ais: connectedAis("chat") }) },
   flows: { needs: ["flows"], load: () => together({ flows: flowsSaid(), counts: flowCounts() }) },
   groups: { needs: ["flows:edit"], load: () => together({ groups: groupsShown(), counts: flowCounts() }) },
-  variables: { needs: ["flows:edit"], load: () => together({ variables: variablesShown(), counts: flowCounts() }) },
   flowMemory: { needs: ["flows:edit"], load: () => together({ entries: listMemory("flow"), counts: flowCounts() }) },
   sceneMemory: { needs: ["scenes:edit"], load: () => together({ entries: listMemory("scene"), counts: countOf(listScenes()) }) },
   dashboardMemory: { needs: ["dashboards:edit"], load: () => together({ entries: listMemory("dashboard"), counts: countOf(listDashboards()) }) },

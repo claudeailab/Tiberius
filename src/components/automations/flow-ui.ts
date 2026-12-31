@@ -1,7 +1,7 @@
 // The flow editor's words: what the editor gets from the server, and each card as one sentence
 import {
   Activity, Bell, Boxes, CalendarDays, CirclePower, Clock, Cpu, Gauge, Globe, Group, Hand, Layers, Hourglass, House, Link2, MailOpen, MapPin, Merge, MessageSquareText, OctagonX, Palette, Play, Power, Repeat, Repeat2, Send, Sparkles, Split, Sun, SunMoon, Timer,
-  ToggleRight, TriangleAlert, UserRound, Variable,
+  ToggleRight, TriangleAlert, UserRound,
 } from "lucide-react";
 import { ANY_AI } from "@/lib/integrations/types";
 import { formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
@@ -15,9 +15,9 @@ export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: 
 };
 
 export const CARD_ICONS: Record<CardType, React.ElementType> = {
-  device_changes: Activity, group_changes: Layers, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, variable_changes: Variable, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
-  device_is: Cpu, group_is: Boxes, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, variable_is: Variable, limit: Gauge,
-  device_set: ToggleRight, area_power: House, group_set: Group, scene: Palette, delay: Timer, wait_until: Hourglass, repeat: Repeat2, join: Merge, variable_set: Variable,
+  device_changes: Activity, group_changes: Layers, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
+  device_is: Cpu, group_is: Boxes, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, limit: Gauge,
+  device_set: ToggleRight, area_power: House, group_set: Group, scene: Palette, delay: Timer, wait_until: Hourglass, repeat: Repeat2, join: Merge,
   flow_run: Play, flow_stop: OctagonX, flow_enable: Power, notify: Bell, ai_notify: Sparkles, sms: MessageSquareText, web_request: Globe, mqtt_send: Send,
 };
 
@@ -32,8 +32,6 @@ export function defaultParams(type: CardType): Record<string, unknown> {
     case "sun_is": return { is: "down" };
     case "person_moves": return { person: 0, event: "arrives" };
     case "person_is": return { person: 0, is: "in" };
-    case "variable_changes": return { op: "becomes", value: "on" };
-    case "variable_is": return { op: "is", value: "on" };
     case "flow_fails": case "flow_stop": return { flow: 0 };
     case "webhook": return { key: newKey() };
     case "choose": return { cases: [] };
@@ -41,7 +39,6 @@ export function defaultParams(type: CardType): Record<string, unknown> {
     case "delay": return { seconds: 60, again: "restart" };
     case "wait_until": return WAIT_FOR.device;
     case "repeat": return { times: 3 };
-    case "variable_set": return { how: "set", value: "on" };
     case "web_request": return { method: "POST", url: "", body: "" };
     case "sms": return { to: [], message: "" };
     case "flow_enable": return { flow: 0, enabled: false };
@@ -61,7 +58,6 @@ export function defaultParams(type: CardType): Record<string, unknown> {
 export const WAIT_FOR = {
   device: { what: "device", op: "is", value: "", again: "restart" },
   group: { what: "group", match: "all", again: "restart" },
-  variable: { what: "variable", op: "is", value: "on", again: "restart" },
   time: { what: "time", at: 7 * 60, again: "restart" },
   sun: { what: "sun", event: "sunset", offset: 0, again: "restart" },
   person: { what: "person", person: 0, is: "in", again: "restart" },
@@ -103,7 +99,7 @@ const short = (text: string) => text.length > 90 ? `${text.slice(0, 89).trimEnd(
 
 // The value taken from elsewhere, in words: "Hall: Temperature + 2"
 function otherText(c: Catalog | null, o: Other): string {
-  const d = c?.devices.find(x => x.ref === o.device), what = o.variable ?? (d ? `${d.name}: ${d.values.find(v => v.key === o.key)?.label ?? o.key}` : c ? "a removed device" : "…");
+  const d = c?.devices.find(x => x.ref === o.device), what = d ? `${d.name}: ${d.values.find(v => v.key === o.key)?.label ?? o.key}` : c ? "a removed device" : "…";
   return `${what}${o.plus ? ` ${o.plus < 0 ? "−" : "+"} ${Math.abs(o.plus)}` : ""}`;
 }
 
@@ -138,7 +134,6 @@ export function describe(card: Pick<FlowCard, "type" | "params">, catalog: Catal
     const o = Number(p.offset ?? 0);
     return `${o ? `${Math.abs(o)} min ${o < 0 ? "before" : "after"} ` : ""}${p.event}${catalog && !catalog.home ? " (set Home in Zones)" : ""}`;
   };
-  const variable = (then: (name: string) => string) => p.name ? then(String(p.name)) : "Choose a variable";
   const named = (what: "area" | "scene" | "flow", id: unknown) => !id ? `Choose ${what === "area" ? "an" : "a"} ${what}` : catalog ? `A removed ${what}` : READING;
   switch (c.type) {
     case "device_changes": case "device_is": {
@@ -169,18 +164,15 @@ export function describe(card: Pick<FlowCard, "type" | "params">, catalog: Catal
     case "time": return `At ${formatTimeOfDay(Number(p.at ?? 0), prefs)} ${days(p.days)}`;
     case "interval": return `Every ${p.minutes ?? "…"} minute${p.minutes === 1 ? "" : "s"}`;
     case "sun": return `${p.offset ? "" : "At "}${sun()}`;
-    case "variable_changes": case "variable_is": return variable(compares);
     case "flow_fails": return p.flow ? `${catalog?.flows.find(f => f.id === p.flow)?.name ?? named("flow", p.flow)} fails` : "Any other flow fails";
     case "starts": return "When Tiberius has started";
     case "webhook": return "When its web address is opened";
     case "choose": {
-      if (p.name) return String(p.name);
       const t = deviceText();
       return typeof t === "string" ? t : `${t.name}: ${t.label}`;
     }
     case "limit": return `At most ${p.times ?? "…"} time${p.times === 1 ? "" : "s"} ${p.seconds === 0 ? "a day" : `in ${p.seconds ? spanText(Number(p.seconds)) : "…"}`}`;
     case "wait_until": {
-      if (p.what === "variable") return variable(n => `Until ${compares(n)}`);
       if (p.what === "time") return `Until ${p.at === undefined ? "…" : formatTimeOfDay(Number(p.at), prefs)}`;
       if (p.what === "sun") return `Until ${sun()}`;
       const what = p.what === "group" ? describe({ type: "group_is", params: p }, catalog, prefs) : p.what === "person" ? describe({ type: "person_is", params: p }, catalog, prefs) : describe({ type: "device_is", params: p }, catalog, prefs);
@@ -188,7 +180,6 @@ export function describe(card: Pick<FlowCard, "type" | "params">, catalog: Catal
     }
     case "repeat": return `${p.times ?? "…"} times`;
     case "join": return "Until every way here is done";
-    case "variable_set": return variable(n => p.how === "toggle" ? `Turn ${n} on or off` : p.other ? `${n}: ${p.how === "add" ? "add" : "set to"} ${otherText(catalog, p.other as Other)}` : p.how === "add" ? `${n}: ${(numberOf(p.value) ?? 0) < 0 ? "take away" : "add"} ${String(p.value ?? "…").replace(/^-/, "") || "…"}` : `${n} is ${p.value || "…"}`);
     case "flow_stop": return p.flow ? `Stop ${catalog?.flows.find(f => f.id === p.flow)?.name ?? named("flow", p.flow)}` : "Stop this flow's other runs";
     case "sms": {
       const to = (p.to as string[] | undefined) ?? [];

@@ -85,13 +85,13 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
     if (lost) return `to: there is no ${lost}`;
   }
   switch (type) {
-    // {Kitchen: Temperature} in what a person reads, or a variable keeps, must be one of its values
-    case "notify": case "sms": case "variable_set": {
+    // {Kitchen: Temperature} in what a person reads must be one of its values
+    case "notify": case "sms": {
       const known = new Set<string>([...TEXT_FACTS, ...((p.values as TextValue[] | undefined) ?? []).map(v => v.name)]);
-      const lost = [...(type !== "variable_set" ? `${String(p.title ?? "")} ${String(p.message)}` : String(p.value ?? "")).matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
+      const lost = [...`${String(p.title ?? "")} ${String(p.message)}`.matchAll(/\{([^{}]{1,200})\}/g)].find(m => !known.has(m[1]));
       return lost ? `{${lost[1]}} isn't in values` : null;
     }
-    case "choose": return p.name ? null : (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
+    case "choose": return (p.cases as object[]).map(c => usable("device_is", { ...p, ...c }, catalog)).find(Boolean) ?? null;
     case "wait_until": return p.what === "device" ? usable("device_is", p, catalog) : p.what === "group" ? usable("group_is", p, catalog) : p.what === "person" ? usable("person_is", p, catalog) : p.what === "sun" ? usable("sun", p, catalog) : null;
     case "group_changes": case "group_is": {
       if (p.lights !== undefined) {

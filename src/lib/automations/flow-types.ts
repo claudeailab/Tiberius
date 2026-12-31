@@ -21,7 +21,6 @@ export const CARD_TYPES = {
   interval: { kind: "when", label: "Every few minutes", hint: "Repeats while the flow is on", words: "repeat inject cron hourly" },
   sun: { kind: "when", label: "Sunrise or sunset", hint: "Or some minutes before or after", words: "dawn dusk evening morning" },
   person_moves: { kind: "when", label: "Someone arrives or leaves", hint: "A phone enters or leaves a zone", words: "presence location home away zone" },
-  variable_changes: { kind: "when", label: "A variable changes", hint: "A value your flows keep: Guest mode", words: "context mode helper change" },
   manual: { kind: "when", label: "This flow is started", hint: "By Test, voice or another flow", words: "test button link in" },
   flow_fails: { kind: "when", label: "A flow fails", hint: "A device didn't answer, for example", words: "catch error problem" },
   starts: { kind: "when", label: "Tiberius starts", hint: "After an update or a power cut", words: "boot restart once inject" },
@@ -35,7 +34,6 @@ export const CARD_TYPES = {
   days: { kind: "and", label: "Today is", hint: "Chosen days of the week", words: "weekday weekend" },
   sun_is: { kind: "and", label: "The sun is", hint: "Up or down at Home's location", words: "dark light day night" },
   person_is: { kind: "and", label: "Someone is there", hint: "A person, anyone or nobody is in a zone", words: "presence location home away" },
-  variable_is: { kind: "and", label: "A variable is", hint: "A value your flows keep: Guest mode", words: "context mode helper" },
   limit: { kind: "and", label: "Not too often", hint: "Only so many times an hour or a day", words: "limit rate once throttle delay filter rbe" },
   // Then
   device_set: { kind: "then", label: "Control a device", hint: "Turn on or off, set, choose, press", words: "light switch action call service" },
@@ -46,7 +44,6 @@ export const CARD_TYPES = {
   wait_until: { kind: "then", label: "Wait until", hint: "A door is closed, it is 07:00…", words: "wait for trigger timeout" },
   repeat: { kind: "then", label: "Repeat", hint: "What follows, several times", words: "loop times blink" },
   join: { kind: "then", label: "Wait for all", hint: "Goes on when every way here is done", words: "join combine merge parallel" },
-  variable_set: { kind: "then", label: "Set a variable", hint: "Keep a value for later, or count", words: "context change counter mode helper" },
   flow_run: { kind: "then", label: "Start a flow", hint: "Runs it from its first card", words: "link call run" },
   flow_stop: { kind: "then", label: "Stop a flow", hint: "Ends what it is doing. It stays on", words: "reset cancel" },
   flow_enable: { kind: "then", label: "Turn a flow on or off", hint: "Another flow, or this one", words: "enable disable" },
@@ -75,11 +72,9 @@ const lasts = (max: number) => z.number().min(0.001).max(max).multipleOf(0.001);
 const stays = lasts(86_400).optional();   // it must stay so
 const again = z.enum(["each", "restart", "ignore"]).optional();  // the flow gets to a card that is waiting: both wait (the default), the new wait takes its place, or the first goes on alone
 const limit = lasts(WEEK).optional();      // none: as long as it takes
-const variable = z.string().trim().min(1).max(50).regex(/^[^{}]+$/);
 const until = { limit, again };
-// Instead of a value written on the card: what another device or a variable is when the card runs, and so much more (plus)
-const other = z.object({ device: deviceRef.optional(), key: key.optional(), variable: variable.optional(), plus: z.number().finite().optional() })
-  .refine(o => o.variable ? !o.device : o.device && o.key, "a device and its key, or a variable").optional();
+// Instead of a value written on the card: what another device is when the card runs, and so much more (plus)
+const other = z.object({ device: deviceRef, key, plus: z.number().finite().optional() }).optional();
 export type Other = NonNullable<z.infer<typeof other>>;
 // Several devices together: a group (device-groups.ts), and what of its devices is meant (of). Flows from before there were groups have
 // them written on the card: parts, one value of each, or the lights of an area (0: the whole home)
@@ -90,10 +85,9 @@ const parts = z.array(part).min(1).max(200).optional();
 const group = { ...ofGroup, name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), op: z.enum(COMPARE), value: text.optional() };
 const oneGroup = (p: { group?: number; of?: string; parts?: unknown; lights?: number }) => [p.group && p.of, p.parts, p.lights !== undefined].filter(Boolean).length === 1;
 const ONE_GROUP = "group, and of: what of its devices";
-// What stands for {name} in a text: a device's value or a variable, as it is when the card runs
+// What stands for {name} in a text: a device's value, as it is when the card runs
 const to = z.array(z.string().regex(/^(user|phone):\d{1,10}$/)).max(100).optional();   // who gets a notification (push.ts flowPhones); none: everyone
-const values = z.array(z.object({ name: z.string().min(1).max(200), device: deviceRef.optional(), key: key.optional(), variable: variable.optional() })
-  .refine(v => v.variable ? !v.device : v.device && v.key, "a device and its key, or a variable")).max(20).optional();
+const values = z.array(z.object({ name: z.string().min(1).max(200), device: deviceRef, key })).max(20).optional();
 
 export const PARAMS = {
   device_changes: z.object({ device: deviceRef, key, op: z.enum(CHANGE), value: text.optional(), by: z.number().positive().optional(), stays }),   // by: "changes" of a number, by at least so much. stays: not with "changes"
@@ -102,7 +96,6 @@ export const PARAMS = {
   interval: z.object({ minutes: z.number().int().min(1).max(1440) }),
   sun: z.object({ event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720) }),
   person_moves: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), event: z.enum(["arrives", "leaves"]) }),   // person 0: anyone
-  variable_changes: z.object({ name: variable, op: z.enum(CHANGE), value: text.optional() }),
   manual: z.object({}),
   flow_fails: z.object({ flow: z.number().int().nonnegative() }),   // 0: any other flow
   starts: z.object({}),
@@ -111,13 +104,12 @@ export const PARAMS = {
   device_is: z.object({ device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other }),
   group_is: z.object({ ...group, other }).refine(oneGroup, ONE_GROUP),
   // The first case that is so; each has its output, named by its id
-  choose: z.object({ device: deviceRef.optional(), key: key.optional(), name: variable.optional(), cases: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,8}$/).refine(x => x !== "else"), op: z.enum(COMPARE), value: text.min(1) })).min(1).max(MAX_CASES) })
-    .refine(p => p.name ? !p.device : p.device && p.key, "a device and its key, or a variable's name").refine(p => new Set(p.cases.map(c => c.id)).size === p.cases.length, "each case needs its own id"),
+  choose: z.object({ device: deviceRef, key, cases: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,8}$/).refine(x => x !== "else"), op: z.enum(COMPARE), value: text.min(1) })).min(1).max(MAX_CASES) })
+    .refine(p => new Set(p.cases.map(c => c.id)).size === p.cases.length, "each case needs its own id"),
   time_between: z.object({ from: minutes, to: minutes }),
   days: z.object({ days }),
   sun_is: z.object({ is: z.enum(["up", "down"]) }),
   person_is: z.object({ person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]) }),   // person 0: in = anyone, out = nobody
-  variable_is: z.object({ name: variable, op: z.enum(COMPARE), value: text.optional(), other }),
   limit: z.object({ times: z.number().int().min(1).max(100), seconds: z.union([z.literal(0), lasts(WEEK)]) }),   // seconds 0: a calendar day
   device_set: z.object({ device: deviceRef, key, value: z.union([z.boolean(), z.literal("toggle"), z.string().min(1).max(MAX_VALUE), z.number().finite()]).optional(), other }),
   // Without a group: devices, whole ones; parts, single switches of a device that has several, and what "set" gives a value. toggle: off when one of them is on. level: brightness, with on
@@ -130,15 +122,12 @@ export const PARAMS = {
   wait_until: z.discriminatedUnion("what", [
     z.object({ what: z.literal("device"), device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other, stays, ...until }),
     z.object({ what: z.literal("group"), ...group, other, stays, ...until }).refine(oneGroup, ONE_GROUP),
-    z.object({ what: z.literal("variable"), name: variable, op: z.enum(COMPARE), value: text.optional(), other, stays, ...until }),
     z.object({ what: z.literal("time"), at: minutes, ...until }),
     z.object({ what: z.literal("sun"), event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720), ...until }),
     z.object({ what: z.literal("person"), person: z.number().int().nonnegative(), zone: z.number().int().positive(), is: z.enum(["in", "out"]), stays, ...until }),
   ]),
   repeat: z.object({ times: z.number().int().min(2).max(100) }),
   join: z.object({}),
-  variable_set: z.object({ name: variable, how: z.enum(["set", "add", "toggle"]), value: z.string().max(255).optional(), other, values })   // toggle: on or off. values: the value is a text that names them
-    .refine(p => p.how === "toggle" || p.other || (p.how === "add" ? numberOf(p.value) !== null : !!p.value?.trim()), "value: what to set, or the number to add"),
   flow_run: z.object({ flow: z.number().int().positive(), wait: z.boolean().optional() }),   // wait: goes on when that flow is done
   flow_stop: z.object({ flow: z.number().int().nonnegative() }),      // 0: this flow, but not the run that says so
   flow_enable: z.object({ flow: z.number().int().nonnegative(), enabled: z.boolean() }),   // 0: this flow
@@ -205,6 +194,17 @@ export const graphSchema = z.object({
   }
 });
 
+// A saved flow as it can still run: a card this version doesn't have (any more), or whose settings it can't read, is left out with
+// its wires, never the whole flow. The way through it ends there: nothing after it runs unchecked
+export function readable(graph: unknown): { graph: FlowGraph; lost: number } {
+  const whole = graphSchema.safeParse(graph);
+  if (whole.success) return { graph: whole.data as FlowGraph, lost: 0 };
+  const g = (graph ?? {}) as { cards?: unknown; wires?: unknown }, all = Array.isArray(g.cards) ? g.cards : [], cards = all.filter(c => cardSchema.safeParse(c).success) as FlowCard[];
+  const by = new Map(cards.map(c => [c.id, c])), wires = (Array.isArray(g.wires) ? g.wires as Wire[] : []).filter(w => by.has(w?.from) && by.has(w.to) && hasOutput(by.get(w.from)!, w.branch));
+  const kept = graphSchema.safeParse({ cards, wires });
+  return kept.success ? { graph: kept.data as FlowGraph, lost: all.length - cards.length } : { graph: { cards: [], wires: [] }, lost: all.length };
+}
+
 export const flowInput = z.object({
   name: z.string().trim().min(1).max(100),
   enabled: z.boolean(),
@@ -213,6 +213,7 @@ export const flowInput = z.object({
 
 export interface FlowSummary {
   id: number; number: number; name: string; enabled: boolean; graph: FlowGraph;
+  lost?: number;   // cards it had that are no longer there (readable)
   lastRunAt: string | null;   // ISO instant
   lastResult: string | null;  // ok, failed, stopped
 }
@@ -235,7 +236,6 @@ export interface Catalog {
   services: { id: number; name: string; url: string; requests: { id: string; name: string }[] }[];   // REST integrations
   sms: { id: string; name: string }[] | null;   // who a text message can go to; null: no SMS.to
   ais: { id: number; name: string }[];       // the connected AIs, the first account first
-  variables: { name: string; value: string; words: string[] }[];   // words: what the flows set them to and look for. value "": never set
   home: boolean;
   unread: number[];   // integrations that don't answer now: their devices may be missing here
 }
@@ -259,34 +259,9 @@ export function spanText(seconds: number): string {
   return parts.join(" ") || "0 s";
 }
 
-// ── Variables: values the flows keep ──────────────────────────────────────────
-
-// Known by their names in the cards, whatever the capitals: nothing else lists them. A variable no flow names is forgotten
-export const variableKey = (name: string) => name.trim().toLowerCase();
-export const variableNow = (name: string, stored: string | undefined): DeviceValue => ({ key: name, label: name, kind: "text", value: stored ?? "", ...(stored === undefined ? { unset: true as const } : {}) });
-
-// Every variable some cards name, with the words they are set to and compared with
-export function variablesIn(cards: Pick<FlowCard, "type" | "params">[]): { name: string; words: string[] }[] {
-  const found = new Map<string, { name: string; words: Set<string> }>();
-  const add = (name: unknown, ...words: unknown[]) => {
-    if (typeof name !== "string" || !name.trim()) return;
-    const id = variableKey(name), v = found.get(id) ?? { name: name.trim(), words: new Set<string>() };
-    found.set(id, v);
-    for (const w of words) if (typeof w === "string" && w.trim()) v.words.add(w.trim());
-  };
-  for (const { type, params: p } of cards) {
-    const exact = p.op === "is" || p.op === "is_not" || p.op === "becomes" || p.how === "set";
-    if (type === "choose") add(p.name, ...(Array.isArray(p.cases) ? p.cases as { op: string; value: string }[] : []).filter(c => c.op === "is" || c.op === "is_not").map(c => c.value));
-    else if (type === "variable_changes" || type === "variable_is" || type === "variable_set" || (type === "wait_until" && p.what === "variable")) add(p.name, exact && !p.values ? p.value : undefined, ...(p.how === "toggle" ? ["on", "off"] : []));
-    if (p.other) add((p.other as Other).variable);
-    if (Array.isArray(p.values)) for (const v of p.values as { variable?: string }[]) add(v.variable);
-  }
-  return [...found.values()].map(v => ({ name: v.name, words: [...v.words] }));
-}
-
 // ── Values in a text: "It is {Kitchen: Temperature}" ──────────────────────────
 
-export interface TextValue { name: string; device?: string; key?: string; variable?: string }
+export interface TextValue { name: string; device: string; key: string }
 export const TEXT_FACTS = ["What started it", "Which ones", "How many", "The answer", "Time", "Date"] as const;   // always there. Which ones: those the last look at a group found. The answer: of the last web request
 export const fillText = (text: string, known: ReadonlyMap<string, string>, as = (x: string) => x) => text.replace(/\{([^{}]{1,200})\}/g, (all, name: string) => { const v = known.get(name); return v === undefined ? all : as(v); });
 export const textUses = (text: string, name: string) => text.includes(`{${name}}`);
@@ -300,7 +275,6 @@ export interface DeviceValue {
   options?: { value: string; label: string }[];
   speakers?: SpeakerSet;   // options that can be chosen together
   unit?: string; min?: number; max?: number; step?: number; scale?: number;
-  unset?: true;   // a variable never set: off, and 0
   power?: true;   // turns the device, or a part of it, on and off: not a setting of it
   part?: "relay" | "light"; named?: true;   // power of a relay or lamp in a device that is something else (partsOf)
   own?: true;    // …which the device was turned on and off by as a whole
@@ -373,11 +347,11 @@ const MEANS: Record<string, string> = { detected: "on", clear: "off", open: "on"
 // Does a value match "is / is not / above / below" a wanted one (wanted as typed in the card)?
 export function compare(v: DeviceValue, op: (typeof COMPARE)[number], wanted: string): boolean {
   if (op === "above" || op === "below") {
-    const n = v.unset ? 0 : numberOf(v.value), w = numberOf(wanted);
+    const n = numberOf(v.value), w = numberOf(wanted);
     if (n === null || w === null) return false;
     return op === "above" ? n > w : n < w;
   }
-  const now = v.unset ? "off" : v.kind === "switch" ? (v.value ? "on" : "off") : v.kind === "online" ? (v.value ? "online" : "offline") : String(v.value ?? "");
+  const now = v.kind === "switch" ? (v.value ? "on" : "off") : v.kind === "online" ? (v.value ? "online" : "offline") : String(v.value ?? "");
   const same = now.toLowerCase() === wanted.toLowerCase() || MEANS[now.toLowerCase()] === wanted.toLowerCase() || (v.kind === "option" && valueText(v, v.value).toLowerCase() === wanted.toLowerCase());
   return op === "is" ? same : !same;
 }

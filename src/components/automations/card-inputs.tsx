@@ -143,22 +143,21 @@ export function ValueInput({ v, op, value, said, onChange }: { v: DeviceValue; o
   return <WordInput words={wordsOf(v, said)} value={String(value ?? "")} now={String(v.value ?? "")} onChange={onChange} />;
 }
 
-// Where a value comes from: written on the card (children), or what another device or a variable is when the card runs
+// Where a value comes from: written on the card (children), or what another device is when the card runs
 export function ValueFrom({ catalog, other, number, onChange, children }: { catalog: Catalog | null; other: Other | undefined; number: boolean; onChange: (o: Other | undefined) => void; children: React.ReactNode }) {
-  const [from, setFrom] = useState(!other ? "value" : other.variable !== undefined ? "variable" : "device");
+  const [from, setFrom] = useState(!other ? "value" : "device");
   const device = catalog?.devices.find(d => d.ref === other?.device);
   return (
     <>
       {from === "value" && children}
-      {from === "value" ? <button type="button" onClick={() => { setFrom("device"); onChange({ device: "" }); }} className="-mt-2 self-start text-xs text-brand underline-offset-4 hover:underline max-md:py-1.5">Use the value of a device or a variable</button> : <Field label="Value from"><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }, { value: "variable", label: "A variable" }]} onChange={x => { setFrom(x); onChange(x === "value" ? undefined : x === "variable" ? { variable: "" } : { device: "" }); }} /></Field>}
-      {from === "variable" && <Field label="Variable"><VariablePick catalog={catalog} value={other?.variable} onChange={variable => onChange({ variable, plus: other?.plus })} /></Field>}
+      {from === "value" ? <button type="button" onClick={() => { setFrom("device"); onChange({ device: "", key: "" }); }} className="-mt-2 self-start text-xs text-brand underline-offset-4 hover:underline max-md:py-1.5">Use the value of another device</button> : <Field label="Value from"><Segmented value={from} options={[{ value: "value", label: "This card" }, { value: "device", label: "A device" }]} onChange={x => { setFrom(x); onChange(x === "value" ? undefined : { device: "", key: "" }); }} /></Field>}
       {from === "device" && (
         <Field label="Device">
           <DevicePick devices={catalog?.devices ?? []} value={other?.device || undefined} onChange={ref => { const values = catalog?.devices.find(d => d.ref === ref)?.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")) ?? []; onChange({ device: ref, key: (values.find(v => v.main) ?? values[0])?.key, plus: other?.plus }); }} filter={number ? d => d.values.some(v => v.kind === "number") : undefined} />
-          {device && <PickMenu label="What" value={other?.key} placeholder="Choose what" onChange={(key: string) => onChange({ ...other, key })} items={device.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")).map(v => ({ value: v.key, label: v.label, note: v.value !== null ? `now ${valueText(v, v.value)}` : undefined }))} />}
+          {device && <PickMenu label="What" value={other?.key} placeholder="Choose what" onChange={(key: string) => onChange({ device: device.ref, key, plus: other?.plus })} items={device.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")).map(v => ({ value: v.key, label: v.label, note: v.value !== null ? `now ${valueText(v, v.value)}` : undefined }))} />}
         </Field>
       )}
-      {from !== "value" && number && <Field label="Plus" hint="Less than 0 takes away. Empty: exactly that."><NumberInput label="Plus" optional value={other?.plus} onChange={plus => onChange({ ...other, plus })} /></Field>}
+      {from !== "value" && number && <Field label="Plus" hint="Less than 0 takes away. Empty: exactly that."><NumberInput label="Plus" optional value={other?.plus} onChange={plus => other && onChange({ ...other, plus })} /></Field>}
     </>
   );
 }
@@ -194,22 +193,6 @@ export function OptionalWait({ seconds, onChange, off, on, label, first, max }: 
   );
 }
 
-// A variable by its name, or a new one
-export function VariablePick({ catalog, value, onChange }: { catalog: Catalog | null; value: unknown; onChange: (name: string) => void }) {
-  const known = catalog?.variables ?? [], name = String(value ?? "");
-  const [typing, setTyping] = useState(false);
-  const clean = (x: string) => x.replace(/[{}]/g, "").slice(0, 50);
-  if (typing || !known.length) return <Input aria-label="Variable" autoFocus={typing} value={name} maxLength={50} placeholder="Guest mode" onChange={e => onChange(clean(e.target.value))} onBlur={() => setTyping(false)} />;
-  const items = known.map(v => ({ value: v.name, label: v.name, note: v.value ? `now ${v.value}` : undefined }));
-  return <PickMenu label="Variable" value={name || undefined} placeholder="Choose" onChange={onChange} items={!name || known.some(v => v.name === name) ? items : [...items, { value: name, label: name, note: undefined }]}
-    other={{ label: "New variable…", onChoose: typed => { onChange(clean(typed)); if (!typed) setTyping(true); } }} />;
-}
-// A variable as the inputs know a device's value: the words the flows use for it, on and off first
-export const variableValue = (catalog: Catalog | null, name: unknown): DeviceValue => {
-  const v = catalog?.variables.find(x => x.name === name), words = [...new Set(["on", "off", ...(v?.words ?? [])])];
-  return { key: String(name ?? ""), label: String(name ?? ""), kind: "text", value: v?.value ?? "", options: words.map(w => ({ value: w, label: w })) };
-};
-
 // A text that can name values: {Kitchen: Temperature} is what the kitchen's sensor says when the card runs
 export function TextWithValues({ label, hint, value, values, catalog, onChange, rows, maxLength, placeholder, texts }: {
   label: string; hint?: React.ReactNode; value: string; values: TextValue[]; catalog: Catalog | null; onChange: (text: string, values?: TextValue[]) => void; rows: number; maxLength: number; placeholder?: string;
@@ -220,7 +203,7 @@ export function TextWithValues({ label, hint, value, values, catalog, onChange, 
   const chosen = catalog?.devices.find(d => d.ref === device);
   function insert(name: string, of?: Omit<TextValue, "name">) {
     let own = name.replace(/[{}]/g, "").slice(0, 190);
-    const same = (v: TextValue) => v.device === of?.device && v.key === of?.key && v.variable === of?.variable;
+    const same = (v: TextValue) => v.device === of?.device && v.key === of?.key;
     if (of) { own = values.find(same)?.name ?? own; for (let n = 2; values.some(v => v.name === own && !same(v)); n++) own = `${name} ${n}`; }
     const at = box.current?.selectionStart ?? value.length, text = `${value.slice(0, at)}{${own}}${value.slice(box.current?.selectionEnd ?? at)}`;
     setDevice(null);
@@ -233,8 +216,8 @@ export function TextWithValues({ label, hint, value, values, catalog, onChange, 
     <Field label={label} hint={hint}>
       <Textarea ref={box} aria-label={label} rows={rows} value={value} maxLength={maxLength} placeholder={placeholder} onChange={e => onChange(e.target.value)} />
       {device === null ? (
-        <PickMenu label={`Insert in ${label}`} value={undefined} placeholder="Insert a value…" onChange={(x: string) => { const [what, name] = [x[0], x.slice(1)]; if (what === "v") insert(name, { variable: name }); else insert(name); }}
-          items={[...TEXT_FACTS.map(f => ({ value: `f${f}`, label: f, group: "This run" })), ...(catalog?.variables ?? []).map(v => ({ value: `v${v.name}`, label: v.name, group: "Variables" }))]}
+        <PickMenu label={`Insert in ${label}`} value={undefined} placeholder="Insert a value…" onChange={(x: string) => insert(x)}
+          items={TEXT_FACTS.map(f => ({ value: f as string, label: f, group: "This run" }))}
           other={{ label: "A device's value…", onChoose: () => setDevice("") }} />
       ) : (
         <div className="flex flex-col gap-2">

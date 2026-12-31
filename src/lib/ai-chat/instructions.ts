@@ -40,7 +40,7 @@ export const instructions = (): InstructionTopic[] => {
   return [
     { id: "chat", title: "Chat", where: "Automations → Chat", sections: chat, tools: [{ tools: tools(chatTold.tools) }] },
     { id: "flow", title: "Flows", where: "The AI beside a flow", tools: [{ tools: tools(flowTold.tools) }],
-      sections: cut(flowTold.rules, `${EVERYWHERE}, the flow as it is now, and the names of your devices, scenes, areas, groups, flows, zones, people, phones, services and variables.`) },
+      sections: cut(flowTold.rules, `${EVERYWHERE}, the flow as it is now, and the names of your devices, scenes, areas, groups, flows, zones, people, phones and services.`) },
     { id: "scene", title: "Scenes", where: "The AI beside a scene", tools: [{ tools: tools(sceneTold.tools) }],
       sections: cut(sceneTold.rules, `${EVERYWHERE}, the scene as it is now, and the names of the devices a scene can set.`) },
     { id: "dashboard", title: "Dashboards", where: "The AI beside a dashboard", tools: [{ tools: tools(dashboardTold.tools) }],

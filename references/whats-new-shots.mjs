@@ -539,7 +539,7 @@ const scenes = [
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [say("1:w", "Bedroom window", "sensor", { key: "window", label: "Window", kind: "text", value: "Closed", options: ["Open", "Closed"].map(w => ({ value: w, label: w })) }),
           say("1:t", "Bedroom", "sensor", { key: "t", label: "Temperature", kind: "number", value: 18.5, unit: "°C" }), say("1:h", "Bedroom heating", "switch", { key: "power", label: "Power", kind: "switch", value: false })],
-        scenes: some, areas: some, flows: [{ id: this.id, name: "Window reminder" }], zones: some, people: some, brokers: some, variables: [], ais: some, unread: [], home: true,
+        scenes: some, areas: some, flows: [{ id: this.id, name: "Window reminder" }], zones: some, people: some, brokers: some, ais: some, unread: [], home: true,
       } }));
       await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
       if (image === "add-card") await p.setViewportSize({ width: 1360, height: 850 });   // every card is seen
@@ -563,7 +563,7 @@ const scenes = [
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:v", name: "Kitchen Vacuum", integration: "Roborock", kind: "vacuum", online: true, values: [{ key: "state", label: "State", kind: "text", value: "Charged", main: true, options: words.map(w => ({ value: w, label: w })) }] },
           ...Object.entries({ Shelly: ["Bedroom Lamp", "Garden Lights", "Hallway Light", "Kitchen Lights"], Tuya: ["Air Purifier", "Desk Lamp", "Fan"], Sonos: ["Bathroom Speaker", "Living Room Speaker"] }).flatMap(([integration, names]) => names.map((name, n) => ({ ref: `${integration}:${n}`, name, integration, kind: "light", online: true, values: [{ key: "power", label: "Power", kind: "switch", value: true, main: true }] })))],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Kitchen done" }], zones: [], people: [], brokers: [], variables: [], ais: [{ id: 1, name: "Anthropic" }], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Kitchen done" }], zones: [], people: [], brokers: [], ais: [{ id: 1, name: "Anthropic" }], unread: [], home: true,
       } }));
       await p.route("**/api/automations/flows/words*", r => r.fulfill({ json: {} }));
       await p.route("**/api/automations/flows/write", r => r.fulfill({ json: { text: "Your kitchen sparkles again! It took 32 minutes, and the bin still has room. Nothing for you to do." } }));
@@ -696,7 +696,7 @@ const scenes = [
       };
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], variables: [], ais: [], unread: [], home: true,
+        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], ais: [], unread: [], home: true,
       } }));
       const answer = [{ type: "result", result: { name: "Evening lights", graph } }, { type: "text", text: "At sunset the kitchen lights turn on and you get a notification. Check it and press Save." }];
       await p.route("**/api/automations/flows/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: answer.map(e => JSON.stringify(e) + "\n").join("") }));

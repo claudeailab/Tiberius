@@ -18,7 +18,7 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { readPage } from "@/lib/page-memory";
 import { pagePanel } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
-import { CARD_TYPES, outputsOf, variablesIn, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
+import { CARD_TYPES, outputsOf, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
 import { FLOW_HINT, CARD_ICONS, KIND_STYLE, defaultParams, describe, isComplete } from "@/components/automations/flow-ui";
 import type { AiChoice } from "@/lib/integrations/types";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
@@ -127,7 +127,7 @@ interface FlowPageProps { initial: FlowSummary; initialRuns: FlowRun[]; said: Sa
 // `version`: what is saved, as the page read it. Read again (Back, Forward, a pull down) with something newer saved, the
 // editor starts again from that, except over changes that aren't saved yet
 export function FlowEditor({ version, ...props }: FlowPageProps & { version: string }) {
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(!!props.initial.lost);
   const [read, setRead] = useState(version);
   const [shown, setShown] = useState({ version, props });
   if (version !== read) {
@@ -436,10 +436,8 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     router.push("/flows");
   };
 
-  // The variables this flow's own cards name can be chosen before it is saved
-  const offered = useMemo(() => catalog && { ...catalog, variables: [...catalog.variables, ...variablesIn(nodes.filter(n => n.id !== editing).map(n => n.data)).filter(v => !catalog.variables.some(x => x.name.toLowerCase() === v.name.toLowerCase())).map(v => ({ ...v, value: "" }))] }, [catalog, nodes, editing]);
   const settings = selected && (
-    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={offered} flowId={initial.id} flowName={name} onGroup={g => setCatalog(c => c && { ...c, groups: [...c.groups.filter(x => x.id !== g.id), g] })}
+    <CardSettings key={selected.id} type={selected.data.type} params={selected.data.params} catalog={catalog} flowId={initial.id} flowName={name} onGroup={g => setCatalog(c => c && { ...c, groups: [...c.groups.filter(x => x.id !== g.id), g] })}
       onChange={p => updateParams(selected.id, p)} onDuplicate={() => duplicate([selected.id])} onDelete={() => remove([selected.id])} />
   );
   // AI and Runs are icons where the page (narrower beside the chat) hasn't the width for their names

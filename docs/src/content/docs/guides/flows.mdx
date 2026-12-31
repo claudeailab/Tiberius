@@ -87,11 +87,11 @@ The AI does the same: "at 11, tell me which lights are still on" is three cards.
 
 ## Compare with another device
 
-Below the value, press **Use the value of a device or a variable**, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another. **Plus** adds to that value, or takes away from it.
+Below the value, press **Use the value of another device**, for example to check whether it is 2 degrees warmer inside than outside, or to give one lamp the brightness of another. **Plus** adds to that value, or takes away from it.
 
 ## Wait until something is so
 
-**Wait until** holds the flow until a device, a group or a variable is as you say, until a time, until sunrise or sunset, or until someone is there or nobody is. If it is so already, the flow goes on at once.
+**Wait until** holds the flow until a device or a group is as you say, until a time, until sunrise or sunset, or until someone is there or nobody is. If it is so already, the flow goes on at once.
 
 <Shot name="wait-until" alt="A flow that reminds you every ten minutes until the window is closed" />
 
@@ -113,32 +113,16 @@ In **A device changes**:
 
 | Card | What it does |
 | --- | --- |
-| **Choose by value** | Has an output for each value of a device or variable, and **Otherwise** |
+| **Choose by value** | Has an output for each value of a device, and **Otherwise** |
 | **Repeat** | Does what follows **Each time** several times, then goes on at **Afterwards** |
 | **Wait for all** | Makes several ways one again, once all of them are done |
 | **Not too often** | Says Yes only so many times an hour, a day or another time |
 | **Stop a flow** | Ends what a flow is doing or waiting for. The flow stays on |
 | **A flow fails** | Starts when an action of another flow didn't work |
 
-## Variables
-
-A variable is a switch, a number or a word of your own that isn't a device. You only need one when a flow has to know something no device can tell it. For example, *Guest mode*:
-
-1. On the **Variables** tab, add *Guest mode*, off.
-2. In the flow that turns everything off at 23:00, add **A variable is**: *Guest mode* is off.
-3. With guests, turn *Guest mode* on. That flow leaves the lights alone until you turn it off again.
-
-Flows can also change them: count with *Visitors today*, or set *Guest mode* from a button. **Set a variable** makes one: give it a name, then set it, add to it, switch it on and off, or keep a **Text** with values in it. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0.
-
-The **Variables** tab of **Flows** shows every variable, what it is now and the flows that use it. Turn one on or off with its switch, or press it to give it another value: flows that start when it changes start then too. **Add Variable** makes one before any flow uses it.
-
-<Shot name="flow-variables" alt="The variables of the flows on the Variables tab" />
-
-A variable made there stays until you delete it, which is possible when no flow uses it. One made in a card is forgotten when no card names it any more.
-
 ## Values in a text
 
-In **Send a notification**, **Send a text message**, **Send a web request**, **Send an MQTT message** and the **Text** of **Set a variable**, choose **Insert a value…** to put a device's value, a variable, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
+In **Send a notification**, **Send a text message**, **Send a web request** and **Send an MQTT message**, choose **Insert a value…** to put a device's value, the time or what started the flow into the text. It is read when the card runs: `It is {Kitchen: Temperature} in the kitchen` becomes `It is 21.5 °C in the kitchen`.
 
 ## Other systems
 
@@ -152,7 +136,6 @@ In **Send a notification**, **Send a text message**, **Send a web request**, **S
 | --- | --- |
 | inject | **At a time**, **Every few minutes**, **Tiberius starts**, **This flow is started** |
 | switch | **Choose by value**, or an And card |
-| change, context | **Set a variable** |
 | delay, trigger | **Wait**, **Not too often** |
 | wait until (Home Assistant nodes) | **Wait until** |
 | filter | **By at least** in **A device changes** |

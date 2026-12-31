@@ -91,6 +91,7 @@ function FlowsList({ flows: initial, counts }: { flows: FlowSaid[]; counts: TabC
                     : <Button size="sm" variant="outline" className="shrink-0" onClick={() => run(f)} loading={running === f.id}><Play className="mr-1.5 h-4 w-4" />Run</Button>}
                   <Switch className="relative z-10" disabled={!edit} checked={f.enabled} onCheckedChange={v => toggle(f, v)} aria-label={`${f.name}: on`} />
                 </div>
+                {!!f.lost && <p className="text-xs text-destructive">{f.lost === 1 ? "A card it had is" : `${f.lost} cards it had are`} no longer in Tiberius: open it and check what it does</p>}
                 {(["when", "then"] as const).map(kind => f[kind].length > 0 && (
                   <p key={kind} className="flex min-w-0 items-baseline gap-2 text-sm">
                     <span className={cn("w-12 shrink-0 rounded px-1.5 py-0.5 text-center text-[0.6875rem] font-semibold", KIND_STYLE[kind].badge)}>{KIND_STYLE[kind].title}</span>

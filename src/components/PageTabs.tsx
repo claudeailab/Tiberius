@@ -8,11 +8,11 @@ import { fetchWhole } from "@/lib/nav";
 
 const MEMORY = { key: "memory", label: "Memory" } as const;
 const TABS = {
-  flow: [{ key: "list", label: "Flows", href: "/flows" }, { key: "groups", label: "Groups", href: "/flows/groups" }, { key: "variables", label: "Variables", href: "/flows/variables" }, { ...MEMORY, href: "/flows/memory" }],
+  flow: [{ key: "list", label: "Flows", href: "/flows" }, { key: "groups", label: "Groups", href: "/flows/groups" }, { ...MEMORY, href: "/flows/memory" }],
   scene: [{ key: "list", label: "Scenes", href: "/scenes" }, { ...MEMORY, href: "/scenes/memory" }],
   dashboard: [{ key: "list", label: "Dashboards", href: "/dashboards" }, { ...MEMORY, href: "/dashboards/memory" }],
 } as const;
-export type TabKey = "list" | "groups" | "variables" | "memory";
+export type TabKey = "list" | "groups" | "memory";
 // memory null: no AI is connected and nothing is remembered, so it has no tab
 export type TabCounts = Partial<Record<TabKey, number | null>>;
 

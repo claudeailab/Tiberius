@@ -1719,7 +1719,6 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Read from Node-RED's own help texts (5.0) and the Home Assistant nodes' documentation. Taken over: wait until, switch, trigger's extend and reset, rate limit, filter, join, link call, catch, inject at the start, http in and request, template, context. Left out: function, exec, split, sort, batch, range.
 - Tested with real flows on a built Tiberius and a pretend MQTT home, not only in unit tests: every card, several runs at once, and a restart.
 - A time in a test must be in the server's timezone (`TZ`), not UTC.
-- A made-up catalog in the picture scripts needs `variables: []`.
 
 ## "Shouldn't we say create your first dashboard?" and Connect (v0.1.285)
 
@@ -1977,3 +1976,14 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - A rule written for the one device that was reported (`kind === "display"`) had to be done again. Ask first what the device is an example of, and let the integration say it (`part`).
 - New tabs were put beside a button that belonged on them. When a page gets a menu, everything on the page that is a place, not an action, goes into it, and the other pages with the same button get the same.
+
+### Variables removed from flows (v0.1.322)
+
+- The user didn't see what they were for and doesn't want them: the page, the three cards, "a variable" in other cards and in texts, and what the AI knew of them are gone. Don't bring them back or suggest them unless asked.
+- One card a version doesn't know made the whole flow read as empty, and the next save would have lost it. `readable()` (flow-types.ts) keeps the rest, the list says that a card is gone.
+
+
+### Variables removed from flows (v0.1.322)
+
+- The user didn't see what they were for and doesn't want them: the page, the three cards, "a variable" in other cards and in texts, and what the AI knew of them are gone. Don't bring them back or suggest them unless asked.
+- One card a version doesn't know made the whole flow read as empty, and the next save would have lost it. `readable()` (flow-types.ts) keeps the rest, the list says that a card is gone.

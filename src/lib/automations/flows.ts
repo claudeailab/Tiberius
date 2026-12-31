@@ -3,23 +3,22 @@ import { deleteTalk } from "@/lib/ai-chat/talks";
 import { db } from "@/lib/db";
 import { flow_runs, flows } from "@/lib/db/schema";
 import { numberOf, withNumbers } from "@/lib/numbers";
-import { graphSchema, type FlowGraph, type FlowRun, type FlowSummary } from "./flow-types";
+import { readable, type FlowGraph, type FlowRun, type FlowSummary } from "./flow-types";
 
 const KEEP_RUNS = 50;
 
-function parseGraph(json: string): FlowGraph {
-  try {
-    const parsed = graphSchema.safeParse(JSON.parse(json));
-    if (parsed.success) return parsed.data as FlowGraph;
-  } catch { /* an empty flow */ }
-  return { cards: [], wires: [] };
+function parseGraph(json: string) {
+  try { return readable(JSON.parse(json)); } catch { return readable(null); /* an empty flow */ }
 }
 
 type Row = typeof flows.$inferSelect;
-const toFlow = (r: Row & { number: number }, lastResult: string | null = null): FlowSummary => ({
-  id: r.id, number: r.number, name: r.name, enabled: r.enabled, graph: parseGraph(r.graph),
-  lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null, lastResult,
-});
+const toFlow = (r: Row & { number: number }, lastResult: string | null = null): FlowSummary => {
+  const { graph, lost } = parseGraph(r.graph);
+  return {
+    id: r.id, number: r.number, name: r.name, enabled: r.enabled, graph, ...(lost ? { lost } : {}),
+    lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null, lastResult,
+  };
+};
 
 // Every flow, by name, with how its last run ended
 export async function listFlows(): Promise<FlowSummary[]> {
