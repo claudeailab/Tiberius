@@ -2001,3 +2001,5 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Groups, Variables, Memory and AI Instructions were on four different pages. They are tabs of one page under Scenes now, with "who answers where" beside them, which was only in each chat's menu. Memory was three lists of the same table: it is one, and each entry says where it counts.
 - Variables came back by reversing the commit that removed them (`git diff <commit> <commit>^ -- src tests | git apply --3way`). Keep what that commit added for other reasons (`readable()`, `lost`), and join by hand what changed since.
 - A title with one name for a phone and one for a computer: read `innerText`, never `textContent`, which has both.
+- The page's tabs are named and addressed alike since v0.1.328: AI Usage is `/configure/ai-usage`, AI Instructions `/configure/ai-instructions`. When a page's folder moves, `configure/page.tsx` imports it too.
+- A scan leaves its sample rows in the database: take pictures on a new one.

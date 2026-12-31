@@ -779,7 +779,7 @@ const scenes = [
   { image: "ai-instructions", path: "/api/health", admin: true,
     async run(p) {
       await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/configure/instructions`, { waitUntil: "networkidle" });
+      await p.goto(`${base}/configure/ai-instructions`, { waitUntil: "networkidle" });
     } },
   // Small cards beside large ones, with one card's size and alignment open
   { image: "dashboard-grid", path: "/api/health", admin: true,

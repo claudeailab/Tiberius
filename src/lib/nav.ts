@@ -23,8 +23,8 @@ const AUTOMATION: (NavItem & { needs: Need[] })[] = [
   { href: "/configure/groups", label: "Groups", icon: Boxes, needs: ["flows:edit"], page: "groups" },
   { href: "/configure/variables", label: "Variables", icon: Variable, needs: ["flows:edit"], page: "variables" },
   { href: "/configure/memory", label: "Memory", icon: Brain, needs: ["flows:edit", "scenes:edit", "dashboards:edit"], page: "memory" },
-  { href: "/configure/ai", label: "AI", icon: Sparkles, needs: ["integrations:edit"], page: "aiUses" },
-  { href: "/configure/instructions", label: "AI Instructions", icon: ScrollText, needs: INSTRUCTIONS_NEED },
+  { href: "/configure/ai-usage", label: "AI Usage", icon: Sparkles, needs: ["integrations:edit"], page: "aiUses" },
+  { href: "/configure/ai-instructions", label: "AI Instructions", icon: ScrollText, needs: INSTRUCTIONS_NEED },
 ];
 export const NEEDS_CONFIGURE: Need[] = [...new Set(AUTOMATION.flatMap(t => t.needs))];
 export const automationTabs = (access: Access) => AUTOMATION.filter(shownTo(access));

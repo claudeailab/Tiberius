@@ -159,7 +159,7 @@
    },
    {
     "name": "ai-uses",
-    "title": "AI",
+    "title": "AI Usage",
     "text": "Which AI answers where",
     "needs": "ai"
    },

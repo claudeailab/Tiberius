@@ -2,13 +2,13 @@ import { requireAccess } from "@/lib/auth";
 import { automationTabs, NEEDS_CONFIGURE } from "@/lib/nav";
 import { pageTitle, pageWrapper } from "@/lib/ui-conventions";
 import { ListRow, ListSection, ListTile } from "@/components/ui/inset-list";
-import Ai from "./ai/page";
+import Ai from "./ai-usage/page";
 import Groups from "./groups/page";
-import Instructions from "./instructions/page";
+import Instructions from "./ai-instructions/page";
 import Memory from "./memory/page";
 import Variables from "./variables/page";
 
-const PAGES: Record<string, () => Promise<React.ReactNode>> = { "/configure/groups": Groups, "/configure/variables": Variables, "/configure/memory": Memory, "/configure/ai": Ai, "/configure/instructions": Instructions };
+const PAGES: Record<string, () => Promise<React.ReactNode>> = { "/configure/groups": Groups, "/configure/variables": Variables, "/configure/memory": Memory, "/configure/ai-usage": Ai, "/configure/ai-instructions": Instructions };
 
 // Automations → Configure: a phone gets the list of its pages, from md the first tab is open
 export default async function Page() {

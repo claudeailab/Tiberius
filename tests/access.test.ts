@@ -21,7 +21,7 @@ test("the menu shows what someone has access to, and a heading only with somethi
 
 test("Automations → Configure shows each the tabs they have access to, and every tab asks for it", () => {
   const names = (access: Access) => automationTabs(access).map(t => t.label);
-  assert.deepEqual(names(EVERYTHING), ["Groups", "Variables", "Memory", "AI", "AI Instructions"]);
+  assert.deepEqual(names(EVERYTHING), ["Groups", "Variables", "Memory", "AI Usage", "AI Instructions"]);
   assert.deepEqual([names(type("guest")), names({ chat: "edit" }), names({ dashboards: "edit" }), names({ flows: "edit" })], [[], ["AI Instructions"], ["Memory"], ["Groups", "Variables", "Memory", "AI Instructions"]]);
   const shows = readFileSync("src/lib/pages.ts", "utf8");
   for (const { href, page, needs } of automationTabs(EVERYTHING)) {

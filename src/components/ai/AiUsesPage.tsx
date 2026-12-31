@@ -13,7 +13,7 @@ import { useServerState } from "@/lib/use-server-state";
 
 const send = (url: string, method: string, body: object) => fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
 
-// Configure → AI: who answers in each chat and by voice, for everyone, and the connected accounts with their models
+// Configure → AI Usage: who answers in each chat and by voice, for everyone, and the connected accounts with their models
 function AiUsesPage({ uses: initial }: PageData<"aiUses">) {
   const router = useRouter(), [uses, setUses] = useServerState(initial), { ais, places, voice } = uses;
   async function change(next: typeof uses, asked: () => ReturnType<typeof send>) {
@@ -26,7 +26,7 @@ function AiUsesPage({ uses: initial }: PageData<"aiUses">) {
   const accounts = ais.map(a => ({ value: String(a.id), label: `${aiName(a, ais)} · ${a.model}` }));
   return (
     <>
-      <ConfigureTop open="AI" />
+      <ConfigureTop open="AI Usage" />
       {ais.length ? (
         <div className="grid items-start gap-x-4 lg:grid-cols-2">
           <ListSection header="Who answers" footer="For everyone. AI cards in a flow have their own choice.">
@@ -44,4 +44,4 @@ function AiUsesPage({ uses: initial }: PageData<"aiUses">) {
   );
 }
 
-export const AiUsesScreen = paged("aiUses", AiUsesPage, "AI");
+export const AiUsesScreen = paged("aiUses", AiUsesPage, "AI Usage");
