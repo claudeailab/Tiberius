@@ -1972,3 +1972,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - A page behind a small button in the header wasn't found: the user asked for a Groups page that existed. What belongs to a list goes on tabs above it, with counts.
 - A wall display with a relay was one device in a group, so a lamp's switch was shown as "a display". A device that is two things is two rows wherever devices are chosen.
 - One tab of Settings at another width than the others looks like another page: all tabs of a page share `pageInner`.
+
+### Relays in any device, Memory on a tab (v0.1.321)
+
+- A rule written for the one device that was reported (`kind === "display"`) had to be done again. Ask first what the device is an example of, and let the integration say it (`part`).
+- New tabs were put beside a button that belonged on them. When a page gets a menu, everything on the page that is a place, not an action, goes into it, and the other pages with the same button get the same.

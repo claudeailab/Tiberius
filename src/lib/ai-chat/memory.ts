@@ -32,7 +32,7 @@ export async function listMemory(place: MemoryPlace): Promise<MemoryEntry[]> {
   return rows.map(r => ({ id: r.id, everywhere: r.place === "all", text: r.text, from: r.fromKind ? { kind: r.fromKind as MemoryPlace, name: names.get(`${r.fromKind}:${r.fromId}`) ?? null } : null }));
 }
 
-// How many the button of a list shows; null: no AI is connected and nothing is remembered, so there is no button
+// How many its tab shows; null: no AI is connected and nothing is remembered, so there is no tab
 export async function memoryCount(place: MemoryPlace): Promise<number | null> {
   const n = await db.$count(ai_memory, holds(place));
   return n || (await connectedAis()).length ? n : null;

@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import { memoryCount } from "./ai-chat/memory";
+import { listMemory, memoryCount } from "./ai-chat/memory";
 import { requireAccess, requireUser, type User } from "./auth";
 import { flowCounts, groupsShown, variablesShown } from "@/lib/automations/flow-parts";
 import { flowsSaid } from "@/lib/automations/flows-said";
@@ -56,6 +56,8 @@ async function together<T extends Record<string, unknown>>(parts: { [K in keyof 
   return Object.fromEntries(keys.map((k, i) => [k, values[i]])) as T;
 }
 
+const countOf = async (all: Promise<unknown[]>) => ({ list: (await all).length });
+
 const PAGES = {
   home: { needs: [], load: home },
   notifications: { needs: [...NOTICES_NEED], load: async user => ({ ...await listNotices(user.access), asks: may(user.access, "chat") && (await connectedAis("chat")).length > 0 }) },
@@ -64,9 +66,12 @@ const PAGES = {
   dashboards: { needs: ["dashboards"], load: dashboards },
   floorplans: { needs: ["floorplans"], load: async () => ({ plans: (await listFloorplans()).map(({ id, number, name, imageId, items }) => ({ id, number, name, imageId, placed: items.length })) }) },
   chat: { needs: ["chat"], load: (user: User) => together({ chats: listChats(user.id), ais: connectedAis("chat") }) },
-  flows: { needs: ["flows"], load: () => together({ flows: flowsSaid(), memory: memoryCount("flow"), counts: flowCounts() }) },
+  flows: { needs: ["flows"], load: () => together({ flows: flowsSaid(), counts: flowCounts() }) },
   groups: { needs: ["flows:edit"], load: () => together({ groups: groupsShown(), counts: flowCounts() }) },
   variables: { needs: ["flows:edit"], load: () => together({ variables: variablesShown(), counts: flowCounts() }) },
+  flowMemory: { needs: ["flows:edit"], load: () => together({ entries: listMemory("flow"), counts: flowCounts() }) },
+  sceneMemory: { needs: ["scenes:edit"], load: () => together({ entries: listMemory("scene"), counts: countOf(listScenes()) }) },
+  dashboardMemory: { needs: ["dashboards:edit"], load: () => together({ entries: listMemory("dashboard"), counts: countOf(listDashboards()) }) },
   scenes: { needs: ["scenes"], load: () => together({ scenes: listScenes(), memory: memoryCount("scene") }) },
   areas: { needs: ["areas"], load: () => together({ areas: listAreas(), devices: devicesAsKnown() }) },
   zones: { needs: ["zones"], load: () => together({ zones: listZones() }) },

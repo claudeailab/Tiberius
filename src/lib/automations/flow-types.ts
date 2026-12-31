@@ -6,7 +6,7 @@ import { SMS_LONGEST, smsTo } from "@/lib/integrations/sms-types";
 import type { SpeakerSet } from "@/lib/integrations/types";
 import type { DeviceGroup } from "./device-groups";
 import { z } from "zod";
-import { isNetworkClient, powerSwitchesOf } from "@/lib/integrations/state";
+import { isNetworkClient, partsOf, powerSwitchesOf } from "@/lib/integrations/state";
 import type { Device, DeviceKind } from "@/lib/integrations/types";
 
 export type CardKind = "when" | "and" | "then";
@@ -302,6 +302,8 @@ export interface DeviceValue {
   unit?: string; min?: number; max?: number; step?: number; scale?: number;
   unset?: true;   // a variable never set: off, and 0
   power?: true;   // turns the device, or a part of it, on and off: not a setting of it
+  part?: "relay" | "light"; named?: true;   // power of a relay or lamp in a device that is something else (partsOf)
+  own?: true;    // …which the device was turned on and off by as a whole
   main?: true;   // what the device is mostly about (its power, a vacuum's or a door's state): chosen with the device
 }
 
@@ -319,9 +321,9 @@ const PAIRS = [["On", "Off"], ["Open", "Closed"], ["Detected", "Clear"], ["Conne
 // Every value a flow can watch, check or set on a device: its controls, its readings, and whether it is online
 export function deviceValues(d: Device): DeviceValue[] {
   const out: DeviceValue[] = [], about = d.readings.filter(r => r.group !== "diagnostic");
-  const power = powerSwitchesOf(d), main = power[0]?.key ?? (about.find(r => r.track) ?? about[0])?.key;
+  const power = powerSwitchesOf(d), parts = partsOf(d), main = power[0]?.key ?? (about.find(r => r.track) ?? about[0])?.key;
   for (const c of d.controls) {
-    if (c.type === "switch") out.push({ key: c.key, label: c.label, kind: "switch", value: c.on, ...(power.includes(c) ? { power: true as const } : {}) });
+    if (c.type === "switch") out.push({ key: c.key, label: c.label, kind: "switch", value: c.on, ...(power.includes(c) || parts.includes(c) ? { power: true as const } : {}), ...(parts.includes(c) ? { part: c.part, ...(c.named ? { named: true as const } : {}), ...(power.includes(c) ? { own: true as const } : {}) } : {}) });
     else if (c.type === "select") out.push({ key: c.key, label: c.label, kind: "option", value: c.value, options: c.options, ...(c.speakers ? { speakers: c.speakers } : {}) });
     else if (c.type === "number") {
       const scale = c.scale ?? 0;
@@ -350,10 +352,10 @@ export function wordsOf(v: DeviceValue, said: Record<string, string[]> = {}): st
 }
 
 // One value of a device, as people know it in a group: the device, or the lamp or socket that is a part of it
-export function partName(d: { name: string; kind: DeviceKind; values: Pick<DeviceValue, "key" | "label" | "power">[] }, key: string): string {
+export function partName(d: { name: string; kind: DeviceKind; values: Pick<DeviceValue, "key" | "label" | "power" | "part" | "named">[] }, key: string): string {
   const v = d.values.find(x => x.key === key);
-  if (!v?.power || (d.kind !== "display" && d.values.filter(x => x.power).length < 2)) return d.name;
-  return d.kind === "display" && v.label !== "Relay" ? v.label : `${d.name}: ${v.label}`;
+  if (!v?.power || (!v.part && d.values.filter(x => x.power && !x.part).length < 2)) return d.name;
+  return v.part && v.named ? v.label : `${d.name}: ${v.label}`;
 }
 
 // A value in words: "on", "Open", "21.5 °C"

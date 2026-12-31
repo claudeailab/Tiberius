@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AiTool } from "@/lib/integrations/ai-program";
 import { converse, type Question } from "@/lib/ai-chat/converse";
 import { CARD_TYPES, DAY_NAMES, PARAMS, wordsOf, type CardType, type Catalog, type FlowGraph } from "./flow-types";
-import { SCREEN, groupInput, lookIn, settle } from "./device-groups";
+import { SELF, groupInput, lookIn, settle } from "./device-groups";
 import { saveDeviceGroup } from "./device-groups-store";
 import { wordsSaid } from "@/lib/integrations/history";
 import { flowCatalog } from "./catalog";
@@ -44,7 +44,7 @@ Details:
 - A wait ends when its flow is turned off, and when Tiberius restarts: for something hours away a time or sun card that starts a flow is safer.
 - Variables are values the flows keep, known by their name (Guest mode, Visitors today). variable_set makes one by naming it. One never set is off, and 0. Use an existing one's exact name.
 - Several devices are one card, never a card each, whether they start the flow, are checked, are waited for or are set.
-- For several devices there are groups: a name and any devices, listed under Groups. Use one that fits, else make one with save_group (its own short name: "Evening lights", "Windows", "Speakers"), then name its id as group in the card. One lamp or socket of a device that has several is a member with its key. A wall display is a relay with a name of its own (often a lamp's) and a screen: the relay is a member with its key, the screen with key "screen". Never write name, parts, devices or lights on a card yourself; a card of the current flow that has them stays as it is unless it has to change.
+- For several devices there are groups: a name and any devices, listed under Groups. Use one that fits, else make one with save_group (its own short name: "Evening lights", "Windows", "Speakers"), then name its id as group in the card. One lamp or socket of a device that has several is a member with its key. A relay or lamp in a device that is something else (a wall display, a camera, a sensor) is a member with its key, and that device without it one with key "self". Never write name, parts, devices or lights on a card yourself; a card of the current flow that has them stays as it is unless it has to change.
 - group_is, group_changes and wait_until with what "group" look at a group: of says what of its devices ("power": on or off, else "kind:label" of a value as read_devices names it, such as "text:Door", "number:Temperature", "online:Online"), with op and value for all of them. match: "any" of them, "all" or "none". Any light left on: {"group": 2, "of": "power", "match": "any", "op": "is", "value": "on"}. All windows closed: of "text:Window", match "all", value "Closed". In group_changes "any" starts the flow each time one of them becomes so; "all" and "none" once the last one does. A device of the group that hasn't got such a value is left out.
 - {Which ones} in the text of notify, sms, web_request and mqtt_send is the names of those the last group card found (or of the device that started the flow), and {How many} their number: "Left on: {Which ones}". So "tell me which lights were left on, and turn them off" is three cards: group_is, notify, group_set. With match "all" and the answer no, they are those that aren't so. Needs no AI.
 - group_set tells a group to do something: do "on", "off" or "toggle" (lights, plugs, switches; level is the brightness, with on), "open" or "close" (blinds, curtains, gates), or "set" with of ("number:Volume", "option:Mode", "button:Snooze") and value. A whole room, also with what is added to it later: area_power with its id, and with area 0 all the lights of the home. Different settings for each device: a scene, or device_set.
@@ -103,7 +103,7 @@ const TOOLS: AiTool[] = [
     description: "Makes a group of devices, or changes one (with its id): it is saved at once and can be used in every flow. Answers with its id.",
     schema: {
       type: "object" as const,
-      properties: { id: { type: "integer", description: "The group to change; without it a new one" }, name: { type: "string" }, members: { type: "array", items: { type: "object", properties: { device: { type: "string", description: "Its ref" }, key: { type: "string", description: "Only this lamp or socket of it, or a wall display's relay" } }, required: ["device"] } } },
+      properties: { id: { type: "integer", description: "The group to change; without it a new one" }, name: { type: "string" }, members: { type: "array", items: { type: "object", properties: { device: { type: "string", description: "Its ref" }, key: { type: "string", description: "Only this lamp, socket or relay of it; self: the device without the relays and lamps in it" } }, required: ["device"] } } },
       required: ["name", "members"],
     },
   },
@@ -160,7 +160,7 @@ export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async 
       send({ type: "status", text: "Saving the group…" });
       const { id, ...rest } = (input && typeof input === "object" ? input : {}) as { id?: unknown }, g = groupInput.safeParse(rest);
       if (!g.success) return { text: g.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("\n"), failed: true };
-      const lost = g.data.members.find(m => !catalog.devices.some(d => d.ref === m.device && (!m.key || (m.key === SCREEN && d.kind === "display") || d.values.some(v => v.key === m.key))));
+      const lost = g.data.members.find(m => !catalog.devices.some(d => d.ref === m.device && (!m.key || (m.key === SELF && d.values.some(v => v.part)) || d.values.some(v => v.key === m.key))));
       if (lost) return { text: `there is no device "${lost.device}"${lost.key ? ` with "${lost.key}"` : ""}`, failed: true };
       const saved = await saveDeviceGroup(typeof id === "number" ? id : null, { ...g.data, members: settle(g.data.members, lookIn(catalog)) });
       if (!saved) return { text: `there is no group ${String(id)}`, failed: true };

@@ -52,7 +52,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
 export const MENU_PAGES: NavItem[] = [HOME, NOTICES, ...SECTIONS.flatMap(s => s.items)];
 // The pages that have nothing in them that changes: a link to one fetches it whole while the link is on screen, so that a
 // press opens it without the server
-const WHOLE = new Set([...MENU_PAGES.map(i => i.href), "/management", "/account", "/whats-new", "/flows/groups", "/flows/variables"]);
+const WHOLE = new Set([...MENU_PAGES.map(i => i.href), "/management", "/account", "/whats-new", "/flows/groups", "/flows/variables", "/flows/memory", "/scenes/memory", "/dashboards/memory"]);
 export const fetchWhole = (href: string) => WHOLE.has(href) || undefined;
 
 // Configuration → Settings: a tab each, a page each on a phone. First one's own, then what is the same for everyone

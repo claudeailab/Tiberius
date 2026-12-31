@@ -3,26 +3,24 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Brain, Pencil, Plus, Trash2 } from "lucide-react";
+import { PageTabs, type TabCounts } from "@/components/PageTabs";
+import { paged } from "@/components/paged";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/switch";
 import { MEMORY_LENGTH, type MemoryEntry, type MemoryPlace } from "@/lib/ai-chat/types";
+import type { PageData } from "@/lib/pages";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
 
-const PLACES: Record<MemoryPlace, { href: string; every: string; others: string }> = {
-  flow: { href: "/flows", every: "flow", others: "scenes and dashboards" },
-  scene: { href: "/scenes", every: "scene", others: "flows and dashboards" },
-  dashboard: { href: "/dashboards", every: "dashboard", others: "flows and scenes" },
+const PLACES: Record<MemoryPlace, { every: string; others: string }> = {
+  flow: { every: "flow", others: "scenes and dashboards" },
+  scene: { every: "scene", others: "flows and dashboards" },
+  dashboard: { every: "dashboard", others: "flows and scenes" },
 };
 
-// Beside the Add button of Flows, Scenes and Dashboards. count null: no AI is connected and nothing is remembered
-export function MemoryButton({ place, count }: { place: MemoryPlace; count: number | null }) {
-  if (count === null) return null;
-  return <TopButton icon={Brain} brand label="Memory" title={`What the AI follows in every ${PLACES[place].every}`} href={`${PLACES[place].href}/memory`} more={count > 0 && <span className="ml-1.5 font-semibold text-brand">{count}</span>} />;
-}
 export async function saveMemory(place: MemoryPlace, id: number | null, to: { text: string; everywhere: boolean } | null): Promise<{ id: number } | null> {
   const res = await fetch(`/api/management/ai-memory${id ? `/${id}` : ""}`, { method: to ? id ? "PUT" : "POST" : "DELETE", ...(to && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place, ...to }) }) }).catch(() => null);
   const json = await res?.json().catch(() => null) as { id?: number; error?: string } | null;
@@ -32,12 +30,11 @@ export async function saveMemory(place: MemoryPlace, id: number | null, to: { te
 }
 
 // What the AI follows in every flow, scene or dashboard: remembered from the chats, or written here. Changed in its card
-export function MemoryPage({ place, initial }: { place: MemoryPlace; initial: MemoryEntry[] }) {
-  const router = useRouter(), { href, every, others } = PLACES[place];
+function MemoryPage({ place, entries: initial, counts }: { place: MemoryPlace; entries: MemoryEntry[]; counts: TabCounts }) {
+  const router = useRouter(), { every, others } = PLACES[place];
   const [entries, setEntries] = useServerState(initial);
   const [open, setOpen] = useState<number | null>(null);   // the one that is changed now; 0: a new one
   const [removing, setRemoving] = useState<number | null>(null);
-  const back = () => (window.history.length > 1 ? router.back() : router.push(href));
 
   async function save(id: number, to: { text: string; everywhere: boolean }) {
     const done = await saveMemory(place, id || null, to);
@@ -54,7 +51,8 @@ export function MemoryPage({ place, initial }: { place: MemoryPlace; initial: Me
 
   return (
     <>
-      <PageTop title="Memory" back={back} actions={<TopButton icon={Plus} label="Add to Memory" primary onClick={() => setOpen(0)} disabled={open === 0} />}>What the AI follows in every {every}</PageTop>
+      <PageTop title="Memory" actions={<TopButton icon={Plus} label="Add to Memory" primary onClick={() => setOpen(0)} disabled={open === 0} />}>What the AI follows in every {every}</PageTop>
+      <PageTabs place={place} open="memory" counts={{ ...counts, memory: entries.length }} />
       {entries.length || open === 0 ? (
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {open === 0 && <li className={cn(card, "items-stretch")}><Entry every={every} others={others} text="" everywhere={false} onSave={to => save(0, to)} onCancel={() => setOpen(null)} /></li>}
@@ -97,3 +95,9 @@ function Entry({ every, others, text: was, everywhere: all, onSave, onCancel }: 
     </form>
   );
 }
+
+// One for each: a page's screen has the name of what it reads
+const Flow = (p: PageData<"flowMemory">) => <MemoryPage place="flow" {...p} />, Scene = (p: PageData<"sceneMemory">) => <MemoryPage place="scene" {...p} />, Dashboard = (p: PageData<"dashboardMemory">) => <MemoryPage place="dashboard" {...p} />;
+export const FlowMemoryScreen = paged("flowMemory", Flow, "Memory");
+export const SceneMemoryScreen = paged("sceneMemory", Scene, "Memory");
+export const DashboardMemoryScreen = paged("dashboardMemory", Dashboard, "Memory");

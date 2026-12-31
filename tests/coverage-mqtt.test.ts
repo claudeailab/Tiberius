@@ -49,3 +49,8 @@ test("times and defaults in templates", () => {
   assert.equal(valueOf("{{ value_json.no | float(default=3) }}", p), "3");
   assert.equal(valueOf("{{ value_json.t | int }}", p), "1766900000");
 });
+
+test("a lamp or an outlet in a device is a part of it, a switch only by its name, a setting never", () => {
+  const d = read([["cover", { name: "Gate", command_topic: "c" }], ["light", { name: "Lamp", command_topic: "l" }], ["switch", { name: "Relay 1", command_topic: "r" }], ["switch", { name: "Buzzer", command_topic: "b" }], ["switch", { name: "Relay delay", command_topic: "e", entity_category: "config" }]], {});
+  assert.deepEqual([d.kind, d.controls.flatMap(c => c.type === "switch" && c.part ? [[c.label, c.part]] : [])], ["cover", [["Lamp", "light"], ["Relay 1", "relay"]]]);
+});

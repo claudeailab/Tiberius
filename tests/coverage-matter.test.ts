@@ -51,3 +51,9 @@ test("faults are told, and what is fine is listed", () => {
 test("a car charger's highest current is no secret", () => {
   assert.deepEqual(read(root(), endpoint(1, 0x50c, { energyEvse: { userMaximumChargeCurrent: 16000, userName: "invented" } })).rest, ["Energy evse user maximum charge current: 16000"]);
 });
+
+test("a plug or lamp in a device that is something else is a part of it; a fan's own switch isn't", () => {
+  const parts = (...e: MatterEndpoint[]) => read(root(), ...e).controls.flatMap(c => c.type === "switch" ? [c.part ?? "own"] : []);
+  assert.deepEqual(parts(endpoint(1, 0x202, { windowCovering: {} }), endpoint(2, 0x100, { onOff: { onOff: true } }), endpoint(3, 0x10a, { onOff: { onOff: true } })), ["light", "relay"]);
+  assert.deepEqual(parts(endpoint(1, 0x2b, { onOff: { onOff: true } })), ["own"]);
+});

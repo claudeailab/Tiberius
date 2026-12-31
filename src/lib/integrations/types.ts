@@ -337,10 +337,12 @@ export function formatEnergy(wh: number) { return `${round(wh / 1000, wh >= 100_
 
 // What a device can be told to do: turn something on or off, press a button, pick one of a set of options
 export type DeviceControl =
-  | { type: "switch"; key: string; label: string; on: boolean }
+  | { type: "switch"; key: string; label: string; on: boolean; part?: "relay" | "light"; named?: true }
   | { type: "button"; key: string; label: string }
   | { type: "select"; key: string; label: string; value: string; options: { value: string; label: string }[]; speakers?: SpeakerSet }
   | { type: "number"; key: string; label: string; value: number | null; min: number; max: number; step: number; unit?: string; scale?: number };
+// part: a relay or lamp of its own, whatever the device around it is (a wall display, a camera, a sensor): every integration says
+// so of those it knows, and partsOf() does the rest. named: its label is the name people gave it, enough without the device's
 // number: value, min, max and step are what the device takes; shown ÷ 10^scale (Tuya: 235 with scale 1 is 23.5)
 
 // A value the device reports (power, temperature, Wi-Fi signal…), already in words with its unit.

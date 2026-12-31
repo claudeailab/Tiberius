@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, Pencil, Plus, Trash2 } from "lucide-react";
-import { FlowTabs } from "@/components/automations/FlowTabs";
+import { PageTabs, type TabCounts } from "@/components/PageTabs";
 import { paged } from "@/components/paged";
 import { ListTile } from "@/components/ui/inset-list";
 import { PageTop, TopButton } from "@/components/ui/page-top";
@@ -12,11 +12,11 @@ import { GroupDialog } from "@/components/automations/GroupDialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import type { FlowCounts, GroupShown } from "@/lib/automations/flow-parts";
+import type { GroupShown } from "@/lib/automations/flow-parts";
 import { cardGrid } from "@/lib/ui-conventions";
 
 // Flows → Groups: a name and any devices, used by every flow that names it
-function GroupsPage({ groups, counts }: { groups: GroupShown[]; counts: FlowCounts }) {
+function GroupsPage({ groups, counts }: { groups: GroupShown[]; counts: TabCounts }) {
   const router = useRouter();
   const [open, setOpen] = useState<GroupShown | "new" | null>(null);
   const [deleting, setDeleting] = useState<GroupShown | null>(null);
@@ -35,7 +35,7 @@ function GroupsPage({ groups, counts }: { groups: GroupShown[]; counts: FlowCoun
   return (
     <>
       <PageTop title="Groups" actions={<TopButton icon={Plus} label="Add Group" primary onClick={() => setOpen("new")} />}>Your devices together, for any flow</PageTop>
-      <FlowTabs open="groups" counts={counts} />
+      <PageTabs place="flow" open="groups" counts={counts} />
       {groups.length ? (
         <ul className={cardGrid}>
           {groups.map(g => (

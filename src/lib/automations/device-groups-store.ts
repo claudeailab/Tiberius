@@ -1,11 +1,12 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { device_groups, flows } from "@/lib/db/schema";
-import { groupInput, type DeviceGroup } from "./device-groups";
+import { SELF, groupInput, type DeviceGroup } from "./device-groups";
 import type { FlowCard } from "./flow-types";
 
 function membersOf(json: string): DeviceGroup["members"] {
-  try { return groupInput.shape.members.parse(JSON.parse(json)); } catch { return []; }
+  // "screen": what v0.1.320 called a display without its relay
+  try { return groupInput.shape.members.parse(JSON.parse(json)).map(m => m.key === "screen" ? { ...m, key: SELF } : m); } catch { return []; }
 }
 
 export async function listDeviceGroups(): Promise<DeviceGroup[]> {

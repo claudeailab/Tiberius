@@ -42,8 +42,8 @@ Tell the AI once how you like things done, and it does so in every new flow. It 
 <Shot name="memory" alt="What the AI remembers for every flow" />
 
 - **In the chat:** say it with *always*, *never* or *in all my flows*. The chat shows what was remembered, with **Undo**.
-- **Memory**, on the Flows page, lists all of it. Change or delete an entry there, or press **Add to Memory**.
-- **Scenes and dashboards** have their own **Memory**. **Also for scenes and dashboards** makes an entry count everywhere.
+- The **Memory** tab of **Flows** lists all of it. Change or delete an entry there, or press **Add to Memory**.
+- **Scenes and dashboards** have their own **Memory** tab. **Also for scenes and dashboards** makes an entry count everywhere.
 - **Another flow:** say "like in the hallway flow", and the AI looks at that flow and at what you said there.
 
 Everyone who may edit flows shares the same memory. Flows, scenes and dashboards made by voice follow it too, but only the chats add to it. What you said in chats before version 0.1.302 is read once, soon after the update.
@@ -64,7 +64,7 @@ Make a **group** once, and use it in every flow.
 
 1. Under **Automations → Flows**, open the **Groups** tab and press **Add Group**. In a flow's card, **Add Group** does the same.
 2. Give it a name, such as *Night lights*.
-3. Press the devices that belong to it. Any device can: lamps, plugs, speakers, doors, blinds. Of a double switch you choose each switch by itself. A wall display's built-in switch is listed by its own name, apart from the display's screen.
+3. Press the devices that belong to it. Any device can: lamps, plugs, speakers, doors, blinds. Of a double switch you choose each switch by itself. A relay or lamp built into another device, such as a wall display's switch or a camera's floodlight, is listed by itself, apart from that device.
 4. Press **Save**.
 
 </Steps>
@@ -122,7 +122,13 @@ In **A device changes**:
 
 ## Variables
 
-A variable is a value your flows keep, such as *Guest mode* or *Visitors today*. **Set a variable** makes one: give it a name, then set it, add to it, switch it on and off, or keep a **Text** with values in it. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0.
+A variable is a switch, a number or a word of your own that isn't a device. You only need one when a flow has to know something no device can tell it. For example, *Guest mode*:
+
+1. On the **Variables** tab, add *Guest mode*, off.
+2. In the flow that turns everything off at 23:00, add **A variable is**: *Guest mode* is off.
+3. With guests, turn *Guest mode* on. That flow leaves the lights alone until you turn it off again.
+
+Flows can also change them: count with *Visitors today*, or set *Guest mode* from a button. **Set a variable** makes one: give it a name, then set it, add to it, switch it on and off, or keep a **Text** with values in it. **A variable changes** and **A variable is** use it, in any flow. Variables are kept over a restart. One that was never set is off, and 0.
 
 The **Variables** tab of **Flows** shows every variable, what it is now and the flows that use it. Turn one on or off with its switch, or press it to give it another value: flows that start when it changes start then too. **Add Variable** makes one before any flow uses it.
 

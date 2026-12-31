@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { formatCalendarDate, formatDateTime, formatTimeOfDay, parseCalendarDate, parseTimeOfDay } from "@/lib/datetime";
 import { tracked } from "./coverage";
 import { formatEnergy, formatPower, type Device, type DeviceControl, type DeviceKind, type Reading } from "./types";
+import { partOf } from "./state";
 import { clock, render, valueOf } from "./mqtt-template";
 
 // What a device announced through MQTT discovery (home-assistant.io/integrations/mqtt: the format Zigbee2MQTT,
@@ -166,7 +167,7 @@ function build(e: Entity, name: string, t: Topics, b: Built) {
       return send(clamp(v / f, min, max));
     });
   };
-  const flip = (k: string, label: string, isOn: boolean, send: (on: boolean) => Outgoing[]) => control({ type: "switch", key: k, label, on: isOn }, v => { if (typeof v !== "boolean") throw new Error("Unsupported action"); return send(v); });
+  const flip = (k: string, label: string, isOn: boolean, send: (on: boolean) => Outgoing[]) => control({ type: "switch", key: k, label, on: isOn, ...(aside ? {} : partOf(component, label, c.device_class === "outlet")) }, v => { if (typeof v !== "boolean") throw new Error("Unsupported action"); return send(v); });
   const label = (otherwise: string) => labelOf(e, name, otherwise);
   const kind = (k: DeviceKind) => { if (!aside) b.kinds.push(k); };
 

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
-import { SCREEN, commonOf, expandGroup, lookIn, memberNames, settle, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
+import { SELF, commonOf, expandGroup, lookIn, memberNames, settle, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
 import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
 import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, spanText, variableNow, variablesIn, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
 import { areaSends, groupSends, sendOf } from "@/lib/automations/group";
 import { REWRITE } from "@/lib/transfer/file";
+import { partOf } from "@/lib/integrations/state";
 import type { Device, Reading } from "@/lib/integrations/types";
 
 const device = (kind: Device["kind"], readings: Reading[], controls: Device["controls"] = []): Device => ({ id: "1", name: "Thing", model: "", kind, online: true, controls, readings, details: [] }) as unknown as Device;
@@ -195,7 +196,7 @@ const at = (ref: string, name: string, kind: Device["kind"], values: Catalog["de
 const lamp = (key: string, label: string) => ({ key, label, kind: "switch" as const, value: true, power: true as const });
 const SEVERAL: Catalog = { ...HOME, areas: [{ id: 3, name: "Kitchen" }], devices: [...HOME.devices,
   at("1:hall", "Hall light", "light", [lamp("s", "Light"), { key: "b", label: "Brightness", kind: "number", value: 40, min: 0, max: 100, step: 1, scale: 0, unit: "%" }]),
-  at("1:wall", "Wall display", "display", [lamp("switch:0", "Ceiling light")]), at("1:strip", "Strip", "plug", [lamp("1", "Left"), lamp("2", "Right")]), at("1:win", "Window", "sensor", HOME.devices[0].values)] };
+  at("1:wall", "Wall display", "display", [{ ...lamp("switch:0", "Ceiling light"), part: "relay" as const, named: true as const, own: true as const }]), at("1:strip", "Strip", "plug", [lamp("1", "Left"), lamp("2", "Right")]), at("1:win", "Window", "sensor", HOME.devices[0].values)] };
 
 test("a group can start, be checked, be waited for and be set, all in one card", () => {
   const one = (type: string, params: Record<string, unknown>) => {
@@ -265,8 +266,33 @@ test("of a wall display a group has the switch in it, never the screen unless it
   assert.deepEqual(settle([{ device: "1:wall" }, { device: "1:wall", key: "switch:0" }], look), [{ device: "1:wall", key: "switch:0" }]);
   assert.deepEqual(memberNames([{ device: "1:wall" }, { device: "1:hall" }], ref => c.devices.find(d => d.ref === ref)), ["Ceiling light", "Hall light"]);
   const about = (key?: string) => commonOf([{ device: "1:wall", ...key && { key } }], look, v => v.kind !== "button").map(x => x.about);
-  assert.deepEqual([about(), about("switch:0"), about(SCREEN)], [["power"], ["power"], ["number:Brightness"]]);
+  assert.deepEqual([about(), about("switch:0"), about(SELF)], [["power"], ["power"], ["number:Brightness"]]);
   assert.deepEqual(expandGroup({ group: 1, do: "off" }, [{ id: 1, name: "A", members: [{ device: "1:wall" }] }], look).parts, [{ device: "1:wall", key: "switch:0" }]);
+});
+
+test("a relay or lamp in any device that is something else is a member of its own, whoever made it", () => {
+  const device = (kind: Device["kind"], c: object, more: Device["controls"] = []): Device => ({ id: "x", name: "Garden", kind, online: true, controls: [{ type: "switch", key: "switch:9", label: "Relay", on: true, ...c } as Device["controls"][number], ...more], readings: [{ key: "motion", label: "Motion", value: "Detected", group: "sensor", track: true }], details: [] });
+  const seen = (d: Device) => { const s = { name: d.name, kind: d.kind, values: deviceValues(d) }; return (ref: string) => ref === "1:x" ? s : undefined; };
+  const whole = (d: Device) => settle([{ device: "1:x" }], seen(d)).map(m => m.key ?? "");
+  const abouts = (d: Device, key: string) => commonOf([{ device: "1:x", key }], seen(d), v => v.kind !== "button" && v.kind !== "online").map(x => x.about);
+  // A sensor with a relay keeps both when a group from before has it whole; a camera's lamp was never its on and off
+  assert.deepEqual(whole(device("sensor", { part: "relay" })), ["switch:9", SELF]);
+  assert.deepEqual(whole(device("camera", { part: "light", label: "Floodlight" })), [SELF]);
+  assert.deepEqual(whole(device("media", { part: "relay" })), [SELF]);
+  for (const kind of ["sensor", "camera", "media", "other", "cover", "display"] as const) {
+    const d = device(kind, { part: "relay" });
+    assert.deepEqual(abouts(d, "switch:9"), ["power"], kind);
+    assert.ok(!abouts(d, SELF).includes("power") && abouts(d, SELF).length === 1, kind);
+    assert.deepEqual(memberNames([{ device: "1:x", key: "switch:9" }, { device: "1:x", key: SELF }], seen(d)), ["Garden", "Garden: Relay"]);
+    assert.deepEqual(memberNames([{ device: "1:x", key: "switch:9" }], seen(device(kind, { part: "relay", named: true, label: "Path lamp" }))), ["Path lamp"]);
+  }
+  // A switch, a plug and a light are what they turn on and off; a setting is no part
+  for (const kind of ["switch", "plug", "light"] as const) assert.deepEqual(whole(device(kind, { part: "relay" })), [""], kind);
+  assert.deepEqual(whole(device("sensor", {})), [""]);
+  // Opening the group's blinds doesn't open one whose lamp alone is in it
+  const g = (key: string) => expandGroup({ group: 1, do: "open" }, [{ id: 1, name: "A", members: [{ device: "1:x", key }] }], seen(device("cover", { part: "light" }))).devices;
+  assert.deepEqual([g("switch:9"), g(SELF)], [[], ["1:x"]]);
+  assert.deepEqual([partOf("switch", "Relay 2", false), partOf("switch", "Mute", false), partOf("switch", "Mute", true), partOf("light", "Ring", false)], [{ part: "relay" }, {}, { part: "relay" }, { part: "light" }]);
 });
 
 test("a group's devices, area and other value are taken along by an export", () => {

@@ -1,6 +1,6 @@
 // What a page's button tells about the devices on that page: how many things are wrong or want attention (red), and how
 // many lights (amber) and outlets or other switches (blue) are on, and blinds (teal) not closed.
-import { attentionOf, deviceAttention, faultOf, isLight, isOpenCover, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
+import { attentionOf, deviceAttention, faultOf, isLight, isOpenCover, partsOf, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
 import type { Reading } from "@/lib/integrations/types";
 import type { SavedPlan } from "@/lib/floorplan/types";
 import { entityAlerting, type DeviceMap } from "./entities";
@@ -31,9 +31,9 @@ export function noticesOf(page: Page, devices: DeviceMap, plans: SavedPlan[] | n
       if (!ref.control) for (const r of trackedOf(d)) {
         if ((!ref.reading || ref.reading === r.key) && (((ref.reading ? attentionOf(r) : deviceAttention(d, r)) && !/^on$/i.test(r.value)) || (rule === "on" && !open && r.quiet && /open/i.test(r.value)))) alerts.set(`${key}|${r.key}`, iconOf(r));
       }
-      if (ref.reading || (rule === "auto" && !["light", "switch", "plug", "display"].includes(d.kind))) continue;
+      if (ref.reading || (rule === "auto" && !["light", "switch", "plug"].includes(d.kind) && !partsOf(d).length)) continue;
       const own = powerSwitchesOf(d), on = ref.control ? d.controls.filter(c => c.type === "switch" && c.key === ref.control && c.on && (rule === "on" || own.includes(c))) : own.filter(c => c.on);
-      for (const c of on) (isLight(d, c.label) ? lights : outlets).add(`${key}|${c.key}`);
+      for (const c of on) (isLight(d, c) ? lights : outlets).add(`${key}|${c.key}`);
     }
   }
   const kinds = new Set(alerts.values());

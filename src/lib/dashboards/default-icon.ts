@@ -8,7 +8,7 @@ export function defaultIcon(r: Resolved): string {
   if (/door|window|contact/.test(words)) return r.attention ? "dooropen" : "door";
   // On and off is what the device is, not a reading of its power: a relay that switches a light is a light
   if (d && !r.reading && (!r.control || powerSwitchesOf(d).some(c => c.key === r.control!.key))) {
-    if (isLight(d, r.control?.label)) return "lightbulb";
+    if (isLight(d, r.control)) return "lightbulb";
     if (r.control && ["plug", "switch"].includes(d.kind)) return d.kind === "plug" ? "socket" : "power";
   }
   if (/temp/.test(words)) return "thermometer";

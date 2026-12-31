@@ -2,7 +2,7 @@ import { DEFAULT_DATETIME, formatCalendarDate, formatDateTime, formatTimeOfDay, 
 import type { Fields, Message } from "./esphome-wire";
 import { mediaControls, mediaReadings, parseMediaKey } from "./media";
 import { LABELS, SECRET, STATES, hsToRgb, rgbToHs } from "./mqtt-entities";
-import { shownValue } from "./state";
+import { partOf, shownValue } from "./state";
 import { formatEnergy, formatPower, type Device, type DeviceControl, type DeviceKind, type MediaState, type Reading } from "./types";
 
 // What an ESPHome device says it has (its entities), as controls and readings. The numbers are ESPHome's (api.proto):
@@ -90,7 +90,7 @@ export function esphomeDevice(about: About, entities: Entity[], states: Map<stri
     };
     const say = (what: string, name: string, value: string, extra: Partial<Reading> = {}) => readings.push({ key: `${what}:${id}`, label: name, value, group: a.num(k.category) === 2 ? "diagnostic" : "sensor", ...extra });
     const kind = (x: DeviceKind) => { if (!aside) kinds.push(x); };
-    const flip = (what: string, name: string, on: boolean, send: (v: boolean) => Command) => control({ type: "switch", key: `${aside ? "set:" : ""}${what}:${id}`, label: name, on }, v => send(yesNo(v)));
+    const flip = (what: string, name: string, on: boolean, send: (v: boolean) => Command) => control({ type: "switch", key: `${aside ? "set:" : ""}${what}:${id}`, label: name, on, ...(aside ? {} : partOf(what, name, classed === "outlet")) }, v => send(yesNo(v)));
     const press = (what: string, name: string, send: () => Command) => control({ type: "button", key: what, label: name }, send);
     const pick = (what: string, name: string, value: string, options: string[], send: (v: string) => Command) => {
       if (options.length) control({ type: "select", key: `${aside ? "set:" : ""}${what}:${id}`, label: name, value, options: (value && !options.includes(value) ? [...options, value] : options).map(v => ({ value: v, label: words(v) })) },

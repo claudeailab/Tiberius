@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2, Variable } from "lucide-react";
 import { toast } from "sonner";
 import { Field, ValueInput } from "@/components/automations/card-inputs";
-import { FlowTabs } from "@/components/automations/FlowTabs";
+import { PageTabs, type TabCounts } from "@/components/PageTabs";
 import { paged } from "@/components/paged";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -16,7 +16,6 @@ import { ListTile } from "@/components/ui/inset-list";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
-import type { FlowCounts } from "@/lib/automations/flow-parts";
 import type { VariableShown } from "@/lib/automations/memory";
 import { cardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
@@ -31,7 +30,7 @@ async function send(method: "POST" | "PUT" | "DELETE", body: { name: string; val
 }
 
 // Flows → Variables: every value the flows keep, what it is now, and the flows that name it
-function VariablesPage({ variables: initial, counts }: { variables: VariableShown[]; counts: FlowCounts }) {
+function VariablesPage({ variables: initial, counts }: { variables: VariableShown[]; counts: TabCounts }) {
   const router = useRouter();
   const [variables, setVariables] = useServerState(initial);
   const [open, setOpen] = useState<VariableShown | "new" | null>(null);
@@ -53,8 +52,8 @@ function VariablesPage({ variables: initial, counts }: { variables: VariableShow
 
   return (
     <>
-      <PageTop title="Variables" actions={<TopButton icon={Plus} label="Add Variable" primary onClick={() => setOpen("new")} />}>Values your flows keep and share</PageTop>
-      <FlowTabs open="variables" counts={counts} />
+      <PageTop title="Variables" actions={<TopButton icon={Plus} label="Add Variable" primary onClick={() => setOpen("new")} />}>Switches, numbers and words that your flows can set and check</PageTop>
+      <PageTabs place="flow" open="variables" counts={counts} />
       {variables.length ? (
         <ul className={cardGrid}>
           {variables.map(v => (
@@ -72,7 +71,7 @@ function VariablesPage({ variables: initial, counts }: { variables: VariableShow
             </li>
           ))}
         </ul>
-      ) : <EmptyState icon={Variable} title="No variables yet" description="A variable is a value your flows keep, such as Guest mode or Visitors today. One flow sets it, any other can check it." action={<Button onClick={() => setOpen("new")}><Plus className="mr-1.5 h-4 w-4" />Add Variable</Button>} />}
+      ) : <EmptyState icon={Variable} title="No variables yet" description="A variable is a switch of your own that isn't a device. Make one called Guest mode, and let the flow that turns everything off at night check first that it is off. Flows can also count with one, or keep a word." action={<Button onClick={() => setOpen("new")}><Plus className="mr-1.5 h-4 w-4" />Add Variable</Button>} />}
       {open && <VariableDialog of={open === "new" ? undefined : open} onSaved={() => router.refresh()} onClose={() => setOpen(null)} />}
       {deleting && <ConfirmDialog open onOpenChange={o => { if (!o) setDeleting(null); }} title={`Delete ${deleting.name}?`} description="No flow uses it." action="Delete Variable" busy={busy} onConfirm={() => remove(deleting)} />}
     </>

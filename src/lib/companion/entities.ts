@@ -113,7 +113,7 @@ export function entitiesOf(integrationId: number, d: Device): Entity[] {
   }
 
   // Lights: a lamp, or a relay named after one, with its brightness
-  const lamps = power.filter(s => !used.has(s.key) && isLight(d, s.label)), levels = typed("number").filter(c => /bright/i.test(c.key) && !/min|max|^set:/i.test(c.key));
+  const lamps = power.filter(s => !used.has(s.key) && isLight(d, s)), levels = typed("number").filter(c => /bright/i.test(c.key) && !/min|max|^set:/i.test(c.key));
   for (const s of lamps) {
     const level = of(levels, s.key, lamps.length === 1), at = level && percentOf(level);
     used.add(s.key);

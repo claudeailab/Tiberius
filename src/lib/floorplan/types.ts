@@ -45,7 +45,7 @@ export const drawnImages = (p: Floorplan) => p.home && (p.undrawn || p.drawing =
 
 // Whether what is placed is a light (that is on): also a relay named after one, or one given a light's icon
 const LAMPS = ["lightbulb", "lamp", "ceiling", "desklamp", "floorlamp", "walllamp", "spotlight"];
-export const isLamp = (r: Resolved, icon?: string) => !!r.entry && (isLight(r.entry.device, r.control?.label) || (r.on !== null && !!icon && LAMPS.includes(icon)));
+export const isLamp = (r: Resolved, icon?: string) => !!r.entry && (isLight(r.entry.device, r.control) || (r.on !== null && !!icon && LAMPS.includes(icon)));
 export const isLit = (r: Resolved, icon?: string) => r.online && r.on === true && isLamp(r, icon);
 
 // What a press does: a scene or a single button runs, a light or an outlet is switched, all else opens its menu. A garage

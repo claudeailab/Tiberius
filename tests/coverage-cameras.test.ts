@@ -62,3 +62,8 @@ test("Reolink: a card's space, and why some settings aren't there", () => {
   assert.deepEqual(readings.map(r => [r.label, r.value]), [["SD card used", "75 %"], ["SD card free", "32 GB of 128 GB"]]);
   assert.deepEqual(leftOut(able({ supportIfttt: 1 }), 0, []).map(x => x.what), ["Email alerts", "FTP upload"]);
 });
+
+test("Reolink: the floodlight is a lamp in the camera, its other lights are settings", () => {
+  const { controls } = channelEntities(able({}), 0, [ok("GetIrLights", { IrLights: { state: "Auto" } }), ok("GetWhiteLed", { WhiteLed: { state: 1 } })]);
+  assert.deepEqual(controls.flatMap(c => c.type === "switch" && c.part ? [[c.key, c.part]] : []), [["flood", "light"]]);
+});

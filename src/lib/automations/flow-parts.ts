@@ -1,15 +1,15 @@
+import { memoryCount } from "@/lib/ai-chat/memory";
 import { flowCatalog } from "./catalog";
 import { memberNames, settle, type DeviceGroup } from "./device-groups";
 import { groupUses, listDeviceGroups } from "./device-groups-store";
 import { listFlows } from "./flows";
 import { allVariables } from "./memory";
 
-// What flows share, each on a tab of its own beside them: Flows, Groups, Variables
+// What flows share, each on a tab of its own beside them: Flows, Groups, Variables (and Memory)
 
-export type FlowCounts = { flows: number; groups: number; variables: number };
-export async function flowCounts(): Promise<FlowCounts> {
-  const [flows, groups] = await Promise.all([listFlows(), listDeviceGroups()]);
-  return { flows: flows.length, groups: groups.length, variables: (await allVariables(flows)).length };
+export async function flowCounts() {
+  const [flows, groups, memory] = await Promise.all([listFlows(), listDeviceGroups(), memoryCount("flow")]);
+  return { list: flows.length, groups: groups.length, variables: (await allVariables(flows)).length, memory };
 }
 
 export type GroupShown = DeviceGroup & { count: number; devices: string[]; flows: string[] };

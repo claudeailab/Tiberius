@@ -8,7 +8,6 @@ import { ListTile } from "@/components/ui/inset-list";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
-import { MemoryButton } from "@/components/ai/MemoryPage";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,12 +15,11 @@ import { useDateTime } from "@/components/DateTimeProvider";
 import { cardGrid } from "@/lib/ui-conventions";
 import { useServerState } from "@/lib/use-server-state";
 import { cn } from "@/lib/utils";
-import type { FlowCounts } from "@/lib/automations/flow-parts";
 import type { FlowSaid } from "@/lib/automations/flows-said";
 import type { FlowGraph, FlowSummary } from "@/lib/automations/flow-types";
 import { KIND_STYLE } from "@/components/automations/flow-ui";
 import { createFlow, duplicateFlow } from "@/components/automations/flow-create";
-import { FlowTabs } from "@/components/automations/FlowTabs";
+import { PageTabs, type TabCounts } from "@/components/PageTabs";
 import { paged } from "@/components/paged";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
@@ -29,9 +27,9 @@ const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton:
 const EMPTY: FlowGraph = { cards: [], wires: [] };
 const SAID = 2;   // sentences of a kind on a card
 
-// Automations → Flows: one line with the title, Memory and Add Flow, the tabs to Groups and Variables, and one card per flow (on or off in place, its last run, and in
+// Automations → Flows: one line with the title and Add Flow, the tabs, and one card per flow (on or off in place, its last run, and in
 // sentences what starts it and what it does), as many per row as fit. The AI chat is in the flow itself (its AI button), not here
-function FlowsList({ flows: initial, memory, counts }: { flows: FlowSaid[]; memory: number | null; counts: FlowCounts }) {
+function FlowsList({ flows: initial, counts }: { flows: FlowSaid[]; counts: TabCounts }) {
   const router = useRouter(), edit = useMay()("flows:edit");
   const [flows, setFlows] = useServerState(initial);
   const [adding, setAdding] = useState(false);
@@ -72,13 +70,10 @@ function FlowsList({ flows: initial, memory, counts }: { flows: FlowSaid[]; memo
   const on = flows.filter(f => f.enabled).length;
   return (
     <>
-      <PageTop title="Flows" actions={edit && <>
-        <MemoryButton place="flow" count={memory} />
-        <TopButton icon={Plus} label="Add Flow" primary onClick={add} loading={adding} />
-      </>}>
+      <PageTop title="Flows" actions={edit && <TopButton icon={Plus} label="Add Flow" primary onClick={add} loading={adding} />}>
         {flows.length > 0 && <>{flows.length} flow{flows.length === 1 ? "" : "s"} · {on} on</>}
       </PageTop>
-      <FlowTabs open="flows" counts={{ ...counts, flows: flows.length }} />
+      <PageTabs place="flow" open="list" counts={{ ...counts, list: flows.length }} />
       {flows.length ? (
         <div className={cardGrid}>
           {flows.map(f => {

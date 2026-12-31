@@ -76,3 +76,10 @@ test("Broadlink's power strip and air sensors", () => {
   assert.deepEqual(a2Readings(air).map(r => r.value).slice(0, 4), ["22 °C", "0 %", "0 µg/m³", "12 µg/m³"]);
   assert.equal(a2Packet().toString("hex"), "0a00a5a55a5ab9c0010b0000");
 });
+
+test("a relay or lamp says that it is one, also in a wall display", () => {
+  const parts = (d: Device) => d.controls.flatMap(c => c.type === "switch" && c.part ? [[c.key, c.part]] : []);
+  const wall = toDevice({ ...link, code: "SAWD-0A1XX10EU1" }, status({ "switch:0": { id: 0, output: true } }), "local");
+  assert.deepEqual([wall.kind, parts(wall)], ["display", [["switch:0", "relay"]]]);
+  assert.deepEqual(parts(toDevice(link, status({ "cover:0": { id: 0, current_pos: 5 }, "light:0": { id: 0, output: true } }), "local")), [["light:0", "light"]]);
+});

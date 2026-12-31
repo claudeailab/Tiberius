@@ -10,7 +10,7 @@ import type { Device, IntegrationSummary } from "@/lib/integrations/types";
 const ref = { integrationId: 1, deviceId: "d" };
 const home = (kind: Device["kind"], on: boolean, moving: boolean, pressed = false): DeviceMap => ({ [refKey(ref)]: { integration: { id: 1, name: "Shelly" } as IntegrationSummary, device: {
   id: "d", name: "Hall Display", kind, online: true, changedAt: null, details: [],
-  controls: kind === "display" ? [{ type: "switch", key: "switch:0", label: "Hall Light", on }, { type: "switch", key: "ui:auto", label: "Auto brightness", on: true }] : [],
+  controls: kind === "display" ? [{ type: "switch", key: "switch:0", label: "Hall Light", on, part: "relay" }, { type: "switch", key: "ui:auto", label: "Auto brightness", on: true }] : [],
   readings: [{ key: "motion:0:motion", label: "Motion", value: moving ? "Detected" : "Clear", group: "sensor", track: true }, { key: "input:0", label: "Wall switch", value: pressed ? "On" : "Off", group: "sensor", track: true }],
 } as unknown as Device } });
 const page = (entity: object) => ({ id: "p", name: "Floorplan", cards: [{ id: "c", type: "tile", alert: "auto", entity, x: 0, y: 0, w: 1, h: 1 }] }) as unknown as Page;

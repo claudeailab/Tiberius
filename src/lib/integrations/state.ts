@@ -64,6 +64,13 @@ export function powerSwitchesOf(d: Device) {
   return own.length ? own : all;
 }
 
+// The relays and lamps in a device that is something else itself: a wall display's relay, a camera's floodlight. Whoever chooses
+// devices sees each as one of its own, apart from the device. A switch, a plug or a light is what it turns on and off
+export const partsOf = (d: Device) => ["switch", "plug", "light"].includes(d.kind) ? [] : switchesOf(d).filter(c => c.part);
+
+// A switch in a device that is something else may only be a setting its maker didn't call one ("Mute"): a part by its kind or its name
+export const partOf = (what: string, label: string, outlet: boolean): { part?: "relay" | "light" } => what === "light" ? { part: "light" } : what === "switch" && (outlet || /\b(relay|outlet|socket|plug|lamp|light)s?\b/i.test(label)) ? { part: "relay" } : {};
+
 // What its maker calls configuration, on a device that has a lot of it (a voice speaker has over a hundred: its microphones,
 // its lights…): apart from what is used every day. Few of them stand with the rest
 const MANY = 8;
@@ -85,7 +92,7 @@ export const isOn = (d: Device) => d.online && powerSwitchesOf(d).some(c => c.on
 
 // A relay named after the light it switches is a light to the person looking for it
 const LIGHT = /light(s|ing)?\b|\b(lamps?|bulbs?|chandeliers?|spots?|leds?)\b|φως|φώτ|φωτ|λάμπ|λαμπ/i;
-export const isLight = (d: Pick<Device, "kind" | "name">, control = "") => d.kind === "light" || (["switch", "plug"].includes(d.kind) && LIGHT.test(`${d.name} ${control}`)) || (d.kind === "display" && LIGHT.test(control));   // a display's relay has a name of its own
+export const isLight = (d: Pick<Device, "kind" | "name">, control?: { label: string; part?: "relay" | "light" }) => d.kind === "light" || (["switch", "plug"].includes(d.kind) && LIGHT.test(`${d.name} ${control?.label ?? ""}`)) || (!!control?.part && (control.part === "light" || LIGHT.test(control.label)));   // a part has a name of its own
 
 // Something wrong that a device tells itself: a fault, an error, or its battery nearly empty; null: nothing
 const WRONG = /^(problem|fault|error|jammed|stuck|critical|low battery|wheels jammed|robot trapped)$/i, NOTHING = /^(none|no|ok|normal|off|clear|fine|0|—|no (error|fault|problem)s?)?$/i;

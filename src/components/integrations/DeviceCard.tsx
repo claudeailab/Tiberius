@@ -182,7 +182,7 @@ export function DeviceCard({ integration, device: d, updating, onChange, access,
 
 // One outlet (or one of several switches) as a button: the wall socket itself, lit while it is on. What is in it follows its size; a long name takes its room from the icon
 function SwitchTile({ control: c, device: d, name, watts, onToggle }: { control: Extract<DeviceControl, { type: "switch" }>; device: Device; name?: string; watts: string | null; onToggle: (on: boolean) => void }) {
-  const Icon = KIND_ICONS[isLight(d, c.label) ? "light" : d.kind];
+  const Icon = KIND_ICONS[isLight(d, c) ? "light" : d.kind];
   return (
     <button type="button" role="switch" aria-checked={c.on} aria-label={`${d.name}: ${c.label}`} onClick={() => onToggle(!c.on)}
       className={cn("min-h-18 min-w-0 rounded-xl border transition-colors [container-type:size] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",

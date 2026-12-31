@@ -7,8 +7,8 @@ import { numberOf } from "./flow-types";
 
 // What is sent to one device when several are told at once: the devices of an area, of the whole home, or of a flow's own group
 
-// The lamps of a device: a light, or the relays of a display or switch that are named after one
-export const lightsOf = (d: Device) => isNetworkClient(d) ? [] : powerSwitchesOf(d).filter(s => isLight(d, s.label));
+// The lamps of a device: a light, or the relays of a switch or in another device that are named after one
+export const lightsOf = (d: Device) => isNetworkClient(d) ? [] : powerSwitchesOf(d).filter(s => isLight(d, s));
 
 export type GroupDo = "on" | "off" | "open" | "close";
 export interface Send { control: DeviceControl; value?: ControlValue; valueLabel?: string }
@@ -43,6 +43,6 @@ export function sendOf(d: Device, key: string, wanted: unknown): Send {
 // The lights, plugs and switches of an area, or the lights of the whole home. A relay named after its lamp is a light
 export function areaSends(d: Device, what: string, on: boolean, level?: number): Send[] {
   const all = groupSends(d, on ? "on" : "off", what === "switches" ? undefined : level);
-  if (what === "lights") return isLight(d) ? all : all.filter(s => isLight(d, s.control.label));
-  return (what === "switches" ? ["switch", "plug"] : ["light", "switch", "plug"]).includes(d.kind) || (what === "all" && all.some(s => isLight(d, s.control.label))) ? all : [];
+  if (what === "lights") return isLight(d) ? all : all.filter(s => isLight(d, s.control));
+  return (what === "switches" ? ["switch", "plug"] : ["light", "switch", "plug"]).includes(d.kind) || (what === "all" && all.some(s => isLight(d, s.control))) ? all : [];
 }

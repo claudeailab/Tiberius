@@ -23,9 +23,9 @@ export function PageTop({ title, back, leading, long, children, actions, classNa
   );
 }
 
-// One of its buttons. icon: with its size left to this. more: after the word, on a computer
-export function TopButton({ icon: Icon, label, href, more, brand, primary, className, ...rest }: Omit<ButtonProps, "children" | "asChild"> & { icon: React.ElementType; label: string; href?: string; more?: React.ReactNode; brand?: boolean; primary?: boolean }) {
-  const look = cn("max-sm:h-9 max-sm:w-9 max-sm:px-0", className), inside = <><Icon className={cn("h-4 w-4 sm:mr-1.5", brand && "text-brand")} /><span className="max-sm:hidden">{label}{more}</span></>;
+// One of its buttons. icon: with its size left to this.
+export function TopButton({ icon: Icon, label, href, primary, className, ...rest }: Omit<ButtonProps, "children" | "asChild"> & { icon: React.ElementType; label: string; href?: string; primary?: boolean }) {
+  const look = cn("max-sm:h-9 max-sm:w-9 max-sm:px-0", className), inside = <><Icon className="h-4 w-4 sm:mr-1.5" /><span className="max-sm:hidden">{label}</span></>;
   const variant = primary ? "default" as const : "outline" as const;
   return href ? <Button asChild variant={variant} className={look}><Link href={href} aria-label={label} title={rest.title ?? label}>{inside}</Link></Button>
     : <Button variant={variant} aria-label={label} title={label} className={look} {...rest}>{inside}</Button>;

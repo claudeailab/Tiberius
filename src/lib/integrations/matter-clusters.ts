@@ -17,11 +17,11 @@ const words = (s: string) => { const t = s.replace(/([a-z0-9])([A-Z])/g, "$1 $2"
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 const typesOf = (e: MatterEndpoint) => list(e.state("descriptor")?.deviceTypeList).map(t => Number(t.deviceType));
-const LIGHTS = [0x100, 0x101, 0x10c, 0x10d], PLUGS = [0x10a, 0x10b], DIMMED = [...LIGHTS, 0x10b, 0x110], REMOTES = [0x0f, 0x103, 0x104, 0x105];
+const LIGHTS = [0x100, 0x101, 0x10c, 0x10d], PLUGS = [0x10a, 0x10b], SWITCHES = [0x10f, 0x110], DIMMED = [...LIGHTS, 0x10b, 0x110], REMOTES = [0x0f, 0x103, 0x104, 0x105];
 const SENSORS = [0x15, 0x2c, 0x41, 0x43, 0x44, 0x76, 0x106, 0x107, 0x302, 0x305, 0x306, 0x307, 0x510];
 function kindOf(types: number[]): DeviceKind {
   const has = (of: number[]) => types.some(t => of.includes(t));
-  return has([0x202]) ? "cover" : has(LIGHTS) ? "light" : has(PLUGS) ? "plug" : has([0x74]) ? "vacuum" : has([0x100, 0x10f, 0x110]) ? "switch"
+  return has([0x202]) ? "cover" : has(LIGHTS) ? "light" : has(PLUGS) ? "plug" : has([0x74]) ? "vacuum" : has(SWITCHES) ? "switch"
     : has(REMOTES) ? "remote" : has(SENSORS) ? "sensor" : "other";
 }
 
@@ -116,7 +116,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
 
       switch (cluster) {
         case "onOff":
-          controls.push({ type: "switch", key: key("switch"), label: `${light ? "Light" : "Power"}${suffix}`, on: s.onOff === true });
+          controls.push({ type: "switch", key: key("switch"), label: `${light ? "Light" : "Power"}${suffix}`, on: s.onOff === true, ...(light ? { part: "light" as const } : types.some(t => PLUGS.includes(t) || SWITCHES.includes(t)) ? { part: "relay" as const } : {}) });
           break;
         case "levelControl": {
           if (!types.some(t => DIMMED.includes(t))) break;

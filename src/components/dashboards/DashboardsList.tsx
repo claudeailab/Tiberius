@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { MonitorSmartphone, Plus } from "lucide-react";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { useMay } from "@/components/AccessProvider";
-import { MemoryButton } from "@/components/ai/MemoryPage";
+import { PageTabs } from "@/components/PageTabs";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -43,12 +43,10 @@ function DashboardsList({ dashboards, addresses, memory }: { dashboards: Item[];
 
   return (
     <>
-      <PageTop title="Dashboards" actions={edit && <>
-        <MemoryButton place="dashboard" count={memory} />
-        <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />
-      </>}>
+      <PageTop title="Dashboards" actions={edit && <TopButton icon={Plus} label="Add Dashboard" primary onClick={() => setAdding(true)} />}>
         {dashboards.length > 0 && <>{dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}</>}
       </PageTop>
+      <PageTabs place="dashboard" open="list" counts={{ list: dashboards.length, memory }} />
       {dashboards.length ? (
         <div className={cardGrid}>
           {dashboards.map(d => (

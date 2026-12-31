@@ -146,12 +146,13 @@ function channelControls(s: Status, multiple: (kind: string) => boolean, names: 
     const name = names[`${kind}:${n}`];
     return !multiple(kind) ? base : !name ? `${base} ${n + 1}` : base === "Power" || base === "Light" ? name : `${name} ${base.toLowerCase()}`;
   };
+  const part = (kind: string, n: number) => ({ part: kind === "switch" ? "relay" as const : "light" as const, ...(multiple(kind) && names[`${kind}:${n}`] ? { named: true as const } : {}) });
   const percent = (key: string, name: string, value: unknown): DeviceControl =>
     ({ type: "number", key, label: name, value: typeof value === "number" ? value : null, min: 0, max: 100, step: 1, unit: "%" });
   if (s._dev_info?.gen === "G1") {
-    (s.relays as { ison?: boolean }[] | undefined)?.forEach((r, n) => controls.push({ type: "switch", key: `switch:${n}`, label: label("switch", n, "Power"), on: !!r.ison }));
+    (s.relays as { ison?: boolean }[] | undefined)?.forEach((r, n) => controls.push({ type: "switch", key: `switch:${n}`, label: label("switch", n, "Power"), on: !!r.ison, ...part("switch", n) }));
     (s.lights as { ison?: boolean; brightness?: number }[] | undefined)?.forEach((l, n) => {
-      controls.push({ type: "switch", key: `light:${n}`, label: label("light", n, "Light"), on: !!l.ison });
+      controls.push({ type: "switch", key: `light:${n}`, label: label("light", n, "Light"), on: !!l.ison, ...part("light", n) });
       if (typeof l.brightness === "number") controls.push(percent(`light:${n}:brightness`, label("light", n, "Brightness"), l.brightness));
     });
     (s.rollers as { current_pos?: number; positioning?: boolean }[] | undefined)?.forEach((r, n) => {
@@ -172,8 +173,8 @@ function channelControls(s: Status, multiple: (kind: string) => boolean, names: 
       if (typeof x.slat_pos === "number") controls.push(percent(`cover:${n}:slat`, label("cover", n, "Slat position"), x.slat_pos));
     } else {
       // A wall display's relay is not its power: it has the name given to it on the display
-      const relay = isDisplay(s._dev_info?.code) && (displayOf(s._dev_info!.id)?.relay ?? "Relay");
-      controls.push({ type: "switch", key: k, label: relay || label(m[1], n, m[1] === "switch" ? "Power" : "Light"), on: !!x.output });
+      const own = isDisplay(s._dev_info?.code) && displayOf(s._dev_info!.id)?.relay, relay = isDisplay(s._dev_info?.code) && (own || "Relay");
+      controls.push({ type: "switch", key: k, label: relay || label(m[1], n, m[1] === "switch" ? "Power" : "Light"), on: !!x.output, ...part(m[1], n), ...(own ? { named: true as const } : {}) });
       if (m[1] !== "switch" && typeof x.brightness === "number") controls.push(percent(`${k}:brightness`, label(m[1], n, "Brightness"), x.brightness));
     }
   }

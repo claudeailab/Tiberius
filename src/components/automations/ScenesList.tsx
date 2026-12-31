@@ -7,7 +7,7 @@ import { Palette, Play, Plus } from "lucide-react";
 import { PageTop, TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
 import { useMay } from "@/components/AccessProvider";
-import { MemoryButton } from "@/components/ai/MemoryPage";
+import { PageTabs } from "@/components/PageTabs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListTile } from "@/components/ui/inset-list";
@@ -46,12 +46,10 @@ function ScenesList({ scenes, memory }: { scenes: Scene[]; memory: number | null
 
   return (
     <>
-      <PageTop title="Scenes" actions={edit && <>
-        <MemoryButton place="scene" count={memory} />
-        <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />
-      </>}>
+      <PageTop title="Scenes" actions={edit && <TopButton icon={Plus} label="Add Scene" primary onClick={add} loading={adding} />}>
         {scenes.length > 0 && <>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</>}
       </PageTop>
+      <PageTabs place="scene" open="list" counts={{ list: scenes.length, memory }} />
       {scenes.length ? (
         <div className={smallCardGrid}>
           {scenes.map(s => {

@@ -330,7 +330,7 @@ export function channelEntities(a: Ability, ch: number, r: CmdResult[]): Pick<De
   if (ir) controls.push({ type: "switch", key: "ir", label: "Infrared lights", on: ir.state !== "Off" });
   const flood = pick(r, "GetWhiteLed")?.WhiteLed as Value | undefined;
   if (flood) {
-    controls.push({ type: "switch", key: "flood", label: "Floodlight", on: flood.state === 1 });
+    controls.push({ type: "switch", key: "flood", label: "Floodlight", on: flood.state === 1, part: "light" });
     if (num(flood.bright) !== undefined) controls.push({ type: "number", key: "flood:bright", label: "Floodlight brightness", value: flood.bright as number, min: 0, max: 100, step: 1, unit: "%" });
     if (num(flood.mode) !== undefined) {
       const options = FLOOD_MODES.filter(([, , ability]) => !ability || chnVer(a, ch, ability) > 0).map(([v, label]) => ({ value: String(v), label }));
