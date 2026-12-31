@@ -33,16 +33,16 @@ export function GroupBySelect({ value, onChange, className }: { value: GroupBy; 
 
 // What an entity is, whatever its device: a control by how it is used, a value by what it measures
 const ENTITY_TYPES: { name: string; icon: string; test: (o: EntityOption, unit: string, words: string) => boolean }[] = [
-  { name: "On and off", icon: "power", test: o => o.kind === "switch" },
+  { name: "On & Off", icon: "power", test: o => o.kind === "switch" },
   { name: "Sliders", icon: "gauge", test: o => o.kind === "number" },
   { name: "Buttons", icon: "activity", test: o => o.kind === "button" },
   { name: "Options", icon: "palette", test: o => o.kind === "select" },
   { name: "Temperature", icon: "thermometer", test: (_, unit) => /^(°|℃|℉)/.test(unit) },
   { name: "Humidity", icon: "droplets", test: (_, unit, w) => unit.startsWith("%") && /humid|moist/.test(w) },
   { name: "Battery", icon: "battery", test: (_, __, w) => /battery/.test(w) },
-  { name: "Power and energy", icon: "zap", test: (_, unit) => /^(m?W|k[Ww]|[kM]?[Ww]h|m?V|m?A|VA|kVA|var|Hz)$/.test(unit) },
+  { name: "Power & Energy", icon: "zap", test: (_, unit) => /^(m?W|k[Ww]|[kM]?[Ww]h|m?V|m?A|VA|kVA|var|Hz)$/.test(unit) },
   { name: "Signal", icon: "wifi", test: (_, unit, w) => /^dBm?$/.test(unit) || /signal|rssi/.test(w) },
-  { name: "Other numbers", icon: "gauge", test: o => o.numeric },
+  { name: "Other Numbers", icon: "gauge", test: o => o.numeric },
   { name: "States", icon: "radar", test: () => true },
 ];
 

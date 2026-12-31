@@ -10,7 +10,7 @@ import type { DeviceItem } from "@/components/integrations/device-ui";
 
 type Updating = (integrationId: number, deviceId: string) => boolean;   // still asked how it is now
 
-// An integration's devices on its page: a section per category (Lights, Switches and plugs, Covers, Sensors…), each a
+// An integration's devices on its page: a section per category (Lights, Switches & Plugs, Covers, Sensors…), each a
 // grid of device cards (one per row on phones, up to four on wide screens). A card opens the device's page.
 export function DeviceGrid({ group, titled, updating, onChange }: {
   updating: Updating;

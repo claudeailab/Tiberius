@@ -21,7 +21,7 @@ export default defineConfig({
 				group('Devices', 'integrations', ['companion', 'broadlink', 'esphome', 'matter', 'mqtt', 'roborock', 'shelly', 'tuya']),
 				group('Cameras and network', 'integrations', ['camera', 'frigate', 'reolink', 'unifi']),
 				group('Music and weather', 'integrations', ['homepod', 'spotify', 'weather']),
-				group('Messages and web', 'integrations', ['rest', 'smsto']),
+				group('Messages & Web', 'integrations', ['rest', 'smsto']),
 				group('AI', 'integrations', ['anthropic', 'openai', 'deepseek', 'openai-voice', 'elevenlabs']),
 			] },
 			{ label: 'Variables', items: [{ slug: 'variables' }, ...['general', 'email-and-sign-in', 'devices', 'cameras-and-network', 'music-and-weather', 'messages-and-web', 'ai'].map(p => `variables/${p}`)] },

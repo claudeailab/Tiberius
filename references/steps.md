@@ -1982,8 +1982,10 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - The user didn't see what they were for and doesn't want them: the page, the three cards, "a variable" in other cards and in texts, and what the AI knew of them are gone. Don't bring them back or suggest them unless asked.
 - One card a version doesn't know made the whole flow read as empty, and the next save would have lost it. `readable()` (flow-types.ts) keeps the rest, the list says that a card is gone.
 
+### Devices chosen as in Add cards; nine clocks, nine ways to show the weather (v0.1.323)
 
-### Variables removed from flows (v0.1.322)
-
-- The user didn't see what they were for and doesn't want them: the page, the three cards, "a variable" in other cards and in texts, and what the AI knew of them are gone. Don't bring them back or suggest them unless asked.
-- One card a version doesn't know made the whole flow read as empty, and the next save would have lost it. `readable()` (flow-types.ts) keeps the rest, the list says that a card is gone.
+- The window for devices (groups, areas, scenes) looked like nothing else in the app. It has the look of the dashboards' Add cards now, and shares its menus (`DeviceFilter.tsx`): a window that does what another one does starts from that one.
+- Two sides were refused once because a device jumped from one to the other. It stays in its place with a check, and only appears on the other side.
+- A row that is a part of a device (an outlet, a relay) has only its own controls, or it says what the whole device does.
+- A kind made of three things ("Floorplan, clock, weather") hid all three. Each is a kind of its own; what a card can look like is a `Style` also for a clock, so Card type, Add cards and the AI all have it from one list.
+- A test app restarted by hand after a build has no styles: `.next/static` must be copied into the standalone folder first.

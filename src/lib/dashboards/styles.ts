@@ -82,6 +82,20 @@ export function partsFor(ref: EntityRef | undefined, devices: DeviceMap): Part[]
 
 export interface Style { label: string; draft: Draft }
 
+// The ways to show the time and the weather, which are no device's
+export const CLOCKS: Style[] = [
+  { label: "Time & Date", draft: { type: "clock", show: "both" } }, { label: "Time", draft: { type: "clock", show: "time" } }, { label: "Date", draft: { type: "clock", show: "date" } },
+  { label: "Round Clock", draft: { type: "clock", face: "round" } }, { label: "Clock with Numbers", draft: { type: "clock", face: "numbers" } }, { label: "Flip Clock", draft: { type: "clock", face: "flip" } },
+  { label: "Time in Words", draft: { type: "clock", face: "words" } }, { label: "Calendar Page", draft: { type: "clock", face: "day" } }, { label: "Month", draft: { type: "clock", face: "month" } },
+];
+export const FORECASTS: Style[] = [
+  { label: "Now & Next Days", draft: { type: "weather", days: 5 } }, { label: "Now", draft: { type: "weather", days: 0 } }, { label: "Sky", draft: { type: "weather", view: "sky" } },
+  { label: "Today in Detail", draft: { type: "weather", view: "today" } }, { label: "Next Hours", draft: { type: "weather", view: "hours" } }, { label: "Temperature Graph", draft: { type: "weather", view: "temperature" } },
+  { label: "Chance of Rain", draft: { type: "weather", view: "rain" } }, { label: "List of Days", draft: { type: "weather", view: "list", days: 7 } }, { label: "Sunrise & Sunset", draft: { type: "weather", view: "sun" } },
+];
+// Every way this card can look
+export const waysOf = (c: Pick<Card, "type" | "entity">, devices: DeviceMap): Style[] => c.type === "clock" ? CLOCKS : c.type === "weather" ? FORECASTS : stylesOf(c.entity, devices);
+
 // Every way to show an entity, the most complete first
 export function stylesOf(ref: EntityRef | undefined, devices: DeviceMap): Style[] {
   const r = resolve(ref, devices);
@@ -126,12 +140,14 @@ export function stylesOf(ref: EntityRef | undefined, devices: DeviceMap): Style[
 // Whether a card is in this style (its parts in any order)
 export const inStyle = (c: Card, { draft }: Style) => {
   const parts = (x: Draft | Card) => [...x.parts ?? []].sort().join();
+  if (c.type === "clock") return draft.type === "clock" && c.face === draft.face && (!!c.face || (c.show ?? "both") === draft.show);
+  if (c.type === "weather") return draft.type === "weather" && c.view === draft.view && (!!c.view || !(c.days ?? 5) === !draft.days);
   return c.type === draft.type && c.look === draft.look && (c.type !== "tile" || parts(c) === parts(draft))
     && (c.type !== "sensor" || (c.graph !== false) === draft.graph) && (c.type !== "button" || (c.action ?? "toggle") === draft.action);
 };
 
 // What only one type has goes when the card becomes another
-export const TYPE_ONLY = { parts: undefined, look: undefined, graphOf: undefined, action: undefined, graph: undefined, min: undefined, max: undefined, bands: undefined, current: undefined, volume: undefined, people: undefined, planId: undefined } satisfies Partial<Card>;
+export const TYPE_ONLY = { parts: undefined, look: undefined, graphOf: undefined, action: undefined, graph: undefined, min: undefined, max: undefined, bands: undefined, current: undefined, volume: undefined, people: undefined, planId: undefined, show: undefined, face: undefined, seconds: undefined, view: undefined, days: undefined } satisfies Partial<Card>;
 
 const style = (ref: EntityRef, devices: DeviceMap, ...labels: string[]): Draft => {
   const all = stylesOf(ref, devices);

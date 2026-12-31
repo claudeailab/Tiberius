@@ -82,9 +82,15 @@ async function addSampleIntegrations() {
 }
 
 // The same integrations as bare rows, for scenes that only need their ids: adding them properly waits for the unreachable platforms
+const forecast = (days, now = {}) => {
+  const start = new Date(); start.setUTCMinutes(0, 0, 0);
+  const hours = Array.from({ length: 24 }, (_, n) => { const at = new Date(+start + n * 36e5), h = at.getUTCHours(), wet = Math.max(0, 70 - Math.abs(n - 8) * 14); return { at: at.toISOString(), code: wet > 40 ? 61 : h > 6 && h < 20 ? 2 : 0, temperature: 17 + 5 * Math.sin((h - 9) / 12 * Math.PI), rain: wet, amount: wet > 40 ? 0.6 : 0, day: h > 6 && h < 20 }; });
+  const at = (h, m) => { const d = new Date(start); d.setUTCHours(h, m); return d.toISOString(); };
+  return { now: { temperature: 21.4, feels: 22.6, humidity: 56, wind: 12, code: 2, day: true, ...now }, hours, days: days.map(d => ({ rain: 10, amount: 0, uv: 6, ...d })), sun: { rise: at(5, 42), set: at(20, 31) } };
+};
 async function answerWeather(p) {
-  const days = [0, 2, 61, 3].map((code, n) => ({ date: `2026-06-1${n}`, code, max: 26 - n, min: 15 + n }));
-  await p.route("**/weather", r => r.fulfill({ json: { weather: { now: { temperature: 21.4, humidity: 56, wind: 12, code: 2, day: true }, days } } }));
+  const days = [0, 2, 61, 3, 1, 80, 0].map((code, n) => ({ date: `2026-06-1${n}`, code, max: [26, 25, 21, 22, 24, 20, 27][n], min: [15, 16, 14, 12, 13, 13, 16][n], rain: [0, 10, 80, 30, 10, 70, 0][n] }));
+  await p.route("**/weather", r => r.fulfill({ json: { weather: forecast(days) } }));
 }
 
 // A made-up wall display's screen
@@ -1082,7 +1088,7 @@ const scenes = [
       const hours = [2, 2, 0, 0, 2, 3, 61, 61, 3, 2, 0, 0].map((code, n) => ({ at: new Date(Date.UTC(2026, 11, 24, 9 + n)).toISOString(), code, temperature: [18, 18, 19, 19, 18, 17, 15, 14, 13, 12, 11, 10][n], rain: code === 61 ? 70 : 10, amount: 0, day: n < 8 }));
       const report = { missed: [], more: days.map((d, n) => ({ label: ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][n], value: `sunrise 07:5${n}, sunset 16:4${n} · ${7 - n / 2} h of sunshine in 8.8 h of daylight · wind up to ${14 + n} km/h from the west, gusts ${26 + n} km/h` })) };
       const device = { id: "weather", name: "Weather", model: "Open-Meteo", kind: "sensor", online: true, via: "cloud", controls: [], readings, report, details: [{ label: "Source", value: "Open-Meteo, no account needed" }, { label: "Place", value: "Home (zone)" }],
-        weather: { now: { temperature: 18.4, code: 2, humidity: 62, wind: 12, day: true }, hours, days } };
+        weather: { now: { temperature: 18.4, feels: 18, code: 2, humidity: 62, wind: 12, day: true }, hours, days, sun: null } };
       await p.setViewportSize({ width: 1280, height: 800 });
       await p.route("**/api/live**", r => r.abort());
       await p.route("**/devices/weather?*", r => r.fulfill({ json: { integration: { id: Number(this.id), provider: "weather", name: "Weather", method: "home", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() }, device, events: [], total: 0, behind: [] } }));

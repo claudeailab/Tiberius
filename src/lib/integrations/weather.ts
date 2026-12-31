@@ -125,9 +125,10 @@ async function deviceOf(i: Integration, f: Forecast, home: Zone): Promise<Device
     ],
     details: [{ label: "Source", value: "Open-Meteo, no account needed" }, { label: "Place", value: `${home.name} (zone)` }],
     weather: {
-      now: { temperature: n.temperature, code: n.code, humidity: n.humidity, wind: n.wind, day: up },
+      now: { temperature: n.temperature, feels: n.feels, code: n.code, humidity: n.humidity, wind: n.wind, day: up },
       hours: f.hours.filter(h => h.at > now.getTime() - 3600_000).slice(0, HOURS).map(h => ({ ...h, at: new Date(h.at).toISOString() })),
       days: days.map(({ date, code, max, min, rain, amount, uv }) => ({ date, code, max, min, rain, amount, uv })),
+      sun: typeof sun === "object" ? { rise: sun.sunrise.toISOString(), set: sun.sunset.toISOString() } : null,
     },
     report: { missed: [], more: days.map(d => ({ label: formatWeekday(`${d.date}T12:00:00Z`, { ...prefs, timezone: "UTC" }), value: [
       typeof d.sun === "object" && d.sun && `sunrise ${formatTime(d.sun.sunrise, prefs)}, sunset ${formatTime(d.sun.sunset, prefs)}`,

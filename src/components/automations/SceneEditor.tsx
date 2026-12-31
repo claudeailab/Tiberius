@@ -81,6 +81,7 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
   });
 
   const items = useMemo(() => new Map((groups ?? []).flatMap(g => g.devices.map(d => [keyOf(g.integration.id, d.id), { integration: g.integration, device: d } as Item]))), [groups]);
+  const pickable = useMemo(() => groups && [...items.values()].filter(x => !isNetworkClient(x.device) && settable(x.device).length > 0), [groups, items]);   // something to set, and no network client
   // The scene's devices, in the order they were added
   const inScene = [...new Set(actions.map(a => keyOf(a.integrationId, a.deviceId)))];
 
@@ -218,11 +219,9 @@ function Editor({ scene, said, ais, dirty, setDirty }: ScenePageProps & { dirty:
       )}
 
       <ChatSheet open={!wide && chatOpen} onOpenChange={setChatOpen} chat={chat} hint="Say what the scene should set" />
-      {/* Every device with something to set, but network clients */}
       {picking && <DevicePicker
-        title={`Devices in ${name.trim() || title}`} description="Press the devices this scene sets."
-        items={groups && [...items.values()].filter(x => !isNetworkClient(x.device) && settable(x.device).length > 0)}
-        chosen={new Set(devices)} summary={`${count} device${count === 1 ? "" : "s"} in this scene`}
+        title={`Devices in ${name.trim() || title}`} inside="In this scene"
+        items={pickable} chosen={new Set(devices)}
         onFlip={(x, on) => on ? addDevice(x) : removeDevice(keyOf(x.integration.id, x.device.id))} onClose={() => setPicking(false)}
       ><Button onClick={() => setPicking(false)}>Done</Button></DevicePicker>}
 

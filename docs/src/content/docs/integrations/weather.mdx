@@ -5,10 +5,31 @@ description: Forecast by the hour and the day, rain, snow, wind, UV, sunrise and
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Settings from '../../../components/Settings.astro';
 import Example from '../../../components/Example.astro';
+import Shot from '../../../components/Shot.astro';
 
 The weather at your home, now and for seven days, from [Open-Meteo](https://open-meteo.com). No account or key.
 
 Its page has the next 12 hours, the next seven days with their rain and UV index, and what it is like now: also the dew point, how far you can see and where the wind comes from. **Everything else it reports** has each day's sunrise, sunset, sunshine and strongest wind.
+
+## On a dashboard
+
+Press **Add cards** on a dashboard and choose **Weather** under **All kinds**. There are nine ways to show it:
+
+| Card | Shows |
+| --- | --- |
+| Now & Next Days | Now, and up to seven days |
+| Now | Temperature, humidity and wind |
+| Sky | Now, in the colours of the sky |
+| Today in Detail | Also what it feels like, high and low, rain and UV index |
+| Next Hours | Hour by hour, with the chance of rain |
+| Temperature Graph | The next 24 hours |
+| Chance of Rain | The next 24 hours |
+| List of Days | Each day's low and high under one another |
+| Sunrise & Sunset | Where the sun is, and how much daylight is left |
+
+<Shot name="weather-cards" alt="The nine weather cards in Add cards" />
+
+To change one that is there, press it and choose another **Card type**. **Clocks** are chosen the same way: digits, round, flip clock, words, a calendar page or the whole month.
 
 ## Add it
 

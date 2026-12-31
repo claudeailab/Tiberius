@@ -70,7 +70,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-24",
     title: "Dashboards from your devices",
-    description: "Press Add cards, choose a device and then its cards, drawn with its values now. Drag them into place, make them any size, and combine what is on them: sliders, buttons, graphs, gauges, cameras, maps, weather, music and more. The screen on the wall looks the same as in the editor.",
+    description: "Press Add cards, choose a device and then its cards, drawn with its values now. Drag them into place, make them any size, and combine what is on them: sliders, buttons, graphs, gauges, cameras, maps, music and more. The time and the weather come in nine looks each. The screen on the wall looks the same as in the editor.",
     image: "dashboard-editor",
   },
   {

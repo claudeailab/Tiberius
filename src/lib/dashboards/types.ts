@@ -30,6 +30,10 @@ export type CardType = (typeof CARD_TYPES)[number];
 export const PARTS = ["toggle", "slider", "buttons", "presets", "graph"] as const;
 export type Part = (typeof PARTS)[number];
 
+// How a clock looks (none: digits) and what the weather card shows (none: now, and the days); CLOCKS and FORECASTS in styles.ts
+export const CLOCK_FACES = ["round", "numbers", "flip", "words", "day", "month"] as const;
+export const WEATHER_VIEWS = ["sky", "today", "hours", "temperature", "rain", "list", "sun"] as const;
+
 // Home Assistant's named colours; "state": from the entity's state (on, open, alert…); "": the default
 export const COLORS = {
   primary: "var(--color-primary)", red: "oklch(0.63 0.22 25)", pink: "oklch(0.66 0.2 0)", purple: "oklch(0.58 0.2 305)",
@@ -79,13 +83,15 @@ export const card = z.preprocess(withParts, z.object({
   min: z.number().finite().optional(), max: z.number().finite().optional(),   // gauge
   bands: z.object({ low: z.boolean().optional(), yellow: z.number().finite(), red: z.number().finite() }).optional(),   // gauge: low: warns under its numbers (a battery), else from them up
   current: entityRef.optional(),                            // thermostat: the measured temperature (entity: the target)
-  show: z.enum(["time", "date", "both"]).optional(),       // clock
+  show: z.enum(["time", "date", "both"]).optional(),       // clock, in digits
+  face: z.enum(CLOCK_FACES).optional(),                     // clock
   seconds: z.boolean().optional(),
   text: text(2000).optional(),                              // text
   size: z.enum(["heading", "text"]).optional(),
   imageId: z.number().int().positive().optional(),        // picture
   badges: z.array(z.object({ entity: entityRef, x: z.number().min(0).max(100), y: z.number().min(0).max(100) })).max(MAX_BADGES).optional(),
   days: z.number().int().min(0).max(7).optional(),        // weather
+  view: z.enum(WEATHER_VIEWS).optional(),                   // weather
   planId: z.number().int().positive().optional(),         // floorplan; none: the first (all cards until v0.1.239)
 }));
 export type Card = z.infer<typeof card>;
@@ -181,9 +187,12 @@ const SIZES: Record<Exclude<CardType, "tile">, [number, number]> = {
 };
 const PART_ROWS: Record<Part, number> = { toggle: 0, slider: 1, buttons: 1, presets: 1, graph: 3 };
 
-// The size that suits a card's type; a tile's follows what is on it
-export function sizeOf(c: Pick<Card, "type" | "parts" | "look">): { w: number; h: number } {
-  if (c.type !== "tile") { const [w, h] = SIZES[c.type]; return { w, h }; }
+const FACES: Record<(typeof CLOCK_FACES)[number], [number, number]> = { round: [5, 7], numbers: [5, 7], flip: [8, 5], words: [8, 5], day: [5, 7], month: [6, 8] };
+const VIEWS: Record<(typeof WEATHER_VIEWS)[number], [number, number]> = { sky: [6, 6], today: [8, 6], hours: [10, 5], temperature: [8, 5], rain: [8, 5], list: [7, 9], sun: [7, 6] };
+
+// The size that suits a card's type; a tile's follows what is on it, a clock's and the weather's how they look
+export function sizeOf(c: Pick<Card, "type" | "parts" | "look" | "face" | "view">): { w: number; h: number } {
+  if (c.type !== "tile") { const [w, h] = c.type === "clock" && c.face ? FACES[c.face] : c.type === "weather" && c.view ? VIEWS[c.view] : SIZES[c.type]; return { w, h }; }
   const rows = (c.parts ?? []).reduce((n, p) => n + PART_ROWS[p], 0);
   return { w: c.parts?.some(p => p === "buttons" || p === "presets") ? 6 : 5, h: 2 + rows + (c.look === "window" ? 3 : c.look === "value" ? 1 : 0) };
 }

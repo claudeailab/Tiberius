@@ -44,7 +44,7 @@ export const ANOTHER: Partial<Record<ProviderKey, string>> = {
 export const countOfThem = (p: ProviderKey, n: number) => `${n} ${(ANOTHER[p] ?? "Account").toLowerCase()}${n === 1 ? "" : "s"}`;
 
 // The filters of the Add Integration window
-export const PROVIDER_GROUPS = ["Devices", "Cameras", "Network", "Music", "Weather", "Messages and web", "AI"] as const;
+export const PROVIDER_GROUPS = ["Devices", "Cameras", "Network", "Music", "Weather", "Messages & Web", "AI"] as const;
 
 export interface ProviderInfo {
   key: ProviderKey;
@@ -212,7 +212,7 @@ export const PROVIDERS: ProviderInfo[] = [
     key: "smsto",
     label: "SMS.to",
     description: "Text messages (SMS) to any phone, from your flows, by asking or by hand. Paid by use.",
-    group: "Messages and web",
+    group: "Messages & Web",
     short: "Text messages",
     methods: [
       { key: "key", label: "API key" },
@@ -223,7 +223,7 @@ export const PROVIDERS: ProviderInfo[] = [
     key: "rest",
     label: "REST",
     description: "Web requests (HTTP or HTTPS) to a service or device with an API. Each one becomes a button for flows, scenes, dashboards and voice.",
-    group: "Messages and web",
+    group: "Messages & Web",
     short: "Web requests",
     methods: [
       { key: "none", label: "No sign-in" },
@@ -421,9 +421,10 @@ export interface PlayersInfo { removed: string[]; speakers: { ref: string; name:
 
 // The weather at Home. days: from today; date: YYYY-MM-DD at Home; rain: the chance of it (%)
 export interface Weather {
-  now: { temperature: number; code: number; humidity: number; wind: number; day: boolean };
+  now: { temperature: number; feels: number; code: number; humidity: number; wind: number; day: boolean };
   hours: { at: string; code: number; temperature: number; rain: number | null; amount: number | null; day: boolean }[];   // from this hour on, a day
   days: { date: string; code: number; max: number; min: number; rain: number | null; amount: number | null; uv: number | null }[];
+  sun: { rise: string; set: string } | null;   // today; null: it doesn't rise or set
 }
 
 // Firmware being installed (firmware.ts), from the press until a while after its end. which: the reading and version it is of

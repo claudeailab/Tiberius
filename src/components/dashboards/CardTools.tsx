@@ -14,7 +14,7 @@ import { NumberStepper } from "@/components/ui/number-stepper";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ALERT_RULES } from "@/lib/integrations/state";
 import { resolve } from "@/lib/dashboards/entities";
-import { graphOf, inStyle, partsFor, stylesOf, TYPE_ONLY, withEntity } from "@/lib/dashboards/styles";
+import { graphOf, inStyle, partsFor, TYPE_ONLY, waysOf, withEntity } from "@/lib/dashboards/styles";
 import { alignOf, COLORS, COLS, MAX_BADGES, MAX_ROWS, entityKey, planOf, restyle, ruleOf, savedRule, type Card, type Draft, type EntityRef, type Part } from "@/lib/dashboards/types";
 import type { Area } from "@/lib/location/area-types";
 import { cn } from "@/lib/utils";
@@ -78,10 +78,11 @@ export function CardTools({ card, grid, areas, phone, full, uploadImage, onChang
   const scene = card.type === "button" && card.action === "scene";
   const single = !listed && !scene && !["picture", "floorplan", "map", "weather", "clock", "text"].includes(card.type);
   const r = resolve(card.entity, devices);
-  const styles = single ? stylesOf(card.entity, devices) : [];
+  const styles = single || card.type === "clock" || card.type === "weather" ? waysOf(card, devices) : [];
 
   const options: Partial<Record<Card["type"], [string, React.ElementType]>> = {
-    gauge: ["Colours", Gauge], map: ["People", UsersRound], clock: ["Shows", Clock], weather: ["Days", Clock], picture: ["Picture", ImageUp], floorplan: ["Floorplan", MapIcon], history: ["Time", Clock],
+    gauge: ["Colours", Gauge], map: ["People", UsersRound], picture: ["Picture", ImageUp], floorplan: ["Floorplan", MapIcon], history: ["Time", Clock],
+    ...(card.type === "clock" && ticks(card) ? { clock: ["Seconds", Clock] } : {}), ...(card.type === "weather" && (card.view === "list" || (!card.view && card.days !== 0)) ? { weather: ["Days", Clock] } : {}),
     ...(card.type === "sensor" && card.graph !== false ? { sensor: ["Time", Clock] } : {}), ...(card.parts?.includes("graph") ? { tile: ["Time", Clock] } : {}),
   };
   const option = options[card.type];
@@ -281,14 +282,17 @@ function PanelContent({ panel, card, areas, scenes, uploadImage, onChange, onDon
   return <OptionsPanel card={card} areas={areas} set={set} uploadImage={uploadImage} />;
 }
 
+// The clocks that can show seconds
+const ticks = (c: Pick<Card, "face" | "show">) => c.face ? ["round", "numbers", "flip"].includes(c.face) : c.show !== "date";
+
 // All types in one line, or two when there are many; fewer in a line where a picture would be narrower than 8rem (a tablet)
 const typeColumns = (n: number) => n > 5 ? Math.ceil(n / 2) : n;
 
 // Every type the card can be, each drawn with what the card shows now
 function TypePanel({ card, onChange }: { card: Card; onChange: Change }) {
   const { devices } = useDash();
-  const styles = stylesOf(card.entity, devices);
-  const drafts = styles.map((s): Draft => ({ name: card.name, icon: card.icon, color: card.color, ...s.draft }));
+  const styles = waysOf(card, devices);
+  const drafts = styles.map((s): Draft => ({ name: card.name, icon: card.icon, color: card.color, ...(card.seconds && ticks(s.draft) ? { seconds: true } : {}), ...s.draft }));
   return (
     <Previews drafts={drafts}>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(max(8rem,(100%-(var(--types)-1)*0.75rem)/var(--types)),1fr))]" style={{ "--types": typeColumns(styles.length) } as React.CSSProperties}>
@@ -296,7 +300,7 @@ function TypePanel({ card, onChange }: { card: Card; onChange: Change }) {
           const on = inStyle(card, s);
           return (
             <div key={s.label}>
-              <Preview draft={drafts[n]} label={s.label} chosen={on} onPick={() => { if (!on) onChange(restyle(card, { ...TYPE_ONLY, ...s.draft })); }} className="h-28" />
+              <Preview draft={drafts[n]} label={s.label} chosen={on} onPick={() => { if (!on) onChange(restyle(card, { ...TYPE_ONLY, ...drafts[n] })); }} className="h-28" />
               <p className={cn("mt-1 text-center text-xs", on ? "font-semibold text-brand" : "text-muted-foreground")}>{s.label}</p>
             </div>
           );
@@ -378,18 +382,15 @@ function ListPanel({ card, areas, set }: { card: Card; areas: Area[]; set: (p: P
 const HOURS = [[1, "1 hour"], [6, "6 hours"], [12, "12 hours"], [24, "24 hours"], [48, "2 days"], [168, "7 days"]] as const;
 const line = "flex items-center justify-between gap-3 text-sm";
 
-// What only its type has: the time a graph shows, a gauge's colours and range, a clock's parts, the forecast's days, a picture, a map's people
+// What only its type has: the time a graph shows, a gauge's colours and range, a clock's seconds, the forecast's days, a picture, a map's people
 function OptionsPanel({ card, areas, set, uploadImage }: { card: Card; areas: Area[]; set: (p: Partial<Card>) => void; uploadImage: (file: File) => Promise<void> }) {
   const { plans } = useDash();
   if (card.type === "clock") return (
-    <div className="flex flex-col gap-3">
-      <div><Segmented value={card.show ?? "both"} onChange={v => set({ show: v })} options={[{ value: "time", label: "Time" }, { value: "date", label: "Date" }, { value: "both", label: "Both" }]} /></div>
-      {card.show !== "date" && <label className={line}>Seconds<Switch checked={!!card.seconds} onCheckedChange={v => set({ seconds: v })} /></label>}
-    </div>
+    <label className={line}>Seconds<Switch checked={!!card.seconds} onCheckedChange={v => set({ seconds: v })} /></label>
   );
   if (card.type === "weather") return (
     <div className="flex flex-col">
-      {[0, 3, 5, 7].map(d => <Choice key={d} on={(card.days ?? 5) === d} onClick={() => set({ days: d })}>{d ? `${d} days` : "Now only"}</Choice>)}
+      {[3, 5, 7].map(d => <Choice key={d} on={(card.days ?? 5) === d} onClick={() => set({ days: d })}>{d} days</Choice>)}
       <p className="px-3 pt-1 text-xs text-muted-foreground">At the Home zone, from Open-Meteo</p>
     </div>
   );

@@ -2,15 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { CameraOff, Droplets, Minus, Plus, Search, Speaker, Wind } from "lucide-react";
-import { wmo } from "@/components/dashboards/weather-icons";
+import { CameraOff, Minus, Plus, Search, Speaker } from "lucide-react";
 import { Range } from "@/components/ui/range";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PlaysOn } from "@/components/integrations/PlaysOn";
 import { SongSearch } from "@/components/integrations/SongSearch";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { useDateTime } from "@/components/DateTimeProvider";
 import { AcRemote } from "@/components/integrations/AcRemote";
 import { sendAc } from "@/lib/integrations/ac";
 import { DeviceCard, bigSwitches } from "@/components/integrations/DeviceCard";
@@ -26,12 +24,14 @@ import { attentionOf, powerSwitchesOf } from "@/lib/integrations/state";
 import { pressLook } from "@/components/integrations/press-icons";
 import type { Song } from "@/lib/integrations/types";
 import type { AlertRule } from "@/lib/integrations/state";
-import { formatWeekday } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { AROUND, Plan } from "@/components/floorplan/Plan";
 import { CardIcon } from "./icons";
 import { GaugeArc, LineChart } from "./charts";
 import { Fit, FitList, FitRow, Scaled } from "./Fit";
+import { ClockCard } from "./ClockCard";
+import { Shell, pad } from "./Shell";
+import { WeatherCard } from "./WeatherCard";
 import { setNumber, setSwitch, useDash, type Dash } from "./context";
 
 const MapView = dynamic(() => import("./MapView").then(m => m.MapView), { ssr: false, loading: () => <div className="h-full w-full bg-muted" /> });
@@ -40,21 +40,6 @@ const MapView = dynamic(() => import("./MapView").then(m => m.MapView), { ssr: f
 const PlanMenu = dynamic(() => import("@/components/floorplan/PlanMenu").then(m => m.PlanMenu), { ssr: false });
 
 const NOBODY: OnMap[] = [];
-
-// The card's frame: sizes inside follow its own size (container query units), so a card reads the same in the
-// editor and on a wall screen of any size. A colour tints it lightly; text keeps the text colours.
-// Each card sets one font size from its width and height, so that its content fills it, and everything inside is in em.
-// Parts that a small card has no room for are left out (the @container variants), never cut off.
-function Shell({ color, className, children }: { color?: string | null; className?: string; children: React.ReactNode }) {
-  return (
-    <div
-      className={cn("ui-card relative flex h-full [container-type:size] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-edge bg-card shadow-xs", className)}
-      style={color ? { background: `color-mix(in oklch, ${color} 16%, var(--color-card))` } : undefined}
-    >
-      {children}
-    </div>
-  );
-}
 
 // A switch the size of its card: small ones keep room for the name
 const SWITCH = "[zoom:0.7] [@container(min-width:11rem)]:[zoom:1] [@container(min-width:20rem)_and_(min-height:6rem)]:[zoom:1.4]";
@@ -66,7 +51,6 @@ const LIST_SWITCH = [
   [Infinity, "[zoom:0.7] [@container(min-width:11rem)_and_(min-height:22rem)]:[zoom:1] [@container(min-width:20rem)_and_(min-height:36rem)]:[zoom:1.4]"],
 ] as const;
 
-const pad = "p-[clamp(0.1875rem,min(4cqi,7cqh),0.875rem)]";
 
 function IconBubble({ card, r, color, className, onPress, label }: { card: Card; r: Resolved; color: string | null; className?: string; onPress?: () => void; label?: string }) {
   const Tag = onPress ? "button" : "span";
@@ -608,77 +592,6 @@ function FloorplanCard({ card, dash, natural }: { card: Card; dash: Dash; natura
   // Its name only when it was given one: a plan is known by its look
   const name = card.name && <span className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">{card.name}</span>;
   return natural ? <div className="relative">{plan}{name}</div> : <Shell className={shown.drawn || shown.home ? AROUND : undefined}>{plan}{name}</Shell>;
-}
-
-function WeatherCard({ card, dash }: { card: Card; dash: Dash }) {
-  const { prefs } = useDateTime();
-  const w = dash.weather;
-  if (!w) return <Shell><div className="h-full animate-pulse bg-muted/50" /></Shell>;
-  if (!w.data) return <Shell><p className={cn("m-auto text-center text-xs text-muted-foreground", pad)}>{w.error ?? "Add Weather in Integrations to see the forecast."}</p></Shell>;
-  const now = wmo(w.data.now.code, w.data.now.day);
-  const days = w.data.days.slice(0, card.days ?? 5);
-  const center = alignOf(card) === "center";
-  return (
-    <Shell>
-      <div className={cn("flex min-h-0 flex-1 flex-col justify-evenly gap-[0.3em] leading-tight", pad,
-        // The days are left out when the card is too low for them; now then fills it
-        days.length ? "text-[clamp(0.625rem,min(4.4cqi,8.6cqh),2rem)] [@container(max-height:6rem)]:text-[clamp(0.625rem,min(4.8cqi,30cqh),2rem)]" : "text-[clamp(0.625rem,min(4.8cqi,24cqh),3rem)]")}>
-        <div className={cn("flex items-center gap-[0.8em]", center && "justify-center")}>
-          <now.Icon className="h-[2.8em] w-[2.8em] shrink-0 text-brand" aria-hidden />
-          <p className="text-[2.6em] font-bold leading-none tabular-nums">{Math.round(w.data.now.temperature)}°</p>
-          <div className="min-w-0 [@container(max-width:8rem)]:hidden">
-            <Fit className="font-semibold">{card.name || now.label}</Fit>
-            <p className="flex gap-x-[0.8em] whitespace-nowrap text-[0.85em] text-muted-foreground">
-              <span className="flex items-center gap-1"><Droplets className="h-[1em] w-[1em]" aria-hidden />{w.data.now.humidity} %</span>
-              <span className="flex items-center gap-1"><Wind className="h-[1em] w-[1em]" aria-hidden />{Math.round(w.data.now.wind)} km/h</span>
-            </p>
-          </div>
-        </div>
-        {days.length > 0 && (
-          <div className="grid gap-1 [@container(max-height:6rem)]:hidden" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-            {days.map(d => {
-              const x = wmo(d.code);
-              return (
-                <div key={d.date} className="flex min-w-0 flex-col items-center gap-[0.15em] text-center" title={x.label}>
-                  <Fit className="w-full text-[0.85em] text-muted-foreground">{formatWeekday(`${d.date}T12:00:00Z`, { ...prefs, timezone: "UTC" }).slice(0, 3)}</Fit>
-                  <x.Icon className="h-[1.7em] w-[1.7em]" aria-label={x.label} />
-                  <span className="font-medium tabular-nums">{Math.round(d.max)}°</span>
-                  <span className="text-[0.85em] tabular-nums text-muted-foreground">{Math.round(d.min)}°</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </Shell>
-  );
-}
-
-function ClockCard({ card }: { card: Card }) {
-  const { formatClock, formatWeekday, formatDate } = useDateTime();
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, []);
-  const show = card.show ?? "both";
-  const clock = now ? formatClock(now, card.seconds) : null;
-  const date = now ? `${formatWeekday(now)} ${formatDate(now)}` : "\u00a0";
-  // As large as the card allows: by how many characters there are across it, and the lines down it
-  const time = (clock?.time.length ?? 5) * 0.56 + (clock?.suffix ? 0.75 : 0);
-  const timeSize = `min(${(92 / time).toFixed(1)}cqi, ${show === "both" || card.name ? 56 : 84}cqh)`;
-  const dateSize = `min(${(92 / (date.length * 0.54)).toFixed(1)}cqi, ${show === "date" ? 60 : 19}cqh)`;
-  return (
-    <Shell>
-      <div className={cn("flex min-h-0 flex-1 flex-col justify-center whitespace-nowrap", pad, alignOf(card) === "center" && "items-center text-center")}>
-        {card.name && <Fit className="text-[clamp(0.625rem,min(5cqi,12cqh),1.5rem)] leading-tight text-muted-foreground [@container(max-height:4rem)]:hidden">{card.name}</Fit>}
-        {show !== "date" && <p className="font-bold leading-none tracking-tight tabular-nums" style={{ fontSize: timeSize }}>{clock?.time ?? "\u00a0"}{clock?.suffix && <span className="ml-1 text-[0.3em] font-semibold text-muted-foreground">{clock.suffix}</span>}</p>}
-        {show !== "time" && <p className={cn("leading-tight", show === "date" ? "font-semibold" : "text-muted-foreground")} style={{ fontSize: dateSize }}>{date}</p>}
-      </div>
-    </Shell>
-  );
 }
 
 // A heading sits on the page itself (no frame); text is a card

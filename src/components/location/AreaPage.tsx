@@ -77,7 +77,7 @@ export function AreaPage({ initial, areas, devices }: { initial: Area; areas: Ar
         : <EmptyState icon={areaIcon(area.icon)} title={count ? "Its devices aren't answering" : "No devices here yet"} description={edit ? "Choose the devices in this room." : "They show here once they are put in this room."} action={edit && <Button onClick={choose} loading={opening}><ListChecks className="h-4 w-4 mr-1.5" />Choose Devices</Button>} />}
 
       <AreaForm key={forms} open={editing} onOpenChange={setEditing} editing={area} onSaved={({ name, icon }) => { setArea(a => ({ ...a, name, icon })); router.refresh(); }} />
-      {choosing && groups && <AreaDevices area={area} areas={areas} all={groups.flatMap(g => g.devices.map(device => ({ integration: g.integration, device })))} missing={missing} onClose={() => setChoosing(false)} onSaved={devices => { setArea(a => ({ ...a, devices })); router.refresh(); }} />}
+      {choosing && groups && <AreaDevices area={area} areas={areas} groups={groups} missing={missing} onClose={() => setChoosing(false)} onSaved={devices => { setArea(a => ({ ...a, devices })); router.refresh(); }} />}
 
       <ConfirmDialog open={removing} onOpenChange={setRemoving} title={`Delete ${area.name}?`} description="Its devices stay as they are, in no area." action="Delete Area" busy={busy} onConfirm={remove} />
     </>
@@ -85,10 +85,10 @@ export function AreaPage({ initial, areas, devices }: { initial: Area; areas: Ar
 }
 
 // Which devices are in the room: one in another room says which (adding it moves it here)
-function AreaDevices({ area, areas, all: everything, missing, onClose, onSaved }: { area: Area; areas: Area[]; all: DeviceItem[]; missing: string[]; onClose: () => void; onSaved: (devices: string[]) => void }) {
+function AreaDevices({ area, areas, groups, missing, onClose, onSaved }: { area: Area; areas: Area[]; groups: IntegrationDevices[]; missing: string[]; onClose: () => void; onSaved: (devices: string[]) => void }) {
   // Its devices that exist now, and those of an integration that doesn't answer (kept); one that is gone is dropped
   // No network clients, but those in the room already
-  const all = everything.filter(x => !isNetworkClient(x.device) || area.devices.includes(deviceKey(x.integration.id, x.device.id)));
+  const all = useMemo(() => groups.flatMap(g => g.devices.map((device): DeviceItem => ({ integration: g.integration, device }))).filter(x => !isNetworkClient(x.device) || area.devices.includes(deviceKey(x.integration.id, x.device.id))), [groups, area.devices]);
   const known = new Map(all.map(x => [deviceKey(x.integration.id, x.device.id), x]));
   const [chosen, setChosen] = useState(() => area.devices.filter(k => known.has(k) || missing.includes(k)));
   const [busy, setBusy] = useState(false);
@@ -107,12 +107,12 @@ function AreaDevices({ area, areas, all: everything, missing, onClose, onSaved }
 
   return (
     <DevicePicker
-      title={`Devices in ${area.name}`} description="Press the devices that are in this room. One from another area moves here." items={all} chosen={new Set(chosen)}
-      summary={`${chosen.length} device${chosen.length === 1 ? "" : "s"} in ${area.name}${silent ? `, ${silent} of them not answering` : ""}`}
-      note={key => { const from = elsewhere.get(key); return from && (chosen.includes(key) ? `Moves from ${from}` : `in ${from}`); }}
+      title={`Devices in ${area.name}`} inside={`In ${area.name}`} items={all} chosen={useMemo(() => new Set(chosen), [chosen])} areas={areas}
+      hint="Press the devices that are in this room. One from another area moves here" about={silent ? `, ${silent} not answering` : undefined}
+      note={key => { const from = elsewhere.get(key); return from && (chosen.includes(key) ? `Moves from ${from}` : `In ${from}`); }}
       onFlip={(x, on) => { const key = deviceKey(x.integration.id, x.device.id); setChosen(c => on ? [...c, key] : c.filter(k => k !== key)); }} onClose={onClose}
     >
-      <Button variant="outline" onClick={onClose}>Cancel</Button>
+      <Button variant="outline" onClick={onClose} className="max-lg:hidden">Cancel</Button>
       <Button onClick={save} loading={busy}>Save</Button>
     </DevicePicker>
   );

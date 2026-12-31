@@ -31,16 +31,16 @@ const measured = (p: Part) => !!p.reading && p.reading.group !== "diagnostic";
 const kinds = (...list: DeviceKind[]) => (d: Device) => list.includes(d.kind);
 
 export const WANTS: Want[] = [
-  { key: "power", name: "Power use", icon: "zap", words: "power use watts kilowatts energy consumption electricity usage kwh meter pm", entity: p => measured(p) && /^(m?W|k[Ww]|M?W|[kM]?[Ww]h)$/.test(p.unit) },
+  { key: "power", name: "Power Use", icon: "zap", words: "power use watts kilowatts energy consumption electricity usage kwh meter pm", entity: p => measured(p) && /^(m?W|k[Ww]|M?W|[kM]?[Ww]h)$/.test(p.unit) },
   { key: "lights", name: "Lights", icon: "lightbulb", words: "lights lamps bulbs lighting", device: d => isLight(d) },
-  { key: "switches", name: "On and off", icon: "power", words: "switches plugs sockets outlets relays", device: d => ["switch", "plug", "display", "network", "other"].includes(d.kind) && powerSwitchesOf(d).length > 0 },
+  { key: "switches", name: "On & Off", icon: "power", words: "switches plugs sockets outlets relays", device: d => ["switch", "plug", "display", "network", "other"].includes(d.kind) && powerSwitchesOf(d).length > 0 },
   { key: "climate", name: "Climate", icon: "thermometer", words: "climate temperature humidity degrees heating cooling thermostat air conditioner", entity: p => (measured(p) && (/^(°|℃|℉)/.test(p.unit) || (p.unit.startsWith("%") && /humid|moist/i.test(p.label)))) || (p.control?.type === "number" && /°|℃|℉/.test(p.unit)) },
-  { key: "ac", name: "Air conditioners", icon: "airvent", words: "air conditioners ac cooling heating climate remote", device: kinds("ac") },
+  { key: "ac", name: "Air Conditioners", icon: "airvent", words: "air conditioners ac cooling heating climate remote", device: kinds("ac") },
   { key: "covers", name: "Blinds", icon: "blinds", words: "blinds shutters curtains covers garage gate awning", device: kinds("cover") },
-  { key: "states", name: "Motion and doors", icon: "radar", words: "motion presence contact door window sensor leak smoke alarm", entity: p => measured(p) && !!p.reading!.track && attentionOf(p.reading!) !== null },
+  { key: "states", name: "Motion & Doors", icon: "radar", words: "motion presence contact door window sensor leak smoke alarm", entity: p => measured(p) && !!p.reading!.track && attentionOf(p.reading!) !== null },
   { key: "cameras", name: "Cameras", icon: "cctv", words: "cameras video doorbell", device: kinds("camera") },
   { key: "displays", name: "Displays", icon: "tv", words: "displays wall display screen touch panel", device: kinds("display") },
-  { key: "media", name: "Music and players", icon: "music", words: "music media players speakers volume song", device: kinds("media") },
+  { key: "media", name: "Music & Players", icon: "music", words: "music media players speakers volume song", device: kinds("media") },
   { key: "vacuums", name: "Vacuums", icon: "bot", words: "vacuums robot cleaner cleaning", device: kinds("vacuum") },
   { key: "remotes", name: "Remotes", icon: "radio", words: "remotes infrared ir", device: kinds("remote") },
   { key: "network", name: "Network", icon: "router", words: "network internet wifi wi-fi router switch access point unifi", device: kinds("network") },

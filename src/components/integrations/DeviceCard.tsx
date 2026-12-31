@@ -25,14 +25,14 @@ type NumberDef = Extract<DeviceControl, { type: "number" }>;
 // The sections of an integration's page, in this order (a section shows only when it has devices)
 export const CATEGORIES: { title: string; kinds: DeviceKind[] }[] = [
   { title: "Lights", kinds: ["light"] },
-  { title: "Switches and plugs", kinds: ["switch", "plug"] },
-  { title: "Air conditioners", kinds: ["ac"] },
+  { title: "Switches & Plugs", kinds: ["switch", "plug"] },
+  { title: "Air Conditioners", kinds: ["ac"] },
   { title: "Covers", kinds: ["cover"] },
   { title: "Sensors", kinds: ["sensor"] },
   { title: "Cameras", kinds: ["camera"] },
   { title: "Displays", kinds: ["display"] },
   { title: "Vacuums", kinds: ["vacuum"] },
-  { title: "Media players", kinds: ["media"] },
+  { title: "Media Players", kinds: ["media"] },
   { title: "Remotes", kinds: ["remote"] },
   { title: "Network", kinds: ["network"] },
   { title: "People", kinds: ["person"] },

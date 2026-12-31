@@ -157,6 +157,34 @@ export function toStoredDate(date: CalendarDate): string {
   return `${pad(date.d)}-${pad(date.m)}-${date.y}`;
 }
 
+// ── A clock's faces ──────────────────────────────────────────────────────────
+
+export const secondsOf = (value: Date) => value.getUTCSeconds();   // the same in every timezone
+
+// The month an instant falls in: its name, the days of its first week (from Monday) before it, and how many it has
+export function monthOf(value: Date, prefs: DateTimePrefs): { name: string; before: number; days: number } {
+  const { y, m } = calendarDateIn(value, prefs.timezone);
+  const name = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return { name, before: (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days: new Date(Date.UTC(y, m, 0)).getUTCDate() };
+}
+
+const NUMBERS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "quarter", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const spoken = (n: number) => n > 20 ? `twenty-${NUMBERS[n - 20]}` : NUMBERS[n];
+
+// Minutes since midnight as people say them: "Twenty past seven", "Noon"
+export function timeInWords(minutes: number): string {
+  const mi = minutes % 60, to = mi > 30, h = Math.floor(minutes / 60) + (to ? 1 : 0), n = to ? 60 - mi : mi;
+  const hour = h % 24 === 0 ? "midnight" : h === 12 ? "noon" : NUMBERS[h % 12];
+  const text = n === 0 ? h % 12 ? `${hour} o'clock` : hour : n === 30 ? `half past ${hour}` : `${spoken(n)}${n % 5 ? n === 1 ? " minute" : " minutes" : ""} ${to ? "to" : "past"} ${hour}`;
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+// A length of time in hours and minutes: "5 h 12 min"
+export function lengthInWords(ms: number): string {
+  const all = Math.max(0, Math.round(ms / 60_000)), h = Math.floor(all / 60), m = all % 60;
+  return [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(" ");
+}
+
 // A length of time, not a moment (a song's position and length): "3:07", "1:02:03". The same in every setting
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
