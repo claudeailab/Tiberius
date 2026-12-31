@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Brain, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMay } from "@/components/AccessProvider";
-import { ConfigurationTop } from "@/components/automations/ConfigurationTop";
+import { ConfigureTop } from "@/components/automations/ConfigureTop";
 import { paged } from "@/components/paged";
 import { TopButton } from "@/components/ui/page-top";
 import { toast } from "sonner";
@@ -50,7 +50,7 @@ function MemoryPage({ entries: initial }: { entries: MemoryEntry[] }) {
 
   return (
     <>
-      <ConfigurationTop open="Memory" actions={<TopButton icon={Plus} label="Add to Memory" primary tight onClick={() => setOpen(0)} disabled={open === 0} />} />
+      <ConfigureTop open="Memory" actions={<TopButton icon={Plus} label="Add to Memory" primary tight onClick={() => setOpen(0)} disabled={open === 0} />} />
       {entries.length || open === 0 ? (
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {open === 0 && <li className={cn(card, "items-stretch")}><Entry places={places} text="" place="all" onSave={to => save(0, to)} onCancel={() => setOpen(null)} /></li>}

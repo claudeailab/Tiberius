@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2, Variable } from "lucide-react";
 import { toast } from "sonner";
 import { Field, ValueInput } from "@/components/automations/card-inputs";
-import { ConfigurationTop } from "@/components/automations/ConfigurationTop";
+import { ConfigureTop } from "@/components/automations/ConfigureTop";
 import { paged } from "@/components/paged";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -29,7 +29,7 @@ async function send(method: "POST" | "PUT" | "DELETE", body: { name: string; val
   return false;
 }
 
-// Configuration → Variables: every value the flows keep, what it is now, and the flows that name it
+// Configure → Variables: every value the flows keep, what it is now, and the flows that name it
 function VariablesPage({ variables: initial }: { variables: VariableShown[] }) {
   const router = useRouter();
   const [variables, setVariables] = useServerState(initial);
@@ -52,7 +52,7 @@ function VariablesPage({ variables: initial }: { variables: VariableShown[] }) {
 
   return (
     <>
-      <ConfigurationTop open="Variables" actions={<TopButton icon={Plus} label="Add Variable" primary tight onClick={() => setOpen("new")} />} />
+      <ConfigureTop open="Variables" actions={<TopButton icon={Plus} label="Add Variable" primary tight onClick={() => setOpen("new")} />} />
       {variables.length > 0 && <p className="-mt-1 mb-4 text-sm text-muted-foreground">Switches, numbers and words of your own that no device has, such as Guest mode. Flows check and change them.</p>}
       {variables.length ? (
         <ul className={cardGrid}>

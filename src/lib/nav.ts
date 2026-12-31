@@ -17,16 +17,16 @@ const shownTo = (access: Access) => (item: NavItem) => (!item.section || may(acc
 // The sections of the desktop sidebar, and of the Management tab's grouped list on a phone
 export const sectionsFor = (access: Access) => SECTIONS.map(s => ({ ...s, items: s.items.filter(shownTo(access)) })).filter(s => s.items.length);
 
-// Automations → Configuration: a tab each, a page each on a phone. What flows, scenes and dashboards share, and what the AI goes by
+// Automations → Configure: a tab each, a page each on a phone. What flows, scenes and dashboards share, and what the AI goes by
 export const INSTRUCTIONS_NEED: Need[] = ["chat", "flows", "scenes"];
 const AUTOMATION: (NavItem & { needs: Need[] })[] = [
-  { href: "/configuration/groups", label: "Groups", icon: Boxes, needs: ["flows:edit"], page: "groups" },
-  { href: "/configuration/variables", label: "Variables", icon: Variable, needs: ["flows:edit"], page: "variables" },
-  { href: "/configuration/memory", label: "Memory", icon: Brain, needs: ["flows:edit", "scenes:edit", "dashboards:edit"], page: "memory" },
-  { href: "/configuration/ai", label: "AI", icon: Sparkles, needs: ["integrations:edit"], page: "aiUses" },
-  { href: "/configuration/instructions", label: "AI Instructions", icon: ScrollText, needs: INSTRUCTIONS_NEED },
+  { href: "/configure/groups", label: "Groups", icon: Boxes, needs: ["flows:edit"], page: "groups" },
+  { href: "/configure/variables", label: "Variables", icon: Variable, needs: ["flows:edit"], page: "variables" },
+  { href: "/configure/memory", label: "Memory", icon: Brain, needs: ["flows:edit", "scenes:edit", "dashboards:edit"], page: "memory" },
+  { href: "/configure/ai", label: "AI", icon: Sparkles, needs: ["integrations:edit"], page: "aiUses" },
+  { href: "/configure/instructions", label: "AI Instructions", icon: ScrollText, needs: INSTRUCTIONS_NEED },
 ];
-export const NEEDS_CONFIGURATION: Need[] = [...new Set(AUTOMATION.flatMap(t => t.needs))];
+export const NEEDS_CONFIGURE: Need[] = [...new Set(AUTOMATION.flatMap(t => t.needs))];
 export const automationTabs = (access: Access) => AUTOMATION.filter(shownTo(access));
 
 const SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -43,7 +43,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: "/chat", label: "Chat", icon: MessagesSquare, section: "chat", page: "chat" },
       { href: "/flows", label: "Flows", icon: Workflow, section: "flows", page: "flows" },
       { href: "/scenes", label: "Scenes", icon: Palette, section: "scenes", page: "scenes" },
-      { href: "/configuration", label: "Configuration", icon: SlidersHorizontal, needs: NEEDS_CONFIGURATION },
+      { href: "/configure", label: "Configure", icon: SlidersHorizontal, needs: NEEDS_CONFIGURE },
     ],
   },
   {
@@ -90,7 +90,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "/chat": "Chat",
   "/flows": "Flows",
   "/scenes": "Scenes",
-  "/configuration": "Configuration",
+  "/configure": "Configure",
   "/areas": "Areas",
   "/zones": "Zones",
   "/people": "People",

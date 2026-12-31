@@ -148,7 +148,7 @@ const TOOLS: AiTool[] = [
   },
 ];
 
-// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const flowTold = { rules: RULES, tools: TOOLS };
 
 // ── The conversation ──────────────────────────────────────────────────────────

@@ -14,12 +14,12 @@ test("the menu shows what someone has access to, and a heading only with somethi
   assert.deepEqual(everyone({}).map(i => i.href), own);
   assert.deepEqual(everyone(type("guest")).map(i => i.href), ["/dashboards", ...own]);
   assert.deepEqual(sectionsFor(type("guest")).map(s => s.title), ["Management", "Configuration"]);
-  assert.deepEqual(everyone(type("installer")).map(i => i.href), ["/devices", "/integrations", "/configuration", "/areas", ...own]);
+  assert.deepEqual(everyone(type("installer")).map(i => i.href), ["/devices", "/integrations", "/configure", "/areas", ...own]);
   assert.equal(everyone(type("family")).some(i => ["/integrations", "/audit", "/connect", "/security", "/settings/backup", "/settings/timezone"].includes(i.href)), false);
-  assert.equal(everyone(EVERYTHING).length, ACCESS_SECTIONS.flatMap(s => s.items).length + own.length + 1);   // and Automations → Configuration, which is for whoever has one of its tabs
+  assert.equal(everyone(EVERYTHING).length, ACCESS_SECTIONS.flatMap(s => s.items).length + own.length + 1);   // and Automations → Configure, which is for whoever has one of its tabs
 });
 
-test("Automations → Configuration shows each the tabs they have access to, and every tab asks for it", () => {
+test("Automations → Configure shows each the tabs they have access to, and every tab asks for it", () => {
   const names = (access: Access) => automationTabs(access).map(t => t.label);
   assert.deepEqual(names(EVERYTHING), ["Groups", "Variables", "Memory", "AI", "AI Instructions"]);
   assert.deepEqual([names(type("guest")), names({ chat: "edit" }), names({ dashboards: "edit" }), names({ flows: "edit" })], [[], ["AI Instructions"], ["Memory"], ["Groups", "Variables", "Memory", "AI Instructions"]]);
@@ -90,10 +90,10 @@ test("who was a user before keeps all but the administrators' pages", () => {
   assert.deepEqual(ACCESS_SECTIONS.flatMap(s => s.items).filter(i => before[i.key] !== "edit").map(i => i.key), ["audit", "connect", "security", "timezone"]);
 });
 
-test("a page's address doesn't have the menu's heading in it, and each entry has its page (Automations → Configuration is a page of that name)", () => {
+test("a page's address doesn't have the menu's heading in it, and each entry has its page", () => {
   const all = everyone(EVERYTHING).map(i => i.href);
   for (const h of all) {
-    if (h !== "/configuration") assert.doesNotMatch(h, /^\/(management|automations|location|configuration)\b/);
+    assert.doesNotMatch(h, /^\/(management|automations|location|configuration)\b/);
     assert.ok(existsSync(`src/app/(signed-in)${h}/page.tsx`), h);
   }
 });

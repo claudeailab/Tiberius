@@ -93,7 +93,7 @@ const TOOLS = [
   },
 ];
 
-// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const dashboardTold = { rules: RULES, tools: TOOLS };
 
 export const assist = (q: Question<DashboardNow>, asked: DashboardNow) => converse(q, async () => {

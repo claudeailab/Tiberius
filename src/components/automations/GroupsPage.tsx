@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, Pencil, Plus, Trash2 } from "lucide-react";
-import { ConfigurationTop } from "@/components/automations/ConfigurationTop";
+import { ConfigureTop } from "@/components/automations/ConfigureTop";
 import { paged } from "@/components/paged";
 import { ListTile } from "@/components/ui/inset-list";
 import { TopButton } from "@/components/ui/page-top";
@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import type { GroupShown } from "@/lib/automations/flow-parts";
 import { cardGrid } from "@/lib/ui-conventions";
 
-// Configuration → Groups: a name and any devices, used by every flow that names it
+// Configure → Groups: a name and any devices, used by every flow that names it
 function GroupsPage({ groups }: { groups: GroupShown[] }) {
   const router = useRouter();
   const [open, setOpen] = useState<GroupShown | "new" | null>(null);
@@ -34,7 +34,7 @@ function GroupsPage({ groups }: { groups: GroupShown[] }) {
 
   return (
     <>
-      <ConfigurationTop open="Groups" actions={<TopButton icon={Plus} label="Add Group" primary tight onClick={() => setOpen("new")} />} />
+      <ConfigureTop open="Groups" actions={<TopButton icon={Plus} label="Add Group" primary tight onClick={() => setOpen("new")} />} />
       {groups.length ? (
         <ul className={cardGrid}>
           {groups.map(g => (

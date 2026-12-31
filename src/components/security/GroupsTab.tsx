@@ -49,7 +49,7 @@ export function GroupDialog({ group, onClose, onDone }: { group?: Group; onClose
 
   async function submit() {
     setBusy(true);
-    const ok = await save(`/api/configuration/groups${group ? `?id=${group.id}` : ""}`, { name: form.name.trim(), description: form.description.trim(), access: form.access }, group ? "PUT" : "POST");
+    const ok = await save(`/api/configure/groups${group ? `?id=${group.id}` : ""}`, { name: form.name.trim(), description: form.description.trim(), access: form.access }, group ? "PUT" : "POST");
     setBusy(false);
     if (!ok) return;
     toast.success(group ? "Group updated" : "Group added");
@@ -86,7 +86,7 @@ export function RemoveGroupDialog({ group: removing, onClose, onRemoved }: { gro
   async function remove() {
     if (!group) return;
     setBusy(true);
-    const ok = await save(`/api/configuration/groups?id=${group.id}`, undefined, "DELETE");
+    const ok = await save(`/api/configure/groups?id=${group.id}`, undefined, "DELETE");
     setBusy(false);
     if (!ok) return;
     onClose();

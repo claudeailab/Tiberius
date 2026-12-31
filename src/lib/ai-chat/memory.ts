@@ -1,5 +1,5 @@
 // What the people of this home want from now on, in every flow, scene or dashboard, or in all of them: each AI chat gets it
-// with every question, adds to it when it is told something that holds for the next one too, and Configuration → Memory lists it. The AI itself knows nothing from one flow to the next
+// with every question, adds to it when it is told something that holds for the next one too, and Configure → Memory lists it. The AI itself knows nothing from one flow to the next
 import { asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -133,7 +133,7 @@ Call keep once with all of them, then answer "Done".`;
 const KEEP = { name: "keep", description: "Keeps what the user wants every time.", schema: { type: "object" as const, properties: { entries: { type: "array", items: { type: "object", properties: { text: { type: "string" }, place: { type: "string", enum: [...MEMORY_PLACES, "all"], description: "Where it holds: every flow, scene or dashboard, or all of them" }, from: { type: "string", description: "The talk's from" } }, required: ["text", "place", "from"] } } }, required: ["entries"] } };
 const learned = z.object({ entries: z.array(z.object({ text: memoryText, place: z.enum([...MEMORY_PLACES, "all"]), from: z.string() })).max(40) });
 
-// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const memoryTold = { rules: (kind: MemoryPlace) => rules(kind, [], []), learn: LEARN, tools: [...tools("flow"), KEEP] };
 
 // Once: the talks there were before v0.1.302 are read for what holds for the next flow, scene or dashboard too. Without an AI,

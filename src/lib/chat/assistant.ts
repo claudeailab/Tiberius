@@ -26,7 +26,7 @@ How to work:
 const NAME = { name: "name_chat", description: "Gives this chat its name in the user's list of chats.", schema: { type: "object" as const, properties: { name: { type: "string", description: `What it is about, in 2 to 5 words and the user's language, at most ${CHAT_NAME} characters, without quotes or a full stop` } }, required: ["name"] } };
 const UNNAMED = "<chat>This chat has no name yet. Call name_chat once, together with your first step. Don't mention it.</chat>";
 const MEMORY = "What the people here want every time, by where it holds. Follow it. When they say how they want things from now on, keep it: POST /api/management/ai-memory, or PUT the entry it changes.";
-// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const chatTold = { rules: `${RULES}\n\n${MEMORY}`, unnamed: UNNAMED, tools: [NAME] };
 const named = z.object({ name: z.string().trim().min(1).max(CHAT_NAME) });
 

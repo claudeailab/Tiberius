@@ -18,7 +18,7 @@ export function GroupSettings({ group }: { group: Group }) {
   async function put(next: typeof form) {
     setForm(next);
     const body = { name: next.name, description: next.description, access: next.access };
-    if (await save(`/api/configuration/groups?id=${group.id}`, body, "PUT")) { saved.current = next; router.refresh(); }
+    if (await save(`/api/configure/groups?id=${group.id}`, body, "PUT")) { saved.current = next; router.refresh(); }
     else setForm(saved.current);
   }
 

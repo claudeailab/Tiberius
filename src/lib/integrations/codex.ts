@@ -235,7 +235,7 @@ export function askCodex(k: Keeper, q: AiQuestion): Promise<AiEnd> {
 
 const ANSWERS = 25_000, LONGEST_TALK = 2 * 3_600_000;   // ms until OpenAI answers a call; of one conversation
 // Codex starts to work on every request the voice passes on too, whoever does it: that is stopped at once, and told to do nothing
-// Both are shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Both are shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const IDLE = "Another program does everything that is asked for here. Whatever you get, reply with only: ok";
 
 const open = shared("codexTalks", () => new Map<string, () => void>());

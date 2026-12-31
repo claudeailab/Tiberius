@@ -1,4 +1,4 @@
-// Configuration → AI: which connected AI answers where. Each choice is kept where it always was: of the chats in ai.ts, of the
+// Configure → AI: which connected AI answers where. Each choice is kept where it always was: of the chats in ai.ts, of the
 // voice with the integration that hears (speech.ts)
 import { aiThinkers, connectedAis } from "./ai";
 import { findEars } from "./speech";

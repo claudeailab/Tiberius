@@ -196,7 +196,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-29",
     title: "The AI remembers how you like it",
-    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, in Automations → Configuration, lists what it remembers and where it counts: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
+    description: "Tell the AI in a flow, a scene or a dashboard how you like things done, with always or never, and it follows that in every new one too. Memory, in Automations → Configure, lists what it remembers and where it counts: change it, delete it or add your own. It can also look at another flow when you say to do it like there. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "memory",
   },
   {
@@ -243,8 +243,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-31",
-    title: "Configuration for flows and the AI",
-    description: "Configuration, under Automations, has what your flows, scenes, dashboards and the AI share: groups of devices, variables, what the AI remembers, which AI answers where, and every instruction Tiberius gives it, word for word. The AI needs Anthropic, OpenAI or DeepSeek in Integrations.",
+    title: "Configure flows and the AI",
+    description: "Configure, under Automations, has what your flows, scenes, dashboards and the AI share: groups of devices, variables, what the AI remembers, which AI answers where, and every instruction Tiberius gives it, word for word. The AI needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "ai-instructions",
   },
 ];

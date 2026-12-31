@@ -1,4 +1,4 @@
-// Configuration → AI Instructions: a topic is a tab, its sections are tabs inside it. where: when it is used. along: what of the home
+// Configure → AI Instructions: a topic is a tab, its sections are tabs inside it. where: when it is used. along: what of the home
 // and the person goes with it. A section's text that starts with its own title ("Cards:") is shown without that line
 export interface Told { title?: string; text: string }
 export interface ToldTool { name: string; text: string; fields: string[] }

@@ -1,5 +1,5 @@
 // What flows keep between runs, also over a restart: the variables (flow 0, by name) and when a "Not too often" card last
-// said Yes (its flow, by the card's id). Those made on Configuration → Variables have their name under flow -1: they stay while no flow
+// said Yes (its flow, by the card's id). Those made on Configure → Variables have their name under flow -1: they stay while no flow
 // names them. Read once, then written through
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";

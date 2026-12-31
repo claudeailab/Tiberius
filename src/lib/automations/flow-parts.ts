@@ -4,7 +4,7 @@ import { groupUses } from "./device-groups-store";
 import { listFlows } from "./flows";
 import { allVariables } from "./memory";
 
-// What flows share, each on a tab of Automations → Configuration
+// What flows share, each on a tab of Automations → Configure
 
 export type GroupShown = DeviceGroup & { count: number; devices: string[]; flows: string[] };
 export async function groupsShown(): Promise<GroupShown[]> {

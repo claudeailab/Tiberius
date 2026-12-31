@@ -25,7 +25,7 @@ ${KNOWS}
 - You can't control anything.`;
 const ANSWER: AiTool = { name: "answer", description: "Answers the question. The flow goes on by it.", schema: { type: "object", properties: { yes: { type: "boolean" }, why: { type: "string", description: "One short sentence" } }, required: ["yes", "why"] } };
 
-// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const actTold = { acts: ACTS, decides: DECIDES, tools: [ANSWER] };
 const HANDS = ["do", "music", "runs", "search"];
 

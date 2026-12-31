@@ -3,7 +3,7 @@ import { isLight } from "@/lib/integrations/state";
 import type { DeviceKind } from "@/lib/integrations/types";
 import { partName, type CardType, type Catalog, type DeviceValue, type Part } from "./flow-types";
 
-// Groups of devices (Configuration → Groups): a name and whichever devices the person puts in it, of any kind. A flow's card names the
+// Groups of devices (Configure → Groups): a name and whichever devices the person puts in it, of any kind. A flow's card names the
 // group and what of it is looked at or set (`of`); which value that is on each device is worked out when it is needed, so a
 // device put in later is in every flow at once. Shared by the server and the pages (no Node imports)
 

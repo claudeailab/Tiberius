@@ -61,7 +61,7 @@ const plain = (t: InstructionTopic) => [...t.sections.flatMap(s => s.parts.map(p
 
 const Note = ({ label, children }: { label: string; children: React.ReactNode }) => <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{label}</span> {children}</p>;
 
-// Configuration → AI Instructions: what each AI is told. A tab for each topic (on a phone a list), and inside it one for each of
+// Configure → AI Instructions: what each AI is told. A tab for each topic (on a phone a list), and inside it one for each of
 // its sections; both are in the address, so a reload and Back keep them
 export function AiInstructions({ topics }: { topics: InstructionTopic[] }) {
   const query = useSearchParams();

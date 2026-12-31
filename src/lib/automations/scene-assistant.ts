@@ -61,7 +61,7 @@ const TOOLS = [
   },
 ];
 
-// Shown in Configuration → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
+// Shown in Configure → AI Instructions (ai-chat/instructions.ts), as everything the AI is told must be
 export const sceneTold = { rules: RULES, tools: TOOLS };
 
 export const assistScene = (q: Question<SceneNow>, now: SceneNow) => converse(q, async () => {

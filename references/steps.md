@@ -1831,7 +1831,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 ## The AI knew nothing in a new flow (v0.1.302)
 
-- Each chat had only its own talk (the last 20 messages). Now `src/lib/ai-chat/memory.ts` gives flows, scenes and dashboards one memory. The user refused a list inside the chat: it is a page of its own (since v0.1.326 Automations → Configuration → Memory).
+- Each chat had only its own talk (the last 20 messages). Now `src/lib/ai-chat/memory.ts` gives flows, scenes and dashboards one memory. The user refused a list inside the chat: it is a page of its own (since v0.1.326 Automations → Configure → Memory).
 - The user wants no chat to open by itself, also where there is a talk: only the AI button opens it.
 - Trying an AI chat without an account: put a script in place of `<TMPDIR>/tiberius-ai/claude/<version>`. It gets `--system-prompt-file` and `--mcp-config` (the tools' address and key) and answers in stream-json: the whole server side runs as with Claude.
 
@@ -1996,7 +1996,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Lesson: "it can't do that" in a chat is a fault to fix, with everything like it, never an answer.
 - Test it with simulated MQTT lamps in the running app (publish a state for each command): unit tests alone don't show that a run turns off only the right ones.
 
-### Automations → Configuration (v0.1.326)
+### Automations → Configure (v0.1.326; called Configuration until v0.1.327, the name of the administrators' heading)
 
 - Groups, Variables, Memory and AI Instructions were on four different pages. They are tabs of one page under Scenes now, with "who answers where" beside them, which was only in each chat's menu. Memory was three lists of the same table: it is one, and each entry says where it counts.
 - Variables came back by reversing the commit that removed them (`git diff <commit> <commit>^ -- src tests | git apply --3way`). Keep what that commit added for other reasons (`readable()`, `lost`), and join by hand what changed since.

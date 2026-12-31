@@ -1,4 +1,4 @@
-// Configuration → AI Instructions: everything Tiberius tells an AI, word for word, for whoever uses Tiberius (the user: "We are
+// Configure → AI Instructions: everything Tiberius tells an AI, word for word, for whoever uses Tiberius (the user: "We are
 // doing this for transparency"). These are the texts the AIs get, not copies of them. tests/instructions.test.ts finds the
 // files that tell an AI something, and fails when one isn't in FROM
 import { dashboardTold } from "@/lib/dashboards/assistant";

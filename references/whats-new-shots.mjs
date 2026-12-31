@@ -751,7 +751,7 @@ const scenes = [
     after: () => { sql("DELETE FROM webapp_ai_memory"); sql("DELETE FROM webapp_flows"); removeAis(); },
     async run(p) {
       await p.setViewportSize({ width: 1100, height: 620 });
-      await p.goto(`${base}/configuration/memory`, { waitUntil: "networkidle" });
+      await p.goto(`${base}/configure/memory`, { waitUntil: "networkidle" });
     } },
   // The AI integrations: each one's page, then the chooser in the flow chat
   { image: "ai-integrations", path: "/api/health", admin: true,
@@ -779,7 +779,7 @@ const scenes = [
   { image: "ai-instructions", path: "/api/health", admin: true,
     async run(p) {
       await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/configuration/instructions`, { waitUntil: "networkidle" });
+      await p.goto(`${base}/configure/instructions`, { waitUntil: "networkidle" });
     } },
   // Small cards beside large ones, with one card's size and alignment open
   { image: "dashboard-grid", path: "/api/health", admin: true,

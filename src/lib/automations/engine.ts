@@ -64,7 +64,7 @@ interface EngineState {
   runs: Set<Run>;                                        // under way
   waits: Set<Wait>;
   steady: Map<string, NodeJS.Timeout>;                   // a card's change that must stay so for a while
-  groups: DeviceGroup[];                                 // Configuration → Groups
+  groups: DeviceGroup[];                                 // Configure → Groups
   lamps: Map<number, string[]>;                          // the devices of the areas whose lights a card looks at (0: the whole home)
   moved: Map<string, number>;                            // "changes by at least": the number it last started at, by card
 }
@@ -294,7 +294,7 @@ const changeText = (is: DeviceValue, op: string, wanted: string) => `${op === "c
 
 // ── Variables, web addresses ─────────────────────────────────────────────────
 
-// Also from its page (Configuration → Variables)
+// Also from its page (Configure → Variables)
 export async function setVariable(name: string, how: string, value: string): Promise<string> {
   const about = `variable:${variableKey(name)}`;
   touch(about);
