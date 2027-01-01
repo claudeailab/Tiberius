@@ -5,7 +5,7 @@ description: Build automations from cards, copy them, and let an AI build them, 
 import { Steps } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 
-A flow does something when something happens. It is drawn as cards, from left to right: **When** starts it, **And** checks something, **Then** acts.
+A flow does something when something happens. It is drawn as cards, in steps going down to the right: **When** starts it, **And** checks something, **Then** acts.
 
 ## Build one
 
@@ -74,8 +74,10 @@ Make a **group** once, and use it in every flow.
 Then choose the group in a card. The card offers what its devices have:
 
 - **Control a group:** on or off, open or close, or a setting they share, such as a brightness or a temperature.
-- **A group is:** checks them at once: whether any, all, none or **At least so many** are so, or whether **Their average** or **Their total** is above or below a number.
+- **A group is:** checks them at once. It tells whether any, all, none or **At least so many** are so, or whether **Their average** or **Their total** is above or below a number.
 - **A group changes:** starts the flow when any, all or none of them is so, for example when the last one goes off, or at every change. **Wait until** can wait for a group too.
+
+Makers call the same thing by different names: one says *Window*, another *Door/window*. A group counts them as one: **Open or closed** is every door and window in it, whatever it is called. For sensors that only say *Detected* or *Clear*, such as motion, a connected AI works out which names mean the same. It needs [Anthropic](../../integrations/anthropic/), [OpenAI](../../integrations/openai/) or [DeepSeek](../../integrations/deepseek/), does it once for each new name, and gets only the names of the values, never those of your devices. Tiberius keeps the answer. Without an AI, such sensors count together only when their makers use the same name.
 
 **Groups** shows every group with its devices and the flows that use it, also those made in a card or by the AI. Change a group there, and every flow that uses it follows. A group that a flow uses can't be deleted. A card from an older version keeps its devices; **Save as a Group** makes them a group.
 
@@ -208,7 +210,9 @@ On a keyboard, Ctrl+D duplicates the picked cards, Ctrl+A picks all, Escape pick
 
 ## Keep it tidy
 
-Cards snap to the dots when you drag them. **Tidy Up** lines up the whole flow in columns and rows; **Undo** in the message puts the cards back.
+A flow arranges itself. Each card stands to the right of the one before it and a bit lower. What **No** leads to goes to the right of its card. A long flow starts again at the top when that makes its cards larger. Each screen has its own arrangement: on a phone the flow goes straight down, so you only scroll one way.
+
+Drag a card and the whole flow stays as you place it, on every screen. Cards snap to the dots. **Tidy Up** lets the flow arrange itself again; **Undo** in the message puts the cards back. Flows made before version 0.1.329 stay as they were until you press **Tidy Up**.
 
 ## An AI as a card
 

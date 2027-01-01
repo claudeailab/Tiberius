@@ -1,5 +1,6 @@
 // Shared by the server and the pages (no Node imports): a flow is cards on a canvas joined by wires.
 // When cards start it, And cards check something (a Yes and a No output), Then cards do something and pass on when done.
+import { PAIRS, judged, type Same } from "./meanings";
 import { MAX_VALUE, optionLabel } from "@/lib/integrations/media";
 import { VERBS } from "@/lib/integrations/rest-types";
 import { SMS_LONGEST, smsTo } from "@/lib/integrations/sms-types";
@@ -175,7 +176,9 @@ export interface FlowCard { id: string; type: CardType; params: Record<string, u
 // branch: which of the card's outputs it leaves from (outputsOf); none for a card with a single one
 export interface Wire { from: string; to: string; branch?: string }
 export const BRANCH = z.string().regex(/^[a-z0-9]{1,8}$/);
-export interface FlowGraph { cards: FlowCard[]; wires: Wire[] }
+// auto: its cards are laid out for each screen it is opened on (flow-layout.ts); false: somebody moved one since, they stay where they
+// are; not there: made before v0.1.329, also its wires leave from the side
+export interface FlowGraph { cards: FlowCard[]; wires: Wire[]; auto?: boolean }
 
 // Where a flow begins when somebody or something runs it (Test, voice, a Stream Deck, another flow): its "This flow is started"
 // cards, else every When card, of those that lead anywhere; else the first card of each group no When card leads to
@@ -215,6 +218,7 @@ const cardSchema = z.object({
 export const graphSchema = z.object({
   cards: z.array(cardSchema).max(200),
   wires: z.array(z.object({ from: z.string(), to: z.string(), branch: BRANCH.optional() })).max(500),
+  auto: z.boolean().optional(),
 }).superRefine((g, ctx) => {
   const cards = new Map(g.cards.map(c => [c.id, c]));
   for (const w of g.wires) {
@@ -230,9 +234,9 @@ export const graphSchema = z.object({
 export function readable(graph: unknown): { graph: FlowGraph; lost: number } {
   const whole = graphSchema.safeParse(graph);
   if (whole.success) return { graph: whole.data as FlowGraph, lost: 0 };
-  const g = (graph ?? {}) as { cards?: unknown; wires?: unknown }, all = Array.isArray(g.cards) ? g.cards : [], cards = all.filter(c => cardSchema.safeParse(c).success) as FlowCard[];
+  const g = (graph ?? {}) as { cards?: unknown; wires?: unknown; auto?: unknown }, all = Array.isArray(g.cards) ? g.cards : [], cards = all.filter(c => cardSchema.safeParse(c).success) as FlowCard[];
   const by = new Map(cards.map(c => [c.id, c])), wires = (Array.isArray(g.wires) ? g.wires as Wire[] : []).filter(w => by.has(w?.from) && by.has(w.to) && hasOutput(by.get(w.from)!, w.branch));
-  const kept = graphSchema.safeParse({ cards, wires });
+  const kept = graphSchema.safeParse({ cards, wires, ...(typeof g.auto === "boolean" ? { auto: g.auto } : {}) });
   return kept.success ? { graph: kept.data as FlowGraph, lost: all.length - cards.length } : { graph: { cards: [], wires: [] }, lost: all.length };
 }
 
@@ -339,6 +343,7 @@ export interface DeviceValue {
   part?: "relay" | "light"; named?: true;   // power of a relay or lamp in a device that is something else (partsOf)
   own?: true;    // …which the device was turned on and off by as a whole
   kept?: true;   // its changes are in the device's history
+  same?: Same;   // what it means, as other makers call it too (meanings.ts); not there: nobody judged it
   main?: true;   // what the device is mostly about (its power, a vacuum's or a door's state): chosen with the device
 }
 
@@ -349,9 +354,6 @@ export function numberOf(v: unknown): number | null {
   const m = v.replace(",", ".").match(/^-?\d+(\.\d+)?/);
   return m ? Number(m[0]) : null;
 }
-
-// Two words that go together: with one of them known, both are offered. Longer lists come with the reading (`words`)
-const PAIRS = [["On", "Off"], ["Open", "Closed"], ["Detected", "Clear"], ["Connected", "Not connected"], ["Yes", "No"], ["Online", "Offline"], ["Pressed", "Not pressed"], ["Attached", "Not attached"], ["Playing", "Not playing"], ["Up", "Down"]];
 
 // Every value a flow can watch, check or set on a device: its controls, its readings, and whether it is online
 export function deviceValues(d: Device): DeviceValue[] {
@@ -379,7 +381,8 @@ export function deviceValues(d: Device): DeviceValue[] {
   if (!isNetworkClient(d)) out.push({ key: "online", label: "Online", kind: "online", value: d.online });
   if (d.power !== undefined && !out.some(v => v.key === "power")) out.push({ key: "power", label: "Power", kind: "number", value: d.power, unit: "W" });
   const kept = (v: DeviceValue) => v.kind === "online" || (v.kind !== "button" && (d.controls.some(c => c.key === v.key) || d.readings.some(r => r.key === v.key && r.track)));
-  return out.map(v => ({ ...v, ...(kept(v) ? { kept: true as const } : {}), ...(v.key === main ? { main: true as const } : {}) }));
+  const same = (v: DeviceValue) => v.kind === "text" || (v.kind === "number" && v.scale === undefined) ? judged(v) : undefined;
+  return out.map(v => ({ ...v, ...(same(v) ? { same: same(v) } : {}), ...(kept(v) ? { kept: true as const } : {}), ...(v.key === main ? { main: true as const } : {}) }));
 }
 
 // The words a text value can be: those the device was seen to say (the latest first), then the others it is known to have

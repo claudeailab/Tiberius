@@ -263,6 +263,13 @@ export async function register() {
         \`from_id\` int NULL,
         PRIMARY KEY (\`id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+      `CREATE TABLE IF NOT EXISTS \`webapp_value_meanings\` (
+        \`name\` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        \`same\` varchar(255) NOT NULL,
+        \`label\` varchar(100) NOT NULL,
+        \`says\` varchar(255) NOT NULL,
+        PRIMARY KEY (\`name\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
       `CREATE TABLE IF NOT EXISTS \`webapp_notices\` (
         \`id\` int NOT NULL AUTO_INCREMENT,
         \`fact\` varchar(255) NOT NULL,
@@ -717,7 +724,11 @@ export async function register() {
   catch (err) { console.error("[hub] not started:", err); }
 
   // Automations → Flows: the engine (time, sun and interval cards; device changes from the hub)
+  const meanings = await import("./lib/automations/meanings-ai");
+  await meanings.loadMeanings().catch(err => console.error("[ai] what values of devices mean wasn't read:", err));
   (await import("./lib/automations/engine")).startFlows();
+  setTimeout(meanings.learnMeanings, 60_000);
+  setInterval(meanings.learnMeanings, 10 * 60_000);
 
   // Configuration → Settings → Notifications: devices offline, integrations disconnected
   (await import("./lib/notifications/watch")).startNotifier();

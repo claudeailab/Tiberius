@@ -3,6 +3,7 @@ import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
 import { commonOf, expandGroup, lookIn } from "./device-groups";
 import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, isSum, newKey, numberOf, outputsOf, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
+import { GRID, onGrid, laidOut } from "./flow-layout";
 
 const written = z.object({
   name: z.string().trim().min(1).max(100),
@@ -53,7 +54,7 @@ export function buildFlow(input: unknown, catalog: Catalog): Built {
     if ((type === "answer_is" || (p.other as Other | undefined)?.answer) && !led.some(c => BRINGS.includes(c.type))) errors.push(`Card ${id} (${type}): nothing before it brings an answer: ${BRINGS.join(", ")}`);
   }
 
-  return errors.length ? { ok: false, errors } : { ok: true, name, graph: { cards: place(checked, wires), wires } };
+  return errors.length ? { ok: false, errors } : { ok: true, name, graph: laidOut(checked, wires) };
 }
 
 const BRINGS: CardType[] = ["web_request", "ai_do", "ai_is", "webhook", "mqtt_message", "manual"];   // manual: by the flow that starts this one
@@ -189,51 +190,11 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
   }
 }
 
-// On the canvas cards keep to a grid, the dots drawn on it. COLUMN, ROW: a card and the space for its wire
-export const GRID = 20, COLUMN = 15 * GRID, ROW = 7 * GRID;
-export const onGrid = (n: number) => Math.round(n / GRID) * GRID;
+// COLUMN, ROW: a card somebody places, and the space for its wire
+export const COLUMN = 15 * GRID, ROW = 7 * GRID;
 
 // How many rows a card takes: one with many outputs is higher than others
 export const rowsOf = (c: Pick<FlowCard, "type" | "params">) => { const n = outputsOf(c).length; return n > 2 ? n > 6 ? 3 : 2 : 1; };
-
-// Left to right by how far a card is from its When card; a card sits level with the middle of what follows it. Cards no
-// wire leads to from a When card (an unfinished flow) come below, each with what follows it
-export function place(cards: Omit<FlowCard, "x" | "y">[], wires: Wire[]): FlowCard[] {
-  const column = new Map<string, number>(), card = new Map(cards.map(c => [c.id, c]));
-  // The wires of a card's outputs from top to bottom
-  const downwards = (list: Wire[]) => { const at = (w: Wire) => outputsOf(card.get(w.from)!).findIndex(o => o.id === w.branch); return list.sort((a, b) => at(a) - at(b)); };
-  const visit = (id: string, depth: number, path: string[]) => {
-    if (path.includes(id) || (column.get(id) ?? -1) >= depth) return;   // a loop, or already further right
-    column.set(id, depth);
-    for (const w of downwards(wires.filter(x => x.from === id))) visit(w.to, depth + 1, [...path, id]);
-  };
-  const starts = cards.filter(c => CARD_TYPES[c.type].kind === "when");
-  for (const c of starts) visit(c.id, 0, []);
-  for (const c of [...cards.filter(c => !wires.some(w => w.to === c.id)), ...cards]) if (!column.has(c.id)) { visit(c.id, 0, []); starts.push(c); }
-
-  const y = new Map<string, number>();
-  const free: number[] = [];   // the first free row of each column
-  const settle = (id: string): number => {
-    const known = y.get(id);
-    if (known !== undefined) return known;
-    const col = column.get(id) ?? 0;
-    y.set(id, free[col] ?? 0);   // while its followers are placed (a loop comes back here)
-    free[col + 1] = Math.max(free[col + 1] ?? 0, free[col] ?? 0);   // never above it: a row of cards is a straight line
-    const next = downwards(wires.filter(w => w.from === id && (column.get(w.to) ?? 0) > col && !y.has(w.to))).map(w => settle(w.to)), rows = rowsOf(card.get(id)!);
-    const row = Math.max(free[col] ?? 0, next.length ? (Math.min(...next) + Math.max(...next) + 1 - rows) / 2 : 0);
-    y.set(id, row);
-    free[col] = row + rows;
-    return row;
-  };
-  for (const c of starts) settle(c.id);
-  return cards.map(c => ({ ...c, x: (column.get(c.id) ?? 0) * COLUMN, y: onGrid((y.get(c.id) ?? 0) * ROW) }));
-}
-
-// The same for cards that are on a canvas already: they keep their order from top to bottom
-export function tidied({ cards, wires }: FlowGraph): FlowCard[] {
-  const at = new Map(cards.map(c => [c.id, c.y])), lower = (a: number | undefined, b: number | undefined) => (a ?? 0) - (b ?? 0);
-  return place([...cards].sort((a, b) => a.y - b.y || a.x - b.x), [...wires].sort((a, b) => lower(at.get(a.to), at.get(b.to))));
-}
 
 // ── Copies ────────────────────────────────────────────────────────────────────
 

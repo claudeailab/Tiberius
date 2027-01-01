@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asNotification } from "@/lib/automations/ai-notify";
 import { SELF, commonOf, expandGroup, lookIn, memberNames, settle, writtenOn, type DeviceGroup } from "@/lib/automations/device-groups";
-import { GRID, buildFlow, copied, copyName, rowsOf, tidied } from "@/lib/automations/flow-build";
+import { buildFlow, copied, copyName, rowsOf } from "@/lib/automations/flow-build";
+import { setJudged } from "@/lib/automations/meanings";
+import { freshOf, rowsFrom } from "@/lib/automations/meanings-ai";
 import { CARD_TYPES, PARAMS, compare, deviceValues, partName, startsOf, toText, fillText, graphSchema, readable, spanText, variableNow, variablesIn, wordsOf, type Catalog, type CardType, type FlowCard, type FlowGraph } from "@/lib/automations/flow-types";
 import { areaSends, groupSends, sendOf } from "@/lib/automations/group";
 import { REWRITE } from "@/lib/transfer/file";
@@ -39,16 +41,6 @@ test("copied cards have their own ids, keep the wires among them and cover nothi
   for (const c of copy.cards) for (const t of there) assert.ok(Math.abs(c.x - t.x) >= 240 || Math.abs(c.y - t.y) >= 120);
   copy.cards[1].params.scene = 2;
   assert.equal(graph.cards[1].params.scene, 1);
-});
-
-test("tidied cards are on the grid, in their order, and none covers another", () => {
-  const cards = [card("w", "manual", 13, 400), card("w2", "manual", 7, 3), card("i", "sun_is", 290, 77), card("y", "delay", 333, 500), card("n", "delay", 600, 20), card("alone", "delay", 5, 5), card("next", "delay", 5, 5)];
-  const at = new Map(tidied({ cards, wires: [{ from: "w", to: "i" }, { from: "i", to: "y", branch: "yes" }, { from: "i", to: "n", branch: "no" }, { from: "alone", to: "next" }] }).map(c => [c.id, c]));
-  for (const c of at.values()) assert.ok(c.x % GRID === 0 && c.y % GRID === 0);
-  assert.equal(new Set([...at.values()].map(c => `${c.x} ${c.y}`)).size, cards.length);
-  assert.ok(at.get("w2")!.y < at.get("w")!.y);
-  assert.ok(at.get("y")!.y < at.get("n")!.y);
-  assert.equal(at.get("next")!.y, at.get("alone")!.y);
 });
 
 test("a copy's name is its own", () => {
@@ -251,6 +243,48 @@ test("a value can come from another device or a variable", () => {
   assert.match(one("device_is", { device: "1:temp", key: "t", op: "above", other: { device: "1:gone", key: "t" } }), /no device/);
   assert.match(one("device_is", { device: "1:temp", key: "t", op: "above" }), /needs a value/);
   assert.deepEqual(variablesIn([{ type: "device_set", params: { other: { variable: "Brightness before" } } }]).map(v => v.name), ["Brightness before"]);
+});
+
+// Names no maker has used yet: nothing here may go by a list of them
+const ODD: [string, string, string, Device["kind"]?, string[]?][] = [["a", "Window", "Open"], ["b", "Door/window", "Closed"], ["c", "Zorblax", "Open"], ["d", "Front door", "Error", "sensor", ["Open", "Closed"]], ["blind", "State", "Open", "cover", ["Open", "Closed", "Partly open", "Opening"]], ["hall", "Occupancy", "Clear"], ["attic", "Kinesis", "Detected"], ["gas", "Gas", "Clear"], ["warm", "Temperature", "21 °C"], ["cosy", "Raumwert", "23 °C"]];
+const odd = () => {
+  const list = ODD.map(([id, label, value, kind = "sensor", words]) => ({ id, kind, values: deviceValues(device(kind, [{ key: "k", label, value, track: true, words }])) }));
+  const look = (ref: string) => list.find(x => ref === `1:${x.id}`), g: DeviceGroup = { id: 1, name: "All", members: list.map(x => ({ device: `1:${x.id}` })) };
+  return {
+    found: (about: string) => (expandGroup({ group: 1, of: about, match: "any", op: "is", value: "Open" }, [g], look).parts as { device: string }[]).map(x => x.device.slice(2)),
+    have: (now?: string) => commonOf(g.members, look, v => v.kind !== "button", now).map(x => `${x.label} ${x.count}`),
+  };
+};
+
+test("a door is open whatever its maker calls it: one look at a group finds them all", () => {
+  const { found, have } = odd();
+  assert.deepEqual(found("says:Closed/Open"), ["a", "b", "c", "d"]);
+  assert.deepEqual(found("text:Window"), ["a"], "a card from before looks at what it looked at");
+  assert.ok(have().includes("Open or closed 4") && !have().some(x => x.startsWith("Window")));
+  assert.ok(have("text:Window").includes("Window 1") && have("text:Window").includes("Open or closed 4"));
+  assert.deepEqual([found("like:text:Gas"), found("like:text:Occupancy")], [["gas"], ["hall"]], "nobody judged them: each by its own name");
+});
+
+test("what an AI judged to mean the same is one thing, also in a card made before", () => {
+  const sensors = ODD.map(([, label, value, kind = "sensor", words]) => device(kind, [{ key: "k", label, value, track: true, words }])), fresh = freshOf(sensors), n = (label: string) => fresh.findIndex(f => f.label === label) + 1;
+  assert.ok(n("Kinesis") && n("Raumwert") && !JSON.stringify(fresh).includes('"online'));
+  const groups = [{ key: "says:Closed/Open", label: "Open or closed", says: "Closed/Open", names: ["text:Window"] }, { key: "like:number:Humidity", label: "Humidity", says: "%", names: ["number:Humidity"] }];
+  const rows = rowsFrom(fresh, groups, [
+    { value: n("Occupancy"), group: "", name: "Motion" }, { value: n("Kinesis"), group: "", name: "motion" }, { value: n("Gas"), group: "says:Closed/Open", name: "" },
+    { value: n("Zorblax"), group: "says:Closed/Open", name: "" }, { value: n("Temperature"), group: "", name: "Temperature" }, { value: n("Raumwert"), group: "", name: "Temperature" }, { value: 999, group: "", name: "x" },
+  ]);
+  const same = Object.fromEntries(rows.map(r => [r.name, r.same]));
+  assert.deepEqual(same, { "text:Occupancy": "like:text:Occupancy", "text:Kinesis": "like:text:Occupancy", "text:Gas": "like:text:Gas", "text:Zorblax": "says:Closed/Open", "number:Temperature": "like:number:Temperature", "number:Raumwert": "like:number:Temperature" }, "gas can't say open: an AI's mistake is not taken");
+  assert.equal(rowsFrom(fresh, groups, [{ value: n("Temperature"), group: "like:number:Humidity", name: "" }])[0].same, "like:number:Temperature", "°C is no %");
+  try {
+    setJudged(rows);
+    const { found, have } = odd();
+    for (const about of ["like:text:Occupancy", "like:text:Kinesis"]) assert.deepEqual(found(about), ["hall", "attic"]);
+    assert.deepEqual([found("like:number:Raumwert"), found("says:Closed/Open"), found("text:Occupancy")], [["warm", "cosy"], ["a", "b", "c", "d"], ["hall"]]);
+    assert.ok(have().includes("Motion 2") && have().includes("Temperature 2"));
+    assert.equal(have("like:text:Kinesis").filter(x => x.startsWith("Motion")).length, 1, "one thing is offered once");
+    assert.deepEqual(freshOf(sensors).map(f => f.label).sort(), ["Door/window", "Front door", "State", "Window"], "what was judged isn't asked again");
+  } finally { setJudged([]); }
 });
 
 test("a part of a device has its own name in a group", () => {

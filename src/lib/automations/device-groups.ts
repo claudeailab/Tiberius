@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isLight } from "@/lib/integrations/state";
 import type { DeviceKind } from "@/lib/integrations/types";
 import { partName, type CardType, type Catalog, type DeviceValue, type Part } from "./flow-types";
+import { meaningOf, means, nameOf } from "./meanings";
 
 // Groups of devices (Configure → Groups): a name and whichever devices the person puts in it, of any kind. A flow's card names the
 // group and what of it is looked at or set (`of`); which value that is on each device is worked out when it is needed, so a
@@ -42,9 +43,14 @@ export function memberNames(members: Member[], find: (ref: string) => ({ name: s
   return [...names, ...notThere(all.length - names.length)];
 }
 
-// What a value is about, the same on every device that has it: on and off, or its name
+// What a value is about, the same on every device that has it: on and off; what it tells, whatever its maker calls it (meanings.ts);
+// or, for what can be set, its name
 export const POWER = "power";
-export const aboutOf = (v: Pick<DeviceValue, "power" | "kind" | "label">) => v.power ? POWER : `${v.kind}:${v.label}`;
+type About = Pick<DeviceValue, "power" | "kind" | "label" | "options" | "scale" | "same">;
+const told = (v: About) => v.kind === "text" || (v.kind === "number" && v.scale === undefined);
+export const aboutOf = (v: About) => v.power ? POWER : told(v) ? meaningOf(v).key : nameOf(v);
+// A card from before v0.1.329 has a value's own name ("text:Window"): it goes on looking at those of that name alone
+const isAbout = (v: About, about: unknown) => aboutOf(v) === about || (!v.power && (nameOf(v) === about || (told(v) && means(v, String(about)))));
 
 // A card's settings as if its devices were written on it: what runs, checks and describes groups only knows these. A device that
 // can't be read stays in, without a value, so that it isn't silently left out
@@ -58,7 +64,7 @@ export function expandGroup(p: Record<string, unknown>, groups: DeviceGroup[], l
   const parts = (about: unknown) => members.flatMap((m): Part[] => {
     const d = look(m.device);
     if (!d) return [{ device: m.device, key: m.key ?? "?" }];
-    return d.values.filter(v => aboutOf(v) === about && owns(m, d, v)).map(v => ({ device: m.device, key: v.key }));
+    return d.values.filter(v => isAbout(v, about) && owns(m, d, v)).map(v => ({ device: m.device, key: v.key }));
   });
   if (act && act !== "set") {
     const whole = members.filter(m => !m.key && (look(m.device)?.values.some(v => v.power) ?? true)).map(m => m.device), some = parts(POWER).filter(x => !whole.includes(x.device));
@@ -85,18 +91,22 @@ export function onlyFound(members: Member[], found: Part[], look: Look): Member[
 export const lookIn = (c: Catalog | null): Look => ref => c?.devices.find(d => d.ref === ref);
 export const expandedCard = <C extends { type: CardType; params: Record<string, unknown> }>(c: C, catalog: Catalog | null): C => c.params.group === undefined || !catalog ? c : { ...c, params: expandGroup(c.params, catalog.groups, lookIn(catalog)) };
 
-// What the devices of a group have, those most of them have first: what a card can look at or set
+// What the devices of a group have, those most of them have first: what a card can look at or set. now: what the card has, also if it
+// is a sensor's own name
 export interface Common { about: string; label: string; count: number; value: DeviceValue }
-export function commonOf(members: Member[], look: Look, fits: (v: DeviceValue) => boolean): Common[] {
+export function commonOf(members: Member[], look: Look, fits: (v: DeviceValue) => boolean, now?: unknown): Common[] {
   const found = new Map<string, Common & { main: number }>();
   const all = settle(members, look);
   for (const ref of new Set(all.map(m => m.device))) {
     const d = look(ref), mine = d?.values.filter(v => fits(v) && all.some(m => m.device === ref && owns(m, d, v))) ?? [];
-    for (const about of new Set(mine.map(aboutOf))) {
-      const value = mine.find(v => aboutOf(v) === about)!, was = found.get(about);
-      found.set(about, { about, label: about === POWER ? "On or off" : value.label, value: was?.value ?? value, count: (was?.count ?? 0) + 1, main: (was?.main ?? 0) + Number(!!value.main) });
+    for (const about of new Set([...mine.map(aboutOf), ...mine.filter(v => isAbout(v, now)).map(() => String(now))])) {
+      const value = mine.find(v => isAbout(v, about))!, was = found.get(about);
+      found.set(about, { about, label: about === POWER ? "On or off" : about === aboutOf(value) && told(value) ? meaningOf(value).label : value.label, value: was?.value ?? value, count: (was?.count ?? 0) + 1, main: (was?.main ?? 0) + Number(!!value.main) });
     }
   }
+  // The card's own name for what has more names now is one of two; where it finds the same devices it is the same thing
+  const own = found.get(String(now)), wide = own && [...found.values()].find(x => x !== own && x.about === aboutOf(own.value));
+  if (own && wide && wide.count === own.count) { found.delete(wide.about); own.label = wide.label; }
   return [...found.values()].sort((a, b) => b.main - a.main || b.count - a.count || a.label.localeCompare(b.label));
 }
 

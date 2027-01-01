@@ -29,7 +29,7 @@ export function groupValue(catalog: Catalog | null, p: Params): DeviceValue | un
   if (p.lights !== undefined) return LAMP;
   if (p.group === undefined) { const x = (p.parts as Part[] | undefined)?.[0]; return x && catalog?.devices.find(d => d.ref === x.device)?.values.find(v => v.key === x.key); }
   const g = groupOf(catalog, p);
-  return g && commonOf(g.members, lookIn(catalog), checked).find(c => c.about === p.of)?.value;
+  return g && commonOf(g.members, lookIn(catalog), checked, p.of).find(c => c.about === p.of)?.value;
 }
 
 const namesOf = (catalog: Catalog | null, members: Member[]) => memberNames(members, ref => catalog?.devices.find(d => d.ref === ref)).join(", ");
@@ -57,11 +57,11 @@ function GroupPick({ catalog, params, onGroup, onPick }: { catalog: Catalog | nu
 const share = (c: Common, g: DeviceGroup) => { const all = new Set(g.members.map(m => m.device)).size; return c.count < all ? `${c.count} of ${all} devices` : undefined; };
 
 export function GroupCheck({ catalog, params, starts, onGroup, set, first }: { catalog: Catalog | null; params: Params; starts: boolean; onGroup: (g: DeviceGroup) => void; set: (p: Params) => void; first: (v?: DeviceValue) => string }) {
-  const group = groupOf(catalog, params), have = group ? commonOf(group.members, lookIn(catalog), checked) : [];
+  const group = groupOf(catalog, params), have = group ? commonOf(group.members, lookIn(catalog), checked, params.of) : [];
   const about = (c: Common | undefined): Params => ({ of: c?.about, other: undefined, op: c?.value.kind === "number" ? "above" : "is", value: c?.value.kind === "number" ? "" : first(c?.value), been: undefined, ...(isSum(params.match) && c?.value.kind !== "number" ? { match: "any" } : {}) });
   // Another group keeps what is asked of it, where its devices have that too
   const pick = (g: DeviceGroup) => {
-    const now = params.of ?? writtenAbout(catalog, params), there = commonOf(g.members, lookIn(catalog), checked);
+    const now = params.of ?? writtenAbout(catalog, params), there = commonOf(g.members, lookIn(catalog), checked, now);
     set({ ...CLEAR, group: g.id, ...(there.some(c => c.about === now) ? { of: now } : about(there[0])) });
   };
   return (

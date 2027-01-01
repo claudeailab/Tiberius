@@ -1,6 +1,6 @@
 // What a page's button tells about the devices on that page: how many things are wrong or want attention (red), and how
 // many lights (amber) and outlets or other switches (blue) are on, and blinds (teal) not closed.
-import { attentionOf, deviceAttention, faultOf, isLight, isOpenCover, partsOf, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
+import { attentionOf, deviceAttention, faultOf, isLight, isOpenCover, opens, partsOf, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
 import type { Reading } from "@/lib/integrations/types";
 import type { SavedPlan } from "@/lib/floorplan/types";
 import { entityAlerting, type DeviceMap } from "./entities";
@@ -8,7 +8,7 @@ import { refKey, refsOf, ruleOf, type Page } from "./types";
 
 export interface Notice { kind: "alert" | "light" | "outlet" | "cover"; icon: "alert" | "door" | "motion" | "light" | "outlet" | "cover"; count: number; label: string }
 
-const iconOf = (r: Reading): Notice["icon"] => /door|window|contact|open/i.test(`${r.label} ${r.value}`) ? "door" : /motion|presence|occupan|person/i.test(r.label) ? "motion" : "alert";
+const iconOf = (r: Reading): Notice["icon"] => opens(r) || /open/i.test(r.value) ? "door" : /motion|presence|occupan|person/i.test(r.label) ? "motion" : "alert";
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 // Each thing once, however many cards show it. A card's alert rule decides: automatic counts everything here, any other

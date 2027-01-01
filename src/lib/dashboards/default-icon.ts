@@ -1,11 +1,11 @@
-import { attentionOf, isLight, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
+import { attentionOf, isLight, opens, powerSwitchesOf, trackedOf } from "@/lib/integrations/state";
 import type { Resolved } from "./entities";
 
 // By what it is: a door open or closed, a light, a temperature, a battery… (a key of ICONS)
 export function defaultIcon(r: Resolved): string {
   const d = r.entry?.device;
   const words = `${r.reading?.key ?? ""} ${r.reading?.label ?? ""} ${r.control?.key ?? ""} ${r.control?.label ?? ""}`.toLowerCase();
-  if (/door|window|contact/.test(words)) return r.attention ? "dooropen" : "door";
+  if (r.reading && opens(r.reading)) return r.attention ? "dooropen" : "door";
   // On and off is what the device is, not a reading of its power: a relay that switches a light is a light
   if (d && !r.reading && (!r.control || powerSwitchesOf(d).some(c => c.key === r.control!.key))) {
     if (isLight(d, r.control)) return "lightbulb";
@@ -25,7 +25,7 @@ export function defaultIcon(r: Resolved): string {
   if (!d) return "box";
   if (d.weather) return "cloudsun";
   if (!r.reading && !r.control) {   // the whole device: the same icon as on its card (DeviceIcon)
-    const states = trackedOf(d), door = states.find(x => /door|window|contact/i.test(`${x.key} ${x.label}`));
+    const states = trackedOf(d), door = states.find(opens);
     if (door) return attentionOf(door) ? "dooropen" : "door";
     if (d.kind === "sensor" && !states.some(x => attentionOf(x) !== null) && d.readings.some(x => /temperature/i.test(x.label) && !/device|cpu|chip/i.test(x.label))) return "thermometer";
   }

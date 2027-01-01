@@ -32,6 +32,9 @@ export function countOf(devices: Device[]) {
 // Readings that are states (door, motion, objects), not measurements or diagnostics
 export const trackedOf = (d: Device) => d.readings.filter(r => r.track && r.group !== "diagnostic");
 
+// A door, a window or whatever else opens and closes, by what it says: never by its name. A blind's state is quiet
+export const opens = (r: Reading) => !!r.track && !r.quiet && (r.words ? r.words.includes("Open") && r.words.includes("Closed") : /^(open|closed)$/i.test(r.value));
+
 // The same for the whole device. A wall display's motion sensor, buttons and wall switch are there to wake and work the
 // display itself: someone walking by says nothing about the light on its relay. A card of that one state still shows it
 export const deviceAttention = (d: Device, r: Reading) => d.kind === "display" && /^(motion|input)\b/.test(r.key) ? null : attentionOf(r);

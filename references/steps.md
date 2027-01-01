@@ -2003,3 +2003,11 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - A title with one name for a phone and one for a computer: read `innerText`, never `textContent`, which has both.
 - The page's tabs are named and addressed alike since v0.1.328: AI Usage is `/configure/ai-usage`, AI Instructions `/configure/ai-instructions`. When a page's folder moves, `configure/page.tsx` imports it too.
 - A scan leaves its sample rows in the database: take pictures on a new one.
+
+### Flows in steps, and one check for all doors (v0.1.329)
+
+- A flow was one long row, so its cards were 25 to 39 % large on a laptop. Steps whose wire leaves from the side are just as wide as a row: only a wire from the bottom lets the next card begin under the one before it.
+- The AI needed two cards and sent two texts for six doors: a group matched a value by its label, and one maker says "Window", another "Door/window". The first fix was a list of such names; the user: "dont hardcode this for the specific hardware […] tomorrow we might have another type of device". Now it goes by what a value can say, and a connected AI judges the rest. When the AI says it can't do something, look for the limit in Tiberius.
+- React Flow's `fitView` waits for cards not measured yet or leaves them out: the editor works the view out itself (`getViewportForBounds`). A check that measures while the view glides gives wrong answers, and on a busy server a frame can be seconds late: wait until the cards stand still, never a fixed time.
+- The pictures' browser comes from a folder with a number that changes when it is updated: take the newest (`ls -td`).
+- Checks said no card covers another, and a picture showed a wire going through one: what is drawn between the cards needs its own test.

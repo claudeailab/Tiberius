@@ -7,6 +7,7 @@ import { chatTold } from "@/lib/chat/assistant";
 import { flowTold } from "@/lib/automations/assistant";
 import { actTold } from "@/lib/automations/ai-act";
 import { notifyTold } from "@/lib/automations/ai-notify";
+import { meaningsTold } from "@/lib/automations/meanings-ai";
 import { sceneTold } from "@/lib/automations/scene-assistant";
 import type { AiTool } from "@/lib/integrations/ai-program";
 import { IDLE, ONLY } from "@/lib/integrations/codex";
@@ -21,7 +22,7 @@ import type { InstructionSection, InstructionTopic } from "./instruction-types";
 import { memoryTold } from "./memory";
 
 export const FROM = [
-  "ai-chat/converse.ts", "ai-chat/memory.ts", "automations/ai-act.ts", "automations/ai-notify.ts", "automations/assistant.ts", "automations/flow-ai.ts", "automations/scene-assistant.ts", "chat/assistant.ts", "dashboards/assistant.ts",
+  "ai-chat/converse.ts", "ai-chat/memory.ts", "automations/ai-act.ts", "automations/ai-notify.ts", "automations/assistant.ts", "automations/flow-ai.ts", "automations/meanings-ai.ts", "automations/scene-assistant.ts", "chat/assistant.ts", "dashboards/assistant.ts",
   "floorplan/assistant.ts", "integrations/codex.ts", "integrations/openai-voice.ts", "voice/abilities.ts", "voice/assistant.ts", "voice/hands.ts", "voice/live.ts", "voice/system.ts",
 ];
 
@@ -62,6 +63,8 @@ export const instructions = (): InstructionTopic[] => {
         { title: "AI does something", along: "Your own words on the card, what happened in the flow, and your home as it is now.", parts: [{ text: actTold.acts }] },
         { title: "AI answers yes or no", along: "Your question, what happened in the flow, your home as it is now, and pictures of the cameras you chose.", parts: [{ text: actTold.decides }] },
       ] },
+    { id: "values", title: "Values", where: "In the background, when a device comes with a value of a new name", tools: [{ tools: tools(meaningsTold.tools) }],
+      sections: cut(meaningsTold.rules, "The names of the new values, what each can say and the kinds of devices that have them, and how the others were sorted. No device's name.") },
     { id: "voice", title: "Voice", where: "Speakers, the microphone button and spoken conversations", tools: [{ title: "Voice", tools: tools(voiceTold.tools) }, { title: "Conversations", tools: tools(talkTold.tools) }],
       sections: [
         { title: "Overview", along: "Your home as it is now, what was said before, and Chats and voice under Every chat.", parts: [{ text: voiceTold.rules }] },

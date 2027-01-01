@@ -264,7 +264,7 @@ export function describe(s: Status, power?: number, energy?: number, { names = {
     if (value !== undefined) readings.push({ key, label, value, group: "sensor", ...extra });
   };
   const diag = (key: string, label: string, value: string | undefined, track = false) => read(key, label, value, { group: "diagnostic", track });
-  const state = (key: string, label: string, value: string | undefined) => read(key, label, value, { track: true });
+  const state = (key: string, label: string, value: string | undefined, words?: string[]) => read(key, label, value, { track: true, ...(words ? { words } : {}) });
   // One meter's (or phase's) values; its power is part of the device's total
   const meter = (key: string, name: string, x: Record<string, unknown>, field: string) => {
     read(`${key}:voltage`, `${name} voltage`, unit(x[`${field}voltage`], "V"));
@@ -295,7 +295,7 @@ export function describe(s: Status, power?: number, energy?: number, { names = {
     read("lux", "Illuminance", unit(obj("lux")?.value, "lx", 0));
     read("tilt", "Tilt", unit(obj("accel")?.tilt, "°", 0));
     const sensor = obj("sensor");
-    if (typeof sensor?.state === "string") state("door", "Door", sensor.state === "open" ? "Open" : sensor.state === "close" ? "Closed" : title(sensor.state));
+    if (typeof sensor?.state === "string") state("door", "Door", sensor.state === "open" ? "Open" : sensor.state === "close" ? "Closed" : title(sensor.state), ["Open", "Closed"]);
     if (typeof sensor?.motion === "boolean") state("motion", "Motion", sensor.motion ? "Detected" : "Clear");
     if (typeof s.flood === "boolean") state("flood", "Flood", s.flood ? "Detected" : "Clear");
     if (typeof s.smoke === "boolean") state("smoke", "Smoke", s.smoke ? "Detected" : "Clear");

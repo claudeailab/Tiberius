@@ -231,12 +231,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     date: "2026-12-31",
-    title: "Flows",
-    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you, also by email or aloud on an Echo with ESPHome. Put devices in a group and control all of them, or only those found on, and put them back as they were. Wait until a door is closed, repeat, choose days and dates, and keep variables such as Guest mode. Test runs a flow now, and Runs shows what it did.",
-    image: "wait-until",
-  },
-  {
-    date: "2026-12-31",
     title: "Build by asking",
     description: "Press AI in a flow, a scene or a dashboard and say what you want: it makes it from your own devices, with everything a card can do. A flow can also ask the AI while it runs: is there a parcel at the door? Or let it act, except on doors, gates and locks. It needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "flow-ai",
@@ -246,5 +240,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Configure flows and the AI",
     description: "Configure, under Automations, has what your flows, scenes, dashboards and the AI share: groups of devices, variables, what the AI remembers, which AI answers where, and every instruction Tiberius gives it, word for word. The AI needs Anthropic, OpenAI or DeepSeek in Integrations.",
     image: "ai-instructions",
+  },
+  {
+    date: "2027-01-01",
+    title: "Flows",
+    description: "Draw automations as cards: when something happens, and your conditions are true, Tiberius controls devices, sets a scene or tells you, also by email or aloud on an Echo with ESPHome. Put devices in a group and control all of them, or only those found on, and put them back as they were. Wait until a door is closed, repeat, choose days and dates, and keep variables such as Guest mode. The cards arrange themselves for each screen, and stay where you drag them. Test runs a flow now, and Runs shows what it did.",
+    image: "wait-until",
   },
 ];

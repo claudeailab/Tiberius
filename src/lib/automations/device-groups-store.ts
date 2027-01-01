@@ -14,6 +14,7 @@ export async function listDeviceGroups(): Promise<DeviceGroup[]> {
 }
 
 export async function saveDeviceGroup(id: number | null, g: Omit<DeviceGroup, "id">): Promise<number | null> {
+  import("./meanings-ai").then(m => m.learnMeanings());   // it may have a device nobody has seen before
   const row = { name: g.name, members: JSON.stringify(g.members) };
   if (id === null) return (await db.insert(device_groups).values(row))[0].insertId;
   if (!(await db.select({ id: device_groups.id }).from(device_groups).where(eq(device_groups.id, id))).length) return null;

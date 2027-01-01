@@ -214,6 +214,14 @@ export const ai_memory = mysqlTable("webapp_ai_memory", {
   fromId: int("from_id"),
 });
 
+// What the values of devices mean, by kind and name ("text:Occupancy"): those with the same `same` mean the same (automations/meanings.ts)
+export const value_meanings = mysqlTable("webapp_value_meanings", {
+  name: varchar("name", { length: 255 }).primaryKey(),
+  same: varchar("same", { length: 255 }).notNull(),
+  label: varchar("label", { length: 100 }).notNull(),
+  says: varchar("says", { length: 255 }).notNull(),   // its unit, or the words it can say
+});
+
 // The Notifications page: what is or was wrong, new or in need of a look (lib/notifications/notices.ts)
 export const notices = mysqlTable("webapp_notices", {
   id: int("id").autoincrement().primaryKey(),

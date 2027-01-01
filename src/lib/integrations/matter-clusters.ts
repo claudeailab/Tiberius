@@ -206,7 +206,7 @@ function deviceFrom(endpoints: MatterEndpoint[], info: Struct, o: { id: string; 
         case "doorLock":
           controls.push({ type: "button", key: key("lock"), label: `Lock${suffix}` }, { type: "button", key: key("unlock"), label: `Unlock${suffix}` });
           state("lock_state", "Lock", LOCK_STATES[n(s.lockState) ?? -1] ?? "Unknown", false, LOCK_STATES);
-          if (n(s.doorState) !== undefined) state("door", "Door", s.doorState === 1 ? "Closed" : s.doorState === 0 ? "Open" : "Problem");
+          if (n(s.doorState) !== undefined) state("door", "Door", s.doorState === 1 ? "Closed" : s.doorState === 0 ? "Open" : "Problem", false, ["Open", "Closed", "Problem"]);
           break;
         case "thermostat": {
           const local = n(s.localTemperature), heat = n(s.occupiedHeatingSetpoint), cool = n(s.occupiedCoolingSetpoint), mode = n(s.systemMode), sequence = n(s.controlSequenceOfOperation);

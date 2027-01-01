@@ -23,7 +23,7 @@ import { paged } from "@/components/paged";
 
 const failed = (msg: string) => toast.error(msg, { duration: 15000, closeButton: true });
 
-const EMPTY: FlowGraph = { cards: [], wires: [] };
+const EMPTY: FlowGraph = { cards: [], wires: [], auto: true };
 const SAID = 2;   // sentences of a kind on a card
 
 // Automations → Flows: one line with the title, the tabs and Add Flow, and one card per flow (on or off in place, its last run, and in

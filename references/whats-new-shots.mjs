@@ -535,7 +535,7 @@ const scenes = [
           card("n", "notify", 300, 0, { title: "", message: "The bedroom window is still open. It is {Bedroom: Temperature}.", values: [{ name: "Bedroom: Temperature", device: "1:t", key: "t" }] }),
           card("w", "wait_until", 600, 0, { what: "device", device: "1:w", key: "window", op: "is", value: "Closed", limit: 600, again: "restart" }),
           card("h", "device_set", 900, 0, { device: "1:h", key: "power", value: true })],
-        wires: [{ from: "s", to: "n" }, { from: "n", to: "w" }, { from: "w", to: "h", branch: "yes" }, { from: "w", to: "n", branch: "no" }],
+        auto: true, wires: [{ from: "s", to: "n" }, { from: "n", to: "w" }, { from: "w", to: "h", branch: "yes" }, { from: "w", to: "n", branch: "no" }],
       };
       this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Window reminder", enabled: true, graph } })).json()).id;
     },
@@ -560,7 +560,7 @@ const scenes = [
     async before() {
       this.ais = addAis();
       const card = (id, type, x, y, params) => ({ id, type, x, y, params });
-      const graph = { cards: [card("w", "device_changes", 0, 0, { device: "1:v", key: "state", op: "becomes", value: "Charging" }), card("n", "ai_notify", 0, 140, { title: "Kitchen", instructions: "Say that the vacuum has finished, how long it took and whether it needs me. Keep it cheerful.", ai: 0 })], wires: [{ from: "w", to: "n" }] };
+      const graph = { cards: [card("w", "device_changes", 0, 0, { device: "1:v", key: "state", op: "becomes", value: "Charging" }), card("n", "ai_notify", 0, 140, { title: "Kitchen", instructions: "Say that the vacuum has finished, how long it took and whether it needs me. Keep it cheerful.", ai: 0 })], auto: true, wires: [{ from: "w", to: "n" }] };
       this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Kitchen done", enabled: true, graph } })).json()).id;
     },
     after: () => { sql("DELETE FROM webapp_flows"); removeAis(); },
@@ -691,14 +691,14 @@ const scenes = [
     run: async p => { await p.goto(`${base}/integrations/anthropic`, { waitUntil: "networkidle" }); } },
   // The flow chat: the AI's answer is given here. The chat is shown only with an AI connected: addAis()
   { image: "flow-ai", path: "/api/health", admin: true,
-    async before() { this.ais = addAis(); this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "New flow", enabled: true, graph: { cards: [], wires: [] } } })).json()).id; },
+    async before() { this.ais = addAis(); this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "New flow", enabled: true, graph: { cards: [], wires: [], auto: true } } })).json()).id; },
     after: () => { sql("DELETE FROM webapp_flow_runs"); sql("DELETE FROM webapp_flows"); removeAis(); },
     async run(p) {
       const card = (id, type, x, y, params) => ({ id, type, x, y, params });
       const graph = {
         cards: [card("w", "sun", 0, 0, { event: "sunset", offset: 0 }), card("t1", "device_set", 260, -60, { device: "1:s1", key: "light:0", value: true }),
           card("t2", "notify", 260, 60, { title: "Home", message: "The kitchen lights are on" })],
-        wires: [{ from: "w", to: "t1" }, { from: "w", to: "t2" }],
+        auto: true, wires: [{ from: "w", to: "t1" }, { from: "w", to: "t2" }],
       };
       await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
         devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
@@ -718,7 +718,7 @@ const scenes = [
     async before() {
       sql("DELETE FROM webapp_integrations WHERE provider IN ('smsto', 'rest')"); addServices();
       const rest = Number(sql("SELECT id FROM webapp_integrations WHERE provider='rest'")), card = (id, type, x, params) => ({ id, type, x, y: 0, params });
-      const graph = { cards: [card("w", "time", 0, { at: 420, days: [0, 1, 2, 3, 4, 5, 6] }), card("r", "web_request", 290, { service: rest, request: "state001", take: "size" }), card("s", "sms", 580, { to: ["p:alex0001"], message: "The backup is {The answer}" })], wires: [{ from: "w", to: "r" }, { from: "r", to: "s" }] };
+      const graph = { cards: [card("w", "time", 0, { at: 420, days: [0, 1, 2, 3, 4, 5, 6] }), card("r", "web_request", 290, { service: rest, request: "state001", take: "size" }), card("s", "sms", 580, { to: ["p:alex0001"], message: "The backup is {The answer}" })], auto: true, wires: [{ from: "w", to: "r" }, { from: "r", to: "s" }] };
       const made = await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Backup report", enabled: true, graph } })).json();
       this.id = made.id; if (!made.id) console.error(made);
     },
@@ -744,7 +744,7 @@ const scenes = [
     async before() {
       addAis();
       const from = {};
-      for (const name of ["Hallway light", "Window reminder", "Leaving home"]) from[name] = (await (await auth.request.post(base + "/api/automations/flows", { data: { name, enabled: true, graph: { cards: [], wires: [] } } })).json()).id;
+      for (const name of ["Hallway light", "Window reminder", "Leaving home"]) from[name] = (await (await auth.request.post(base + "/api/automations/flows", { data: { name, enabled: true, graph: { cards: [], wires: [], auto: true } } })).json()).id;
       for (const [place, text, name] of [["flow", "Lights that go off by themselves count from the last movement.", "Hallway light"], ["flow", "No notifications between 23:00 and 07:00.", "Window reminder"], ["all", "Never switch the fridge off.", "Leaving home"], ["flow", "When everyone leaves, wait 5 minutes before anything goes off.", "Leaving home"], ["all", "Bedroom blinds stay closed until 08:00 at weekends.", ""], ["flow", "Start the name with the room.", "Hallway light"]])
         sql(`INSERT INTO webapp_ai_memory (place, text, from_kind, from_id) VALUES ('${place}', '${text}', ${name ? `'flow', ${from[name]}` : "NULL, NULL"})`);
     },
@@ -767,7 +767,7 @@ const scenes = [
         page("deepseek", { integration: { method: "key", model: "deepseek-flash", effort: "high" }, models: [{ value: "deepseek-flash", label: "V4.1 Flash", efforts: ["none", "low", "high", "max"] }], usage: { limits: [], credits: "$8.42" } }),
         { path: "/flows", run: async q => {
           removeAis(); this.ids = addAis();   // opening its page found that nobody is signed in
-          const { id } = await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Evening lights", enabled: true, graph: { cards: [], wires: [] } } })).json();
+          const { id } = await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Evening lights", enabled: true, graph: { cards: [], wires: [], auto: true } } })).json();
           await q.goto(`${base}/flows/${num("flows", id)}`, { waitUntil: "networkidle" });
           await q.getByRole("button", { name: "AI", exact: true }).click();
           await q.waitForTimeout(400);
@@ -968,7 +968,7 @@ const scenes = [
       const add = (path, data) => auth.request.post(base + path, { data });
       for (const [name, icon] of [["Living room", "living"], ["Kitchen", "kitchen"], ["Bedroom", "bedroom"]]) await add("/api/location/areas", { name, icon });
       for (const [name, icon] of [["Movie night", "movie"], ["Good morning", "sun"]]) await add("/api/automations/scenes", { name, icon, actions: [] });
-      for (const name of ["Lights at sunset", "Door left open"]) await add("/api/automations/flows", { name, enabled: false, graph: { cards: [], wires: [] } });
+      for (const name of ["Lights at sunset", "Door left open"]) await add("/api/automations/flows", { name, enabled: false, graph: { cards: [], wires: [], auto: true } });
       for (const name of ["Home", "Hallway"]) await add("/api/management/dashboards", { name });
     },
     after: () => { for (const t of ["areas", "scenes", "flows", "dashboards"]) sql(`DELETE FROM webapp_${t}`); },

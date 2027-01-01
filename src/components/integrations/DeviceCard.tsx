@@ -11,7 +11,7 @@ import { UpdatingDot } from "@/components/integrations/UpdatingDot";
 import { ViaChip } from "@/components/integrations/StatusPill";
 import { putBack, runControl, summaryOf, withSwitch } from "@/components/integrations/device-ui";
 import { deviceHref } from "@/lib/integrations/href";
-import { attentionOf, firstButtons, isLight, isNetworkClient, isOpenCover, powerSwitchesOf, shownValue, trackedOf } from "@/lib/integrations/state";
+import { attentionOf, firstButtons, isLight, isNetworkClient, isOpenCover, opens, powerSwitchesOf, shownValue, trackedOf } from "@/lib/integrations/state";
 import { pressLook } from "./press-icons";
 import { mediaStateText, sendMedia } from "@/lib/integrations/media";
 import { pictureError } from "@/components/integrations/LiveView";
@@ -49,7 +49,7 @@ const sliderOf = (d: Device, key: RegExp) => d.controls.find((c): c is NumberDef
 const KIND_ICONS = { light: Lightbulb, plug: SocketUk, switch: Power, cover: Blinds, sensor: Radar, camera: Cctv, ac: AirVent, remote: Radio, vacuum: Bot, media: Music, display: Tv, network: Router, person: UserRound, other: Box, client: MonitorSmartphone, open: DoorOpen, closed: DoorClosed, climate: Thermometer };
 export const kindIcon = (kind: DeviceKind) => KIND_ICONS[kind];
 export function DeviceIcon({ device: d }: { device: Device }) {
-  const door = tracked(d).find(r => /door|window|contact/i.test(`${r.key} ${r.label}`));
+  const door = tracked(d).find(opens);
   const climate = d.kind === "sensor" && !statesOf(d).length && reading(d, /temperature/i);
   const Icon = d.weather ? CloudSun : KIND_ICONS[door ? (attentionOf(door) ? "open" : "closed") : climate ? "climate" : isNetworkClient(d) ? "client" : isLight(d) ? "light" : d.kind];
   return isOpenCover(d) ? <BlindsOpen className="h-4 w-4" /> : <Icon className="h-4 w-4" />;
