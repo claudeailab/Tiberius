@@ -29,6 +29,10 @@ test("firmware: an update from the press to its end, as every maker tells it", (
   assert.deepEqual(steps([[60 * S, OFF], [30 * MINUTE, OFF]]), ["restarting", "failed"]);
   // Started on the device itself; and nothing at all
   assert.deepEqual(steps([[0, OK], [1, BUSY], [2, OK]], false), [null, "installing", "done"]);
+  // Started elsewhere, in two steps: it says in between which one it is getting
+  let u: Installing | null = null;
+  for (const [t, d] of [[0, BUSY], [30 * S, NEW], [40 * S, BUSY], [90 * S, OK]] as const) u = follow(u, d, t);
+  assert.deepEqual([u!.state, updateWords(shownUpdate(u!)).text], ["done", "It has 1.1 now"]);
   // Shown for a while, then gone
   assert.deepEqual(steps([[1, OK], [DONE_SHOWN - S, OK], [DONE_SHOWN + S, OK]]), ["done", "done", null]);
 });

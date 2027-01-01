@@ -81,7 +81,7 @@ export function SpeakerView({ device, speaker, url, disabled, busyKey, flip, cho
       )}
     </section>
   );
-  const news = <FirmwareBar device={device} press={press} busyKey={busyKey} />;
+  const news = <FirmwareBar integrationId={Number(speaker.split(":")[0])} device={device} press={press} busyKey={busyKey} />;
 
   // Which of its things are few and which are many differs by speaker: a tab with nothing in it isn't there
   const tabs = [

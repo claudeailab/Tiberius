@@ -28,7 +28,8 @@ export const updateNote = (d: Device) => updateButton(d) ? undefined : d.updateN
 
 // What the hub keeps of an installation. known: the device itself said that it is under way, or went away to restart, last at `last`
 export interface Installing extends FirmwareUpdate { known: "" | "busy" | "away"; last: number; ended?: number }
-export const DONE_SHOWN = 10 * MINUTE, FAILED_SHOWN = 30 * MINUTE;
+// Shown after its end, unless it is closed before
+export const DONE_SHOWN = 2 * MINUTE, FAILED_SHOWN = 30 * MINUTE;
 const NEXT = 60_000;   // after an update another is offered: so long the first one's end still shows
 const LONGEST = 20 * MINUTE;           // without a word from the device
 const BACK = 90_000, BOOT = 5 * MINUTE; // still the old one after it said it was installing, and after it was away
@@ -50,8 +51,8 @@ export function follow(was: Installing | null, d: Device, now: number): Installi
   if (!d.online) return now - was.last > LONGEST ? over("failed") : was.known === "away" ? was : { ...was, state: "restarting", progress: undefined, known: "away", last: now };
   if (f?.state === "busy") return { ...was, state: "installing", known: "busy", last: now, progress: f.progress };
   if (f?.state === "current" || (f?.state === "newer" && was.version && f.version !== was.version)) return over("done");
-  const quiet = now - was.last;
-  return quiet > (was.known === "busy" ? BACK : was.known === "away" ? BOOT : LONGEST) ? over("failed") : was;
+  const quiet = now - was.last, known = f?.version && !was.version ? { ...was, version: f.version } : was;   // started elsewhere: now it says which
+  return quiet > (was.known === "busy" ? BACK : was.known === "away" ? BOOT : LONGEST) ? { ...over("failed"), version: known.version } : known;
 }
 
 export const shownUpdate = ({ state, at, progress, version, which }: Installing): FirmwareUpdate => ({ state, at, which, ...(progress !== undefined && { progress }), ...(version && { version }) });
@@ -59,7 +60,7 @@ export const shownUpdate = ({ state, at, progress, version, which }: Installing)
 // In words: what is going on, and the line under it
 export function updateWords(u: FirmwareUpdate): { title: string; text: string } {
   const v = u.version ? ` ${u.version}` : "";
-  if (u.state === "done") return { title: "Update installed", text: u.version ? `It has${v} now` : "It has the newest firmware now" };
+  if (u.state === "done") return { title: "Update installed", text: u.version ? `It has${v} now` : "The device says it is up to date" };
   if (u.state === "failed") return { title: "The update didn't finish", text: `The device still offers${v || " it"}. You can try again` };
   if (u.state === "restarting") return { title: `Installing${v}`, text: "The device is restarting. It comes back by itself" };
   return { title: `Installing${v}${u.progress === undefined ? "" : ` · ${Math.round(u.progress)} %`}`, text: "This takes a few minutes. Leave the device on" };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answered, whileReading } from "@/lib/integrations/answers";
-import { arrived, configureHub, devices, forget, publish, restart, start, startHub, subscribe, toBeAsked, watch, type HubChange, type PushEmit } from "@/lib/integrations/hub";
+import { arrived, closeUpdate, configureHub, controlled, devices, forget, publish, restart, start, startHub, subscribe, toBeAsked, watch, type HubChange, type PushEmit } from "@/lib/integrations/hub";
 import type { Device, IntegrationDevices } from "@/lib/integrations/types";
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -53,6 +53,24 @@ test("a device that answered is told at once, while another of its integration i
   publish(group(2, [], "no answer"), Date.now());
   assert.deepEqual(toBeAsked(2), ["a", "b"]);
   stop(); forget(2);
+});
+
+test("how an update ended is closed for everyone, and one under way isn't", async () => {
+  configureHub(async () => null, async () => ({ provider: "shelly", sources: [["x", () => () => {}]] }) as never);
+  await start(4);
+  const says = (value: string) => ({ ...device("a", true), readings: [{ key: "firmware", label: "Firmware", value }], controls: [{ type: "button", key: "u", label: "Update firmware" }] }) as unknown as Device;
+  const now = () => devices(4)!.devices[0].updating?.state;
+  publish(group(4, [says("Update available: 2")]), Date.now());
+  controlled(4, "a", "u", undefined);
+  closeUpdate(4, "a");
+  assert.equal(now(), "installing");
+  publish(group(4, [says("Up to date")]), Date.now() + 1);
+  assert.equal(now(), "done");
+  const heard: HubChange[] = [], stop = subscribe(c => { heard.push(c); });
+  closeUpdate(4, "a");
+  await wait(5);
+  assert.deepEqual([now(), heard.length, heard[0]?.changed[0].updating], [undefined, 1, undefined]);
+  stop(); forget(4);
 });
 
 test("the devices handed over while reading reach who asked, and nobody else", async () => {

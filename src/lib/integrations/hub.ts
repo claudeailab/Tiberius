@@ -158,9 +158,20 @@ function withUpdate(id: number, d: Device): Device {
   if (!was && !now) return d;
   if (now) g.updates.set(key, now); else g.updates.delete(key);
   if (g.updates.size) g.following ??= setInterval(followUpdates, FOLLOW).unref();
+  return now ? { ...d, updating: shownUpdate(now) } : withoutUpdate(d);
+}
+function withoutUpdate(d: Device): Device {
   const { updating: _before, ...rest } = d;
   void _before;
-  return now ? { ...rest, updating: shownUpdate(now) } : rest;
+  return rest;
+}
+
+// Its end was seen: the message goes. One that is under way stays
+export function closeUpdate(integrationId: number, deviceId: string) {
+  const key = `${integrationId}:${deviceId}`, e = g.entries.get(integrationId);
+  if (!g.updates.get(key)?.ended) return;
+  g.updates.delete(key);
+  if (e) retell(e);
 }
 
 // While one is under way it is asked how it is, as most devices don't tell; afterwards only the time passes
@@ -178,7 +189,7 @@ function retell(e: Entry) {
   const before = e.result;
   if (!before) return;
   for (const [k] of g.updates) if (k.startsWith(`${e.id}:`) && !before.devices.some(d => k === `${e.id}:${d.id}`)) g.updates.delete(k);   // removed meanwhile
-  e.result = { ...before, devices: before.devices.map(d => withUpdate(e.id, d)) };
+  e.result = { ...before, devices: before.devices.map(d => d.updating && !g.updates.has(`${e.id}:${d.id}`) ? withoutUpdate(d) : withUpdate(e.id, d)) };
   emitChange(e.id, before, e.result);
 }
 

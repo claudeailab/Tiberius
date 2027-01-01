@@ -2011,3 +2011,10 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - React Flow's `fitView` waits for cards not measured yet or leaves them out: the editor works the view out itself (`getViewportForBounds`). A check that measures while the view glides gives wrong answers, and on a busy server a frame can be seconds late: wait until the cards stand still, never a fixed time.
 - The pictures' browser comes from a folder with a number that changes when it is updated: take the newest (`ls -td`).
 - Checks said no card covers another, and a picture showed a wire going through one: what is drawn between the cards needs its own test.
+
+### "Update installed" goes away, and the version is the new one (v0.1.330)
+
+- It stayed for 10 minutes with no way to close it. Now 2 minutes, and a close button that closes it everywhere.
+- It said "newest firmware" beside an old version number. The version was read on the local network only (`Shelly.GetDeviceInfo`) and kept for good when the device then answered through the cloud alone. The settings the cloud passes on have it too (`sys.device.fw_id`, `versionIn()`). After an update it is asked again at once and a minute later; until then none is shown.
+- Shelly can install in two steps (`nsteps`, Sys documentation): in between it offers an update again. That names the version when the update was started elsewhere.
+- Shelly looks for new firmware once a day (`available_updates`), so "Up to date" is what the device says, not a fact: the text says so.

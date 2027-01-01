@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { a1Readings, a2Packet, a2Readings, mp1Controls, mp1Meter, mp1Packet } from "@/lib/integrations/broadlink";
 import { toDevice } from "@/lib/integrations/shelly";
-import { addedDevices, bleEvent, heardRow, namesIn, press, pressedAt, virtualsOf, type ShellyAdded } from "@/lib/integrations/shelly-added";
+import { addedDevices, bleEvent, heardRow, namesIn, press, pressedAt, versionIn, virtualsOf, type ShellyAdded } from "@/lib/integrations/shelly-added";
 import type { Device } from "@/lib/integrations/types";
 
 const said = (d: Pick<Device, "readings">) => Object.fromEntries(d.readings.map(r => [r.key, `${r.label}: ${r.value}`]));
@@ -19,6 +19,11 @@ test("a button without a state shows its presses, and parts have the names given
   press("aa01/input:0", "double_push", undefined, () => {});
   assert.equal(said(toDevice(link, s, "local"))["input:0:press"], "Button 1: Pressed twice");
   assert.deepEqual(namesIn({ relays: [{ name: null }, { name: "Pump" }] }, true), { "switch:1": "Pump" });
+});
+
+test("the firmware a device has is read from its settings, as the cloud passes them on", () => {
+  const of = (fw_id?: string) => versionIn({ sys: { device: { fw_id } } });
+  assert.deepEqual([of("20220527-091739/0.10.2-beta4-gecc3a61"), of("20250604-102203/1.6.2-gbc2d3e1"), of("20270101-000000/3.0.0"), of(), versionIn(null)], ["0.10.2-beta4", "1.6.2", "3.0.0", undefined, undefined]);
 });
 
 test("a colour light has its switch, brightness, power and energy, and keeps its old readings", () => {

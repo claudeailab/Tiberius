@@ -523,7 +523,7 @@ export function DevicePage({ integration, known, alone, deviceId, ready }: { int
           disabled={disabled} busyKey={busyKey} flip={flip} choose={choose} press={press} tileOf={tileOf} buttonsOf={buttonsOf} readings={items => <Readings items={items} />} player={mediaPanel}
           settings={{ count: settings.length, list: <Settings all={settings} tileOf={tileOf} /> }} activity={activity}
           info={<>{info}{reports && <section className="mt-5"><h2 className="font-semibold">Everything else it reports</h2><Report report={device.report!} /></section>}</>} />
-      ) : <><FirmwareBar device={device} press={press} busyKey={busyKey} className="mb-3" /><Pack cards={cards.filter(c => c !== false)} /></>}
+      ) : <><FirmwareBar integrationId={integration.id} device={device} press={press} busyKey={busyKey} className="mb-3" /><Pack cards={cards.filter(c => c !== false)} /></>}
     </div>
   );
 }

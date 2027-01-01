@@ -148,6 +148,9 @@ export function namesIn(settings: unknown, g1: boolean): Record<string, string> 
   return Object.fromEntries(list.flatMap(([k, v]) => { const name = text(obj(v).name); return name ? [[k, name]] : []; }));
 }
 
+// The firmware a Gen2+ device has, from its settings ("20250604-102203/1.6.2-gbc2d3e1"): the cloud passes those on too
+export const versionIn = (settings: unknown): string | undefined => text(obj(obj(obj(settings).sys).device).fw_id)?.match(/\/v?([^/]+?)(?:-g[0-9a-f]+)?$/)?.[1];
+
 async function knownOf(d: ShellyLink): Promise<ShellyKnown> {
   if (d.gen === "G1") {
     const res = await fetch(`http://${d.ip}/settings`, { signal: AbortSignal.timeout(5000), cache: "no-store" });

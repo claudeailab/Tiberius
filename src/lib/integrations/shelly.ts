@@ -3,14 +3,14 @@ import { shared } from "@/lib/shared";
 import { getIntegration, updateIntegration, type Integration, type ShellyConfig } from "./store";
 import { isBluetooth, shellyModel } from "./shelly-models";
 import {
-  ADDED_KEY, NOT_PRESSED, PRESS_WORDS, addedAction, addedDevices, addedTo, addressesOf, bleEvent, clock, heardRow, isBleButton, knownTo, namesIn, press, severalButtons, pressedAddresses, pressedAt, problem, problemsOf, readAdded, virtualsOf, withoutAdded,
+  ADDED_KEY, NOT_PRESSED, PRESS_WORDS, addedAction, addedDevices, addedTo, addressesOf, bleEvent, clock, heardRow, isBleButton, knownTo, namesIn, press, severalButtons, pressedAddresses, pressedAt, problem, problemsOf, readAdded, versionIn, virtualsOf, withoutAdded,
   changeAir, type AirChange, type ShellyAdded, type ShellyKnown,
 } from "./shelly-added";
 import { getDateTimePrefs } from "@/lib/datetime-server";
 import { DISPLAY_KEY, displayAction, displayButton, displayControls, displayOf, displayPicture, isDisplay, readDisplay, showDisplay, touchDisplay, touching, type Touch } from "./shelly-display";
 import { SETTLED, addressesIn, advertsIn, hearSensor, heardDirectly, listenOn, withHeard, withValues } from "./shelly-bluetooth";
 import { expectChange } from "./history";
-import { lastFromCloud, type PushEmit } from "./hub";
+import { lastFromCloud, subscribe, type PushEmit } from "./hub";
 import { keepSocket, type KeptSocket } from "./socket";
 import { linkData, linkDataNow, localResult, saveLinkData, triedRecently, type ShellyLink } from "./links";
 import { labelOf, tracked } from "./coverage";
@@ -482,7 +482,7 @@ async function cloudNames(i: Integration, c: Creds, inventory: ShellyLink[]): Pr
     if (!Array.isArray(list)) break;
     for (const x of list as { id?: string; settings?: unknown }[]) {
       const d = some.find(d => d.id === x?.id);
-      if (d && x.settings) found[d.id] = { names: namesIn(x.settings, d.gen === "G1") };
+      if (d && x.settings) { const version = versionIn(x.settings); found[d.id] = { names: namesIn(x.settings, d.gen === "G1"), ...(version ? { version } : {}) }; }
     }
   }
   return found;
@@ -865,11 +865,35 @@ export function watchShelly(i: Integration, emit: PushEmit) {
     });
   }
 
+  // New firmware is on it: which one is asked again, of the device or else of the cloud, and once more a minute later, as the cloud
+  // takes a while to know. Until then none is shown rather than the old one
+  const software = async (d: ShellyLink) => {
+    const s = local.get(d.id)?.status ?? await localStatus(d);
+    localResult(i.id, d.id, !!s);
+    if (s) await readAdded(i.id, d, s, true);
+    else { namesAsked.delete(`${i.id}:${d.id}`); await refreshInventory(i); }
+    emit.changed();
+  };
+  const renewed = new Map<string, string>(), later = new Set<ReturnType<typeof setTimeout>>();
+  const unfollow = subscribe(c => {
+    if (c.integrationId !== i.id) return;
+    for (const { id, updating: u } of c.changed) {
+      const d = linkOf(id);
+      if (u?.state !== "done" || !d || d.gen === "G1" || renewed.get(id) === u.at) continue;
+      renewed.set(id, u.at);
+      const known = linkDataNow(i.id).shellyKnown?.[id];
+      if (known) delete known.version;
+      for (const ms of [0, 60_000]) { const t = setTimeout(() => { later.delete(t); software(d).catch(() => {}); }, ms).unref(); later.add(t); }
+    }
+  });
+
   syncs.set(i.id, sync);
   linkData(i.id).then(d => { if (syncs.get(i.id) === sync) sync(d.shelly ?? []); }).catch(() => {});
   return () => {
     if (syncs.get(i.id) === sync) syncs.delete(i.id);
     cloud?.close();
+    unfollow();
+    later.forEach(clearTimeout);
     clearInterval(hourly);
     for (const t of settle.values()) clearTimeout(t);
     for (const [id, l] of local) { l.socket.close(); connectedNow.delete(`${i.id}:${id}`); }
