@@ -67,3 +67,10 @@ export function unifiDevices() {
     ...clients.map(([name, where], n) => d(`client-00:00:5e:00:53:${String(n + 10)}`, name, "Network client", [["network", "Network", where ? "Connected" : "Not connected"], ...(where ? [["where", "Connected to", where]] : [])], { ip: `192.0.2.${20 + n}`, ...(where ? {} : { seen: new Date(Date.now() - (n - 7) * 864e5).toISOString() }) })),
   ];
 }
+
+// SMS.to with its people, and a service with its requests; what they answer is given here
+export const addServices = (sql, encrypt) => {
+  const add = (provider, name, more, said) => sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${provider}', '${name}', '${encrypt({ provider, ...more })}', 'connected', '${said}', NOW())`);
+  add("smsto", "SMS.to", { apiKey: "shot", sender: "Home", people: [["alex0001", "Alex", "+447700900123"], ["avery001", "Avery", "+447700900456"], ["casey001", "Casey", "+447700900789"]].map(([id, name, number]) => ({ id, name, number })) }, "12.40 EUR left");
+  add("rest", "Backup server", { url: "https://192.0.2.80/api", method: "token", username: "", header: "", secret: "shot", requests: [["start001", "Start the backup", "POST", "/start"], ["state001", "Backup status", "GET", "/status"], ["stop0001", "Stop the backup", "POST", "/stop"], ["clean001", "Remove old backups", "DELETE", "/backups?older=90"]].map(([id, name, method, path]) => ({ id, name, method, path })) }, "4 requests");
+};

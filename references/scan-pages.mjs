@@ -6,8 +6,8 @@
 // SPACE lines: how far each page (or a part of it) scrolls, and how much of the first screen holds something. Without `shots` the
 // glass effects are off, which is much faster.
 // "COULD NOT OPEN" means a click timed out on a busy machine: run that page again with a lower JOBS.
-import { b, adminState, auth, sql, base, addAis, addTalk, addServices, encrypt, sampleDevices, answerVacuumMap, mediaGroups, answerKiosk, drawPlan, showNotices } from "./lib.mjs";
-import { answerServices } from "./villa.mjs";
+import { b, adminState, auth, sql, base, addAis, addTalk, encrypt, sampleDevices, answerVacuumMap, mediaGroups, answerKiosk, drawPlan, showNotices } from "./lib.mjs";
+import { addServices, answerServices } from "./villa.mjs";
 
 // The number in an address: a dashboard's own, anything else its place among those there are (src/lib/numbers.ts)
 const place = (table, id) => sql(table === "dashboard_numbers" ? `SELECT number FROM webapp_dashboard_numbers WHERE dashboard_id=${id}` : `SELECT COUNT(*) FROM webapp_${table} WHERE id<=${id}`);
@@ -99,7 +99,7 @@ for (const t of ["webapp_dashboards", "webapp_flows", "webapp_areas", "webapp_in
 for (const [p, n] of [["tuya", "The summer house by the sea"], ["shelly", "Home"], ["tuya", "Smart Life"], ["reolink", "Front Door Camera"], ["broadlink", "Living Room Remote"], ["roborock", "Roborock"], ["unifi", "UniFi"]] ) sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${p}', '${n}', 'x', 'connected', '4 devices', NOW())`);
 for (const d of [{ provider: "spotify", name: "Spotify", clientId: "0123456789abcdef0123456789abcdef" }]) await auth.request.post(base + "/api/management/integrations", { data: d });
 sql("INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('homepod', 'Apple HomePod', 'x', 'connected')");
-addAis(); addServices(); sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "v1", language: "en", voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }] })}', 'connected')`);   // with these the microphone button is there
+addAis(); addServices(sql, encrypt); sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "v1", language: "en", voices: [{ value: "v1", label: "Alice - Clear, Engaging Educator", sample: true }] })}', 'connected')`);   // with these the microphone button is there
 sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('openai-voice', 'OpenAI Voice', '${encrypt({ provider: "openai-voice", method: "key", apiKey: "sk-shot", language: "en" })}', 'connected')`);
 sql(`INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('companion', 'Bitfocus Companion', '${encrypt({ provider: "companion", method: "token", hash: "" })}', 'pending')`);
 sql("UPDATE webapp_integrations SET status='connected', checked_at=NOW(), status_message='1 device'");

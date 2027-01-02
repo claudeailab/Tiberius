@@ -3,8 +3,8 @@
 // Usage: node gallery-shots.mjs <folder> [page name regex]. What is in it: docs/src/data/gallery.json (a new page of the app goes in both).
 // One invented home for all of them: no real people, places or addresses.
 import { writeFileSync } from "fs";
-import { b, adminState, auth, sql, base, addAis, addTalk, addServices, encrypt, sampleDevices, mediaGroups, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, showNotices } from "./lib.mjs";
-import { answerServices, unifiDevices } from "./villa.mjs";
+import { b, adminState, auth, sql, base, addAis, addTalk, encrypt, sampleDevices, mediaGroups, answerVacuumMap, answerArtwork, answerWeather, vacuum, drawPlan, planGroup, ON_PLAN, addPeople, GARDEN, newContext, phones, APP, onIphone, showcase, addDashboard, showNotices } from "./lib.mjs";
+import { addServices, answerServices, unifiDevices } from "./villa.mjs";
 
 const [folder, pick] = process.argv.slice(2), wanted = new RegExp(pick ?? "");
 const place = (table, id) => sql(`SELECT COUNT(*) FROM webapp_${table} WHERE id<=${id}`), ago = m => new Date(Date.now() - m * 6e4).toISOString();
@@ -16,7 +16,7 @@ const empty = () => sql(["dashboards", "dashboard_images", "flow_runs", "flow_va
 empty();
 for (const [p, n, of] of [["shelly", "Home", "4 devices"], ["tuya", "Smart Life", "3 devices"], ["reolink", "Front Door Camera", "1 device"], ["broadlink", "Living Room Remote", "2 devices"], ["roborock", "Roborock", "1 device"], ["unifi", "UniFi", "13 devices"], ["spotify", "Spotify", "1 device"], ["homepod", "Apple HomePod", "1 device"], ["matter", "Matter", "2 devices"], ["weather", "Weather", "Forecast up to date"]])
   sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${p}', '${n}', 'x', 'connected', '${of}', NOW())`);
-addAis(); addServices();
+addAis(); addServices(sql, encrypt);
 sql(`INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('elevenlabs', 'ElevenLabs', '${encrypt({ provider: "elevenlabs", apiKey: "shot", voice: "v1", language: "en", voices: [] })}', 'connected', NOW())`);
 const ids = Object.fromEntries(sql("SELECT provider, id FROM webapp_integrations").split("\n").map(l => l.split("\t"))), G = [...sampleDevices(ids).groups, ...mediaGroups(ids)];
 const about = (provider, name, n) => ({ ...G[0].integration, id: Number(ids[provider]), provider, name, method: "local", address: "192.0.2.40", link: undefined, statusMessage: `${n} devices` }), dev = o => ({ online: true, via: "local", controls: [], readings: [], details: [], changedAt: ago(9), ...o });

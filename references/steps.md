@@ -2041,3 +2041,10 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ### The iPhone app is built only when it changed (v0.1.334)
 
 - A fix to the website's job built the app again, as any change to build.yml did. Now only files in `ios/` count. Before a push, look at what the changed files start, and say so.
+
+### What's New is short, and similar entries are one (v0.1.335)
+
+- 39 entries became 22, and about 1,900 words 500. Together now: Home and areas; People and zones; Floorplans with 3D; Dashboards with gauges, page buttons and links; voice with speakers; export with docker-compose; device pages with local first; Spotify with HomePods; notifications with the iPhone app; Chat, build by asking and memory; the AIs with their instructions. Weather, MQTT, UniFi, SMS.to and REST are in Everything you can connect.
+- Their pictures and scenes in `whats-new-shots.mjs` are gone. A scene stays when the documentation uses its picture (`docs/src/assets`), so look there before removing one.
+- `tests/whats-new.test.ts` holds the length, one entry for each subject, and no picture without an entry.
+- Of the pictures, all but `voice-anything`, `floorplan-3d` and `together` were taken again. `voice-anything` needs work before its next one: with an OpenAI plan among the sample AIs the window starts a live conversation first, so its scene has to answer `/api/voice/live` and `/api/voice/write` too. Look at every new picture before it replaces one.

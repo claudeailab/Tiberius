@@ -146,12 +146,6 @@ const addTalk = () => {
   CHATS.forEach(([code, name], n) => sql(`INSERT INTO webapp_chats (code, user_id, name, named, used_at) SELECT '${code}', MIN(id), '${name}', 1, NOW() - INTERVAL ${n * 9} HOUR FROM webapp_users`));
   sql(`INSERT INTO webapp_ai_talks (kind, target_id, messages) SELECT 'chat', id, CONVERT(UNHEX('${Buffer.from(JSON.stringify(TALK)).toString("hex")}') USING utf8mb4) FROM webapp_chats`);
 };
-// SMS.to with its people, and a service with its requests; what they answer is given here
-const addServices = () => {
-  const add = (provider, name, more, said) => sql(`INSERT INTO webapp_integrations (provider, name, config, status, status_message, checked_at) VALUES ('${provider}', '${name}', '${encrypt({ provider, ...more })}', 'connected', '${said}', NOW())`);
-  add("smsto", "SMS.to", { apiKey: "shot", sender: "Home", people: [["alex0001", "Alex", "+447700900123"], ["avery001", "Avery", "+447700900456"], ["casey001", "Casey", "+447700900789"]].map(([id, name, number]) => ({ id, name, number })) }, "12.40 EUR left");
-  add("rest", "Backup server", { url: "https://192.0.2.80/api", method: "token", username: "", header: "", secret: "shot", requests: [["start001", "Start the backup", "POST", "/start"], ["state001", "Backup status", "GET", "/status"], ["stop0001", "Stop the backup", "POST", "/stop"], ["clean001", "Remove old backups", "DELETE", "/backups?older=90"]].map(([id, name, method, path]) => ({ id, name, method, path })) }, "4 requests");
-};
 const removeAis = () => sql("DELETE FROM webapp_integrations WHERE provider IN ('anthropic', 'openai', 'deepseek')");
 
 function sampleRows() {
@@ -515,17 +509,6 @@ const talk = events => ({ path: "/management", run: async q => {
 } });
 const scenes = [
   { image: "themes-simple", path: "/settings/visual", admin: true, run: p => p.getByRole("button", { name: "Fine-tune" }).waitFor() },
-  { image: "local-first", path: "/api/health", admin: true,
-    async before() { this.ids = await addSampleIntegrations(); },
-    after: () => { sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [
-        { path: "/integrations", run: answer },
-        { path: `/devices/${num("integrations", this.ids.shelly)}-s1`, run: answer },
-        { path: `/devices/${num("integrations", this.ids.tuya)}-t3`, run: answer },
-      ]);
-    } },
   // A flow that reminds until the window is closed; then the window with every card
   ...["wait-until", "add-card"].map(image => ({ image, path: "/api/health", admin: true,
     async before() {
@@ -580,20 +563,18 @@ const scenes = [
       await p.getByRole("button", { name: "Show an Example" }).click();
       await p.getByRole("status").filter({ hasText: "sparkles" }).waitFor();
     } })),
-  { image: "scenes-zones", path: "/api/health", admin: true,
+  { image: "scenes", path: "/api/health", admin: true,
     async before() {
       this.ids = await addSampleIntegrations();
       const a = (deviceId, deviceName, key, label, value) => ({ integrationId: Number(this.ids.shelly), deviceId, deviceName, key, label, value });
       const { id } = await (await auth.request.post(base + "/api/automations/scenes", { data: { name: "Movie night", icon: "movie", actions: [a("s1", "Kitchen Lights", "light:0", "Light", false), a("s4", "Living Room Blinds", "cover:0:position", "Position", 0)] } })).json();
       this.scene = id;
       await auth.request.post(base + "/api/automations/scenes", { data: { name: "Good morning", icon: "sunrise", actions: [a("s4", "Living Room Blinds", "cover:0:position", "Position", 100)] } });
-      await auth.request.post(base + "/api/location/zones", { data: { name: "Home", latitude: 40.0000, longitude: -30.0000, radius: 120, home: true } });
-      await auth.request.post(base + "/api/location/zones", { data: { name: "Office", latitude: 40.0026, longitude: -29.9950, radius: 200, home: false } });
     },
-    after: () => { sql("DELETE FROM webapp_scenes"); sql("DELETE FROM webapp_zones"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
+    after: () => { sql("DELETE FROM webapp_scenes"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
     run(p) {
       const answer = sampleDevices(this.ids);
-      return phones(p, ["/scenes", { path: `/scenes/${num("scenes", this.scene)}`, run: answer }, "/zones"]);
+      return phones(p, ["/scenes", { path: `/scenes/${num("scenes", this.scene)}`, run: answer }]);
     } },
   // The scene chat: the AI's answer is given here
   { image: "scene-ai", path: "/api/health", admin: true,
@@ -613,24 +594,6 @@ const scenes = [
       await p.getByLabel("Message to the AI").fill("Movie night: kitchen dark, the desk lamp on, blinds closed");
       await p.keyboard.press("Enter");
       await p.getByText("Check it and press Save").waitFor();
-    } },
-  { image: "areas", path: "/api/health", admin: true,
-    async before() {
-      this.ids = await addSampleIntegrations();
-      const put = async (name, icon, devices) => {
-        const { id } = await (await auth.request.post(base + "/api/location/areas", { data: { name, icon } })).json();
-        await auth.request.put(`${base}/api/location/areas/${id}`, { data: { devices: devices.map(([p, deviceId]) => ({ integrationId: Number(this.ids[p]), deviceId })) } });
-        return id;
-      };
-      this.living = await put("Living Room", "living", [["shelly", "s4"], ["tuya", "t1"], ["tuya", "t3"], ["broadlink", "192.0.2.30"]]);
-      await put("Kitchen", "kitchen", [["shelly", "s1"], ["broadlink", "192.0.2.31"]]);
-      await put("Bedroom", "bedroom", [["shelly", "s3"]]);
-      await put("Garden", "garden", [["shelly", "s2"]]);
-    },
-    after: () => { sql("DELETE FROM webapp_device_areas"); sql("DELETE FROM webapp_areas"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    run(p) {
-      const answer = sampleDevices(this.ids);
-      return phones(p, [{ path: "/areas", run: answer }, { path: `/areas/${num("areas", this.living)}`, run: answer }, "/management"]);
     } },
   // Home: the areas with their devices as they are now, over two more sensors (a climate one and an open door)
   { image: "home", path: "/", admin: true,
@@ -689,47 +652,6 @@ const scenes = [
     },
     after: removeAis,
     run: async p => { await p.goto(`${base}/integrations/anthropic`, { waitUntil: "networkidle" }); } },
-  // The flow chat: the AI's answer is given here. The chat is shown only with an AI connected: addAis()
-  { image: "flow-ai", path: "/api/health", admin: true,
-    async before() { this.ais = addAis(); this.id = (await (await auth.request.post(base + "/api/automations/flows", { data: { name: "New flow", enabled: true, graph: { cards: [], wires: [], auto: true } } })).json()).id; },
-    after: () => { sql("DELETE FROM webapp_flow_runs"); sql("DELETE FROM webapp_flows"); removeAis(); },
-    async run(p) {
-      const card = (id, type, x, y, params) => ({ id, type, x, y, params });
-      const graph = {
-        cards: [card("w", "sun", 0, 0, { event: "sunset", offset: 0 }), card("t1", "device_set", 260, -60, { device: "1:s1", key: "light:0", value: true }),
-          card("t2", "notify", 260, 60, { title: "Home", message: "The kitchen lights are on" })],
-        auto: true, wires: [{ from: "w", to: "t1" }, { from: "w", to: "t2" }],
-      };
-      await p.route("**/api/automations/flows/catalog", r => r.fulfill({ json: {
-        devices: [{ ref: "1:s1", name: "Kitchen Lights", integration: "Home", kind: "light", online: true, values: [{ key: "light:0", label: "Light", kind: "switch", value: true }] }],
-        scenes: [], areas: [], flows: [{ id: this.id, name: "Evening lights" }], zones: [], people: [], brokers: [], variables: [], ais: [], unread: [], home: true,
-      } }));
-      const answer = [{ type: "result", result: { name: "Evening lights", graph } }, { type: "text", text: "At sunset the kitchen lights turn on and you get a notification. Check it and press Save." }];
-      await p.route("**/api/automations/flows/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: answer.map(e => JSON.stringify(e) + "\n").join("") }));
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
-      await p.getByRole("button", { name: "AI", exact: true }).click();
-      await p.getByLabel("Message to the AI").fill("At sunset turn on the kitchen lights and tell me");
-      await p.keyboard.press("Enter");
-      await p.getByText("Check it and press Save").waitFor();
-    } },
-  // A flow that asks a service and texts the answer
-  { image: "messages", path: "/api/health", admin: true,
-    async before() {
-      sql("DELETE FROM webapp_integrations WHERE provider IN ('smsto', 'rest')"); addServices();
-      const rest = Number(sql("SELECT id FROM webapp_integrations WHERE provider='rest'")), card = (id, type, x, params) => ({ id, type, x, y: 0, params });
-      const graph = { cards: [card("w", "time", 0, { at: 420, days: [0, 1, 2, 3, 4, 5, 6] }), card("r", "web_request", 290, { service: rest, request: "state001", take: "size" }), card("s", "sms", 580, { to: ["p:alex0001"], message: "The backup is {The answer}" })], auto: true, wires: [{ from: "w", to: "r" }, { from: "r", to: "s" }] };
-      const made = await (await auth.request.post(base + "/api/automations/flows", { data: { name: "Backup report", enabled: true, graph } })).json();
-      this.id = made.id; if (!made.id) console.error(made);
-    },
-    after: () => sql("DELETE FROM webapp_flows; DELETE FROM webapp_integrations WHERE provider IN ('smsto', 'rest')"),
-    async run(p) {
-      await p.setViewportSize({ width: 1240, height: 775 });
-      await p.goto(`${base}/flows/${num("flows", this.id)}`, { waitUntil: "networkidle" });
-      await p.locator(".react-flow__node").filter({ hasText: "Text Alex" }).click();
-      await p.getByText("Who gets it").waitFor();
-      await p.evaluate(() => document.activeElement?.blur());
-    } },
   // The Chat, with a talk that is given here
   { image: "chat", path: "/api/health", admin: true,
     before() { addAis(); addTalk(); },
@@ -775,14 +697,8 @@ const scenes = [
         } },
       ]);
     } },
-  // What Tiberius tells the AI: the page itself, nothing is given to it
-  { image: "ai-instructions", path: "/api/health", admin: true,
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/configure/ai-instructions`, { waitUntil: "networkidle" });
-    } },
-  // Small cards beside large ones, with one card's size and alignment open
-  { image: "dashboard-grid", path: "/api/health", admin: true,
+  // The dashboard editor: small cards beside large ones, and a pressed card with every type it can be
+  { image: "dashboard-editor", path: "/api/health", admin: true,
     async before() {
       this.ids = sampleRows();
       const e = (provider, deviceId, k) => ({ integrationId: Number(this.ids[provider]), deviceId, ...k });
@@ -804,66 +720,6 @@ const scenes = [
       this.id = id;
     },
     after: () => { sql("DELETE FROM webapp_dashboards"); sql("DELETE FROM webapp_integration_links"); sql("DELETE FROM webapp_integrations"); },
-    async run(p) {
-      await answerWeather(p);
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.id)}`, { waitUntil: "networkidle" });
-      await sampleDevices(this.ids)(p);
-      await p.locator(".react-grid-item", { hasText: "Kitchen Lights" }).first().click({ position: { x: 12, y: 12 } });
-    } },
-  // A dashboard built by the AI, with the talk beside it; and a battery's gauge with where it turns yellow and red
-  { image: "dashboard-ai", path: "/api/health", admin: true,
-    async before() {
-      this.ids = sampleRows(); addAis();
-      this.id = (await (await auth.request.post(base + "/api/management/dashboards", { data: { name: "Dashboard 1" } })).json()).id;
-    },
-    after() { removeAis(); scenes.find(s => s.image === "dashboard-grid").after(); },
-    layout() {
-      const e = (provider, deviceId, k) => ({ integrationId: Number(this.ids[provider]), deviceId, ...k });
-      const c = (id, type, x, y, w, h, more) => ({ id, type, x, y, w, h, alert: "never", ...more });
-      const heading = (id, y, text) => c(id, "text", 0, y, 24, 2, { size: "heading", text });
-      const battery = (n, x) => c(`g${n}`, "gauge", x, 12, 6, 4, { entity: e("tuya", `b${n}`, { reading: "battery" }), min: 0, max: 100, bands: { low: true, yellow: 40, red: 20 } });
-      return { pages: [{ id: "home", name: "Home", cards: [
-        c("clock", "clock", 0, 0, 12, 5, { show: "both" }), c("weather", "weather", 12, 0, 12, 5, { days: 4 }),
-        heading("h1", 5, "Lights and blinds"), c("l1", "tile", 0, 7, 8, 3, { entity: e("shelly", "s1"), parts: ["toggle"], color: "state" }),
-        c("l2", "tile", 8, 7, 8, 3, { entity: e("tuya", "t1"), parts: ["toggle"], color: "state" }), c("l3", "tile", 16, 7, 8, 3, { entity: e("shelly", "s4", { control: "cover:0:position" }), name: "Blinds", parts: ["slider"], color: "state" }),
-        heading("h2", 10, "Batteries"), battery(1, 0), battery(2, 6), battery(3, 12), battery(4, 18),
-      ] }, { id: "energy", name: "Energy", cards: [] }, { id: "cameras", name: "Cameras", cards: [] }] };
-    },
-    async open(p) {
-      await answerWeather(p);
-      await p.setViewportSize({ width: 1440, height: 900 });
-      await p.goto(`${base}/dashboards/${num("dashboard_numbers", this.id)}`, { waitUntil: "networkidle" });
-      const answer = sampleDevices(this.ids);
-      [["Front Door", 82], ["Bedroom Window", 64], ["Garage Door", 33], ["Balcony Door", 12]].forEach(([name, value], n) => answer.groups[1].devices.push({ id: `b${n + 1}`, name, model: "Door Sensor", kind: "sensor", online: true, via: "local", changedAt: null, details: [], controls: [], readings: [{ key: "battery", label: "Battery", value: `${value} %` }] }));
-      await answer(p);
-    },
-    async run(p) {
-      removeAis(); addAis();   // the app has found out meanwhile that nobody is signed in
-      const words = "Your panel has three pages:\n\n- **Home:** the time, the weather, lights, blinds and batteries\n- **Energy:** what uses power now\n- **Cameras:** the front door";
-      await p.route("**/api/management/dashboards/*/assistant", r => r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "result", result: { name: "Hallway Panel", layout: this.layout() } }, { type: "text", text: words }].map(e => JSON.stringify(e) + "\n").join("") }));
-      await this.open(p);
-      if (!await p.getByLabel("Message to the AI").isVisible()) await p.getByRole("button", { name: "AI", exact: true }).click();
-      await p.getByLabel("Message to the AI").fill("A panel for the hallway: what I need every day on the first page, then energy and the cameras");
-      await p.keyboard.press("Enter");
-      await p.getByText("Your panel has three pages").waitFor();
-    } },
-  { image: "gauge-colours", path: "/api/health", admin: true,
-    async before() {
-      const ai = scenes.find(s => s.image === "dashboard-ai");
-      await ai.before.call(this); removeAis();
-      await auth.request.put(`${base}/api/management/dashboards/${this.id}`, { data: { name: "Hallway Panel", layout: { grid: 24, ...ai.layout.call(this) } } });
-    },
-    after: () => scenes.find(s => s.image === "dashboard-grid").after(),
-    async run(p) {
-      await scenes.find(s => s.image === "dashboard-ai").open.call(this, p);
-      await p.locator("[data-card=g3]").click();
-      await p.getByRole("button", { name: "Colours", exact: true }).click();
-    } },
-  // The dashboard editor: a pressed card with every type it can be
-  { image: "dashboard-editor", path: "/api/health", admin: true,
-    before() { return scenes.find(s => s.image === "dashboard-grid").before.call(this); },
-    after: () => scenes.find(s => s.image === "dashboard-grid").after(),
     async run(p) {
       await answerWeather(p);
       await p.route("**/snapshot?*", r => r.fulfill({ contentType: "image/svg+xml", body: GARDEN }));
@@ -895,25 +751,6 @@ const scenes = [
       await p.goto(`${base}/devices/${num("integrations", this.ids.reolink)}-0`, { waitUntil: "load" });
       await p.locator("img[alt^=Live]").waitFor();
       await p.getByText(/^Everything else it reports/).click();
-    } },
-  // Spotify's search on its page (made-up songs)
-  { image: "spotify-search", path: "/api/health", admin: true,
-    before() { sql("INSERT INTO webapp_integrations (provider, name, config, status) VALUES ('spotify', 'Spotify', 'x', 'connected')"); this.id = Number(sql("SELECT MAX(id) FROM webapp_integrations")); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const cover = (a, b) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="80" height="80" fill="url(#g)"/><circle cx="54" cy="30" r="16" fill="#fff" opacity=".55"/><path d="M0 62 Q24 42 44 58 T80 52 V80 H0z" fill="#000" opacity=".25"/></svg>`)}`;
-      const song = (title, by, a, b, kind = "song") => ({ play: title, kind, title, by, artwork: cover(a, b) });
-      const results = [song("Morning Light", "The Harbour", "#f59e0b", "#ef4444"), song("Morning Light (Live)", "The Harbour", "#0ea5e9", "#6366f1"), song("Light in the Morning", "Ada North", "#10b981", "#0f766e"), song("Early Light", "Paper Boats", "#a855f7", "#ec4899"), song("The Harbour", undefined, "#f59e0b", "#7c3aed", "artist"), song("Slow Mornings", "Paper Boats", "#64748b", "#0ea5e9", "album")];
-      const integration = { id: this.id, provider: "spotify", name: "Spotify", method: "cloud", status: "connected", statusMessage: null, checkedAt: new Date().toISOString() };
-      const media = { state: "playing", title: "Evening Tide", artist: "Paper Boats", album: "Slow Mornings", artwork: cover("#64748b", "#0ea5e9"), duration: 214, position: 71, at: Date.now(), volume: 18, shuffle: false, repeat: "off", source: "k", sources: [{ value: "k", label: "Kitchen HomePod" }], supports: ["play", "pause", "previous", "next", "seek", "volume", "shuffle", "repeat", "source"] };
-      const device = { id: "player", name: "Spotify", model: "Spotify Connect", kind: "media", online: true, via: "cloud", changedAt: null, controls: [], media, details: [{ label: "Plan", value: "Premium" }],
-        readings: [{ key: "media_state", label: "State", value: "Playing", group: "sensor" }, { key: "media_title", label: "Now playing", value: "Evening Tide · Paper Boats", group: "sensor" }, { key: "output", label: "Playing on", value: "Kitchen HomePod (Speaker)", group: "sensor" }] };
-      await p.route("**/songs?*", r => r.fulfill({ json: { results } }));
-      await p.route("**/devices/player?*", r => r.fulfill({ json: { integration, device, events: [], total: 0, behind: [] } }));
-      await p.setViewportSize({ width: 1440, height: 900 });
-      await p.goto(`${base}/devices/${num("integrations", this.id)}-player`, { waitUntil: "load" });
-      await p.getByLabel("Search a song to play").fill("morning light");
-      await p.getByRole("option").first().waitFor();
     } },
   // A Shelly Wall Display: its page, and its screen opened large (a made-up home)
   { image: "wall-display", path: "/api/health", admin: true,
@@ -954,15 +791,6 @@ const scenes = [
         onMap: [{ id: 1, name: "Alex", latitude: 40.0001, longitude: -29.9999 }, { id: 2, name: "Sam", latitude: 40.0036, longitude: -30.0016 }, { id: 3, name: "Mia", latitude: 40.0049, longitude: -29.9912 }] });
       await p.waitForTimeout(1500);
     } },
-  // What docker-compose.yml can bring
-  { image: "compose-integrations", path: "/api/health", admin: true,
-    before: () => { sampleRows(); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.route("**/api/live", r => r.abort());
-      await p.goto(`${base}/integrations`, { waitUntil: "load" });
-    } },
   { image: "export-import", path: "/api/health", admin: true,
     async before() {
       const add = (path, data) => auth.request.post(base + path, { data });
@@ -977,73 +805,13 @@ const scenes = [
       await p.goto(`${base}/settings/backup`, { waitUntil: "load" });
       await p.getByText("Good morning").waitFor();
     } },
-  // The three integrations of v0.1.211: a Matter device being added; what a broker and a UniFi console bring
+  // A Matter device being added
   { image: "matter", path: "/api/health", admin: true,
     before: () => auth.request.post(base + "/api/management/integrations", { data: { provider: "matter", name: "Matter" } }),
     after: () => sql("DELETE FROM webapp_integrations"),
     async run(p) {
       await p.goto(`${base}/integrations/1`, { waitUntil: "networkidle" });
       await p.getByRole("button", { name: "Add Device" }).click();
-    } },
-  ...[["mqtt", "Broker", "MQTT", (d, sw, say) => [
-    d("1", "Hall Lamp", "TRADFRI bulb", "light", [sw("light:1", "Light", true), { type: "number", key: "brightness:1", label: "Brightness", value: 60, min: 1, max: 100, step: 1, unit: "%" }], [], { via: undefined, radio: "zigbee" }),
-    d("2", "Back Door", "PARASOLL", "sensor", [], [say("door:1", "Door", "Closed")], { via: undefined, radio: "zigbee" }), d("3", "Desk Plug", "Nous A1T", "plug", [sw("switch:1", "Relay", true)], [], { power: 41.3 }),
-    d("4", "Office Blind", "ESPHome", "cover", [...["open", "stop", "close"].map(x => ({ type: "button", key: `cover:1:${x}`, label: x[0].toUpperCase() + x.slice(1) })), { type: "number", key: "cover:1:position", label: "Position", value: 40, min: 0, max: 100, step: 1, unit: "%" }], [say("cover:1", "State", "Partly open")]),
-    d("5", "Living Room Remote", "Infrared remote", "remote", ["Warm", "Neutral", "Cold", "Off"].map(label => ({ type: "button", key: `button:${label}`, label })), []) ]],
-  ["unifi", "UniFi", "UniFi", (d, sw, say) => [
-    d("1", "Gateway", "UniFi Cloud Gateway Ultra", "network", [], [say("internet", "Internet", "Connected")]), d("2", "Hall Access Point", "UniFi U7 Lite", "network", [], [say("state", "State", "Connected")]),
-    d("3", "Desk Switch", "UniFi USW Lite 8 PoE", "network", [sw("set:poe:1", "Port 1 power (PoE)", true)], [say("state", "State", "Connected")], { power: 9.5 }), d("wifi", "Wi-Fi networks", "UniFi Network", "network", [sw("set:wlan:1", "Home", true), sw("set:wlan:2", "Guests", false)], []),
-    d("4", "Alex's Phone", "Network client", "network", [], [say("network", "Network", "Connected")]), d("5", "Office PC", "Network client", "network", [], [say("network", "Network", "Not connected")]) ]],
-  ].map(([image, name, , devices]) => ({ image, path: "/api/health", admin: true,
-    before() { sql(`INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('${image}', '${name}', 'x', 'connected', NOW())`); this.id = Number(sql("SELECT MAX(id) FROM webapp_integrations")); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const d = (id, name, model, kind, controls, readings, more = {}) => ({ id, name, model, kind, online: true, via: "local", controls, readings, changedAt: null, details: [], ...more });
-      const sw = (key, label, on) => ({ type: "switch", key, label, on }), say = (key, label, value) => ({ key, label, value, group: "sensor", track: true });
-      const integration = { id: this.id, number: 1, provider: image, name, method: image === "mqtt" ? "broker" : "local", status: "connected", statusMessage: null, checkedAt: new Date().toISOString(), address: image === "mqtt" ? "192.0.2.50" : "192.0.2.1" };
-      await p.route("**/api/live", r => r.abort());
-      await p.route("**/api/management/integrations/*/devices*", r => r.fulfill({ json: { integration, devices: devices(d, sw, say) } }));
-      await p.goto(`${base}/integrations/1`, { waitUntil: "load" });
-      await p.getByText("Desk Switch").or(p.getByText("Hall Lamp")).first().waitFor();
-    } })),
-  // What is on or wrong on each page, on its button
-  { image: "page-notices", path: "/api/health", admin: true,
-    async before() {
-      const integration = { id: 901, number: 1, provider: "shelly", name: "Home", method: "api", status: "connected", statusMessage: "", checkedAt: new Date().toISOString() };
-      const sw = (label, on, n = 0) => ({ type: "switch", key: `switch:${n}`, label, on: !!on }), state = (label, value) => ({ key: label.toLowerCase(), label, value, group: "sensor", track: true });
-      const all = {
-        l1: ["Living Room Light", "light", [sw("Light", 1)]], l2: ["Reading Lamp", "light", [sw("Light", 0)]], tv: ["TV Outlet", "plug", [sw("Power", 1)], [], { power: 84 }], bal: ["Balcony Door", "sensor", [], [state("Door", "Closed")]], fan: ["Fan", "switch", [sw("Power", 0)]], temp: ["Living Room", "sensor", [], [{ key: "t", label: "Temperature", value: "22.4 °C", group: "sensor" }]],
-        ks: ["Kitchen Socket", "plug", [sw("Socket 1", 1), sw("Socket 2", 1, 1)]], bs: ["Bedroom Socket", "plug", [sw("Power", 0)]],
-        ed: ["Entrance Door", "sensor", [], [state("Door", "Open")]], el: ["Entrance Light", "light", [sw("Light", 1)]], hl: ["Hall Light", "switch", [sw("Power", 1)]],
-        cam: ["Basement Camera", "camera", [], [], { online: false }],
-      };
-      this.devices = Object.fromEntries(Object.entries(all).map(([id, [name, kind, controls = [], readings = [], more = {}]]) => [`901:${id}`, { integration, device: { id, name, model: "Sample", kind, online: true, via: "local", details: [], changedAt: null, controls, readings, ...more } }]));
-      const page = (id, name, ids, alert = "auto") => ({ id, name, cards: ids.map((deviceId, n) => ({ id: `${id}${n}`, alert, type: deviceId === "cam" ? "camera" : "tile", entity: { integrationId: 901, deviceId }, parts: deviceId === "cam" ? undefined : ["toggle"], color: "state", x: n % 3 * 8, y: Math.floor(n / 3) * 6, w: 8, h: 6 })) });
-      this.layout = { grid: 24, pages: [page("lr", "Living Room", ["l1", "l2", "tv", "bal", "fan", "temp"]), page("k", "Kitchen", ["ks", "ks"]), page("b", "Bedroom", ["bs"]), page("e", "Entrance", ["ed", "el", "hl"]), page("c", "Basement", ["cam"], "never")] };
-      this.id = (await (await auth.request.post(base + "/api/management/dashboards", { data: { name: "Home" } })).json()).id;
-      await auth.request.put(`${base}/api/management/dashboards/${this.id}`, { data: { name: "Home", layout: this.layout } });
-      this.token = sql(`SELECT token FROM webapp_dashboards WHERE id=${this.id}`);
-    },
-    after: () => sql("DELETE FROM webapp_dashboards"),
-    async run(p) {
-      await p.route(`**/api/kiosk/${this.token}`, r => r.fulfill({ json: { name: "Home", layout: this.layout, devices: this.devices, onMap: [], zones: [], scenes: [], failed: {}, prefs: { timezone: "UTC", dateFormat: "DD/MM/YYYY", timeFormat: "24h" } } }));
-      await p.setViewportSize({ width: 1280, height: 720 });
-      await p.goto(`${base}/kiosk/${numberOf(this.token)}`, { waitUntil: "load" });
-      await p.getByText("TV Outlet").waitFor();
-      await p.waitForTimeout(800);
-    } },
-  // A dashboard on a display on the wall (the frame is drawn here)
-  // The links of a dashboard
-  { image: "dashboard-links", path: "/api/health", admin: true,
-    before() { return scenes.find(x => x.image === "showcase").before.call(this); },
-    after: () => scenes.find(x => x.image === "showcase").after(),
-    async run(p) {
-      await p.setViewportSize({ width: 1280, height: 720 });
-      await this.home.answer(p, this.dash);
-      await p.route("**/api/management/devices**", r => r.fulfill({ json: { groups: this.home.groups } }));
-      await p.goto(`${base}/dashboards/${numberOf(this.dash.token)}`, { waitUntil: "load" });
-      await p.waitForTimeout(1500);
-      for (const l of await p.getByRole("button", { name: /^Copy .* link/ }).all()) await l.evaluate(e => { e.style.boxShadow = "0 0 0 4px var(--color-primary)"; });
     } },
   // A camera on a dashboard, with the setting that keeps its video open
   { image: "camera-ready", path: "/api/health", admin: true,
@@ -1061,6 +829,7 @@ const scenes = [
       await p.locator("img[alt^=Live]").waitFor();
       await p.getByRole("switch", { name: "Show at once" }).waitFor();
     } },
+  // A dashboard on a display on the wall (the frame is drawn here)
   { image: "wall-dashboard", path: "/api/health", admin: true,
     before() { return scenes.find(x => x.image === "showcase").before.call(this); },
     after: () => scenes.find(x => x.image === "showcase").after(),
@@ -1076,24 +845,6 @@ const scenes = [
         document.documentElement.innerHTML = `<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:${dark ? "#26262c" : "#dcdce3"}"><img src="data:image/png;base64,${shot}" style="width:78%;border:1.1rem solid #0c0c0e;border-radius:1.6rem;box-shadow:0 1.5rem 3rem -.75rem rgb(0 0 0/.55)">`;
       }, { shot, dark });
       await p.waitForFunction(() => [...document.images].every(i => i.complete));
-    } },
-  // The Weather integration's page, with a made-up forecast
-  { image: "weather", path: "/api/health", admin: true,
-    before() { sql("INSERT INTO webapp_integrations (provider, name, config, status, checked_at) VALUES ('weather', 'Weather', 'x', 'connected', NOW())"); this.id = sql("SELECT id FROM webapp_integrations WHERE provider='weather'"); },
-    after: () => sql("DELETE FROM webapp_integrations"),
-    async run(p) {
-      const readings = [["Now", "Partly cloudy"], ["Temperature", "18.4 °C"], ["Feels like", "17.1 °C"], ["Humidity", "62 %"], ["High today", "19 °C"], ["Low today", "9 °C"], ["Rain now", "0 mm"], ["Rain today", "20 %"], ["Rain amount", "0.4 mm"], ["Wind", "12 km/h"], ["Gusts", "25 km/h"],
-        ["Wind from", "West"], ["UV index", "3"], ["Dew point", "11 °C"], ["Visibility", "24.1 km"], ["Clouds", "41 %"], ["Pressure", "1021 hPa"], ["Sunrise", "07:52"], ["Sunset", "16:40"], ["Sun", "Up"]].map(([label, value]) => ({ key: label, label, value, group: "sensor" }));
-      const days = [[0, 19, 9, 20], [2, 18, 8, 10], [61, 15, 9, 80], [2, 16, 7, 30], [0, 18, 7, 0], [0, 19, 8, 0], [3, 17, 9, 15]].map(([code, max, min, rain], n) => ({ date: `2026-12-${24 + n}`, code, max, min, rain, amount: rain > 50 ? 4.2 : rain > 15 ? 0.4 : 0, uv: 3 }));
-      const hours = [2, 2, 0, 0, 2, 3, 61, 61, 3, 2, 0, 0].map((code, n) => ({ at: new Date(Date.UTC(2026, 11, 24, 9 + n)).toISOString(), code, temperature: [18, 18, 19, 19, 18, 17, 15, 14, 13, 12, 11, 10][n], rain: code === 61 ? 70 : 10, amount: 0, day: n < 8 }));
-      const report = { missed: [], more: days.map((d, n) => ({ label: ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][n], value: `sunrise 07:5${n}, sunset 16:4${n} · ${7 - n / 2} h of sunshine in 8.8 h of daylight · wind up to ${14 + n} km/h from the west, gusts ${26 + n} km/h` })) };
-      const device = { id: "weather", name: "Weather", model: "Open-Meteo", kind: "sensor", online: true, via: "cloud", controls: [], readings, report, details: [{ label: "Source", value: "Open-Meteo, no account needed" }, { label: "Place", value: "Home (zone)" }],
-        weather: { now: { temperature: 18.4, feels: 18, code: 2, humidity: 62, wind: 12, day: true }, hours, days, sun: null } };
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await p.route("**/api/live**", r => r.abort());
-      await p.route("**/devices/weather?*", r => r.fulfill({ json: { integration: { id: Number(this.id), provider: "weather", name: "Weather", method: "home", status: "connected", statusMessage: "1 device", checkedAt: new Date().toISOString() }, device, events: [], total: 0, behind: [] } }));
-      await p.goto(`${base}/devices/${num("integrations", this.id)}-weather`, { waitUntil: "load" });
-      await p.getByText("Feels like").waitFor();
     } },
   { image: "add-integration", path: "/api/health", admin: true,
     before: () => { sampleRows(); },
