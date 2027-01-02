@@ -247,7 +247,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
     requestAnimationFrame(() => requestAnimationFrame(() => {
       gliding.current = performance.now() + duration;
       const { layout: l, room: r, shown: cards, side } = view.current, { minZoom, maxZoom, padding } = fitRef.current, zoom = l?.down && r ? Math.min(1, (r.width - 2 * GRID) / (l.width + GRID)) : 0;
-      if (l && r && zoom && l.height * zoom > r.height - 2 * GRID) flow.setViewport({ x: (r.width - l.width * zoom) / 2, y: GRID, zoom }, { duration });
+      if (l && r && zoom) flow.setViewport({ x: (r.width - l.width * zoom) / 2, y: Math.max(GRID, (r.height - l.height * zoom) / 2), zoom }, { duration });
       // Not fitView: it waits for cards that aren't measured, or leaves them out
       else if (r && cards.length) {
         const at = cards.map(n => ({ x: n.position.x, y: n.position.y, right: n.position.x + (n.measured?.width ?? WIDTH), bottom: n.position.y + (n.measured?.height ?? ROW / 2) })), x = Math.min(...at.map(c => c.x)), y = Math.min(...at.map(c => c.y));

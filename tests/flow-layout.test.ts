@@ -111,8 +111,8 @@ function wayOf(l: ReturnType<typeof arrange>, flow: { cards: FlowCard[]; wires: 
   return d ? [...d.matchAll(/[MLQ](-?[\d.]+),(-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]) : [[from.x, from.y], [(from.x + to.x) / 2, from.y], [(from.x + to.x) / 2, to.y], [to.x, to.y]];
 }
 
-test("no wire goes through a card, whatever branches off", () => {
-  let seed = 11; const some = (n: number) => (seed = seed * 48271 % 2147483647) % n, wrong: string[] = []; let all = 0;
+test("no wire goes through a card or is drawn on another one, whatever branches off", () => {
+  let seed = 11; const some = (n: number) => (seed = seed * 48271 % 2147483647) % n, wrong: string[] = [], mixed: string[] = []; let all = 0;
   for (let round = 0; round < 400; round++) {
     // Branches that end or come together again, as in the flows people make
     const cards = [card("c0", "manual")], wires: Wire[] = [], open: { from: string; branch?: string }[] = [{ from: "c0" }], n = 3 + some(9);
@@ -124,6 +124,7 @@ test("no wire goes through a card, whatever branches off", () => {
     }
     for (const [name, screen] of Object.entries({ LAPTOP, LARGE, PHONE })) {
       const height = 72, l = arrange({ cards, wires }, screen, new Map(cards.map(c => [c.id, height])));
+      mixed.push(...shared(l, { cards, wires }, height).map(x => `${name} ${round}: ${x}`));
       for (const w of wires) {
         const p = wayOf(l, { cards, wires }, w, height); all++;
         for (const [id, o] of l.at) if (p.some(([x, y], i) => i && Math.min(x, p[i - 1][0]) < o.x + WIDTH - 2 && Math.max(x, p[i - 1][0]) > o.x + 2 && Math.min(y, p[i - 1][1]) < o.y + height - 2 && Math.max(y, p[i - 1][1]) > o.y + 2)) wrong.push(`${name} ${round}: ${w.from}-${w.to} through ${id}`);
@@ -131,10 +132,36 @@ test("no wire goes through a card, whatever branches off", () => {
     }
   }
   assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} of ${all}`);
+  assert.deepEqual(mixed.slice(0, 8), [], `${mixed.length} of ${all}`);
 });
 
 test("round a card a wire takes the short way, never out and back", () => {
   const cards = [card("w", "manual"), card("i", "sun_is"), card("y"), card("n"), card("m")], wires: Wire[] = [{ from: "w", to: "i" }, { from: "i", to: "y", branch: "yes" }, { from: "i", to: "n", branch: "no" }, { from: "n", to: "m" }];
   const l = arrange({ cards, wires }, LAPTOP, new Map(cards.map(c => [c.id, c.id === "m" ? 84 : 64]))), way = wayOf(l, { cards, wires }, wires[3], 64);
   assert.ok(way.every(([x, y], i) => !i || (x >= way[i - 1][0] && y >= way[i - 1][1])), JSON.stringify(way));
+});
+
+// Two wires drawn on top of each other for a way, though they neither leave the same dot nor lead to the same card
+function shared(l: ReturnType<typeof arrange>, flow: { cards: FlowCard[]; wires: Wire[] }, height: number): string[] {
+  const ways = flow.wires.map(w => ({ w, p: wayOf(l, flow, w, height) })), found: string[] = [];
+  ways.forEach(({ w, p }, n) => { for (const { w: v, p: q } of ways.slice(n + 1)) {
+    if (v.to === w.to || (v.from === w.from && v.branch === w.branch)) continue;
+    const on = (i: 0 | 1) => p.some((a, k) => k && q.some((c, m) => { const b = p[k - 1], d = q[m - 1], o = i ? 0 : 1; return m && Math.abs(a[i] - b[i]) < 1 && Math.abs(c[i] - d[i]) < 1 && Math.abs(a[i] - c[i]) < 5 && Math.min(Math.max(a[o], b[o]), Math.max(c[o], d[o])) - Math.max(Math.min(a[o], b[o]), Math.min(c[o], d[o])) > 12; }));
+    if (on(0) || on(1)) found.push(`${w.from}-${w.to} on ${v.from}-${v.to}`);
+  } });
+  return found;
+}
+
+test("what starts side by side stands equally far in, and its wire is never drawn on another one", () => {
+  // Someone comes home: once the door opens, lights one after the other, and at the same time music
+  const names = ["home", "door", "dark", "hall", "w1", "dim", "w2", "warm", "on", "volume", "play"], cards = names.map(id => card(id, id === "home" ? "manual" : id === "door" ? "wait_until" : id === "dark" ? "sun_is" : "delay"));
+  const door = downOf(cards[1]), wires: Wire[] = [...names.slice(1, 8).map((to, i) => ({ from: names[i], to, ...(i === 1 ? { branch: door } : i === 2 ? { branch: "yes" } : {}) })), { from: "door", to: "on", branch: door }, { from: "on", to: "volume" }, { from: "volume", to: "play" }];
+  for (const [name, screen] of Object.entries({ LAPTOP, LARGE, PHONE, WIDE: { width: 1500, height: 640 }, TALL: { width: 1000, height: 2000 } })) {
+    const l = arrange({ cards, wires }, screen, new Map(cards.map(c => [c.id, 72]))), x = (id: string) => l.at.get(id)!.x;
+    assert.deepEqual(shared(l, { cards, wires }, 72), [], name);
+    const left = Math.min(...[...l.at.values()].filter(p => p.y === 0 && p.x <= x("on")).map(p => x("on") - p.x)), apart = (a: string, b: string) => x(b) - x(a);
+    if (name !== "PHONE") assert.equal(apart("on", "volume"), apart("volume", "play"), name);   // there three steps make a turn
+    if (name === "TALL") assert.equal(x("on"), x("dark"), name);
+    assert.ok(name === "PHONE" || x("on") === x("dark") || left === 0, `${name}: ${JSON.stringify([...l.at])}`);
+  }
 });

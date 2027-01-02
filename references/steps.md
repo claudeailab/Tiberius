@@ -2018,3 +2018,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - It said "newest firmware" beside an old version number. The version was read on the local network only (`Shelly.GetDeviceInfo`) and kept for good when the device then answered through the cloud alone. The settings the cloud passes on have it too (`sys.device.fw_id`, `versionIn()`). After an update it is asked again at once and a minute later; until then none is shown.
 - Shelly can install in two steps (`nsteps`, Sys documentation): in between it offers an update again. That names the version when the update was started elsewhere.
 - Shelly looks for new firmware once a day (`available_updates`), so "Up to date" is what the device says, not a fact: the text says so.
+
+### Two branches looked like one line (v0.1.331)
+
+- "Are we mixing two lines here?": all wires to another flight of steps took the same way under the cards and up beside them (`low`, `up` were one number for a flight), so a wire from the first cards lay on the one from the last. Each has its own now (`flightWays()`).
+- The second branch also stood further in than the end of the first, as if it came after it: the indent was the card's number in the flight.
+- The tests only asked whether a wire goes through a card. Two wires on each other need their own question (`shared()`): 56 of 7,092 before, none now. A question asked for every possible way round made a flow of 200 cards take 1.2 s: ask the cheap ones first.
