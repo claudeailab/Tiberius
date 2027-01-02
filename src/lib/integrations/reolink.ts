@@ -68,6 +68,10 @@ function request(c: ReolinkConfig, path: string, body?: unknown, ask?: Ask): Pro
   return queued(c, () => again(() => requestNow(c, path, body, ask)));
 }
 
+// Each request on a connection of its own (agent: false). One kept from the last question may just have been closed by the
+// camera, and what is asked on it then fails: always the video, which is asked for right after a question
+const OWN = { agent: false } as const;
+
 // Only from inside the device's queue
 function requestNow(c: ReolinkConfig, path: string, body?: unknown, ask?: Ask): Promise<{ status: number; type: string; data: Buffer }> {
   const payload = body === undefined ? undefined : JSON.stringify(body);
@@ -77,7 +81,7 @@ function requestNow(c: ReolinkConfig, path: string, body?: unknown, ask?: Ask): 
     const req = lib.request(`${c.https ? "https" : "http"}://${c.host}${path}`, {
       method: payload ? "POST" : "GET",
       headers: payload ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } : {},
-      timeout: TIMEOUT,
+      timeout: TIMEOUT, ...OWN,
       ...(c.https ? { rejectUnauthorized: false } : {}),
     }, res => {
       const chunks: Buffer[] = [];
@@ -938,7 +942,7 @@ export function reolinkVideo(i: Integration, channel: number, large = false): Vi
     asked(c, { what: "live", label: "live stream (/flv)" });
     return new Promise<http.IncomingMessage>((resolve, reject) => {
       const no = (err: Error) => { rtmpPorts.delete(deviceKey(c)); reject(err); };   // the port may have been changed
-      const req = lib.get(`${c.https ? "https" : "http"}://${c.host}/flv?${q}`, { signal, timeout: 10_000, ...(c.https ? { rejectUnauthorized: false } : {}) }, res => {
+      const req = lib.get(`${c.https ? "https" : "http"}://${c.host}/flv?${q}`, { signal, timeout: 10_000, ...OWN, ...(c.https ? { rejectUnauthorized: false } : {}) }, res => {
         if (res.statusCode !== 200 || !/flv|octet/i.test(String(res.headers["content-type"] ?? "flv"))) {
           res.resume();
           no(new Error(`Reolink: no live stream (HTTP ${res.statusCode}). RTMP may be off in the camera's network settings.`));

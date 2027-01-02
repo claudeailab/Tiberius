@@ -47,13 +47,13 @@ async function check() {
       if (!video || g.held.has(key)) return;
       g.held.set(key, { video, release: video.hold() });
       await video.ready;
-      if (g.waits.get(key)?.told) console.log(`[integration:${i.config.provider}] ${known.name} is kept ready again`);
+      if (g.waits.get(key)?.told) console.log(`[integration:${i.config.provider}] ${known.name}: its video starts at once again`);
       g.waits.delete(key);
       logProblem(`${key}:held`, "", null);
     } catch (err) {
       const now = missed(waits);
       g.waits.set(key, now);
-      if (now.told) logProblem(`${key}:held`, `[integration:${i.config.provider}] ${known.name} isn't kept ready`, describeError(err));
+      if (now.told) logProblem(`${key}:held`, `[integration:${i.config.provider}] ${known.name}: its video can't be kept open, so it starts a few seconds later. It is tried again by itself`, describeError(err));
     }
   }));
 }

@@ -2052,3 +2052,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 ### Explanations that make sense (v0.1.336)
 
 - "How is that sentence at the bottom make any sense?" (a variable's window). About twenty more were written the same way, squeezed until only their writer understood them. To find them: list every `DialogDescription`, `description=` and `hint=` in `src/components` and read only that list, without the code around it.
+
+### "Why do I keep getting this?": a doorbell's video isn't kept ready, it closed the connection (v0.1.337)
+
+- Home Assistant had read the same doorbell every minute without a gap, and its Wi-Fi was steady: not the network. Node keeps connections for the next request (`http.globalAgent`, since Node 19), so the video was asked for on the one the last question left. When the camera had just closed it: `ECONNRESET`. A failure also forgot the video's port, so every retry asked a question first and went out on a used connection again.
+- Each Reolink request has its own connection now. Shown with a made-up camera (`tests/camera-hold.test.ts`: fails without, passes with); that it was the cause at the user's home is likely, not proven. v0.1.293 only hid the first miss: look for the cause before making a message rarer.
+- Anything asked with `http`/`https` directly is either repeated when lost (`again(…, { repeat: true })`) or on its own connection.
