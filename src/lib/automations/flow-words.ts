@@ -1,7 +1,7 @@
 // What a device does or should do, as a person would say it: "Entrance Door opens", "Hall Sensor detects motion", "Washer power
 // is below 5 W", "Turn on Kitchen Lights". The cards, the flows' list, voice and the runs all say it with this. It goes by what
 // a value is and can say (Tiberius's own words, which every integration turns its maker's into), never by a maker's name for it
-import { compare, isSum, partName, valueText, type DeviceValue } from "./flow-types";
+import { compare, isSum, partName, valueText, type DeviceValue, type Part } from "./flow-types";
 import { saysOf } from "./meanings";
 
 export interface Spoken { name: string; kind?: string; values: DeviceValue[] }   // a device
@@ -81,14 +81,30 @@ export function stateText(d: Spoken, v: DeviceValue, says: Says): string {
   return `${subject(d, v, alone(d, v, says))} ${several(d, v) ? many(verb) : verb}`;
 }
 
-// The same of several: "Any of Doors opens", "All of Doors are closed", "The average temperature of Rooms is above 21 °C"
-export function groupText(who: string, v: DeviceValue | undefined, says: Says & { match: string; least?: number }): string {
+// What else a card looks at in its group: a value as one of its devices has it, and its condition
+export interface Look { v: DeviceValue; op: string; wanted: string }
+export function looksOf(parts: Part[], valueOf: (x: Part) => DeviceValue | undefined): Look[] {
+  const found = new Map<number, Look>();
+  for (const x of parts) if (x.also !== undefined && !found.has(x.also)) { const v = valueOf(x); if (v) found.set(x.also, { v, op: String(x.op), wanted: x.op === "changes" ? "" : String(x.value ?? "") }); }
+  return [...found.values()];
+}
+
+// The same of several: "Any of Doors opens", "All of Doors are closed", "The average temperature of Rooms is above 21 °C". also: "Any
+// of Alarm sensors opens, turns on or detects motion"
+export function groupText(who: string, v: DeviceValue | undefined, says: Says & { match: string; least?: number; also?: Look[] }): string {
   const any: DeviceValue = v ?? { key: "", label: "", kind: "text", value: null }, called = v ? calledOf({ name: who, values: [] }, v) : "";
   if (isSum(says.match)) return `The ${says.match}${called ? ` ${within(called)}` : ""} of ${who} ${predicate(any, called, says)}`;
   const how = says.match === "least" ? `At least ${says.least ?? "…"}` : startsBig(says.match), plural = says.match === "all" || says.match === "least";
   // Together they are so or not; one by one they become so
   const tense = says.tense === "when" && says.match !== "any" ? "is" : says.tense, all = tense === "was" && says.match !== "any" ? "is" : tense;
-  return `${how} of ${who}${any.kind === "number" && called ? `: ${within(called)}` : ""} ${predicate(any, called, { ...says, tense: all }, plural && any.kind !== "number")}`;
+  if (!says.also?.length) return `${how} of ${who}${any.kind === "number" && called ? `: ${within(called)}` : ""} ${predicate(any, called, { ...says, tense: all }, plural && any.kind !== "number")}`;
+  // A number, and what only changes, are said with their name: nothing else tells which they are
+  const one = (x: DeviceValue, s: Says) => {
+    const name = calledOf({ name: who, values: [] }, x), number = x.kind === "number", named = number || s.op === "changes";
+    return `${named && name ? `${within(name)} ` : ""}${predicate(x, name, s, plural && !named)}`;
+  };
+  const said = [...new Set([one(any, { ...says, tense: all }), ...says.also.map(l => one(l.v, { op: l.op, wanted: l.wanted, tense: all }))])];
+  return `${how} of ${who} ${new Intl.ListFormat("en-GB", { type: says.match === "all" ? "conjunction" : "disjunction" }).format(said)}`;
 }
 
 // What is done: "Turn on Kitchen Lights", "Press Dim 20 on Remote", "Set Heater mode to Cool"; done: afterwards

@@ -2,7 +2,7 @@
 import { optionLabel } from "@/lib/integrations/media";
 import { z } from "zod";
 import { commonOf, expandGroup, lookIn } from "./device-groups";
-import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, isSum, newKey, numberOf, outputsOf, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
+import { BRANCH, CARD_TYPES, PARAMS, TEXT_FACTS, hasOutput, isSum, newKey, numberOf, outputsOf, type Also, type Other, type Part, type TextValue, type CardType, type Catalog, type FlowCard, type FlowGraph, type Wire } from "./flow-types";
 import { GRID, onGrid, laidOut } from "./flow-layout";
 
 const written = z.object({
@@ -69,6 +69,8 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
       const has = commonOf(g.members, lookIn(catalog), v => act ? v.kind !== "text" && v.kind !== "online" : v.kind !== "button").map(x => `"${x.about}" (${x.count} of ${g.members.length})`).join(", ");
       return `nothing in ${g.name} ${act && act !== "set" ? `can be told "${act}"` : `has of "${String(p.of)}"`}; of can be: ${has}`;
     }
+    const mute = g.members.some(m => !catalog.devices.some(d => d.ref === m.device)), lost = mute ? undefined : (p.also as Also[] | undefined)?.find((_, n) => !(full.parts as Part[]).some(x => x.also === n));
+    if (lost) return `also: nothing in ${g.name} has of "${lost.of}"; of can be: ${commonOf(g.members, lookIn(catalog), v => v.kind !== "button").map(x => `"${x.about}"`).join(", ")}`;
     // As the devices would be written; what doesn't answer now stays
     const there = (x: Part) => catalog.devices.some(d => d.ref === x.device), parts = (full.parts as Part[] | undefined)?.filter(there);
     return usable(type === "wait_until" ? "group_is" : type, { ...full, ...(parts ? { parts } : {}) }, catalog);
@@ -118,7 +120,7 @@ function usable(type: CardType, p: Record<string, unknown>, catalog: Catalog): s
         if (p.lights && !catalog.areas.some(a => a.id === p.lights)) return `lights: there is no area ${String(p.lights)}`;
         return p.op !== "is" && p.op !== "is_not" ? 'lights are on or off: op must be "is" or "is_not"' : other || p.value === "on" || p.value === "off" ? null : 'value must be "on" or "off"';
       }
-      return (p.parts as Part[]).map(x => usable("device_is", { ...x, op: p.op, value: p.value, other, been: p.been }, catalog)).find(Boolean) ?? null;
+      return (p.parts as Part[]).map(x => usable("device_is", { device: x.device, key: x.key, op: x.op ?? p.op, value: x.value ?? p.value, other: x.also === undefined ? other : undefined, been: p.been }, catalog)).find(Boolean) ?? null;
     }
     case "device_changes": case "device_is": case "device_set": {
       const d = catalog.devices.find(x => x.ref === p.device);

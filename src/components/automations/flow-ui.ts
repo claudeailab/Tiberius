@@ -7,8 +7,8 @@ import { ANY_AI } from "@/lib/integrations/types";
 import { formatCalendarDate, formatTimeOfDay, type DateTimePrefs } from "@/lib/datetime";
 import { MONTH_NAMES, type Calendar } from "@/lib/automations/calendar";
 import { expandedCard } from "@/lib/automations/device-groups";
-import { actionText, groupText, stateText, valueName, within, type Tense } from "@/lib/automations/flow-words";
-import { DAY_NAMES, PARAMS, newKey, numberOf, partName, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type CatalogDevice, type DeviceValue, type FlowCard, type Other, type Part } from "@/lib/automations/flow-types";
+import { actionText, groupText, looksOf, stateText, valueName, within, type Tense } from "@/lib/automations/flow-words";
+import { DAY_NAMES, PARAMS, newKey, numberOf, partName, spanText, toText, valueText, type CardKind, type CardType, type Catalog, type CatalogDevice, type DeviceValue, type FlowCard, type Also, type Other, type Part } from "@/lib/automations/flow-types";
 
 export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: string; ring: string; dot: string }> = {
   when: { title: "When", badge: "bg-amber-500 text-white", tint: "bg-amber-500/15 text-amber-700 dark:text-amber-400", ring: "border-amber-500/60", dot: "!bg-amber-500" },
@@ -94,7 +94,7 @@ export function isComplete(card: Pick<FlowCard, "type" | "params">, catalog: Cat
   if (c.type === "answer_is") return p.op !== "above" && p.op !== "below" || numberOf(p.value) !== null;
   const compared = (x: { op?: unknown; value?: unknown; other?: unknown }) => x.op === "changes" || !!x.other || (x.op === "above" || x.op === "below" ? numberOf(x.value) !== null : !!String(x.value ?? "").trim());
   if (c.type === "choose") return (p.cases as { op: string; value: string }[]).every(compared);
-  if (p.op) return compared(p);
+  if (p.op) return compared(p) && ((card.params.also as Also[] | undefined) ?? []).every(compared);
   if (c.type === "device_set") {
     const v = catalog?.devices.find(d => d.ref === p.device)?.values.find(x => x.key === p.key);
     if (!v || v.kind === "button" || p.other || p.by || p.back) return true;
@@ -180,8 +180,8 @@ export function describe(card: Pick<FlowCard, "type" | "params">, catalog: Catal
       if (p.lights === undefined && !parts.length) return p.name ? `${p.name}: choose what` : "Choose a group";
       if (p.lights && !area) return named("area", p.lights);
       const who = p.lights === undefined ? partsText(catalog, p.name, parts) : area ? `the lights of ${area}` : "the lights of the home";
-      const v = catalog?.devices.find(d => d.ref === parts[0]?.device)?.values.find(x => x.key === parts[0].key);
-      return `${groupText(who, v, { ...says(c.type === "group_changes" ? "when" : "is"), match: String(p.match), least: p.least as number | undefined })}${lasts}`;
+      const valueAt = (x?: Part) => catalog?.devices.find(d => d.ref === x?.device)?.values.find(v => v.key === x?.key);
+      return `${groupText(who, valueAt(parts.find(x => x.also === undefined)), { ...says(c.type === "group_changes" ? "when" : "is"), match: String(p.match), least: p.least as number | undefined, also: looksOf(parts, valueAt) })}${lasts}`;
     }
     case "time": return `At ${formatTimeOfDay(Number(p.at ?? 0), prefs)} ${when(p, prefs)}`;
     case "interval": return `Every ${p.minutes ?? "…"} minute${p.minutes === 1 ? "" : "s"}`;

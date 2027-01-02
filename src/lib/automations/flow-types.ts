@@ -97,11 +97,19 @@ const calendar = { months: z.array(z.number().int().min(1).max(12)).max(12).opti
 // them written on the card: parts, one value of each, or the lights of an area (0: the whole home)
 const ofGroup = { group: z.number().int().positive().optional(), of: z.string().max(300).optional() };
 const part = z.object({ device: deviceRef, key });
-export type Part = z.infer<typeof part>;
+// also, op, value: this one is there by the card's `also` (which of them), with a condition of its own
+export type Part = z.infer<typeof part> & { also?: number; op?: string; value?: string };
+// What else of the group's devices is looked at, each with its own condition: a door that opens, a switch turned on, movement
+export const MAX_ALSO = 10;
+const also = z.array(z.object({ of: z.string().min(1).max(300), op: z.enum([...COMPARE, "changes"]), value: text.optional() })).min(1).max(MAX_ALSO).optional();
+export type Also = NonNullable<z.infer<typeof also>>[number];
 const parts = z.array(part).min(1).max(200).optional();
-const group = { ...ofGroup, name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), least: z.number().int().min(1).max(200).optional(), op: z.enum(COMPARE), value: text.optional() };
+const group = { ...ofGroup, also, name: z.string().trim().max(100).optional(), parts, lights: z.number().int().nonnegative().optional(), match: z.enum(MATCH), least: z.number().int().min(1).max(200).optional(), op: z.enum(COMPARE), value: text.optional() };
 const oneGroup = (p: { group?: number; of?: string; parts?: unknown; lights?: number }) => [p.group && p.of, p.parts, p.lights !== undefined].filter(Boolean).length === 1;
 const ONE_GROUP = "group, and of: what of its devices";
+// More than one thing is looked at only in a group, one by one; "changes" is a moment, which only the start of a flow knows
+const several = (p: { group?: number; also?: Also[]; match: string; stays?: number }, starts = false) => !p.also || (!!p.group && !isSum(p.match) && (!p.also.some(a => a.op === "changes") || (starts && p.match === "any" && !p.stays)));
+const SEVERAL = 'also: with a group, and not with match "average" or "total"; its op "changes" only in group_changes with match "any", without stays';
 const counts = (p: { match: string; least?: number }) => (p.match === "least") === (p.least !== undefined), COUNTS = 'least: how many, with match "least" only';
 const only = z.literal("found").optional();   // of the devices, only those the last look before this card found, or that started the flow
 // What stands for {name} in a text: a device's value or a variable, as it is when the card runs
@@ -111,7 +119,7 @@ const values = z.array(z.object({ name: z.string().min(1).max(200), device: devi
 
 export const PARAMS = {
   device_changes: z.object({ device: deviceRef, key, op: z.enum(CHANGE), value: text.optional(), by: z.number().positive().optional(), stays }),   // by: "changes" of a number, by at least so much. stays: not with "changes"
-  group_changes: z.object({ ...group, op: z.enum([...COMPARE, "changes"]), stays }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS).refine(p => p.op !== "changes" || (p.match === "any" && !p.stays), 'op "changes" goes with match "any", without stays'),   // any: each time one of them becomes so. all, none: when the last one does
+  group_changes: z.object({ ...group, op: z.enum([...COMPARE, "changes"]), stays }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS).refine(p => p.op !== "changes" || (p.match === "any" && !p.stays), 'op "changes" goes with match "any", without stays').refine(p => several(p, true), SEVERAL),   // any: each time one of them becomes so. all, none: when the last one does
   time: z.object({ at: minutes, days, ...calendar }),
   interval: z.object({ minutes: z.number().int().min(1).max(1440) }),
   sun: z.object({ event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720) }),
@@ -123,7 +131,7 @@ export const PARAMS = {
   webhook: z.object({ key: z.string().regex(/^[0-9a-f]{32}$/) }),
   mqtt_message: z.object({ broker: z.number().int().positive(), topic: z.string().trim().min(1).max(500).regex(/^([^+#]|(^|\/)\+(?=\/|$)|(^|\/)#$)+$/), payload: z.string().max(1000).optional() }),   // payload: only this text (empty: any)
   device_is: z.object({ device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other, been }),
-  group_is: z.object({ ...group, other, been }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS),
+  group_is: z.object({ ...group, other, been }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS).refine(p => several(p), SEVERAL),
   // The first case that is so; each has its output, named by its id
   choose: z.object({ device: deviceRef.optional(), key: key.optional(), name: variable.optional(), cases: z.array(z.object({ id: z.string().regex(/^[a-z0-9]{1,8}$/).refine(x => x !== "else"), op: z.enum(COMPARE), value: text.min(1) })).min(1).max(MAX_CASES) })
     .refine(p => p.name ? !p.device : p.device && p.key, "a device and its key, or a variable's name").refine(p => new Set(p.cases.map(c => c.id)).size === p.cases.length, "each case needs its own id"),
@@ -147,7 +155,7 @@ export const PARAMS = {
   delay: z.object({ seconds: lasts(86_400), upTo: lasts(86_400).optional(), again }),   // upTo: a random time between the two
   wait_until: z.discriminatedUnion("what", [
     z.object({ what: z.literal("device"), device: deviceRef, key, op: z.enum(COMPARE), value: text.optional(), other, stays, ...until }),
-    z.object({ what: z.literal("group"), ...group, other, stays, ...until }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS),
+    z.object({ what: z.literal("group"), ...group, other, stays, ...until }).refine(oneGroup, ONE_GROUP).refine(counts, COUNTS).refine(p => several(p), SEVERAL),
     z.object({ what: z.literal("variable"), name: variable, op: z.enum(COMPARE), value: text.optional(), other, stays, ...until }),
     z.object({ what: z.literal("time"), at: minutes, ...until }),
     z.object({ what: z.literal("sun"), event: z.enum(["sunrise", "sunset"]), offset: z.number().int().min(-720).max(720), ...until }),

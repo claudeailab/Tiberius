@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
-import { BACK, Field, NumberInput, OnlyFound, SetHow, ValueFrom, type Params } from "@/components/automations/card-inputs";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { BACK, Field, NumberInput, OnlyFound, SetHow, ValueFrom, ValueInput, type Params } from "@/components/automations/card-inputs";
 import { canSet } from "@/components/automations/flow-ui";
 import { GroupDialog } from "@/components/automations/GroupDialog";
 import { PickMenu, type PickItem } from "@/components/automations/PickMenu";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { POWER, aboutOf, commonOf, lookIn, memberNames, writtenOn, type Common, type DeviceGroup, type Member } from "@/lib/automations/device-groups";
-import { isSum, type Catalog, type DeviceValue, type Other, type Part } from "@/lib/automations/flow-types";
+import { MAX_ALSO, isSum, type Also, type Catalog, type DeviceValue, type Other, type Part } from "@/lib/automations/flow-types";
 
 // The cards about a group: which one, then what of its devices. Only what those devices have is offered
 
@@ -31,6 +31,9 @@ export function groupValue(catalog: Catalog | null, p: Params): DeviceValue | un
   const g = groupOf(catalog, p);
   return g && commonOf(g.members, lookIn(catalog), checked, p.of).find(c => c.about === p.of)?.value;
 }
+
+// What else of the group the card looks at, each with the value it has there
+export const alsoOf = (catalog: Catalog | null, p: Params) => ((p.also as Also[] | undefined) ?? []).map(a => ({ ...a, v: groupValue(catalog, { ...p, of: a.of }) }));
 
 const namesOf = (catalog: Catalog | null, members: Member[]) => memberNames(members, ref => catalog?.devices.find(d => d.ref === ref)).join(", ");
 
@@ -62,19 +65,51 @@ export function GroupCheck({ catalog, params, starts, onGroup, set, first }: { c
   // Another group keeps what is asked of it, where its devices have that too
   const pick = (g: DeviceGroup) => {
     const now = params.of ?? writtenAbout(catalog, params), there = commonOf(g.members, lookIn(catalog), checked, now);
-    set({ ...CLEAR, group: g.id, ...(there.some(c => c.about === now) ? { of: now } : about(there[0])) });
+    const also = (params.also as Also[] | undefined)?.filter(a => commonOf(g.members, lookIn(catalog), checked, a.of).some(c => c.about === a.of));
+    set({ ...CLEAR, group: g.id, also: also?.length ? also : undefined, ...(there.some(c => c.about === now) ? { of: now } : about(there[0])) });
   };
+  // Only one of them that starts a flow can be a change; an average is of one thing
+  const alsoFor = (match: string) => { const all = params.also as Also[] | undefined; return { also: !all || isSum(match) ? undefined : match === "any" ? all : all.map(a => a.op === "changes" ? { ...a, op: "is" as const, value: first(groupValue(catalog, { ...params, of: a.of })) } : a) }; };
   return (
     <>
       <GroupPick catalog={catalog} params={params} onGroup={onGroup} onPick={pick} />
       {group && <Field label="What to check"><PickMenu label="What to check" value={params.of as string | undefined} items={have.map(c => ({ value: c.about, label: c.label, note: share(c, group), first: c.about === POWER }))} onChange={x => set(about(have.find(c => c.about === x)))} placeholder="Choose" /></Field>}
       {(group || written(params)) && (
         <Field label="How many" hint={starts && params.match === "any" ? "Each one that becomes so starts it." : undefined}>
-          <PickMenu label="How many" value={params.match as string} placeholder="Choose" onChange={match => set({ match, least: match === "least" ? 2 : undefined, ...(isSum(match) ? { been: undefined, ...(params.op === "above" || params.op === "below" ? {} : { op: "above", value: "" }) } : params.op === "changes" && match !== "any" ? about(have.find(c => c.about === params.of)) : {}) })}
+          <PickMenu label="How many" value={params.match as string} placeholder="Choose" onChange={match => set({ match, ...alsoFor(match), least: match === "least" ? 2 : undefined, ...(isSum(match) ? { been: undefined, ...(params.op === "above" || params.op === "below" ? {} : { op: "above", value: "" }) } : params.op === "changes" && match !== "any" ? about(have.find(c => c.about === params.of)) : {}) })}
             items={[{ value: "any", label: "Any of them" }, { value: "all", label: "All of them" }, { value: "none", label: "None of them" }, { value: "least", label: "At least so many" }, ...(groupValue(catalog, params)?.kind === "number" ? [{ value: "average", label: "Their average" }, { value: "total", label: "Their total" }] : [])]} />
           {params.match === "least" && <NumberInput label="At least" whole min={1} max={200} value={params.least as number | undefined} onChange={least => set({ least })} />}
         </Field>
       )}
+    </>
+  );
+}
+
+// The other things a card looks at in the same devices: one that opens, one that is switched on, one that notices movement
+export function GroupAlso({ catalog, params, starts, set, first }: { catalog: Catalog | null; params: Params; starts: boolean; set: (p: Params) => void; first: (v?: DeviceValue) => string }) {
+  const group = groupOf(catalog, params), all = (params.also as Also[] | undefined) ?? [], save = (also: Also[]) => set({ also: also.length ? also : undefined, ...(also.some(a => a.op === "changes") ? { stays: undefined } : {}) });
+  if (!group || isSum(params.match)) return null;
+  const have = (now?: string) => commonOf(group.members, lookIn(catalog), checked, now), used = [params.of, ...all.map(a => a.of)], free = have().find(c => !used.includes(c.about));
+  const fresh = (c?: Common): Also => ({ of: c?.about ?? "", op: c?.value.kind === "number" ? "above" : "is", value: c?.value.kind === "number" ? "" : first(c?.value) });
+  const put = (n: number, patch: Partial<Also>) => save(all.map((a, i) => i === n ? { ...a, ...patch } : a)), word = params.match === "all" ? "And" : "Or";
+  return (
+    <>
+      {all.map((a, n) => {
+        const there = have(a.of), v = there.find(c => c.about === a.of)?.value;
+        return (
+          <div key={n} role="group" aria-label={`${word} ${n + 1}`} className="flex flex-col gap-3 rounded-lg border border-edge p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">{word}</span>
+              <Button variant="ghost" size="icon" className="text-destructive" onClick={() => save(all.filter((_, i) => i !== n))} aria-label={`Remove ${v ? there.find(c => c.about === a.of)!.label : "this"}`} title="Remove"><Trash2 className="h-4 w-4" /></Button>
+            </div>
+            <Field label="What to check"><PickMenu label="What to check" value={a.of} placeholder="Choose" onChange={of => save(all.map((x, i) => i === n ? fresh(there.find(c => c.about === of)) : x))} items={there.map(c => ({ value: c.about, label: c.label, note: share(c, group), first: c.about === POWER }))} /></Field>
+            {v && <Field label="Condition"><PickMenu label="Condition" value={a.op as string} placeholder="Choose" onChange={op => put(n, { op: op as Also["op"], value: op === "changes" ? undefined : a.value || first(v) })}
+              items={[...(starts && params.match === "any" ? [{ value: "changes", label: "Changes" }] : []), { value: "is", label: "Is" }, { value: "is_not", label: "Is not" }, ...(v.kind === "number" ? [{ value: "above", label: "Above" }, { value: "below", label: "Below" }] : [])]} /></Field>}
+            {v && a.op !== "changes" && <Field label="Value"><ValueInput key={a.of} v={v} op={a.op} value={a.value} said={{}} onChange={value => put(n, { value: String(value) })} /></Field>}
+          </div>
+        );
+      })}
+      {free && all.length < MAX_ALSO && <Button variant="outline" className="self-start" onClick={() => save([...all, fresh(free)])}><Plus className="mr-1.5 h-4 w-4" />{word} Something Else</Button>}
     </>
   );
 }

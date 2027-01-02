@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { describe } from "@/components/automations/flow-ui";
+import { aboutOf } from "@/lib/automations/device-groups";
+import { buildFlow } from "@/lib/automations/flow-build";
 import { deviceValues } from "@/lib/automations/flow-types";
 import { actionText, stateText } from "@/lib/automations/flow-words";
 const R = (key: string, label: string, value: string, x = {}) => ({ key, label, value, group: "sensor", track: true, ...x });
@@ -35,6 +37,21 @@ test("a group is said as one", () => {
   const doors = (type: string, match: string, value: string, x = {}) => say(type, { name: "Doors", parts: [{ device: "1:door", key: "w" }], match, op: "is", value, ...x });
   assert.deepEqual([doors("group_changes", "any", "Open"), doors("group_is", "all", "Closed"), doors("group_is", "none", "Open"), doors("group_is", "least", "Open", { least: 2 })], ["Any of Doors (1 device) opens", "All of Doors (1 device) are closed", "None of Doors (1 device) is open", "At least 2 of Doors (1 device) are open"]);
   assert.equal(say("group_is", { name: "Rooms", parts: [{ device: "1:pir", key: "t" }], match: "average", op: "above", value: "21" }), "The average temperature of Rooms (1 device) is above 21 °C");
+});
+
+test("a group card that looks at different things says them all", () => {
+  const c = { ...(catalog as object), groups: [{ id: 1, name: "Alarm", members: [{ device: "1:door" }, { device: "1:pir" }, { device: "1:plug" }] }] } as never;
+  const of = (id: string, key: string) => aboutOf(deviceValues(all.find(x => x.id === id) as never).find(v => v.key === key)!), card = (type: string, x: object) => describe({ type, params: { group: 1, of: of("door", "w"), op: "is", value: "Open", ...x } } as never, c, { timezone: "UTC" } as never);
+  const moves = { of: of("pir", "m"), op: "is", value: "Detected" }, warm = { of: of("pir", "t"), op: "above", value: "30" };
+  assert.equal(card("group_changes", { match: "any", also: [{ of: "power", op: "is", value: "on" }, moves] }), "Any of Alarm (3 devices) opens, turns on or detects zorbling");
+  assert.equal(card("group_changes", { match: "any", also: [warm] }), "Any of Alarm (2 devices) opens or temperature goes above 30 °C");
+  assert.equal(card("group_is", { match: "all", value: "Closed", also: [{ of: "power", op: "is", value: "off" }, { ...moves, value: "Clear" }] }), "All of Alarm (3 devices) are closed, are off and detect no zorbling");
+
+  // What an AI builds: taken with things the devices have, and refused with the reason when none of them has it
+  const built = (x: object, type = "group_changes") => buildFlow({ name: "T", cards: [...(type === "group_is" ? [{ id: "m", type: "manual", params: {} }] : []), { id: "a", type, params: { group: 1, of: of("door", "w"), op: "is", value: "Open", match: "any", ...x } }, { id: "b", type: "delay", params: { seconds: 1 } }], wires: [...(type === "group_is" ? [{ from: "m", to: "a" }] : []), { from: "a", to: "b", ...(type === "group_is" ? { branch: "yes" } : {}) }] }, { ...(c as object), brokers: [], speakers: [], ais: [], services: [], variables: [] } as never);
+  const pressed = { of: "power", op: "changes" };
+  assert.deepEqual([built({ also: [pressed, moves] }), built({ also: [{ ...pressed, op: "is", value: "off" }, moves] }, "group_is")].map(x => x.ok || x.errors), [true, true]);
+  assert.deepEqual([built({ also: [{ ...moves, of: "told:nobody" }] }), built({ also: [pressed] }, "group_is"), built({ match: "all", also: [pressed] }), built({ also: [{ of: "power", op: "is", value: "Purple" }] })].map(x => x.ok), [false, false, false, false]);
 });
 
 test("a run says the same, as what happened", () => {

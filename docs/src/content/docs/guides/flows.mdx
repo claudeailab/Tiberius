@@ -77,6 +77,8 @@ Then choose the group in a card. The card offers what its devices have:
 - **A group is:** checks them at once. It tells whether any, all, none or **At least so many** are so, or whether **Their average** or **Their total** is above or below a number.
 - **A group changes:** starts the flow when any, all or none of them is so, for example when the last one goes off, or at every change. **Wait until** can wait for a group too.
 
+The devices of a group can be of different kinds, and one card can look at each in its own way. Press **Or Something Else** (**And Something Else** with **All of them**) and choose what else to check. For example, one card starts the flow when a door opens, a switch is turned on or a sensor detects motion.
+
 Makers call the same thing by different names: one says *Window*, another *Door/window*. A group counts them as one: **Open or closed** is every door and window in it, whatever it is called. For sensors that only say *Detected* or *Clear*, such as motion, a connected AI works out which names mean the same. It needs [Anthropic](../../integrations/anthropic/), [OpenAI](../../integrations/openai/) or [DeepSeek](../../integrations/deepseek/), does it once for each new name, and gets only the names of the values, never those of your devices. Tiberius keeps the answer. Without an AI, such sensors count together only when their makers use the same name.
 
 **Groups** shows every group with its devices and the flows that use it, also those made in a card or by the AI. Change a group there, and every flow that uses it follows. A group that a flow uses can't be deleted. A card from an older version keeps its devices; **Save as a Group** makes them a group.

@@ -39,7 +39,7 @@ import {
   CARD_TYPES, compare, deviceValues, fillText, isSum, matches, numberOf, outputsOf, partName, spanText, startsOf, textUses, together, valueText, variableKey, variableNow,
   type COMPARE, type DeviceValue, type FlowCard, type FlowRun, type FlowSummary, type MATCH, type Other, type Part, type TextValue,
 } from "./flow-types";
-import { actionText, groupText, stateText, valueName, type Does, type Spoken } from "./flow-words";
+import { actionText, groupText, looksOf, stateText, valueName, type Does, type Spoken } from "./flow-words";
 
 const MAX_STEPS = 500;
 const MAX_DEPTH = 5;   // flows starting flows
@@ -247,31 +247,32 @@ function lasting(f: FlowSummary, c: FlowCard, id: string, fired: boolean, so: bo
 function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, before: Map<string, DeviceValue>) {
   if (!refsOf(c.params).includes(ref)) return;
   const p = withDevices(c.params), refs = refsOf(p);
-  const op = p.op as "is", wanted = String(p.value ?? ""), stays = Number(p.stays ?? 0), match = p.match as Match, card = `${f.id}:${c.id}:${JSON.stringify(c.params)}`, name = groupName(p);
+  const wanted = String(p.value ?? ""), stays = Number(p.stays ?? 0), match = p.match as Match, card = `${f.id}:${c.id}:${JSON.stringify(c.params)}`, name = groupName(p);
   if (match === "any") {
-    for (const key of p.parts ? (p.parts as Part[]).filter(x => x.device === ref).map(x => x.key) : lightsOf(d).map(s => s.key)) {
+    for (const x of p.parts ? (p.parts as Part[]).filter(x => x.device === ref) : lightsOf(d).map((s): Part => ({ device: ref, key: s.key }))) {
+      const { key } = x, op = (x.op ?? p.op) as "is", wanted = String(x.value ?? p.value ?? "");
       const was = before.get(key), is = g.seen.get(ref)?.get(key);
       if (!was || !is) continue;
-      const one = partName({ ...d, values: deviceValues(d) }, key), any = String(p.op) === "changes", so = any || compare(is, op, wanted), fired = any ? changed(was, is, "changes", "") : so && !compare(was, op, wanted) && (was.unset || was.value !== null);
-      lasting(f, c, `${card}:${ref}:${key}`, fired, so, stays, becameText({ ...d, values: deviceValues(d) }, is, any ? "changes" : op, wanted), ref, { names: [one], parts: [{ device: ref, key }] });
+      const one = partName({ ...d, values: deviceValues(d) }, key), any = String(op) === "changes", so = any || compare(is, op, wanted), fired = any ? changed(was, is, "changes", "") : so && !compare(was, op, wanted) && (was.unset || was.value !== null);
+      lasting(f, c, `${card}:${ref}:${key}:${x.also ?? ""}`, fired, so, stays, becameText({ ...d, values: deviceValues(d) }, is, any ? "changes" : op, wanted), ref, { names: [one], parts: [{ device: ref, key }] });
     }
     return;
   }
   const whole = (seen: (ref: string) => Map<string, DeviceValue> | undefined) => judged(p, wanted, refs.flatMap((x): Item[] => {
     const values = seen(x), { integrationId, deviceId } = splitRef(x), there = hubDevices(integrationId)?.devices.find(y => y.id === deviceId);
-    return (p.parts ? (p.parts as Part[]).filter(y => y.device === x).map(y => y.key) : there ? lightsOf(there).map(s => s.key) : []).map(key => {
-      const v = values?.get(key);
-      return { device: x, key, name: there ? partName({ ...there, values: deviceValues(there) }, key) : "", v: v && powered(v, values?.get("online")?.value !== false) };
+    return (p.parts ? (p.parts as Part[]).filter(y => y.device === x) : there ? lightsOf(there).map((s): Part => ({ device: x, key: s.key })) : []).map(part => {
+      const { key } = part, v = values?.get(key);
+      return { ...part, name: there ? partName({ ...there, values: deviceValues(there) }, key) : "", v: v && powered(v, values?.get("online")?.value !== false) };
     });
   }));
   const now = whole(x => g.seen.get(x));
-  lasting(f, c, card, now.so && !whole(x => x === ref ? before : g.seen.get(x)).so, now.so, stays, matchText(name, now.items[0]?.v, p, wanted), ref, foundOf(now.items.filter(i => i.so && i.name)));
+  lasting(f, c, card, now.so && !whole(x => x === ref ? before : g.seen.get(x)).so, now.so, stays, matchText(name, now.items, p, wanted), ref, foundOf(now.items.filter(i => i.so && i.name)));
 }
 
 // Whether a group is what a card says, and which of its devices are so
-interface Item { device: string; key: string; name: string; v?: DeviceValue }
+interface Item extends Part { name: string; v?: DeviceValue }
 function judged<I extends Item>(p: Record<string, unknown>, wanted: string, all: I[]): { so: boolean; items: (I & { so: boolean })[]; sum: DeviceValue | null } {
-  const op = p.op as "is", match = p.match as Match, items = all.map(i => ({ ...i, so: !!i.v && compare(i.v, op, wanted) })), sum = isSum(match) ? together(all.map(i => i.v), match) : null;
+  const op = p.op as "is", match = p.match as Match, items = all.map(i => ({ ...i, so: !!i.v && compare(i.v, (i.op ?? op) as "is", i.value ?? wanted) })), sum = isSum(match) ? together(all.map(i => i.v), match) : null;
   return { items, sum, so: isSum(match) ? !!sum && compare(sum, op, wanted) : matches(items.map(i => i.so), match, p.least as number | undefined) };
 }
 const foundOf = (items: Item[]): Found => ({ names: [...new Set(items.map(i => i.name))], parts: items.map(({ device, key }) => ({ device, key })) });
@@ -281,8 +282,8 @@ const powered = (v: DeviceValue, online: boolean): DeviceValue => v.power ? { ..
 
 type Match = (typeof MATCH)[number];
 const groupName = (p: Record<string, unknown>) => String(p.name ?? "") || (p.lights === undefined ? "Group" : "Lights");
-const matchText = (name: string, v: DeviceValue | undefined, p: Record<string, unknown>, wanted: string) =>
-  `${groupText(name === "Lights" ? "the lights" : name, v, { op: String(p.op), wanted, tense: "is", match: String(p.match), least: p.least as number | undefined })}${p.been ? ` for ${spanText(Number(p.been))}` : ""}`;
+const matchText = (name: string, items: Item[], p: Record<string, unknown>, wanted: string) =>
+  `${groupText(name === "Lights" ? "the lights" : name, items.find(i => i.v && i.also === undefined)?.v, { op: String(p.op), wanted, tense: "is", match: String(p.match), least: p.least as number | undefined, also: looksOf(items, i => (i as Item).v) })}${p.been ? ` for ${spanText(Number(p.been))}` : ""}`;
 
 function changed(was: DeviceValue, is: DeviceValue, op: string, wanted: string): boolean {
   if (op === "changes") return JSON.stringify(was.value) !== JSON.stringify(is.value);
@@ -597,18 +598,18 @@ async function lookAt(card: Record<string, unknown>, at: At): Promise<{ so: bool
   if (refs.length && !there.some(Boolean)) throw new Error("None of the devices answered");
   refs.forEach((ref, i) => {
     const d = there[i], values = d ? deviceValues(d) : [];
-    for (const key of lights ? d ? lightsOf(d).map(s => s.key) : [] : (p.parts as Part[]).filter(x => x.device === ref).map(x => x.key)) {
-      const v = values.find(x => x.key === key);
-      all.push({ device: ref, key, name: d ? partName({ ...d, values }, key) : "a device that didn't answer", v: v && powered(v, d!.online), online: !!d?.online });
+    for (const part of lights ? d ? lightsOf(d).map((s): Part => ({ device: ref, key: s.key })) : [] : (p.parts as Part[]).filter(x => x.device === ref)) {
+      const { key } = part, v = values.find(x => x.key === key);
+      all.push({ ...part, name: d ? partName({ ...d, values }, key) : "a device that didn't answer", v: v && powered(v, d!.online), online: !!d?.online });
     }
   });
   const now = judged(p, wanted, all), op = p.op as "is";
   if (p.been && !isSum(match)) {
-    await Promise.all(now.items.map(async i => { if (i.so) i.so = await longSo(i.device, i.v!, op, wanted, Number(p.been)); }));
+    await Promise.all(now.items.map(async i => { if (i.so) i.so = await longSo(i.device, i.v!, (i.op ?? op) as "is", i.value ?? wanted, Number(p.been)); }));
     now.so = matches(now.items.map(i => i.so), match, p.least as number | undefined);
   }
   const found = foundOf(now.items.filter(i => match === "all" && !now.so ? !i.so : i.so)), names = found.names!, few = names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ");
-  return { so: now.so, found, what: matchText(groupName(p), now.items.find(i => i.v)?.v, p, wanted), now: isSum(match) ? now.sum ? nowText(now.sum) : "unknown" : `${match === "all" && !now.so ? "not: " : ""}${few || "none"}` };
+  return { so: now.so, found, what: matchText(groupName(p), now.items, p, wanted), now: isSum(match) ? now.sum ? nowText(now.sum) : "unknown" : `${match === "all" && !now.so ? "not: " : ""}${few || "none"}` };
 }
 
 // What a check looked at and what it found, for the log: "Hall Door is open: No (now Closed)"

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isLight } from "@/lib/integrations/state";
 import type { DeviceKind } from "@/lib/integrations/types";
-import { partName, type CardType, type Catalog, type DeviceValue, type Part } from "./flow-types";
+import { partName, type Also, type CardType, type Catalog, type DeviceValue, type Part } from "./flow-types";
 import { meaningOf, means, nameOf } from "./meanings";
 
 // Groups of devices (Configure → Groups): a name and whichever devices the person puts in it, of any kind. A flow's card names the
@@ -56,7 +56,7 @@ const isAbout = (v: About, about: unknown) => aboutOf(v) === about || (!v.power 
 // can't be read stays in, without a value, so that it isn't silently left out
 export function expandGroup(p: Record<string, unknown>, groups: DeviceGroup[], look: Look): Record<string, unknown> {
   if (p.group === undefined) return p;
-  const { group, of, ...rest } = p, g = groups.find(x => x.id === group);
+  const { group, of, also, ...rest } = p, g = groups.find(x => x.id === group);
   if (!g) return { ...rest, gone: true, name: "A removed group", parts: [] };
   const act = p.do as string | undefined, name = g.name, members = settle(g.members, look);
   if (act === "back") { const some = members.filter(m => m.key && m.key !== SELF).map(m => ({ device: m.device, key: m.key! })); return { ...rest, name, devices: members.filter(m => !m.key || m.key === SELF).map(m => m.device), ...(some.length ? { parts: some } : {}) }; }
@@ -70,8 +70,11 @@ export function expandGroup(p: Record<string, unknown>, groups: DeviceGroup[], l
     const whole = members.filter(m => !m.key && (look(m.device)?.values.some(v => v.power) ?? true)).map(m => m.device), some = parts(POWER).filter(x => !whole.includes(x.device));
     return { ...rest, name, devices: whole, ...(some.length ? { parts: some } : {}) };
   }
-  const all = parts(of);
-  return { ...rest, name, parts: all.filter((x, n) => all.findIndex(y => y.device === x.device && y.key === x.key) === n) };
+  const same = (x: Part, y: Part) => x.device === y.device && x.key === y.key && x.also === y.also;
+  // A device that can't be read is there once, by what the card looks at first
+  const more = ((also as Also[] | undefined) ?? []).flatMap((a, n) => parts(a.of).filter(x => look(x.device)).map(x => ({ ...x, also: n, op: a.op, value: a.value ?? "" })));
+  const all = [...parts(of), ...more];
+  return { ...rest, name, parts: all.filter((x, n) => all.findIndex(y => same(x, y)) === n) };
 }
 
 // Of a group, only what was found by a look at one (this or another), or what started the flow. A lamp of several that was

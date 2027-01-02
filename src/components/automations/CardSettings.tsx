@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { CARD_TYPES, MAX_CASES, WEEK, isSum, numberOf, valueText, type CardType, type Catalog, type DeviceValue, type Other, type TextValue } from "@/lib/automations/flow-types";
 import type { DeviceGroup } from "@/lib/automations/device-groups";
 import { DevicePick } from "@/components/automations/DevicePick";
-import { GroupCheck, GroupInput, groupValue } from "@/components/automations/GroupInput";
+import { GroupAlso, GroupCheck, alsoOf, GroupInput, groupValue } from "@/components/automations/GroupInput";
 import { SmsCount, SmsTo } from "@/components/integrations/SmsTo";
 import { WebRequestInput } from "@/components/automations/WebRequestInput";
 import { SMS_LONGEST } from "@/lib/integrations/sms-types";
@@ -162,8 +162,9 @@ export function CardSettings({ type, params, catalog, flowId, flowName, onGroup,
           {type === "device_changes" && params.op === "changes" && value?.kind === "number" && (
             <Field label={`By at least${value.unit ? ` (${value.unit})` : ""}`} hint="Leave empty for any change."><NumberInput label="By at least" optional min={0.000001} value={params.by as number | undefined} onChange={by => set({ by })} /></Field>
           )}
-          {((type === "device_changes" && params.op !== "changes") || (type === "group_changes" && params.op !== "changes") || type === "wait_until") && <Field label="And stays so"><OptionalWait key={String(params.op === "changes")} label="Stays so for" off="Even briefly" on="For a while" first={300} seconds={params.stays as number | undefined} onChange={stays => set({ stays })} /></Field>}
-          {(type === "device_is" || type === "group_is") && compared.kept && !isSum(params.match) && <Field label="Since when" hint={params.been ? "By what the device's history says." : undefined}><OptionalWait key={`${params.device} ${params.key} ${params.group} ${params.of}`} label="For at least" off="Just now is fine" on="For at least" first={600} max={7_776_000} seconds={params.been as number | undefined} onChange={been => set({ been })} /></Field>}
+          {isGroup && <GroupAlso catalog={catalog} params={params} starts={type === "group_changes"} set={set} first={firstWanted} />}
+          {((type === "device_changes" && params.op !== "changes") || (type === "group_changes" && params.op !== "changes" && !alsoOf(catalog, params).some(a => a.op === "changes")) || type === "wait_until") && <Field label="And stays so"><OptionalWait key={String(params.op === "changes")} label="Stays so for" off="Even briefly" on="For a while" first={300} seconds={params.stays as number | undefined} onChange={stays => set({ stays })} /></Field>}
+          {(type === "device_is" || type === "group_is") && compared.kept && (!isGroup || alsoOf(catalog, params).every(a => a.v?.kept)) && !isSum(params.match) && <Field label="Since when" hint={params.been ? "By what the device's history says." : undefined}><OptionalWait key={`${params.device} ${params.key} ${params.group} ${params.of}`} label="For at least" off="Just now is fine" on="For at least" first={600} max={7_776_000} seconds={params.been as number | undefined} onChange={been => set({ been })} /></Field>}
         </>
       )}
       {compared && chooses && !!(params.name || params.key) && (

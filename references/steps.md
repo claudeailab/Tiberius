@@ -2058,3 +2058,8 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Home Assistant had read the same doorbell every minute without a gap, and its Wi-Fi was steady: not the network. Node keeps connections for the next request (`http.globalAgent`, since Node 19), so the video was asked for on the one the last question left. When the camera had just closed it: `ECONNRESET`. A failure also forgot the video's port, so every retry asked a question first and went out on a used connection again.
 - Each Reolink request has its own connection now. Shown with a made-up camera (`tests/camera-hold.test.ts`: fails without, passes with); that it was the cause at the user's home is likely, not proven. v0.1.293 only hid the first miss: look for the cause before making a message rarer.
 - Anything asked with `http`/`https` directly is either repeated when lost (`again(…, { repeat: true })`) or on its own connection.
+
+### "Why are we limiting the AI from grouping different types of devices?" (v0.1.338)
+
+- A group could hold any devices, but its card looked at one kind of value ("Open"), and the AI was told to make a card for each kind. Cards have `also` now.
+- To run the real engine without a home: a script started as the tests are (`--import ./tests/setup.mjs`, with `TIBERIUS_DB_*` of a sandbox) puts an entry with made-up devices into `globalThis.__tiberiusHub.entries`, saves flows, calls `startFlows()`, changes the devices with `publish()` and reads `flowRuns()`. Nine steps took 10 seconds. Each step says what must start and what must not.
