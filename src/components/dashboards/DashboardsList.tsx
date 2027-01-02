@@ -68,7 +68,7 @@ function DashboardsList({ dashboards, addresses }: { dashboards: Item[]; address
       )}
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Add Dashboard</DialogTitle><DialogDescription>Its pages and cards are set up next.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Add Dashboard</DialogTitle><DialogDescription>Give it a name. You add its cards next.</DialogDescription></DialogHeader>
           <form onSubmit={e => { e.preventDefault(); if (name.trim()) create(); }} className="flex flex-col gap-4">
             <Input autoFocus value={name} maxLength={100} placeholder="Hallway Panel" onChange={e => setName(e.target.value)} aria-label="Name" />
             <label className="flex items-center justify-between gap-3 text-sm font-medium">

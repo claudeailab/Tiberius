@@ -15,8 +15,8 @@ function Home(page: PageData<"home">) {
   return (
     <div className={pageWrapper}>
       <h1 className={`${pageTitle} mb-4`}>Home</h1>
-      {page.dashboards ? <EmptyState icon={MonitorSmartphone} title="No dashboards yet" description="The first one that is made shows here." />
-        : <EmptyState icon={House} title={`Welcome, ${page.name}`} description="What you have access to is in the menu." />}
+      {page.dashboards ? <EmptyState icon={MonitorSmartphone} title="No dashboards yet" description="The first dashboard shows here once someone makes it." />
+        : <EmptyState icon={House} title={`Welcome, ${page.name}`} description="Open what you need from the menu." />}
     </div>
   );
 }

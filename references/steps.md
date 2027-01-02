@@ -2048,3 +2048,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - Their pictures and scenes in `whats-new-shots.mjs` are gone. A scene stays when the documentation uses its picture (`docs/src/assets`), so look there before removing one.
 - `tests/whats-new.test.ts` holds the length, one entry for each subject, and no picture without an entry.
 - Of the pictures, all but `voice-anything`, `floorplan-3d` and `together` were taken again. `voice-anything` needs work before its next one: with an OpenAI plan among the sample AIs the window starts a live conversation first, so its scene has to answer `/api/voice/live` and `/api/voice/write` too. Look at every new picture before it replaces one.
+
+### Explanations that make sense (v0.1.336)
+
+- "How is that sentence at the bottom make any sense?" (a variable's window). About twenty more were written the same way, squeezed until only their writer understood them. To find them: list every `DialogDescription`, `description=` and `hint=` in `src/components` and read only that list, without the code around it.

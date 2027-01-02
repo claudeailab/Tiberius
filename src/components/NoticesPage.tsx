@@ -88,7 +88,7 @@ function NoticesPage({ now: listed, later, earlier, asks, past }: { now: Notice[
 
   return (
     <>
-      {past ? <PageTop title="History" back="/notifications">What is over or read, for {HISTORY_DAYS} days</PageTop> : (
+      {past ? <PageTop title="History" back="/notifications">Solved or read in the last {HISTORY_DAYS} days</PageTop> : (
         <PageTop title="Notifications" actions={<>
           {rows.length > 0 && <TopButton icon={CheckCheck} label="Mark all as read" loading={busy} onClick={async () => { setBusy(true); await change(now, { read: true }, "All marked as read"); setBusy(false); }} />}
           {earlier.length > 0 && <TopButton icon={History} label="History" href="/notifications/history" />}
@@ -99,7 +99,7 @@ function NoticesPage({ now: listed, later, earlier, asks, past }: { now: Notice[
           {views.map(v => <Button key={v.view} size="sm" variant={v.view === open.view ? "default" : "outline"} aria-pressed={v.view === open.view} onClick={() => go(v.view)} className="rounded-full max-md:px-2.5">{v.label}<span className={cn("ml-1 tabular-nums opacity-75 sm:ml-1.5", v.view === "all" && "max-sm:sr-only")}>{v.rows.length}</span></Button>)}
         </div>
       )}
-      {!row ? past ? <EmptyState icon={History} title="Nothing yet" description="What is over, or marked as read, shows here." /> : <EmptyState icon={CircleCheck} title="All is well" description="Alerts, problems and updates show here." /> : (
+      {!row ? past ? <EmptyState icon={History} title="Nothing yet" description="What is solved or marked as read shows here." /> : <EmptyState icon={CircleCheck} title="All is well" description="Alerts, problems and updates show here." /> : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(20rem,2fr)_3fr]">
           <div className="min-w-0">
             <ul className={listBox}>

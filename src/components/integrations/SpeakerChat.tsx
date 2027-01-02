@@ -210,7 +210,7 @@ export function SpeakerChat({ chat, name, problem, hint, inline, className }: { 
 
       <Dialog open={open === "notes" && notes.length > 0} onOpenChange={o => { if (!o) setOpen(null); }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>What it remembers</DialogTitle><DialogDescription>What you told it to keep to. It follows this in every answer.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>What it remembers</DialogTitle><DialogDescription>What you asked it to remember. It uses this in every answer.</DialogDescription></DialogHeader>
           <ul className="divide-y divide-border text-sm">
             {notes.map(n => <li key={n} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 wrap-anywhere">{n}</span>{edit && <Button size="icon" variant="ghost" className="shrink-0" aria-label={`Forget: ${n}`} title="Forget" onClick={() => forget(n)}><X className="h-4 w-4" /></Button>}</li>)}
           </ul>

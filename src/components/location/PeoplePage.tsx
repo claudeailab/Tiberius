@@ -84,7 +84,7 @@ function PeoplePage({ zones, people: initial }: { zones: Zone[]; people: Person[
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Remove {removing?.name}?</DialogTitle>
-            <DialogDescription>Their iPhone app stops telling when they arrive and leave. They appear again when they open Tiberius on a phone.</DialogDescription>
+            <DialogDescription>Flows no longer notice when they arrive or leave. They come back when they open Tiberius on their phone.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRemoving(null)}>Cancel</Button>

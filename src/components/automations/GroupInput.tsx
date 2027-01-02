@@ -110,7 +110,7 @@ export function GroupInput({ catalog, params, onGroup, set }: { catalog: Catalog
         </Field>
       )}
       {group && params.do !== undefined && <OnlyFound params={params} set={set} />}
-      {params.do === "on" && <Field label="Brightness (%)" hint="Empty: as it was."><NumberInput label="Brightness" whole optional min={1} max={100} value={params.level as number | undefined} onChange={level => set({ level })} /></Field>}
+      {params.do === "on" && <Field label="Brightness (%)" hint="Leave empty to keep the last brightness."><NumberInput label="Brightness" whole optional min={1} max={100} value={params.level as number | undefined} onChange={level => set({ level })} /></Field>}
       {value?.kind === "switch" && <Field label="Turn"><Segmented value={params.value === false ? "off" : "on"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={x => set({ value: x === "on" })} /></Field>}
       {value?.kind === "option" && <Field label="Option"><PickMenu label="Option" value={params.value as string | undefined} items={value.options ?? []} onChange={x => set({ value: x })} placeholder="Choose" /></Field>}
       {value?.kind === "number" && (

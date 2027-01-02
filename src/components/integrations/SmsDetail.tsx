@@ -37,7 +37,7 @@ function PersonDialog({ person, onSave, onClose }: { person?: SmsPerson; onSave:
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>{person ? `Edit ${person.name}` : "Add Person"}</DialogTitle><DialogDescription>Then flows, and the AI, know them by name.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{person ? `Edit ${person.name}` : "Add Person"}</DialogTitle><DialogDescription>Flows and the AI can then text them by name.</DialogDescription></DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void save(); }}>
           <Field label="Name"><Input value={name} maxLength={100} onChange={e => setName(e.target.value)} autoComplete="off" /></Field>
           <div className="flex flex-col gap-1.5"><span className="text-sm font-medium">Mobile number</span><PhoneInput label="Mobile number" value={person?.number} onChange={setNumber} /></div>

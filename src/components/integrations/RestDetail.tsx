@@ -93,7 +93,7 @@ export function RestDetail({ initial, info, alone }: { initial: IntegrationSumma
       ) : <EmptyState icon={Globe} title="No requests yet" description="Give a web request a name. It becomes a button for your flows, scenes, dashboards and voice." action={edit ? <Button onClick={() => setOpen("new")}><Plus className="mr-1.5 h-4 w-4" />Add Request</Button> : undefined} />}
 
       {open && <RequestDialog id={i.id} url={i.address ?? ""} request={open === "new" ? undefined : open} onSave={save} onSent={read} onClose={() => setOpen(null)} />}
-      {deleting && <ConfirmDialog open onOpenChange={o => { if (!o) setDeleting(null); }} title={`Delete ${deleting.name}?`} description="Its button goes from the flows, scenes and dashboards that use it." action="Delete Request" busy={busy === deleting.id} onConfirm={() => remove(deleting)} />}
+      {deleting && <ConfirmDialog open onOpenChange={o => { if (!o) setDeleting(null); }} title={`Delete ${deleting.name}?`} description="Flows, scenes and dashboards that use it can no longer send it." action="Delete Request" busy={busy === deleting.id} onConfirm={() => remove(deleting)} />}
     </>
   );
 }

@@ -53,7 +53,7 @@ function VariablesPage({ variables: initial }: { variables: VariableShown[] }) {
   return (
     <>
       <ConfigureTop open="Variables" actions={<TopButton icon={Plus} label="Add Variable" primary tight onClick={() => setOpen("new")} />} />
-      {variables.length > 0 && <p className="-mt-1 mb-4 text-sm text-muted-foreground">Switches, numbers and words of your own that no device has, such as Guest mode. Flows check and change them.</p>}
+      {variables.length > 0 && <p className="-mt-1 mb-4 text-sm text-muted-foreground">Your own switches, numbers and words, such as Guest mode. Flows can check and change them.</p>}
       {variables.length ? (
         <ul className={cardGrid}>
           {variables.map(v => (
@@ -62,7 +62,7 @@ function VariablesPage({ variables: initial }: { variables: VariableShown[] }) {
                 <ListTile icon={Variable} />
                 <span className="min-w-0 flex-1">
                   <button type="button" onClick={() => setOpen(v)} title="Change" className="block w-full text-left font-medium wrap-break-word after:absolute after:inset-0 after:rounded-xl">{v.name}</button>
-                  <span className="block text-xs text-muted-foreground wrap-anywhere">{v.value === undefined ? "Never set: off, and 0" : isOnOff(v) ? v.value.toLowerCase() === "on" ? "On" : "Off" : v.value || "Empty"}</span>
+                  <span className="block text-xs text-muted-foreground wrap-anywhere">{v.value === undefined ? "Not set yet" : isOnOff(v) ? v.value.toLowerCase() === "on" ? "On" : "Off" : v.value || "Empty"}</span>
                 </span>
                 {!v.flows.length && <Button variant="ghost" size="icon" className="relative z-10 shrink-0 text-destructive" onClick={() => setDeleting(v)} aria-label={`Delete ${v.name}`} title="Delete"><Trash2 className="h-4 w-4" /></Button>}
                 {isOnOff(v) ? <Switch className="relative z-10" checked={v.value?.toLowerCase() === "on"} onCheckedChange={on => flip(v, on)} aria-label={`${v.name}: on`} /> : <Pencil aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />}
@@ -71,7 +71,7 @@ function VariablesPage({ variables: initial }: { variables: VariableShown[] }) {
             </li>
           ))}
         </ul>
-      ) : <EmptyState icon={Variable} title="No variables yet" description="A variable is a switch of your own that isn't a device. Make one called Guest mode, and let the flow that turns everything off at night check first that it is off. Flows can also count with one, or keep a word." action={<Button onClick={() => setOpen("new")}><Plus className="mr-1.5 h-4 w-4" />Add Variable</Button>} />}
+      ) : <EmptyState icon={Variable} title="No variables yet" description="A variable is your own switch, such as Guest mode. A flow can check it first, and leave the lights on at night while you have guests. It can also hold a number or a word." action={<Button onClick={() => setOpen("new")}><Plus className="mr-1.5 h-4 w-4" />Add Variable</Button>} />}
       {open && <VariableDialog of={open === "new" ? undefined : open} onSaved={() => router.refresh()} onClose={() => setOpen(null)} />}
       {deleting && <ConfirmDialog open onOpenChange={o => { if (!o) setDeleting(null); }} title={`Delete ${deleting.name}?`} description="No flow uses it." action="Delete Variable" busy={busy} onConfirm={() => remove(deleting)} />}
     </>
@@ -95,7 +95,7 @@ function VariableDialog({ of, onSaved, onClose }: { of?: VariableShown; onSaved:
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{of?.name ?? "Add Variable"}</DialogTitle>
-          <DialogDescription>{of ? "A flow that starts when it changes starts now too." : "Give it a name and what it is now: on or off, a number or a word."}</DialogDescription>
+          <DialogDescription>{of ? "Changing it can start a flow that uses it." : "Give it a name and a value: on or off, a number or a word."}</DialogDescription>
         </DialogHeader>
         <form id="variable" onSubmit={e => { e.preventDefault(); if (!busy && name.trim() && value.trim()) save(); }} className="flex flex-col gap-4">
           {!of && <Field label="Name"><Input autoFocus aria-label="Name" value={name} maxLength={50} placeholder="Guest mode" onChange={e => setName(e.target.value.replace(/[{}]/g, ""))} /></Field>}
@@ -103,8 +103,8 @@ function VariableDialog({ of, onSaved, onClose }: { of?: VariableShown; onSaved:
             {/* The words its flows use are chosen from; without any it is on or off, or what is typed */}
             {more ? <ValueInput v={{ key: name, label: name, kind: "text", value: of?.value ?? "", options: of!.words.map(w => ({ value: w, label: w })) }} op="is" value={value} said={{}} onChange={setValue} /> : (
               <span className="flex flex-col items-start gap-2">
-                <Segmented value={other ? "other" : word} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }, { value: "other", label: "Number or text" }]} onChange={x => { setOther(x === "other"); setValue(x === "other" ? "" : x); }} />
-                {other && <Input aria-label="Number or text" autoFocus value={value} maxLength={255} placeholder="0" onChange={e => setValue(e.target.value)} />}
+                <Segmented value={other ? "other" : word} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }, { value: "other", label: "Other" }]} onChange={x => { setOther(x === "other"); setValue(x === "other" ? "" : x); }} />
+                {other && <Input aria-label="Number or text" autoFocus value={value} maxLength={255} placeholder="A number or a word" onChange={e => setValue(e.target.value)} />}
               </span>
             )}
           </Field>

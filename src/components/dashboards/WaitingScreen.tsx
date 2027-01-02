@@ -8,7 +8,7 @@ export function WaitingScreen() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <meta httpEquiv="refresh" content="15" />
-      <EmptyState icon={MonitorSmartphone} title="Waiting for the dashboard" description="There are no dashboards yet. This screen shows its own as soon as it is there."
+      <EmptyState icon={MonitorSmartphone} title="Waiting for the dashboard" description="There are no dashboards yet. Make one, and it shows here by itself."
         action={<Button asChild variant="outline"><Link href="/login">Sign in</Link></Button>} />
     </div>
   );

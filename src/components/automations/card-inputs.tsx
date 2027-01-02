@@ -193,7 +193,7 @@ export function ValueFrom({ catalog, other, number, onChange, children }: { cata
           {device && <PickMenu label="What" value={other?.key} placeholder="Choose what" onChange={(key: string) => onChange({ ...other, key })} items={device.values.filter(v => v.kind !== "button" && (!number || v.kind === "number")).map(v => ({ value: v.key, label: v.label, note: v.value !== null ? `now ${valueText(v, v.value)}` : undefined }))} />}
         </Field>
       )}
-      {from !== "value" && number && <Field label="Plus" hint="Less than 0 takes away. Empty: exactly that."><NumberInput label="Plus" optional value={other?.plus} onChange={plus => onChange({ ...other, plus })} /></Field>}
+      {from !== "value" && number && <Field label="Plus" hint="To subtract, use a minus, such as -1. Leave empty to add nothing."><NumberInput label="Plus" optional value={other?.plus} onChange={plus => onChange({ ...other, plus })} /></Field>}
     </>
   );
 }
@@ -206,7 +206,7 @@ export function SetHow({ params, set, unit, back, children }: { params: Params; 
       <Field label="How" hint={how === "back" ? BACK : undefined}><Segmented value={how} options={[{ value: "to", label: "Set to" }, { value: "by", label: "Up or down" }, ...(back ? [{ value: "back", label: "As before" }] : [])]}
         onChange={x => { setHow(x); set({ by: undefined, back: x === "back" || undefined, other: undefined, ...(x === "to" ? {} : { value: undefined }) }); }} /></Field>
       {how === "to" && children}
-      {how === "by" && <Field label={`By${unit ? ` (${unit})` : ""}`} hint="Less than 0 is down. It stops at the end of its range."><NumberInput label="By" value={params.by as number | undefined} onChange={by => set({ by: by || undefined })} /></Field>}
+      {how === "by" && <Field label={`By${unit ? ` (${unit})` : ""}`} hint="To go down, use a minus, such as -10. It stops at its lowest or highest value."><NumberInput label="By" value={params.by as number | undefined} onChange={by => set({ by: by || undefined })} /></Field>}
     </>
   );
 }

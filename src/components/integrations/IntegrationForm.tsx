@@ -499,7 +499,7 @@ export function IntegrationForm({ open, onOpenChange, added = [], start, editing
                     <SecretInput value={form.apiKey} onChange={v => set("apiKey", v)} isSet={editingSame} placeholder={secretPlaceholder} />
                   </Field>
                 )}
-                <Field label="Sender" hint="Who the message is from: up to 11 letters and digits, or a number. Some countries accept only a registered one. Empty: as your SMS.to account has it.">
+                <Field label="Sender" hint="Who the message is from: up to 11 letters and digits, or a number. Some countries accept only a registered one. Leave empty to use the one in your SMS.to account.">
                   <Input {...off} value={form.sender} maxLength={16} placeholder="Optional" onChange={e => set("sender", e.target.value)} />
                 </Field>
               </>
