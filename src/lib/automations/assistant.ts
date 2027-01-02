@@ -1,6 +1,7 @@
 // The AI on the Flows pages: it turns what is asked into cards on the canvas. It only proposes: the flow is saved by
 // the person, with the editor's Save. It runs on a connected AI integration (integrations/ai.ts).
 import { z } from "zod";
+import { tasksOf } from "./flow-tasks";
 import type { AiTool } from "@/lib/integrations/ai-program";
 import { converse, type Question } from "@/lib/ai-chat/converse";
 import { CARD_TYPES, DAY_NAMES, PARAMS, wordsOf, type CardType, type Catalog, type FlowGraph } from "./flow-types";
@@ -27,7 +28,7 @@ const RULES = `You build smart-home flows inside Tiberius, in a small chat besid
 A flow is cards joined by wires, run from left to right:
 - When cards start it. Several When cards mean any of them starts it. Nothing leads into them. Test, voice and other flows can run any flow without a card for it: use "manual" only when those must begin somewhere else than the other When cards, or when nothing else starts the flow.
 - And cards check something when the flow reaches them and have two outputs, "yes" and "no". Chain them for "and"; use the "no" output for "otherwise". choose has one output for each case, named by the case's id, and "else".
-- Then cards act, one after another along the wires. Several wires from one card run at the same time; join makes them one again, once all are done.
+- Then cards act, one after another along the wires. Several wires from one card run at the same time; join makes them one again, once all are done. The canvas frames each of those ways as Task 1, Task 2 (within one: Task 1.1): the cards of the flow say which task they are in, and the user may speak of it so. It follows from the wires; you never set it.
 - repeat has the outputs "each" (what is repeated, one turn after the other) and "done". wait_until has "yes" (it is so) and, only with a limit, "no" (it took too long). A wire may lead back to an earlier card: "remind me every 10 minutes until the door is closed" is notify, wait_until (limit 600), and its "no" back to notify.
 
 Cards:
@@ -191,7 +192,10 @@ export const assist = (q: Question<FlowNow>, now: FlowNow) => converse(q, async 
     return { text: "No such tool", failed: true };
   };
 
-  const told = ({ name, graph }: FlowNow) => ({ name, cards: graph.cards.map(({ id, type, params }) => ({ id, type, params })), wires: graph.wires });
+  const told = ({ name, graph }: FlowNow) => {
+    const tasks = tasksOf(graph.cards, graph.wires);
+    return { name, cards: graph.cards.map(({ id, type, params }) => ({ id, type, params, ...(tasks.has(id) ? { task: tasks.get(id) } : {}) })), wires: graph.wires };
+  };
   return {
     system: `${RULES}\n\n${world(catalog)}`, current: `<current_flow>${JSON.stringify(told(now))}</current_flow>${q.user ? `\n<talking_with>${catalog.recipients.some(r => r.id === `user:${q.user}`) ? `user:${q.user}` : "someone without an iPhone that can be notified"}</talking_with>` : ""}`, tools: TOOLS, run, rounds: 12, other: async id => { const f = await getFlow(id); return f && told(f); },
     endings: { unfinished: "The AI couldn't finish the flow. Try with fewer steps at once", long: "The answer was too long. Ask for a smaller flow, or build it in steps" },

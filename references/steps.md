@@ -2024,3 +2024,10 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - "Are we mixing two lines here?": all wires to another flight of steps took the same way under the cards and up beside them (`low`, `up` were one number for a flight), so a wire from the first cards lay on the one from the last. Each has its own now (`flightWays()`).
 - The second branch also stood further in than the end of the first, as if it came after it: the indent was the card's number in the flight.
 - The tests only asked whether a wire goes through a card. Two wires on each other need their own question (`shared()`): 56 of 7,092 before, none now. A question asked for every possible way round made a flow of 200 cards take 1.2 s: ask the cheap ones first.
+
+### Tasks in frames (v0.1.332)
+
+- "any way we can show...perhaps Task 1, Task 2": three mockups drawn over the real page (elements put into `.react-flow__viewport` with Playwright), the user chose the frames.
+- A name shown on the canvas is a name people say to the AI: the flow it gets says which task a card is in.
+- Frames go into React Flow's `ViewportPortal` with a z-index below 0, so behind wires and cards, and take no presses.
+- A flow with one card moved by hand lost every way round: wires went straight through cards since v0.1.329. Look at a flow after a drag too, and at a phone as tall as the whole flow, where the end of it shows.

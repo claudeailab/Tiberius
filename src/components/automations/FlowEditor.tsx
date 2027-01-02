@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { Fragment, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Background, BackgroundVariant, BaseEdge, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, SelectionMode, addEdge, getBezierPath, getViewportForBounds, useInternalNode, useReactFlow, useUpdateNodeInternals, useReactFlowStoreApi,
+  Background, BackgroundVariant, BaseEdge, Controls, Handle, Panel, Position, ReactFlow, ReactFlowProvider, SelectionMode, addEdge, ViewportPortal, getBezierPath, getViewportForBounds, useInternalNode, useReactFlow, useUpdateNodeInternals, useReactFlowStoreApi,
   type Connection, type Edge, type EdgeChangeset, type EdgeProps, type Node, type NodeChangeset, type NodeProps,
 } from "@xyflow/react";
 import { ArrowLeft, Check, CircleCheck, CircleSlash, Copy, History, LayoutGrid, Play, Plus, Save, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, X } from "lucide-react";
@@ -19,7 +19,7 @@ import { readPage } from "@/lib/page-memory";
 import { pagePanel } from "@/lib/ui-conventions";
 import { cn } from "@/lib/utils";
 import { CARD_TYPES, outputsOf, variablesIn, type CardKind, type CardType, type Catalog, type FlowCard, type FlowGraph, type FlowRun, type FlowSummary, type Wire } from "@/lib/automations/flow-types";
-import { FLOW_HINT, CARD_ICONS, KIND_STYLE, defaultParams, describe, isComplete } from "@/components/automations/flow-ui";
+import { FLOW_HINT, CARD_ICONS, KIND_STYLE, TASK_STYLE, defaultParams, describe, isComplete } from "@/components/automations/flow-ui";
 import type { AiChoice } from "@/lib/integrations/types";
 import { AiChat, CHAT_AND_PAGE, CHAT_SIDE, ChatSheet, useAiChat } from "@/components/ai/AiChat";
 import type { Said } from "@/lib/ai-chat/types";
@@ -30,6 +30,7 @@ import { MoreMenu } from "@/components/ui/more-menu";
 import { CardSettings } from "@/components/automations/CardSettings";
 import { duplicateFlow } from "@/components/automations/flow-create";
 import { COLUMN, ROW, copied, covers, rowsOf } from "@/lib/automations/flow-build";
+import { framesOf, tasksOf, type Frame } from "@/lib/automations/flow-tasks";
 import { EXIT, EXIT_NO, GRID, WIDTH, arrange, downOf, inOrder, onGrid, wirePath, type Detour } from "@/lib/automations/flow-layout";
 
 type CardData = { type: CardType; params: Record<string, unknown> };
@@ -125,6 +126,19 @@ const WireView = memo(function WireView({ id, source, target, sourceX: x, source
 });
 const EDGE_TYPES = { default: WireView };
 
+// Around what runs at the same time, behind the cards and their wires
+function TaskFrames({ frames }: { frames: Frame[] }) {
+  return (
+    <ViewportPortal>
+      {frames.map((f, i) => (
+        <div key={i} className={cn("pointer-events-none absolute -z-10 rounded-3xl border", TASK_STYLE[f.n % TASK_STYLE.length])} style={{ left: f.x, top: f.y, width: f.w, height: f.h }}>
+          <p className="truncate pt-1 pr-4 text-xs font-bold" style={{ paddingLeft: f.title }}>Task {f.task}{f.continued && <span className="font-medium opacity-80"> continued</span>}</p>
+        </div>
+      ))}
+    </ViewportPortal>
+  );
+}
+
 const edgeStyle = (branch?: string | null) => ({
   stroke: !branch ? "var(--color-muted-foreground)" : branch === "no" || branch === "else" ? "var(--color-destructive)" : "var(--color-success, #059669)",
   strokeWidth: 2,
@@ -214,16 +228,31 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
   }, []);
   // Worked out again when a card, a wire, a card's height or the canvas changes
   const shape = JSON.stringify([nodes.map(n => [n.id, n.data.type, { cases: n.data.params.cases, limit: n.data.params.limit }, n.measured?.height ?? 0]), edges.map(e => [e.id, e.source, e.target, e.sourceHandle ?? null])]);
-  const layout = useMemo(() => {
+  const flowNow = useMemo(() => {
     const [cards, wires] = JSON.parse(shape) as [[string, CardType, Record<string, unknown>, number][], [string, string, string, string | null][]];
-    if (!auto || !room || !cards.some(c => c[3])) return null;
     const list = wires.map(([, from, to, branch]) => ({ from, to, ...(branch ? { branch } : {}) })), ids = new Map(list.map((w, i) => [w, wires[i][0]]));
-    const l = arrange({ cards: cards.map(([id, type, params]) => ({ id, type, params })), wires: list }, { ...room, narrow: !wide }, new Map(cards.filter(c => c[3]).map(c => [c[0], c[3]])));   // one just added isn't measured yet
-    return { ...l, detours: new Map([...l.detours].map(([w, d]) => [ids.get(w)!, d])) };
-  }, [shape, auto, room, wide]);
+    return {
+      graph: { cards: cards.map(([id, type, params]) => ({ id, type, params })), wires: list }, heights: new Map(cards.filter(c => c[3]).map(c => [c[0], c[3]])),   // one just added isn't measured yet
+      byId: (detours: Map<Wire, Detour>) => new Map([...detours].map(([w, d]) => [ids.get(w)!, d])),
+    };
+  }, [shape]);
+  const layout = useMemo(() => {
+    if (!auto || !room || !flowNow.heights.size) return null;
+    const l = arrange(flowNow.graph, { ...room, narrow: !wide }, flowNow.heights);
+    return { ...l, detours: flowNow.byId(l.detours) };
+  }, [flowNow, auto, room, wide]);
   useEffect(() => { standing.current = layout?.at ?? null; }, [layout]);
   const shown = useMemo(() => layout ? nodes.map(n => { const at = layout.at.get(n.id); return !at || (at.x === n.position.x && at.y === n.position.y) ? n : { ...n, position: at }; }) : nodes, [nodes, layout]);
-  const way = useMemo<Way>(() => ({ steps: auto !== undefined, down: !!layout?.down, detours: layout?.detours ?? new Map() }), [auto, layout]);
+  const tasks = useMemo(() => tasksOf(flowNow.graph.cards, flowNow.graph.wires), [flowNow]);
+  const frames = useMemo(() => tasks.size ? framesOf(tasks, new Map(shown.flatMap(n => n.measured?.height ? [[n.id, { x: n.position.x, y: n.position.y, w: n.measured.width ?? WIDTH, h: n.measured.height }] as const] : [])), { flight: layout?.flight, down: layout?.down }) : [], [tasks, shown, layout]);
+  // Cards somebody placed stay there; their wires go round the others, once a card is let go
+  const stands = auto === false && nodes.length && !nodes.some(n => n.dragging || !n.measured?.height) ? JSON.stringify(nodes.map(n => [n.id, n.position.x, n.position.y])) : null;
+  const round = useMemo(() => {
+    if (!stands) return null;
+    const at = new Map((JSON.parse(stands) as [string, number, number][]).map(([id, x, y]) => [id, { x, y }]));
+    return flowNow.byId(arrange(flowNow.graph, { width: 0, height: 0 }, flowNow.heights, at).detours);
+  }, [stands, flowNow]);
+  const way = useMemo<Way>(() => ({ steps: auto !== undefined, down: !!layout?.down, detours: layout?.detours ?? round ?? new Map() }), [auto, layout, round]);
   const start = useRef({ x: 0, y: 0 });
   const moved = useRef(false);   // a pan, not a click
   const fitOptions = useMemo(() => ({ maxZoom: 1, minZoom: wide ? 0.25 : 0.6, padding: "6%" as const }), [wide]);
@@ -580,6 +609,7 @@ function Editor({ initial, initialRuns, said, ais, dirty, setDirty }: FlowPagePr
           fitView fitViewOptions={fitOptions} minZoom={0.25} maxZoom={1.5}
           proOptions={{ hideAttribution: true }}
         >
+          <TaskFrames frames={frames} />
           <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.5} />
           <Controls showInteractive={false} position="bottom-right" />
           <Panel position="bottom-left" className="flex flex-wrap items-center gap-2">

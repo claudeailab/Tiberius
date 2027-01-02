@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EXIT, EXIT_NO, GRID, WIDTH, arrange, downOf, inOrder, laidOut, wirePath, type Canvas } from "@/lib/automations/flow-layout";
+import { framesOf, tasksOf, type Frame } from "@/lib/automations/flow-tasks";
 import { graphSchema, readable, type CardType, type FlowCard, type Wire } from "@/lib/automations/flow-types";
 
 const LAPTOP: Canvas = { width: 1185, height: 805 }, LARGE: Canvas = { width: 2308, height: 1345 }, PHONE: Canvas = { width: 390, height: 590, narrow: true };
@@ -112,7 +113,7 @@ function wayOf(l: ReturnType<typeof arrange>, flow: { cards: FlowCard[]; wires: 
 }
 
 test("no wire goes through a card or is drawn on another one, whatever branches off", () => {
-  let seed = 11; const some = (n: number) => (seed = seed * 48271 % 2147483647) % n, wrong: string[] = [], mixed: string[] = []; let all = 0;
+  let seed = 11; const some = (n: number) => (seed = seed * 48271 % 2147483647) % n, wrong: string[] = [], mixed: string[] = [], framed: string[] = []; let all = 0, pieces = 0, names = 0;
   for (let round = 0; round < 400; round++) {
     // Branches that end or come together again, as in the flows people make
     const cards = [card("c0", "manual")], wires: Wire[] = [], open: { from: string; branch?: string }[] = [{ from: "c0" }], n = 3 + some(9);
@@ -125,6 +126,14 @@ test("no wire goes through a card or is drawn on another one, whatever branches 
     for (const [name, screen] of Object.entries({ LAPTOP, LARGE, PHONE })) {
       const height = 72, l = arrange({ cards, wires }, screen, new Map(cards.map(c => [c.id, height])));
       mixed.push(...shared(l, { cards, wires }, height).map(x => `${name} ${round}: ${x}`));
+      const tasks = tasksOf(cards, wires), rect = new Map([...l.at].map(([id, o]) => [id, { ...o, w: WIDTH, h: height }])), frames = framesOf(tasks, rect, l);
+      const on = (f: Frame, o: { x: number; y: number; w: number; h: number }) => f.x < o.x + o.w && o.x < f.x + f.w && f.y < o.y + o.h && o.y < f.y + f.h;
+      for (const [i, f] of frames.entries()) {
+        if (frames.some((o, j) => j > i && on(f, o))) framed.push(`${name} ${round}: two frames meet`);
+        for (const [id, o] of rect) if (on(f, o) && tasks.get(id) !== f.task) framed.push(`${name} ${round}: ${id} in the frame of ${f.task}`);
+      }
+      for (const id of tasks.keys()) if (frames.filter(f => f.task === tasks.get(id) && on(f, rect.get(id)!)).length !== 1) framed.push(`${name} ${round}: ${id} has no frame`);
+      pieces += frames.length; names += new Set(tasks.values()).size;
       for (const w of wires) {
         const p = wayOf(l, { cards, wires }, w, height); all++;
         for (const [id, o] of l.at) if (p.some(([x, y], i) => i && Math.min(x, p[i - 1][0]) < o.x + WIDTH - 2 && Math.max(x, p[i - 1][0]) > o.x + 2 && Math.min(y, p[i - 1][1]) < o.y + height - 2 && Math.max(y, p[i - 1][1]) > o.y + 2)) wrong.push(`${name} ${round}: ${w.from}-${w.to} through ${id}`);
@@ -132,6 +141,8 @@ test("no wire goes through a card or is drawn on another one, whatever branches 
     }
   }
   assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} of ${all}`);
+  assert.deepEqual(framed.slice(0, 8), [], `${framed.length} frames`);
+  assert.ok(names > 500 && pieces < names * 1.3, `${pieces} frames for ${names} tasks`);
   assert.deepEqual(mixed.slice(0, 8), [], `${mixed.length} of ${all}`);
 });
 
@@ -164,4 +175,29 @@ test("what starts side by side stands equally far in, and its wire is never draw
     if (name === "TALL") assert.equal(x("on"), x("dark"), name);
     assert.ok(name === "PHONE" || x("on") === x("dark") || left === 0, `${name}: ${JSON.stringify([...l.at])}`);
   }
+});
+
+test("what runs at the same time is in tasks, for the canvas and the AI alike", () => {
+  const t = (ids: string, ...wires: [string, string, string?][]) => Object.fromEntries(tasksOf([...ids].map(id => ({ id })), wires.map(([from, to, branch]) => ({ from, to, ...(branch ? { branch } : {}) }))));
+  assert.deepEqual(t("abcd", ["a", "b"], ["b", "c"], ["c", "d"]), {});                                                  // one after the other
+  assert.deepEqual(t("abcd", ["a", "b", "yes"], ["b", "c"], ["a", "d", "no"]), {});                                        // one or the other
+  assert.deepEqual(t("abc", ["a", "b"], ["a", "c"]), {});                                                                 // one card each
+  assert.deepEqual(t("abcde", ["a", "b"], ["b", "c"], ["a", "d"], ["c", "e"], ["d", "e"]), { b: "1", c: "1", d: "2" });       // together again
+  assert.deepEqual(t("abcd", ["a", "b"], ["b", "c"], ["a", "d"], ["c", "a"]), { b: "1", c: "1", d: "2" });                    // and back to the start
+  assert.deepEqual(t("abcdefg", ["a", "b"], ["b", "c"], ["b", "d"], ["d", "e"], ["a", "f"], ["f", "g"]), { b: "1", c: "1.1", d: "1.2", e: "1.2", f: "2", g: "2" });
+});
+
+test("cards somebody placed stay, and their wires go round the others", () => {
+  const cards = [card("a", "manual"), card("b"), card("c"), card("d")], wires: Wire[] = [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "a", to: "d" }], at = new Map([["a", { x: 0, y: 0 }], ["b", { x: 120, y: 100 }], ["c", { x: 240, y: 300 }], ["d", { x: 600, y: 120 }]]);
+  const l = arrange({ cards, wires }, { width: 0, height: 0 }, new Map(cards.map(c => [c.id, 72])), at), b = at.get("b")!;
+  assert.deepEqual([...l.at], [...at]);
+  const p = wayOf(l, { cards, wires }, wires[2], 72);
+  assert.ok(!p.some(([x, y], i) => i && Math.min(x, p[i - 1][0]) < b.x + WIDTH && Math.max(x, p[i - 1][0]) > b.x && Math.min(y, p[i - 1][1]) < b.y + 72 && Math.max(y, p[i - 1][1]) > b.y), JSON.stringify(p));
+});
+
+test("a task's second frame is the one that runs later, and its name stands above its first card", () => {
+  const tasks = new Map([["a", "1"], ["b", "1"], ["c", "2"], ["d", "2"]]), at = (x: number, y: number) => ({ x, y, w: WIDTH, h: 72 });
+  const frames = framesOf(tasks, new Map([["a", at(0, 900)], ["b", at(800, 0)], ["c", at(840, 400)], ["d", at(800, 520)]]));
+  assert.deepEqual(frames.map(f => [f.task, f.continued, f.y > 800]), [["1", false, true], ["1", true, false], ["2", false, false]]);
+  assert.ok(frames[2].x + frames[2].title > 840);
 });

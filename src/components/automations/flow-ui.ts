@@ -15,6 +15,12 @@ export const KIND_STYLE: Record<CardKind, { title: string; badge: string; tint: 
   then: { title: "Then", badge: "bg-emerald-600 text-white", tint: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400", ring: "border-emerald-600/60", dot: "!bg-emerald-600" },
 };
 
+// The frames around what runs at the same time, one after the other. None of the colours a card or a wire has
+export const TASK_STYLE = [
+  "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300", "border-cyan-500/40 bg-cyan-500/10 text-cyan-800 dark:text-cyan-300",
+  "border-pink-500/40 bg-pink-500/10 text-pink-700 dark:text-pink-300", "border-slate-500/40 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+];
+
 export const CARD_ICONS: Record<CardType, React.ElementType> = {
   device_changes: Activity, group_changes: Layers, time: Clock, interval: Repeat, sun: Sun, person_moves: MapPin, variable_changes: Variable, manual: Hand, flow_fails: TriangleAlert, starts: CirclePower, webhook: Link2, mqtt_message: MailOpen,
   device_is: Cpu, group_is: Boxes, choose: Split, time_between: Clock, days: CalendarDays, sun_is: SunMoon, person_is: UserRound, variable_is: Variable, limit: Gauge, answer_is: Equal, chance: Dices, ai_is: BotMessageSquare,
