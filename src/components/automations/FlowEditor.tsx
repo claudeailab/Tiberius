@@ -88,7 +88,7 @@ const CardNodeView = memo(function CardNodeView({ id, data, selected: picked }: 
         <Icon className="h-3.5 w-3.5 text-muted-foreground" />
         <span className="min-w-0 truncate text-xs text-muted-foreground">{CARD_TYPES[data.type].label}</span>
       </div>
-      <p className={cn("px-3 pt-1 pb-2.5 text-sm font-medium leading-snug", !complete && "text-destructive")}>{describe(data, catalog, prefs)}</p>
+      <p className={cn("px-3 pt-1 pb-2.5 text-sm font-medium leading-snug", !complete && "text-destructive")}>{describe(data, catalog, prefs).replace(/(\d) (?=\S{1,3}(?:\s|$))/g, "$1\u00a0")}</p>   {/* a number stays with its unit */}
       {marks ? outs.map((o, i) => {
         const low = steps && (!i || down), at = low ? { left: i ? EXIT_NO : EXIT } : { top: steps ? "50%" : i ? "75%" : "35%" }, Mark = i ? X : Check;
         return (

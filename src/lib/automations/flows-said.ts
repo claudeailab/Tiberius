@@ -10,7 +10,7 @@ export type FlowSaid = FlowSummary & { when: string[]; then: string[] };
 export async function flowsSaid(): Promise<FlowSaid[]> {
   const [flows, catalog, prefs] = await Promise.all([listFlows(), flowCatalog(true), getDateTimePrefs()]);
   return flows.map(f => {
-    const say = (kind: "when" | "then") => [...f.graph.cards].filter(c => CARD_TYPES[c.type].kind === kind && c.type !== "delay" && c.type !== "wait_until").sort((a, b) => a.x - b.x || a.y - b.y).map(c => `${c.type === "scene" ? "Scene " : ""}${describe(c, catalog, prefs).replace(/^When /, "")}`);
+    const say = (kind: "when" | "then") => [...f.graph.cards].filter(c => CARD_TYPES[c.type].kind === kind && c.type !== "delay" && c.type !== "wait_until").sort((a, b) => a.x - b.x || a.y - b.y).map(c => describe(c, catalog, prefs));
     return { ...f, when: say("when"), then: say("then") };
   });
 }

@@ -2031,3 +2031,9 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 - A name shown on the canvas is a name people say to the AI: the flow it gets says which task a card is in.
 - Frames go into React Flow's `ViewportPortal` with a z-index below 0, so behind wires and cards, and take no presses.
 - A flow with one card moved by hand lost every way round: wires went straight through cards since v0.1.329. Look at a flow after a drag too, and at a phone as tall as the whole flow, where the end of it shows.
+- The website's job failed with "No artifacts named github-pages" a second after the upload (GitHub's side), and its re-run with "Multiple artifacts": both tries used one name. Each try has its own now.
+
+### Cards say what people would say (v0.1.333)
+
+- "until entrance door: window is open […] doesn't really make sense for someone just starting": a card was device + maker's label + value, glued together. Sentences are made in one place now, by what the value is.
+- Print every kind of card with odd devices before writing the test: most of what was wrong ("a day of weekdays", a box with two inputs that "opens") only showed in the list.

@@ -39,6 +39,7 @@ import {
   CARD_TYPES, compare, deviceValues, fillText, isSum, matches, numberOf, outputsOf, partName, spanText, startsOf, textUses, together, valueText, variableKey, variableNow,
   type COMPARE, type DeviceValue, type FlowCard, type FlowRun, type FlowSummary, type MATCH, type Other, type Part, type TextValue,
 } from "./flow-types";
+import { actionText, groupText, stateText, valueName, type Does, type Spoken } from "./flow-words";
 
 const MAX_STEPS = 500;
 const MAX_DEPTH = 5;   // flows starting flows
@@ -223,7 +224,7 @@ function noticed(ref: string, d: Device) {
         fired = n !== null && from !== null && Math.abs(n - from) >= by - 1e-9;
         if (n !== null) g.moved.set(card, fired || from === null ? n : from);
       }
-      const trigger = `${d.name}: ${is.label} ${changeText(is, op, wanted)}`;
+      const trigger = becameText({ ...d, values: [...now.values()] }, is, op, wanted);
       if (op === "changes") { if (fired) start(f, [c.id], trigger, 0, ref, { names: [d.name], parts: [{ device: ref, key }] }); continue; }
       lasting(f, c, card, fired, compare(is, op === "becomes" ? "is" : op as "above", wanted), stays, trigger, ref, { names: [d.name], parts: [{ device: ref, key }] });
     }
@@ -252,7 +253,7 @@ function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, befor
       const was = before.get(key), is = g.seen.get(ref)?.get(key);
       if (!was || !is) continue;
       const one = partName({ ...d, values: deviceValues(d) }, key), any = String(p.op) === "changes", so = any || compare(is, op, wanted), fired = any ? changed(was, is, "changes", "") : so && !compare(was, op, wanted) && (was.unset || was.value !== null);
-      lasting(f, c, `${card}:${ref}:${key}`, fired, so, stays, `${one}${one.endsWith(is.label) ? "" : `: ${is.label}`} ${changeText(is, any ? "changes" : "becomes", wanted)}`, ref, { names: [one], parts: [{ device: ref, key }] });
+      lasting(f, c, `${card}:${ref}:${key}`, fired, so, stays, becameText({ ...d, values: deviceValues(d) }, is, any ? "changes" : op, wanted), ref, { names: [one], parts: [{ device: ref, key }] });
     }
     return;
   }
@@ -264,7 +265,7 @@ function groupChanged(f: FlowSummary, c: FlowCard, ref: string, d: Device, befor
     });
   }));
   const now = whole(x => g.seen.get(x));
-  lasting(f, c, card, now.so && !whole(x => x === ref ? before : g.seen.get(x)).so, now.so, stays, `${name}: ${matchText(p, wanted)}`, ref, foundOf(now.items.filter(i => i.so && i.name)));
+  lasting(f, c, card, now.so && !whole(x => x === ref ? before : g.seen.get(x)).so, now.so, stays, matchText(name, now.items[0]?.v, p, wanted), ref, foundOf(now.items.filter(i => i.so && i.name)));
 }
 
 // Whether a group is what a card says, and which of its devices are so
@@ -280,17 +281,16 @@ const powered = (v: DeviceValue, online: boolean): DeviceValue => v.power ? { ..
 
 type Match = (typeof MATCH)[number];
 const groupName = (p: Record<string, unknown>) => String(p.name ?? "") || (p.lights === undefined ? "Group" : "Lights");
-const matchText = (p: Record<string, unknown>, wanted: string) => {
-  const is = OPS[String(p.op)], match = p.match as Match;
-  return `${match === "all" ? `all ${is.replace("is", "are")}` : match === "least" ? `at least ${p.least} ${is.replace("is", "are")}` : isSum(match) ? `the ${match} ${is}` : `${match} ${is}`} ${wanted}${p.been ? ` for ${spanText(Number(p.been))}` : ""}`;
-};
+const matchText = (name: string, v: DeviceValue | undefined, p: Record<string, unknown>, wanted: string) =>
+  `${groupText(name === "Lights" ? "the lights" : name, v, { op: String(p.op), wanted, tense: "is", match: String(p.match), least: p.least as number | undefined })}${p.been ? ` for ${spanText(Number(p.been))}` : ""}`;
 
 function changed(was: DeviceValue, is: DeviceValue, op: string, wanted: string): boolean {
   if (op === "changes") return JSON.stringify(was.value) !== JSON.stringify(is.value);
   if (op === "becomes") return compare(is, "is", wanted) && !compare(was, "is", wanted);
   return compare(is, op as "above", wanted) && !compare(was, op as "above", wanted) && (was.unset || numberOf(was.value) !== null);
 }
-const changeText = (is: DeviceValue, op: string, wanted: string) => `${op === "changes" ? "changed to" : op === "becomes" ? "became" : `went ${op}`} ${op === "above" || op === "below" ? wanted : valueText(is, is.value)}`;
+// What a change was, in words: "Entrance Door opened"
+const becameText = (d: Spoken, is: DeviceValue, op: string, wanted: string) => stateText(d, is, { op: op === "becomes" ? "is" : op, wanted: op === "changes" ? valueText(is, is.value) : wanted, tense: "was" });
 
 // ── Variables, web addresses ─────────────────────────────────────────────────
 
@@ -306,7 +306,7 @@ export async function setVariable(name: string, how: string, value: string): Pro
   const was = variableNow(name, kept.was), is = variableNow(name, kept.value);
   for (const f of g.flows) for (const c of f.graph.cards) {
     const p = c.params, op = String(p.op), wanted = String(p.value ?? "");
-    if (c.type === "variable_changes" && variableKey(String(p.name)) === variableKey(name) && changed(was, is, op, wanted)) start(f, [c.id], `${name} ${changeText(is, op, wanted)}`, 0, about);
+    if (c.type === "variable_changes" && variableKey(String(p.name)) === variableKey(name) && changed(was, is, op, wanted)) start(f, [c.id], becameText({ name, values: [] }, { ...is, label: name }, op, wanted), 0, about);
   }
   for (const w of g.waits) w.look();
   return String(is.value);
@@ -549,7 +549,7 @@ async function valueOf(p: Record<string, unknown>, device: DeviceGet): Promise<D
 // Which case of "Choose by value" it is
 async function chosen(c: FlowCard, { device }: Run): Promise<{ way: string; what: string; now?: string }> {
   const v = await valueOf(c.params, device);
-  return { way: (c.params.cases as { id: string; op: (typeof COMPARE)[number]; value: string }[]).find(x => compare(v, x.op, x.value))?.id ?? "else", what: c.params.name ? v.label : `${(await device(c.params.device)).name}: ${v.label}`, now: nowText(v) };
+  return { way: (c.params.cases as { id: string; op: (typeof COMPARE)[number]; value: string }[]).find(x => compare(v, x.op, x.value))?.id ?? "else", what: c.params.name ? v.label : await device(c.params.device).then(d => valueName({ ...d, values: deviceValues(d) }, v)), now: nowText(v) };
 }
 const nowText = (v: DeviceValue) => v.unset ? "off" : v.value === null ? "unknown" : valueText(v, v.value);
 
@@ -608,10 +608,10 @@ async function lookAt(card: Record<string, unknown>, at: At): Promise<{ so: bool
     now.so = matches(now.items.map(i => i.so), match, p.least as number | undefined);
   }
   const found = foundOf(now.items.filter(i => match === "all" && !now.so ? !i.so : i.so)), names = found.names!, few = names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ");
-  return { so: now.so, found, what: `${groupName(p)}: ${matchText(p, wanted)}`, now: isSum(match) ? now.sum ? nowText(now.sum) : "unknown" : `${match === "all" && !now.so ? "not: " : ""}${few || "none"}` };
+  return { so: now.so, found, what: matchText(groupName(p), now.items.find(i => i.v)?.v, p, wanted), now: isSum(match) ? now.sum ? nowText(now.sum) : "unknown" : `${match === "all" && !now.so ? "not: " : ""}${few || "none"}` };
 }
 
-// What a check looked at and what it found, for the log: "Hall: Door is Open: No (now Closed)"
+// What a check looked at and what it found, for the log: "Hall Door is open: No (now Closed)"
 const OPS: Record<string, string> = { is: "is", is_not: "is not", above: "is above", below: "is below", contains: "contains" };
 async function check(c: FlowCard, run: Run): Promise<{ so: boolean; what: string; now?: string }> {
   const at = { device: run.device, answer: lastOf(run, c.id, "answer") };
@@ -619,11 +619,11 @@ async function check(c: FlowCard, run: Run): Promise<{ so: boolean; what: string
   if (c.type === "device_is") {
     const p = c.params, v = await valueOf(p, run.device), d = await run.device(p.device), op = p.op as "is", wanted = String(await wantedOf(p, at) ?? "");
     const so = compare(v, op, wanted) && (!p.been || await longSo(String(p.device), v, op, wanted, Number(p.been)));
-    return { so, what: `${d.name}: ${v.label} ${OPS[op]} ${wanted}${p.been ? ` for ${spanText(Number(p.been))}` : ""}`, now: nowText(v) };
+    return { so, what: `${stateText({ ...d, values: deviceValues(d) }, v, { op, wanted, tense: "is" })}${p.been ? ` for ${spanText(Number(p.been))}` : ""}`, now: nowText(v) };
   }
   if (c.type === "variable_is") {
     const p = c.params, v = await valueOf(p, run.device), op = p.op as "is", wanted = String(await wantedOf(p, at) ?? "");
-    return { so: compare(v, op, wanted), what: `${v.label} ${OPS[op]} ${wanted}`, now: nowText(v) };
+    return { so: compare(v, op, wanted), what: stateText({ name: v.label, values: [] }, { ...v, unit: undefined }, { op, wanted, tense: "is" }), now: nowText(v) };
   }
   if (c.type === "answer_is") {
     if (at.answer === undefined) throw new Error(NO_ANSWER);
@@ -789,18 +789,19 @@ async function act(c: FlowCard, run: Run): Promise<string> {
       const control = now.controls.find(x => x.key === p.key);
       if (!i || !control) throw new Error(`${d.name} has no ${String(p.key)}`);
       if (!d.online) throw new Error(`${d.name} is offline`);
+      const values = deviceValues(now), set = values.find(v => v.key === control.key)!, said = (does: Does) => actionText({ ...now, values }, set, { ...does, done: true });
       if (p.back) {
         const back = backSends(now, run.before.get(String(p.device)) ?? new Map(), [control.key]);
         if (!back.length) return `${d.name}: nothing to put back, this run hasn't changed it`;
         touch(String(p.device));
         for (const s of back) await controlDevice(i, { deviceId: d.id, deviceName: d.name, key: s.control.key, label: s.control.label, value: s.value, valueLabel: s.valueLabel }, by);
-        return `${d.name}: ${control.label} put back as it was`;
+        return said({ back: true });
       }
       const { value, valueLabel } = p.by ? movedBy(now, control.key, Number(p.by)) : sendOf(now, control.key, await wantedOf(p, at));
       touch(String(p.device));
       changing(run, String(p.device), now, [control.key]);
       await controlDevice(i, { deviceId: d.id, deviceName: d.name, key: control.key, label: control.label, value, valueLabel }, by);
-      return `${d.name}: ${control.label}${value === undefined ? " pressed" : ` → ${valueLabel ?? (typeof value === "boolean" ? (value ? "on" : "off") : value)}`}`;
+      return said(typeof value === "boolean" ? { on: value } : { to: value === undefined ? "" : valueLabel ?? `${value}` });
     }
     case "area_power": {
       const area = p.area ? (await listAreas()).find(a => a.id === p.area) : { name: "Whole home", devices: (await loadAllDevices()).flatMap(g => g.devices.filter(d => !isNetworkClient(d)).map(d => `${g.integration.id}:${d.id}`)) };
