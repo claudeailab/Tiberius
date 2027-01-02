@@ -2037,3 +2037,7 @@ Check: `docker buildx build --platform linux/amd64,linux/arm64 .` without binfmt
 
 - "until entrance door: window is open […] doesn't really make sense for someone just starting": a card was device + maker's label + value, glued together. Sentences are made in one place now, by what the value is.
 - Print every kind of card with odd devices before writing the test: most of what was wrong ("a day of weekdays", a box with two inputs that "opens") only showed in the list.
+
+### The iPhone app is built only when it changed (v0.1.334)
+
+- A fix to the website's job built the app again, as any change to build.yml did. Now only files in `ios/` count. Before a push, look at what the changed files start, and say so.
